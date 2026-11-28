@@ -47,6 +47,7 @@ function fakeNet() {
       if (url.endsWith("/api/v4/leads/complex")) return ok([{ id: 7001 }]);
       return ok({});
     }
+    if (url.includes("/indexnow")) return new Response("", { status: 202 });
     if (url.includes("bitrix24.ru")) {
       if (url.includes("crm.lead.fields")) return ok({ result: { TITLE: {} } });
       if (url.includes("crm.lead.add")) return ok({ result: 9001 });
@@ -278,7 +279,7 @@ test("czechfarm: продукты, новости, контакты и заго�
     assert.ok(en2.includes("X\\u003c/script>\\u003cb>") && !en2.includes("X</script>"), "название продукта закрыло скрипт страницы");
     assert.ok((await a.call("/en/news")).text.includes("News EN"));
     assert.ok((await a.call("/uz/news")).text.includes("Новость"), "нет перевода — русский");
-    assert.equal((await a.call("/sitemap.xml")).text.match(/<loc>/g)!.length, 36);
+    assert.equal((await a.call("/sitemap.xml")).text.match(/<loc>/g)!.length, 32, "8 страниц на 4 языках, без кабинета");
     assert.equal((await a.call("/about/")).status, 301);
   } finally { await a.close(); }
 });
@@ -1187,4 +1188,58 @@ test("czechfarm: QR визитки — сверен с эталонной биб
   assert.deepEqual([b.version, b.mask, hash(b.matrix)], [9, 1, "7b9ead9501746b92"], "версия с блоком версии и выравниванием");
   assert.ok(ctx.cfQr.svg("https://czechfarm.org/card/x").startsWith("<svg"));
   assert.throws(() => ctx.cfQr.make("x".repeat(400)));
+});
+
+test("czechfarm: карта сайта с датами и языками, llms.txt и IndexNow — робот проходит сам", async () => {
+  /* Владелец DevUz, 28.11.2026: «сайтмап пока добавить в Яндексе нельзя… Обязательно делаем сайтмап и llms.txt, пусть робот сам проходит». */
+  const a = await boot();
+  try {
+    const { sitePaths, buildStamp } = await load("server.mjs");
+    const paths: string[] = sitePaths(site());
+    assert.equal(paths.length, 32, "8 страниц на 4 языках");
+    assert.ok(!paths.some((p) => p.includes("account")), "кабинет поисковикам не нужен");
+    assert.ok(buildStamp(site()));
+
+    const robots = await a.call("/robots.txt");
+    assert.match(robots.text, /Sitemap: https:\/\/czechfarm\.test\/sitemap\.xml/);
+    const sm = await a.call("/sitemap.xml");
+    assert.equal((sm.text.match(/<url>/g) || []).length, 32);
+    assert.match(sm.text, /xmlns:xhtml=/);
+    assert.match(sm.text, /<lastmod>\d{4}-\d\d-\d\d<\/lastmod>/);
+    assert.ok(sm.text.includes('hreflang="ar" href="https://czechfarm.test/ar/products"'));
+    assert.ok(sm.text.includes('hreflang="x-default" href="https://czechfarm.test/products"'));
+    assert.ok(!sm.text.includes("/account"));
+
+    const llms = await a.call("/llms.txt");
+    assert.equal(llms.status, 200);
+    assert.match(llms.headers.get("content-type") || "", /text\/markdown/);
+    assert.match(llms.text, /^# CZECHFARM\n\n> /);
+    assert.ok(llms.text.includes("https://czechfarm.test/en/products"));
+    assert.ok(llms.text.includes("https://czechfarm.test/protos/chechfarm/certs/atoksa.pdf"), "удостоверения");
+    assert.ok(llms.text.includes("GRAND PHARM TRADE") && llms.text.includes("7777 pharmacy chain"), "оптовики и сети");
+    assert.ok(llms.text.includes("ILKO"), "партнёры с логотипами из agent.json");
+    assert.match(llms.text, /## Products \(\d+\)/);
+    assert.doesNotMatch(llms.text, /[—–] (?=[a-z])|\$\d/, "без цен");
+
+    /* Ключ IndexNow — файлом, чужой ключ — 404. */
+    const key = a.core.seoPing.key();
+    assert.match(key, /^[a-f0-9]{32}$/);
+    assert.equal((await a.call(`/${key}.txt`)).text, key);
+    assert.equal((await a.call(`/${"0".repeat(32)}.txt`)).status, 404);
+
+    /* Выкатка — один сигнал на сборку: Яндекс и сеть IndexNow, все адреса. */
+    assert.equal(a.core.seoPing.deployed("b1", paths), true);
+    assert.equal(a.core.seoPing.deployed("b1", paths), false, "та же сборка — без повтора");
+    const out = await a.core.seoPing.flush();
+    const sent = a.net.calls.filter((c) => c.url.includes("/indexnow"));
+    assert.deepEqual(sent.map((c) => c.url), ["https://yandex.com/indexnow", "https://api.indexnow.org/indexnow"]);
+    assert.equal(sent[0].body.host, "czechfarm.test");
+    assert.equal(sent[0].body.keyLocation, `https://czechfarm.test/${key}.txt`);
+    assert.equal(sent[0].body.urlList.length, 32);
+    assert.ok(out.res.every((r: any) => r.ok));
+    assert.equal(a.core.seoPing.pending(), false);
+
+    /* Правка в панели двигает дату правки в карте сайта. */
+    assert.ok(a.core.modified() > 0);
+  } finally { await a.close(); }
 });
