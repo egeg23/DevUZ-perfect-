@@ -1,0 +1,100 @@
+import { CALLHELPER_TARIFFS, type CallTariff } from "@/lib/callhelper/tariffs";
+
+/**
+ * DevUz CallHelper — оплата тарифа из кабинета колл-центра через Platega
+ * (владелец, 26.11.2026: «Платежку подключим, сейчас уже делается от
+ * platega. Как будет одобрено - начнем»; 28.11.2026 на план «оплата, но
+ * выключенной до одобрения» — «Давай»).
+ *
+ * Путь тот же, что у Claudery: счёт СБП (`/transaction/process`), «оплачено»
+ * решает только ответ Platega на GET `/transaction/{id}` — при возврате в
+ * кабинет и свипом. Слова клиента и адрес возврата оплатой не считаются.
+ *
+ * Пока Platega не одобрила, `CALLHELPER_PAY_ON = false`: кабинет пишет
+ * «оплата скоро», API отвечает `pay_off`, счёт не выставляется. Включить —
+ * только по слову владельца, вместе с новой редакцией оферты.
+ */
+export const CALLHELPER_PAY_ON = false;
+
+/** На сколько месяцев можно оплатить вперёд. Скидок за срок нет. */
+export const PAY_MONTHS = [1, 3, 6, 12] as const;
+export const PAY_MAX_OPERATORS = 500;
+
+/** Неоплаченный счёт на тот же тариф живёт столько: повторное «Оплатить» ведёт на него. */
+export const PAY_FRESH_MS = 30 * 60_000;
+/** Сколько свип спрашивает Platega о неоплаченном счёте. */
+export const PAY_CHECK_MS = 48 * 3600_000;
+
+export type PayPlan = CallTariff["key"];
+export type InvoiceAsk = { plan: PayPlan; operators: number; months: number };
+export type PayStatus = "pending" | "paid" | "failed";
+
+const tariffOf = (plan: PayPlan) => CALLHELPER_TARIFFS.find((t) => t.key === plan)!;
+
+/** Что прислал кабинет → заказ; мусор не проходит. */
+export function parseInvoiceAsk(raw: unknown): InvoiceAsk | null {
+  const body = (raw ?? {}) as Record<string, unknown>;
+  const plan = CALLHELPER_TARIFFS.find((t) => t.key === body.plan)?.key;
+  const operators = Number(body.operators);
+  const months = Number(body.months);
+  if (!plan) return null;
+  if (!Number.isInteger(operators) || operators < 1 || operators > PAY_MAX_OPERATORS) return null;
+  if (!(PAY_MONTHS as readonly number[]).includes(months)) return null;
+  return { plan, operators, months };
+}
+
+/** Сумма счёта в рублях: цена места × места × месяцы. */
+export function invoiceRub(ask: InvoiceAsk): number {
+  return tariffOf(ask.plan).rub * ask.operators * ask.months;
+}
+
+/** Назначение платежа: что куплено, без данных клиента. */
+export function payPurpose(ask: InvoiceAsk): string {
+  const seats = `${ask.operators} ${plural(ask.operators, "место", "места", "мест")}`;
+  const months = `${ask.months} мес.`;
+  return `DevUz CallHelper, тариф «${tariffOf(ask.plan).name}», ${seats}, ${months}`;
+}
+
+function plural(n: number, one: string, few: string, many: string): string {
+  const d = n % 10;
+  const h = n % 100;
+  if (d === 1 && h !== 11) return one;
+  if (d >= 2 && d <= 4 && (h < 12 || h > 14)) return few;
+  return many;
+}
+
+/** День по Москве: клиенты в России, «оплачено до» — конец названного дня. */
+function moscowDay(ms: number): { y: number; m: number; d: number } {
+  const [y, m, d] = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit" })
+    .format(new Date(ms))
+    .split("-")
+    .map(Number);
+  return { y, m, d };
+}
+
+/**
+ * Новое «оплачено до»: от прежнего срока, если он ещё не кончился, иначе от
+ * сегодня; плюс месяцы, конец того дня по Москве. 31 января + 1 месяц —
+ * последний день февраля.
+ */
+export function extendPaidUntil(current: string | null, now: Date, months: number): string {
+  const prev = current ? Date.parse(current) : Number.NaN;
+  const from = Number.isFinite(prev) && prev > now.getTime() ? prev : now.getTime();
+  const { y, m, d } = moscowDay(from);
+  const total = y * 12 + (m - 1) + months;
+  const ny = Math.floor(total / 12);
+  const nm = (total % 12) + 1;
+  const last = new Date(Date.UTC(ny, nm, 0)).getUTCDate();
+  const day = Math.min(d, last);
+  const iso = `${ny}-${String(nm).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  return new Date(`${iso}T23:59:59+03:00`).toISOString();
+}
+
+/** Статус Platega → наш. CONFIRMED — единственное «оплачено». */
+export function payStatusOf(raw: unknown): PayStatus | null {
+  const s = String(raw ?? "").toUpperCase();
+  if (!s) return null;
+  if (s === "CONFIRMED") return "paid";
+  if (s === "CANCELED" || s === "CHARGEBACKED") return "failed";
+  return "pending";
+}

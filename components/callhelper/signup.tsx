@@ -16,7 +16,7 @@ const field = "w-full rounded-xl border border-line bg-ink/60 px-4 py-3 text-[0.
  * студии, где человек подтверждает номер и получает ключ
  * (lib/callhelper/signup.ts). Ключа на этой странице нет.
  */
-export function CallHelperSignup({ offerHref }: { offerHref: string }) {
+export function CallHelperSignup({ offerHref, privacyHref }: { offerHref: string; privacyHref: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ErrorKey | null>(null);
   const [bot, setBot] = useState<string | null>(null);
@@ -80,6 +80,10 @@ export function CallHelperSignup({ offerHref }: { offerHref: string }) {
           {S.consent}.{" "}
           <Link href={offerHref} target="_blank" className="text-green underline-offset-4 hover:underline">
             Оферта
+          </Link>
+          ,{" "}
+          <Link href={privacyHref} target="_blank" className="text-green underline-offset-4 hover:underline">
+            политика конфиденциальности
           </Link>
         </span>
       </label>

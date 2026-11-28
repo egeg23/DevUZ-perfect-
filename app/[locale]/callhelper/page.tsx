@@ -8,6 +8,7 @@ import { CALLHELPER_ANCHOR, CALLHELPER_COPY as C } from "@/content/callhelper";
 import { CALLHELPER_API_PATH } from "@/content/callhelper-api";
 import { CALLHELPER_EXT_PATH } from "@/content/callhelper-extension";
 import { CALLHELPER_CABINET_PATH, CALLHELPER_OFFER_PATH, CALLHELPER_PAGE as P, CALLHELPER_PAGE_PATH } from "@/content/callhelper-page";
+import { CALLHELPER_PRIVACY_PATH } from "@/content/callhelper-privacy";
 import { signupOpen } from "@/lib/callhelper/signup-store";
 import { CALLHELPER_OVER_RUB, CALLHELPER_TARIFFS, CALLHELPER_TRIAL, launchText } from "@/lib/callhelper/tariffs";
 import { isLocale } from "@/lib/i18n";
@@ -153,7 +154,7 @@ export default async function CallHelperProductPage({ params }: { params: Promis
                 <p className="mt-4 text-[1rem] leading-relaxed text-white/80">{P.signup.lead}</p>
                 <p className="mt-4 text-[0.9rem] text-white/60">{P.tariffs.trialNote}</p>
               </div>
-              <CallHelperSignup offerHref={offerHref} />
+              <CallHelperSignup offerHref={offerHref} privacyHref={`/ru/${CALLHELPER_PRIVACY_PATH}`} />
             </div>
           ) : (
             <div>
@@ -186,6 +187,7 @@ export default async function CallHelperProductPage({ params }: { params: Promis
             [`/ru/${CALLHELPER_CABINET_PATH}`, "Кабинет колл-центра"],
             [`/ru/${CALLHELPER_API_PATH}`, "Описание API"],
             [offerHref, "Оферта и обработка данных"],
+            [`/ru/${CALLHELPER_PRIVACY_PATH}`, "Политика конфиденциальности"],
           ].map(([href, text]) => (
             <Link key={href} href={href} className="text-green underline-offset-4 hover:underline">
               {text}

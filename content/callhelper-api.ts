@@ -110,6 +110,28 @@ export const CALLHELPER_API_DOCS: readonly ApiDoc[] = [
     what: "Звонок по нашему номеру: время, оператор, итог.",
     reply: `{ "call": { "id": "…", "ended_at": "…", "summary": { … } } }`,
   },
+  {
+    method: "GET",
+    path: "/billing",
+    title: "Тариф и оплата",
+    what: "Текущий тариф, места, до какого дня оплачено, цены тарифов и на сколько месяцев можно оплатить. Поле on показывает, открыта ли оплата на сайте.",
+    reply: `{ "on": true, "plan": "start", "operators": 3, "paid_until": "…", "tariffs": [ … ], "months": [1, 3, 6, 12] }`,
+  },
+  {
+    method: "POST",
+    path: "/billing",
+    title: "Выставить счёт",
+    what: "Счёт на тариф через систему быстрых платежей. Откройте ссылку url: после оплаты человек вернётся в кабинет. Работает и когда пробный или оплаченный срок кончился.",
+    body: `{ "plan": "start", "operators": 3, "months": 1 }`,
+    reply: `{ "payment": { "id": "…", "url": "https://…", "amount_rub": 14700 } }`,
+  },
+  {
+    method: "GET",
+    path: "/billing/{id}",
+    title: "Статус оплаты",
+    what: "Прошла ли оплата по счёту. Оплата считается прошедшей, только когда её подтвердил банк; тогда тариф включается и срок продлевается.",
+    reply: `{ "payment": { "id": "…", "status": "paid", "amount_rub": 14700, "paid_until": "…" } }`,
+  },
 ];
 
 /** Что значит ответ с ошибкой: код в поле error. */
@@ -128,4 +150,7 @@ export const CALLHELPER_API_ERRORS: readonly { code: string; status: number; wha
   { code: "rate", status: 429, what: "Слишком часто. Подождите минуту." },
   { code: "stt_down", status: 503, what: "Распознавание сейчас не ответило. Повторите этот кусок." },
   { code: "not_found", status: 404, what: "Такого адреса, сценария или звонка нет." },
+  { code: "bad_request", status: 400, what: "В заказе тарифа неверный тариф, число мест (от 1 до 500) или срок." },
+  { code: "pay_off", status: 503, what: "Оплата на сайте пока не открыта: тариф подключаем по счёту." },
+  { code: "pay_failed", status: 502, what: "Платёжная система не выставила счёт. Повторите через несколько минут." },
 ];

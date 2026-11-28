@@ -6,6 +6,7 @@ import { Container } from "@/components/ui/container";
 import { company } from "@/content/company";
 import { CALLHELPER_OFFER as O, CALLHELPER_OFFER_DATE } from "@/content/callhelper-offer";
 import { CALLHELPER_OFFER_PATH, CALLHELPER_PAGE_PATH } from "@/content/callhelper-page";
+import { CALLHELPER_PRIVACY_PATH } from "@/content/callhelper-privacy";
 import { isLocale } from "@/lib/i18n";
 import { appSecret } from "@/lib/secrets";
 import { buildMetadata } from "@/lib/seo";
@@ -64,8 +65,8 @@ export default async function CallHelperOfferPage({ params }: { params: Promise<
               О сервисе
             </Link>
             .{" "}
-            <Link href="/ru/privacy" className="text-green underline-offset-4 hover:underline">
-              Политика конфиденциальности сайта
+            <Link href={`/ru/${CALLHELPER_PRIVACY_PATH}`} className="text-green underline-offset-4 hover:underline">
+              Политика конфиденциальности CallHelper
             </Link>
             .
           </p>

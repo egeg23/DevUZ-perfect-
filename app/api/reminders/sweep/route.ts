@@ -17,6 +17,7 @@ import { runSilence } from "@/lib/admin/silence-store";
 import { sendStaffReport } from "@/lib/admin/staff-report-store";
 import { sendBotSubsReport } from "@/lib/admin/bot-subs-report-store";
 import { deliverFriendGifts } from "@/lib/partners/friend-store";
+import { checkCallhelperPayments } from "@/lib/callhelper/billing-store";
 import { checkClauderyPayments } from "@/lib/claudery/store";
 import { sendHelperStats } from "@/lib/admin/helper-stats-store";
 import { sendNoTelegram } from "@/lib/admin/no-telegram-store";
@@ -340,6 +341,7 @@ async function sweep(): Promise<Response> {
     // Claudery: оплату счетов спрашиваем у Platega сами — уведомления её
     // магазина смотрят на AI-юриста (lib/claudery/store.ts).
     await checkClauderyPayments(new Date()).catch((error) => console.error("claudery, оплаты:", error));
+    await checkCallhelperPayments(new Date()).catch((error) => console.error("callhelper, оплаты:", error));
   });
   after(async () => {
     // Дожим касаний — первым: он ограничен рабочими часами и тремя

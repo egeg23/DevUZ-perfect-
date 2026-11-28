@@ -1,4 +1,6 @@
 import type { ApiStore, StoredCall, StoredScript } from "@/lib/callhelper/api";
+import { CALLHELPER_PAY_ON } from "@/lib/callhelper/billing";
+import { createInvoice, paymentStatus } from "@/lib/callhelper/billing-store";
 import { AUDIO_RATE, usageMonth, type CallSummary, type Org, type OrgPlan } from "@/lib/callhelper/orgs";
 import { cleanScript } from "@/lib/callhelper/script";
 import { STT_FOLDER, STT_KEY } from "@/lib/callhelper/stt-keys";
@@ -83,6 +85,9 @@ async function addUsage(orgId: string, seconds: number, now: Date): Promise<void
 }
 
 export const apiStore: ApiStore = {
+  // Лямбды: billing-store сам берёт forgetOrg отсюда.
+  billing: { on: CALLHELPER_PAY_ON, invoice: (org, ask, now) => createInvoice(org, ask, now), payment: (orgId, id, now) => paymentStatus(orgId, id, now) },
+
   async orgByKeyHash(hash) {
     const now = Date.now();
     const hit = orgs.get(hash);

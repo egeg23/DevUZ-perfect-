@@ -1,3 +1,4 @@
+import { PAY_MONTHS, invoiceRub, parseInvoiceAsk, type InvoiceAsk, type PayStatus } from "@/lib/callhelper/billing";
 import type { CallLine } from "@/lib/callhelper/engine";
 import {
   AUDIO_MAX_BYTES,
@@ -14,6 +15,7 @@ import {
 } from "@/lib/callhelper/orgs";
 import { EXAMPLE_SCRIPT, cleanScript, formFromScript, scriptFromForm, scriptProblems, type CallScript, type ScriptForm } from "@/lib/callhelper/script";
 import { cleanLines, type Suggestion } from "@/lib/callhelper/suggest";
+import { CALLHELPER_OVER_RUB, CALLHELPER_TARIFFS } from "@/lib/callhelper/tariffs";
 
 /**
  * DevUz CallHelper API v1 — разбор запроса без Next и без базы: всё, что
@@ -52,6 +54,12 @@ export type ApiStore = {
   recognize(pcm: Uint8Array): Promise<{ text: string } | { error: "stt_off" | "stt_down" }>;
   suggest(script: CallScript, lines: CallLine[]): Promise<Suggestion>;
   limit(key: string, max: number): boolean;
+  /** Оплата тарифа (billing-store.ts). Нет — оплаты нет, как при выключенной. */
+  billing?: {
+    on: boolean;
+    invoice(org: Org, ask: InvoiceAsk, now: Date): Promise<{ id: string; url: string; amountRub: number } | { error: "pay_off" | "pay_failed" }>;
+    payment(orgId: string, id: string, now: Date): Promise<{ id: string; status: PayStatus; amountRub: number; paidUntil: string | null } | null>;
+  };
 };
 
 export type ApiRequest = {
@@ -73,8 +81,22 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 const text = (value: unknown, max: number) =>
   typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max) : "";
 
+/**
+ * На пробном итог звонка — только у первого звонка с итогом (TRIAL_LIMITS,
+ * владелец, 25.11.2026: «побуждала к покупке»). Итог считается и хранится
+ * всегда, а показывается после оплаты тарифа.
+ */
+async function trialSummaryOwner(store: ApiStore, org: Org): Promise<string | null | undefined> {
+  if (org.plan !== "trial") return undefined;
+  const done = (await store.calls(org.id, null, 200)).filter((c) => c.summary);
+  done.sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
+  return done[0]?.id ?? null;
+}
+const shownCall = (c: StoredCall, first: string | null | undefined): StoredCall & { summaryLocked?: true } =>
+  first === undefined || !c.summary || c.id === first ? c : { ...c, summary: null, summaryLocked: true };
+
 const scriptOut = (s: StoredScript) => ({ id: s.id, name: s.name, script: s.script, form: formFromScript(s.script), updated_at: s.updatedAt });
-const callOut = (c: StoredCall) => ({
+const callOut = (c: StoredCall & { summaryLocked?: true }) => ({
   id: c.id,
   script_id: c.scriptId,
   operator: c.operator,
@@ -84,6 +106,7 @@ const callOut = (c: StoredCall) => ({
   ended_at: c.endedAt,
   seconds: c.seconds,
   summary: c.summary,
+  ...(c.summaryLocked ? { summary_locked: true } : {}),
 });
 
 /** Сценарий звонка: названный в нём или первый у колл-центра; нет ни одного — пустой. */
@@ -159,7 +182,43 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
     const sinceRaw = req.query.get("since");
     const since = sinceRaw && !Number.isNaN(Date.parse(sinceRaw)) ? new Date(sinceRaw) : null;
     const limit = Math.min(200, Math.max(1, Number.parseInt(req.query.get("limit") ?? "50", 10) || 50));
-    return ok({ calls: (await store.calls(org.id, since, limit)).map(callOut) });
+    const first = await trialSummaryOwner(store, org);
+    return ok({ calls: (await store.calls(org.id, since, limit)).map((c) => callOut(shownCall(c, first))) });
+  }
+
+  // Оплата тарифа из кабинета. Работает и без доступа: оплатить нужно как раз тогда.
+  if (route === "GET billing") {
+    return ok({
+      on: !!store.billing?.on,
+      plan: org.plan,
+      operators: org.operators,
+      paid_until: org.paidUntil,
+      tariffs: CALLHELPER_TARIFFS.map((t) => ({ key: t.key, name: t.name, rub: t.rub, minutes: t.minutes })),
+      months: PAY_MONTHS,
+      over_rub: CALLHELPER_OVER_RUB,
+    });
+  }
+
+  if (route === "POST billing") {
+    if (!store.billing?.on) return fail(503, "pay_off");
+    let body: unknown;
+    try {
+      body = await req.json();
+    } catch {
+      return fail(400, "bad_json");
+    }
+    const ask = parseInvoiceAsk(body);
+    if (!ask) return fail(400, "bad_request");
+    if (!store.limit(`pay:${org.id}`, 10)) return fail(429, "rate");
+    const made = await store.billing.invoice(org, ask, now);
+    if ("error" in made) return fail(made.error === "pay_off" ? 503 : 502, made.error);
+    return ok({ payment: { id: made.id, url: made.url, amount_rub: invoiceRub(ask) } }, 201);
+  }
+
+  if (route === "GET billing/:id") {
+    if (!UUID.test(id) || !store.billing) return fail(404, "not_found");
+    const pay = await store.billing.payment(org.id, id, now);
+    return pay ? ok({ payment: { id: pay.id, status: pay.status, amount_rub: pay.amountRub, paid_until: pay.paidUntil } }) : fail(404, "not_found");
   }
 
   if (route === "POST calls") {
@@ -184,7 +243,7 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
   if (head === "calls" && id && UUID.test(id)) {
     const call = await store.call(org.id, id);
     if (!call) return fail(404, "not_found");
-    if (route === "GET calls/:id") return ok({ call: callOut(call) });
+    if (route === "GET calls/:id") return ok({ call: callOut(shownCall(call, await trialSummaryOwner(store, org))) });
 
     const live = req.method === "POST" && (action === "stt" || action === "hint");
     if (live) {
@@ -218,7 +277,7 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
     }
 
     if (route === "POST calls/:id/end") {
-      if (call.endedAt) return ok({ call: callOut(call) });
+      if (call.endedAt) return ok({ call: callOut(shownCall(call, await trialSummaryOwner(store, org))) });
       let body: Record<string, unknown> = {};
       try {
         body = ((await req.json()) ?? {}) as Record<string, unknown>;
@@ -228,7 +287,8 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
       const seconds = Math.min((now.getTime() - Date.parse(call.startedAt)) / 1000, callSecondsLimit(org));
       const summary = callSummary(await scriptFor(store, org.id, call.scriptId), cleanLines(body.lines, 400), seconds);
       await store.endCall(org.id, call.id, summary, now);
-      return ok({ call: callOut({ ...call, endedAt: now.toISOString(), seconds: summary.seconds, summary }) });
+      const ended: StoredCall = { ...call, endedAt: now.toISOString(), seconds: summary.seconds, summary };
+      return ok({ call: callOut(shownCall(ended, await trialSummaryOwner(store, org))) });
     }
   }
 
