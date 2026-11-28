@@ -14,6 +14,7 @@ import { HERO_SLOTS, heroStyle, imageSize } from "./lib/hero.mjs";
 import { blocksOf, applyTexts, applyImages, orderBlocks, hideBlocks } from "./lib/site-text.mjs";
 import { addCustom, titleOf, cleanBlocks } from "./lib/custom-blocks.mjs";
 import { translate, trState, fillLangs, productPlan, TR_LANGS, columns } from "./lib/translate.mjs";
+import { llmsText } from "./lib/agent.mjs";
 import { readSheet } from "./lib/sheet.mjs";
 import { cardHtml, goneHtml, vcard, normCard, THEMES, ANIMS, ACCENTS, CARD_LANGS } from "./lib/cards.mjs";
 
@@ -32,6 +33,21 @@ const COOKIE = "cf_s", ACOOKIE = "cf_a";
 /* Страница визитки: без скриптов; встраивать можно только в свою панель (предпросмотр). */
 const CARD_CSP = "default-src 'none'; img-src 'self' data: https:; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
 const SITE_PAGES = ["", "about", "products", "partners", "investors", "news", "contacts", "privacy", "account"];
+/* Страницы для карты сайта и IndexNow: кабинет (вход) поисковикам не нужен. */
+const MAP_PAGES = SITE_PAGES.filter((p) => p !== "account");
+const MAP_LANGS = ["ru", "uz", "en", "ar"];
+const mapFile = (siteDir, l, pg) => join(siteDir, ...(l === "ru" ? [] : [l]), ...(pg ? [pg] : []), "index.html");
+const pagePath = (l, pg) => `/${l === "ru" ? "" : l + "/"}${pg}`;
+/** Адреса страниц, которые есть в сборке (для карты сайта и IndexNow). */
+export function sitePaths(siteDir) {
+  const out = [];
+  for (const l of MAP_LANGS) for (const pg of MAP_PAGES) if (existsSync(mapFile(siteDir, l, pg))) out.push(pagePath(l, pg));
+  return out;
+}
+/** Отпечаток сборки страниц: время главной. Новая выкатка — новый отпечаток. */
+export function buildStamp(siteDir) {
+  try { return String(Math.round(statSync(join(siteDir, "index.html")).mtimeMs)); } catch { return ""; }
+}
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 export function limiter() {
@@ -666,10 +682,29 @@ export function createApp({ core, siteDir, adminDir, dataDir = "", setupCode = "
       }
       if (p === "/robots.txt") return send(res, 200, `User-agent: *\nDisallow: /admin\nDisallow: /api/\nDisallow: /room/\nDisallow: /card/\nDisallow: /card-preview/\n${publicUrl ? `Sitemap: ${publicUrl}/sitemap.xml\n` : ""}`, { "Content-Type": MIME[".txt"], "Cache-Control": "max-age=3600" });
       if (p === "/sitemap.xml") {
-        const urls = [];
-        for (const l of ["ru", "uz", "en", "ar"]) for (const pg of SITE_PAGES) if (existsSync(join(siteDir, ...(l === "ru" ? [] : [l]), ...(pg ? [pg] : []), "index.html"))) urls.push(`${publicUrl}/${l === "ru" ? "" : l + "/"}${pg}`);
-        return send(res, 200, `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map((u) => `<url><loc>${esc(u)}</loc></url>`).join("")}</urlset>\n`, { "Content-Type": MIME[".xml"], "Cache-Control": "max-age=3600" });
+        /* Дата правки — новее из сборки страницы и последней правки в панели;
+           языковые версии — xhtml:link, русская — x-default. */
+        const mod = core.modified?.() || 0, iso = (t) => new Date(t).toISOString().slice(0, 10), urls = [];
+        for (const pg of MAP_PAGES) {
+          const langs = MAP_LANGS.filter((l) => existsSync(mapFile(siteDir, l, pg)));
+          const alt = langs.map((l) => `<xhtml:link rel="alternate" hreflang="${l}" href="${esc(publicUrl + pagePath(l, pg))}"/>`).join("") + (langs.includes("ru") ? `<xhtml:link rel="alternate" hreflang="x-default" href="${esc(publicUrl + pagePath("ru", pg))}"/>` : "");
+          for (const l of langs) {
+            let t = mod;
+            try { t = Math.max(t, statSync(mapFile(siteDir, l, pg)).mtimeMs); } catch { /* нет файла — дата правки */ }
+            urls.push(`<url><loc>${esc(publicUrl + pagePath(l, pg))}</loc>${t ? `<lastmod>${iso(t)}</lastmod>` : ""}${alt}</url>`);
+          }
+        }
+        return send(res, 200, `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${urls.join("")}</urlset>\n`, { "Content-Type": MIME[".xml"], "Cache-Control": "max-age=3600" });
       }
+      /* Указатель для ИИ-агентов (lib/agent.mjs). */
+      if (p === "/llms.txt") {
+        let logos = [];
+        try { logos = JSON.parse(readFileSync(join(siteDir, "agent.json"), "utf8")).logos || []; } catch { /* нет файла — без логотипов */ }
+        return send(res, 200, llmsText({ url: publicUrl, products: core.live("en").prod, contacts: core.contacts.get(), logos }), { "Content-Type": "text/markdown; charset=utf-8", "Cache-Control": "max-age=600" });
+      }
+      /* Ключ IndexNow файлом: так Яндекс и Bing убеждаются, что сигнал от нас. */
+      const ik = /^\/([a-f0-9]{32})\.txt$/.exec(p);
+      if (ik && core.seoPing && ik[1] === core.seoPing.key()) return send(res, 200, ik[1], { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-cache" });
       if (p.startsWith("/protos/")) return staticFile(req, res, siteDir, p, "public, max-age=604800") || send(res, 404, "Нет файла");
       if (p.startsWith("/uploads/") && uploadsDir) return staticFile(req, res, uploadsDir, p.slice(9), "public, max-age=31536000, immutable") || send(res, 404, "Нет файла");
       const r = routeOf(p);
@@ -703,6 +738,16 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const core = makeCore({ db, secret: env.APP_SECRET, publicUrl });
   const handle = createApp({ core, siteDir: env.SITE_DIR || join(dir, "site"), adminDir: join(dir, "admin"), dataDir, setupCode: env.SETUP_CODE || "", publicUrl, trustProxy: env.TRUST_PROXY === "1", commit: env.COMMIT || "", sceneKey: env.SCENE_KEY || "" });
   if (env.SUPPORT_HASH) core.users.support(env.SUPPORT_HASH);
+  /* IndexNow: новая сборка страниц — все адреса Яндексу и Bing через минуту;
+     правка в панели (растёт версия) — через PING_DELAY после последней. */
+  {
+    const siteDir = env.SITE_DIR || join(dir, "site");
+    if (publicUrl.startsWith("https://")) {
+      core.seoPing.deployed(buildStamp(siteDir), sitePaths(siteDir));
+      let seenV = core.version();
+      setInterval(() => { const v = core.version(); if (v !== seenV) { seenV = v; core.seoPing.soon(sitePaths(siteDir)); } }, 30_000).unref();
+    }
+  }
   const port = Number(env.PORT || 3000);
   /* Рассылки уходят порциями в фоне. */
   setInterval(() => { if (core.aud.bc.pending()) core.aud.bc.tick().catch((e) => console.error("рассылка", e.message)); }, 3000).unref();

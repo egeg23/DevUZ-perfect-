@@ -49,18 +49,78 @@ const cut = (s, n) => String(s == null ? "" : s).replace(/[\u0000-\u0008\u000b-\
 const json = (s, def) => { try { return JSON.parse(s); } catch { return def; } };
 /* Номер обращения: CF- и шесть знаков без похожих букв. */
 const NO_ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+/* Пауза между последней правкой в панели и сигналом поисковикам. */
+export const PING_DELAY_MS = 90_000;
 const leadNo = () => "CF-" + [...randomBytes(6)].map((b) => NO_ABC[b % NO_ABC.length]).join("");
 
 
 export function makeCore({ db, secret, publicUrl = "", fetchImpl = fetch, now = () => Date.now() }) {
   const box = sealer(secret);
   let version = 1; /* растёт при каждой правке того, что видно на сайте */
-  const changed = () => { version++; };
+  /* Правка видна на сайте — растёт версия и дата правки для карты сайта
+     (seo.modified: lastmod в sitemap.xml, перезапуск её не двигает). */
+  const changed = () => { version++; try { setS("seo.modified", String(now())); } catch { /* база не ответила — дата прежняя */ } };
 
   /* ── Настройки и журнал ─────────────────────────────────────────── */
   const getS = (k) => { const r = db.get("select v from settings where k = ?", k); if (!r) return ""; return SECRET_KEYS.has(k) ? box.open(r.v) : r.v; };
   const setS = (k, v) => { if (v === "" || v == null) db.run("delete from settings where k = ?", k); else db.run("insert into settings(k, v) values(?, ?) on conflict(k) do update set v = excluded.v", k, SECRET_KEYS.has(k) ? box.seal(v) : String(v)); };
   const note = (who, t, leadId = null) => db.run("insert into log(at, who, t, lead_id) values(?, ?, ?, ?)", now(), who || "система", cut(t, 500), leadId);
+
+  /* ── IndexNow: Яндекс и Bing узнают о страницах сами ───────────────
+     Владелец, 28.11.2026: «сайтмап пока добавить в Яндексе нельзя… Обязательно
+     делаем сайтмап и llms.txt, пусть робот сам проходит». Карта сайта и так в
+     robots.txt; IndexNow — сигнал без кабинета Вебмастера. После выкатки
+     (новая сборка страниц) и через PING_DELAY после последней правки в
+     панели все адреса сайта уходят Яндексу и в сеть IndexNow, десять правок
+     подряд — один сигнал. Ключ заводится сам (seo.indexnow), сайт отдаёт его
+     файлом /<ключ>.txt. Google пингов не принимает: он читает карту сайта. */
+  const INDEXNOW = [["Яндекс", "https://yandex.com/indexnow"], ["Bing и другие (IndexNow)", "https://api.indexnow.org/indexnow"]];
+  const said = (st) => (st === 200 || st === 202 ? "принял" : st === 403 ? "не нашёл ключ на сайте" : st === 422 ? "адрес не этого сайта" : st === 429 ? "просит реже" : st ? `ответ ${st}` : "не ответил");
+  const seoPing = (() => {
+    let timer = null, urls = new Set();
+    const key = () => {
+      let k = getS("seo.indexnow");
+      if (!/^[a-f0-9]{32}$/.test(k)) { k = randomBytes(16).toString("hex"); setS("seo.indexnow", k); }
+      return k;
+    };
+    async function flush() {
+      if (timer) { clearTimeout(timer); timer = null; }
+      const list = [...urls].slice(0, 10000);
+      urls = new Set();
+      if (!list.length || !/^https:\/\/[^/]+$/.test(publicUrl)) return null;
+      const k = key();
+      const body = JSON.stringify({ host: new URL(publicUrl).host, key: k, keyLocation: `${publicUrl}/${k}.txt`, urlList: list.map((p) => publicUrl + p) });
+      const res = [];
+      for (const [name, url] of INDEXNOW) {
+        let status = 0;
+        try { status = (await fetchImpl(url, { method: "POST", headers: { "Content-Type": "application/json; charset=utf-8" }, body, signal: AbortSignal.timeout(15000) })).status; } catch { /* не ответил */ }
+        res.push({ name, status, ok: status === 200 || status === 202, text: said(status) });
+      }
+      const out = { at: now(), urls: list.length, res };
+      setS("seo.ping", JSON.stringify(out));
+      note("сайт", `Сообщили поисковикам о страницах сайта (${list.length}): ${res.map((r) => `${r.name} — ${r.text}`).join(", ")}`);
+      return out;
+    }
+    return {
+      key,
+      flush,
+      pending: () => !!timer,
+      soon(paths, delay = PING_DELAY_MS) {
+        for (const p of paths) urls.add(p);
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => { flush().catch((e) => console.error("сигнал поисковикам не ушёл:", e.message)); }, delay);
+        timer.unref?.();
+      },
+      /* Новая сборка страниц (выкатка) — один сигнал на сборку. */
+      deployed(stamp, paths) {
+        if (!stamp || getS("seo.build") === String(stamp)) return false;
+        setS("seo.build", String(stamp));
+        this.soon(paths, 60_000);
+        return true;
+      },
+      last() { try { return JSON.parse(getS("seo.ping") || "null"); } catch { return null; } },
+    };
+  })();
 
   /* ── Сотрудники и вход ──────────────────────────────────────────── */
   const users = {
@@ -835,7 +895,7 @@ export function makeCore({ db, secret, publicUrl = "", fetchImpl = fetch, now = 
   return {
     botName: () => getS("tg.bot"), aud, users, auth, connect, settingsView, leads, faq, products, hero, news, seo, contacts, ir, summary, log, live, seoFor, site, botProfile, catTr,
     hook, tgSecret: () => getS("tg.secret"), counters: () => ({ metrika: getS("seo.metrika"), yandex: getS("seo.yandex"), google: getS("seo.google") }),
-    version: () => version, leadText,
+    version: () => version, leadText, seoPing, modified: () => Number(getS("seo.modified")) || 0,
     cards: makeCards({ db, note, now, publicUrl }),
   };
 }

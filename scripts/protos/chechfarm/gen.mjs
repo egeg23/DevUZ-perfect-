@@ -13,6 +13,7 @@ import { CATALOG, AREAS as AREA_KEYS } from "./app/lib/catalog.mjs";
 import { PACK_LANGS } from "./app/lib/catalog-tr.mjs";
 import { HERO_SLOTS, heroStyle } from "./app/lib/hero.mjs";
 import { CERTS, CERT_DIR } from "./app/lib/certs.mjs";
+import { DISTRIBUTORS, CHAINS } from "./app/lib/distributors.mjs";
 
 /*
  * Макет корпоративного сайта CZECHFARM (фармацевтическая компания) по ТЗ
@@ -339,13 +340,6 @@ function certsBlock(l) {
 <ul class="rc-list mv mv-up">${CERTS.map((c) => `<li><a href="${CERT_DIR}/${c.file}.pdf" target="_blank" rel="noopener">${ICON.info}<span><b>${nm(c)}</b><i>PDF</i></span></a></li>`).join("")}</ul></div></section>`;
 }
 
-/* Оптовики и аптечные сети, через которых препараты доходят до аптек
-   (компания в общем чате: «можно вообще вывести на сайт „работаем с
-   крупными оптовиками как GRAND PHARM TRADE, MEROS PHARM и др.“»; владелец,
-   28.11.2026: «просили добавить новых партнеров, сделай»). Логотипов не
-   прислали — названия плашками под логотипами партнёров. */
-const DISTRIBUTORS = ["GRAND PHARM TRADE", "MEROS PHARM", "YOUNG PHARM", "FARM LYUKS INVEST", "VERONA", "CITY PHARM", "MEMORY PHARM A.G", "GARMONIYA FARM", "BIOTEK FARM", "AZZAM FARM", "PHARMA COSMOS", "BEK BARAKA SAMARQAND", "AKMALBEK PHARM", "PHARM GATE GROUP", "PARADISE PHARM", "REFLEX PHARM", "BEST PHARM", "OXOTNIK FARM"];
-const CHAINS = [["Сеть аптек «7777»", "«7777» dorixonalar tarmog‘i", "7777 pharmacy chain"], ["Сеть аптек «Навбахор»", "«Navbahor» dorixonalar tarmog‘i", "Navbahor pharmacy chain"]];
 function distBlock(l) {
   const t = T(l);
   return `<div class="wrap pd"><div class="sec-h mv mv-up"><h3 class="h3">${t("Работаем с крупными оптовиками <b>и аптечными сетями</b>", "Yirik ulgurji kompaniyalar <b>va dorixona tarmoqlari</b> bilan ishlaymiz", "We work with major wholesalers <b>and pharmacy chains</b>")}</h3><p class="lead">${t("GRAND PHARM TRADE, MEROS PHARM и другие оптовые компании доводят наши препараты до аптек по всему Узбекистану.", "GRAND PHARM TRADE, MEROS PHARM va boshqa ulgurji kompaniyalar dori vositalarimizni butun O‘zbekiston dorixonalariga yetkazadi.", "GRAND PHARM TRADE, MEROS PHARM and other wholesalers bring our products to pharmacies across Uzbekistan.")}</p></div>
@@ -835,6 +829,9 @@ if (PROD) {
     mkdirSync(f.slice(0, f.lastIndexOf("/")), { recursive: true });
     writeFileSync(f, page(l, p));
   }
+  /* Для llms.txt (app/lib/agent.mjs): имена партнёров с логотипами — сервер
+     читает их отсюда, partners.json в образ не попадает. */
+  writeFileSync(SITE + "agent.json", JSON.stringify({ logos: LOGOS.map((x) => ({ name: x.name })) }));
   const miss = arMissing();
   if (miss.length) { writeFileSync(DIR + "ar-missing.json", JSON.stringify(miss, null, 1)); console.error(`CZECHFARM: нет арабского перевода у ${miss.length} строк — ar-missing.json`); process.exit(1); }
   if (existsSync(DIR + "ar-missing.json")) unlinkSync(DIR + "ar-missing.json");
