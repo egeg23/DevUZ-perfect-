@@ -1,0 +1,197 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+import { CALLHELPER_OFFER, CALLHELPER_OFFER_DATE } from "@/content/callhelper-offer";
+import { CALLHELPER_CABINET } from "@/content/callhelper-page";
+import { CALLHELPER_PRIVACY, CALLHELPER_PRIVACY_PATH } from "@/content/callhelper-privacy";
+import { handleApi, type ApiRequest, type ApiStore, type StoredCall } from "@/lib/callhelper/api";
+import { CALLHELPER_PAY_ON, PAY_MONTHS, extendPaidUntil, invoiceRub, parseInvoiceAsk, payPurpose, payStatusOf } from "@/lib/callhelper/billing";
+import { keyHash, newOrgKey, type Org } from "@/lib/callhelper/orgs";
+import { EXAMPLE_SCRIPT } from "@/lib/callhelper/script";
+import { CALLHELPER_TARIFFS } from "@/lib/callhelper/tariffs";
+
+/**
+ * Оплата тарифа CallHelper из кабинета через Platega — собрана, но выключена
+ * до одобрения Platega (владелец, 28.11.2026: «Давай»); правило пробного
+ * «итог только у первого звонка»; политика конфиденциальности сервиса и
+ * расширения.
+ */
+
+const read = (p: string) => readFileSync(p, "utf8");
+const NOW = new Date("2026-12-15T10:00:00Z");
+const KEY = newOrgKey();
+const PAY_ID = "33333333-3333-4333-8333-333333333333";
+
+function world(over: Partial<Org> = {}, billingOn = true) {
+  const org: Org = { id: "org-1", name: "Тест", plan: "trial", operators: 1, trialStartedAt: null, paidUntil: null, active: true, ...over };
+  const calls: StoredCall[] = [];
+  const asked: unknown[] = [];
+  const store: ApiStore = {
+    orgByKeyHash: async (hash) => (hash === keyHash(KEY) ? org : null),
+    usedSeconds: async () => 0,
+    startTrial: async () => {},
+    scripts: async () => [{ id: "s", name: "s", script: EXAMPLE_SCRIPT, updatedAt: NOW.toISOString() }],
+    saveScript: async () => null,
+    deleteScript: async () => false,
+    createCall: async (_o, c, now) => {
+      const call: StoredCall = { id: `22222222-2222-4222-8222-00000000000${calls.length + 1}`, scriptId: null, startedAt: now.toISOString(), endedAt: null, operator: c.operator, externalId: c.externalId, source: c.source, seconds: 0, summary: null };
+      calls.push(call);
+      return call;
+    },
+    call: async (_o, id) => calls.find((c) => c.id === id) ?? null,
+    activeCalls: async () => calls.filter((c) => !c.endedAt).length,
+    tick: async () => {},
+    endCall: async (_o, id, summary, now) => {
+      const call = calls.find((c) => c.id === id)!;
+      Object.assign(call, { endedAt: now.toISOString(), summary, seconds: summary.seconds });
+    },
+    calls: async () => [...calls].reverse(),
+    recognize: async () => ({ text: "" }),
+    suggest: async () => ({ hint: {} as never, phrase: "", source: "code" }),
+    limit: () => true,
+    billing: {
+      on: billingOn,
+      invoice: async (_org, ask) => {
+        asked.push(ask);
+        return { id: PAY_ID, url: "https://pay.example/x", amountRub: invoiceRub(ask) };
+      },
+      payment: async (orgId, id) => (orgId === org.id && id === PAY_ID ? { id, status: "paid", amountRub: 4900, paidUntil: "2027-01-15T20:59:59.000Z" } : null),
+    },
+  };
+  const ask = (method: string, path: string, body?: unknown, now = NOW) => {
+    const req: ApiRequest = {
+      method,
+      path: path.split("?")[0].split("/").filter(Boolean),
+      query: new URLSearchParams(path.split("?")[1] ?? ""),
+      auth: `Bearer ${KEY}`,
+      json: async () => body ?? {},
+      bytes: async () => new Uint8Array(32_000),
+    };
+    return handleApi(req, store, now);
+  };
+  return { org, calls, asked, ask };
+}
+
+test("оплата выключена до одобрения Platega", () => {
+  assert.equal(CALLHELPER_PAY_ON, false, "включать — только по слову владельца, что Platega одобрила");
+  const api = read("lib/callhelper/api-store.ts");
+  assert.match(api, /billing: \{ on: CALLHELPER_PAY_ON/);
+  const store = read("lib/callhelper/billing-store.ts");
+  assert.match(store, /if \(!CALLHELPER_PAY_ON\) return \{ error: "pay_off" \}/, "счёт не выставляется");
+  assert.match(store, /export async function checkCallhelperPayments[^{]*\{\s*if \(!CALLHELPER_PAY_ON\) return;/, "свип не ходит в Platega");
+  assert.match(read("app/api/reminders/sweep/route.ts"), /checkCallhelperPayments/);
+});
+
+test("заказ тарифа: только наши тарифы, места 1–500, срок из списка; сумма — цена × места × месяцы", () => {
+  assert.deepEqual(PAY_MONTHS, [1, 3, 6, 12]);
+  assert.deepEqual(parseInvoiceAsk({ plan: "start", operators: 3, months: 1 }), { plan: "start", operators: 3, months: 1 });
+  for (const bad of [{ plan: "trial", operators: 1, months: 1 }, { plan: "start", operators: 0, months: 1 }, { plan: "start", operators: 501, months: 1 }, { plan: "start", operators: 1.5, months: 1 }, { plan: "work", operators: 1, months: 2 }, null, "x"]) {
+    assert.equal(parseInvoiceAsk(bad), null, JSON.stringify(bad));
+  }
+  const start = CALLHELPER_TARIFFS.find((t) => t.key === "start")!.rub;
+  const work = CALLHELPER_TARIFFS.find((t) => t.key === "work")!.rub;
+  assert.equal(invoiceRub({ plan: "start", operators: 3, months: 1 }), start * 3);
+  assert.equal(invoiceRub({ plan: "work", operators: 2, months: 12 }), work * 24);
+  assert.equal(payPurpose({ plan: "start", operators: 1, months: 1 }), "DevUz CallHelper, тариф «Старт», 1 место, 1 мес.");
+  assert.equal(payPurpose({ plan: "work", operators: 5, months: 3 }), "DevUz CallHelper, тариф «Рабочий», 5 мест, 3 мес.");
+  assert.equal(payPurpose({ plan: "work", operators: 22, months: 3 }), "DevUz CallHelper, тариф «Рабочий», 22 места, 3 мес.");
+});
+
+test("оплаченный срок: прибавляется к ещё действующему, иначе от сегодня, конец дня по Москве", () => {
+  assert.equal(extendPaidUntil(null, NOW, 1), "2027-01-15T20:59:59.000Z");
+  assert.equal(extendPaidUntil("2026-12-01T00:00:00Z", NOW, 1), "2027-01-15T20:59:59.000Z", "кончившийся срок — от сегодня");
+  assert.equal(extendPaidUntil("2027-01-20T20:59:59.000Z", NOW, 3), "2027-04-20T20:59:59.000Z", "действующий — от его конца");
+  assert.equal(extendPaidUntil(null, new Date("2027-01-31T12:00:00Z"), 1), "2027-02-28T20:59:59.000Z", "31 января + месяц — конец февраля");
+  assert.equal(extendPaidUntil(null, new Date("2026-12-31T22:30:00Z"), 12), "2028-01-01T20:59:59.000Z", "день по Москве, не по UTC");
+});
+
+test("«оплачено» — только CONFIRMED от Platega", () => {
+  assert.equal(payStatusOf("CONFIRMED"), "paid");
+  assert.equal(payStatusOf("confirmed"), "paid");
+  assert.equal(payStatusOf("CANCELED"), "failed");
+  assert.equal(payStatusOf("CHARGEBACKED"), "failed");
+  assert.equal(payStatusOf("PENDING"), "pending");
+  assert.equal(payStatusOf(""), null);
+  assert.equal(payStatusOf(undefined), null);
+  const store = read("lib/callhelper/billing-store.ts");
+  assert.match(store, /\.update\(\{ status: "paid", paid_at: now\.toISOString\(\) \}\)\s*\.eq\("id", row\.id\)\s*\.eq\("status", "pending"\)/, "продление один раз: условным обновлением");
+  assert.match(store, /\.eq\("id", id\)\.eq\("org_id", orgId\)/, "чужой счёт не читается");
+});
+
+test("API оплаты: выключена — pay_off; включена — счёт и статус своего платежа", async () => {
+  const off = world({}, false);
+  assert.equal(((await off.ask("GET", "billing")).body as { on: boolean }).on, false);
+  assert.deepEqual((await off.ask("POST", "billing", { plan: "start", operators: 1, months: 1 })).body, { error: "pay_off" });
+  assert.equal((await off.ask("POST", "billing", { plan: "start", operators: 1, months: 1 })).status, 503);
+
+  const on = world({ trialStartedAt: "2026-12-01T00:00:00Z" });
+  const info = (await on.ask("GET", "billing")).body as { on: boolean; tariffs: { key: string }[]; months: number[] };
+  assert.equal(info.on, true);
+  assert.deepEqual(info.tariffs.map((t) => t.key), ["start", "work"]);
+  assert.equal((await on.ask("POST", "billing", { plan: "trial", operators: 1, months: 1 })).status, 400);
+  const made = await on.ask("POST", "billing", { plan: "work", operators: 2, months: 3 });
+  assert.equal(made.status, 201, "оплатить можно и с кончившимся пробным");
+  assert.equal((made.body as { payment: { amount_rub: number } }).payment.amount_rub, invoiceRub({ plan: "work", operators: 2, months: 3 }));
+  assert.deepEqual(on.asked, [{ plan: "work", operators: 2, months: 3 }]);
+  assert.equal(((await on.ask("GET", `billing/${PAY_ID}`)).body as { payment: { status: string } }).payment.status, "paid");
+  assert.equal((await on.ask("GET", "billing/44444444-4444-4444-8444-444444444444")).status, 404);
+  assert.equal((await on.ask("GET", "billing/abc")).status, 404);
+});
+
+test("пробный: итог показывается только у первого звонка, у платного — у всех", async () => {
+  const lines = [{ who: "client", text: "это дорого" }];
+  for (const plan of ["trial", "start"] as const) {
+    const w = world(plan === "start" ? { plan, operators: 1, paidUntil: "2027-01-01T00:00:00Z" } : {});
+    const ends = [];
+    for (let i = 0; i < 2; i += 1) {
+      const at = new Date(NOW.getTime() + i * 600_000);
+      await w.ask("POST", "calls", {}, at);
+      ends.push((await w.ask("POST", `calls/${w.calls[i].id}/end`, { lines }, new Date(at.getTime() + 60_000))).body as { call: { summary: unknown; summary_locked?: boolean } });
+    }
+    assert.ok(ends[0].call.summary, `${plan}: первый звонок с итогом`);
+    if (plan === "trial") {
+      assert.equal(ends[1].call.summary, null);
+      assert.equal(ends[1].call.summary_locked, true);
+      const list = (await w.ask("GET", "calls")).body as { calls: { id: string; summary: unknown; summary_locked?: boolean }[] };
+      assert.equal(list.calls.filter((c) => c.summary).length, 1);
+      assert.equal(list.calls.find((c) => c.id === w.calls[0].id)?.summary !== null, true);
+      assert.equal(w.calls[1].summary !== null, true, "итог хранится: откроется после оплаты");
+    } else {
+      assert.ok(ends[1].call.summary, "у платного итог у каждого звонка");
+      assert.equal(ends[1].call.summary_locked, undefined);
+    }
+  }
+  assert.match(read("components/callhelper/cabinet.tsx"), /summary_locked/);
+  assert.ok(CALLHELPER_CABINET.calls.locked.includes("платном тарифе"));
+});
+
+test("оферта: правило итога на пробном, порядок оплаты — только с включённой оплатой и новой редакцией", () => {
+  const all = CALLHELPER_OFFER.sections.flatMap((s) => s.items).join("\n");
+  assert.match(all, /итог звонка показывается только у первого звонка/);
+  if (CALLHELPER_PAY_ON) {
+    assert.notEqual(CALLHELPER_OFFER_DATE, "28.11.2026", "включили оплату — новая дата редакции оферты");
+    assert.match(all, /Platega/);
+  } else {
+    assert.doesNotMatch(all, /Platega/);
+    assert.match(all, /публикуется в этой оферте к началу продаж/);
+  }
+});
+
+test("политика конфиденциальности: что собирает расширение, кому уходит, без длинных тире и без имени поставщика ИИ", () => {
+  const text = [CALLHELPER_PRIVACY.title, CALLHELPER_PRIVACY.lead, ...CALLHELPER_PRIVACY.sections.flatMap((s) => [s.title, ...s.items])].join("\n");
+  for (const must of ["Звук вкладки", "микрофона", "chrome.storage", "Яндекс SpeechKit", "в России", "поставщику технологии ИИ (США)", "Limited Use", "не хранится", "152-ФЗ"]) {
+    assert.ok(text.includes(must), must);
+  }
+  assert.doesNotMatch(text, /[—–]/, "длинных тире нет");
+  assert.doesNotMatch(text, /anthropic|claude|антропик|клод/i, "поставщик ИИ по имени не называется");
+  assert.equal(CALLHELPER_PAY_ON ? /Platega/.test(text) : !/Platega/.test(text), true, "раздел об оплате — вместе с оплатой");
+  const titles = CALLHELPER_PRIVACY.sections.map((s) => Number.parseInt(s.title, 10));
+  assert.deepEqual(titles, titles.map((_, i) => i + 1), "разделы по порядку");
+
+  assert.ok(read(`app/[locale]/${CALLHELPER_PRIVACY_PATH}/page.tsx`).includes("INVOICE_RU_PAYEE"), "исполнитель из хранилища");
+  for (const file of ["app/sitemap.ts", "lib/agent/markdown.ts", "app/[locale]/callhelper/page.tsx", "app/[locale]/callhelper/offer/page.tsx", "app/[locale]/callhelper/extension/page.tsx"]) {
+    assert.match(read(file), /CALLHELPER_PRIVACY_PATH/, file);
+  }
+  assert.match(read("components/callhelper/signup.tsx"), /privacyHref/, "согласие при регистрации — со ссылкой на политику");
+});

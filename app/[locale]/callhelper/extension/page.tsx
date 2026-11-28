@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 
 import { Container } from "@/components/ui/container";
 import { CALLHELPER_API_PATH } from "@/content/callhelper-api";
+import { CALLHELPER_PRIVACY_PATH } from "@/content/callhelper-privacy";
 import { CALLHELPER_EXT as E, CALLHELPER_EXT_PATH, CALLHELPER_EXT_ZIP } from "@/content/callhelper-extension";
 import { isLocale } from "@/lib/i18n";
 import { buildMetadata } from "@/lib/seo";
@@ -85,6 +86,10 @@ export default async function CallHelperExtensionPage({ params }: { params: Prom
           Подключаете суфлёр к своей телефонии или CRM?{" "}
           <Link href={`/ru/${CALLHELPER_API_PATH}`} className="text-green underline-offset-4 hover:underline">
             Описание API
+          </Link>
+          . Какие данные собирает расширение:{" "}
+          <Link href={`/ru/${CALLHELPER_PRIVACY_PATH}`} className="text-green underline-offset-4 hover:underline">
+            политика конфиденциальности
           </Link>
           .
         </p>

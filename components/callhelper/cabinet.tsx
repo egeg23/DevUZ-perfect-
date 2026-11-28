@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import { CALLHELPER_CABINET as T } from "@/content/callhelper-page";
+import { company } from "@/content/company";
 
 /**
  * Кабинет колл-центра DevUz CallHelper: вход по ключу, остаток минут,
@@ -18,7 +19,9 @@ const STORE = "ch-cabinet-key";
 type Form = { product: string; goal: string; stages: string; objections: string; must: string; banned: string };
 type Script = { id: string; name: string; form: Form };
 type Summary = { seconds: number; stages: { name: string; done: boolean }[]; stagesDone: number; objections: string[]; banned: string[]; recordNotice: boolean };
-type Call = { id: string; operator: string | null; started_at: string; ended_at: string | null; seconds: number | null; summary: Summary | null };
+type Call = { id: string; operator: string | null; started_at: string; ended_at: string | null; seconds: number | null; summary: Summary | null; summary_locked?: boolean };
+type Billing = { on: boolean; plan: string; operators: number; paid_until: string | null; tariffs: { key: string; name: string; rub: number; minutes: number }[]; months: number[]; over_rub: number };
+type PayState = { id: string; status: keyof typeof T.pay.status };
 type Me = {
   org: { name: string; plan: keyof typeof T.access.plan; operators: number };
   access: { ok: true; minutes_left: number | null; hours_left: number | null } | { ok: false; reason: string };
@@ -37,6 +40,17 @@ const cta = "box-cta rounded-full px-5 py-2.5 text-[0.9rem] font-semibold text-i
 
 const errorKey = (code: string | undefined): ErrorKey => (code && code in T.errors ? (code as ErrorKey) : "failed");
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
+const rubs = (n: number) => `${n.toLocaleString("ru-RU")} ₽`;
+const day = (iso: string) => new Date(iso).toLocaleDateString("ru-RU", { timeZone: "Europe/Moscow" });
+/** Номер счёта из адреса возврата Platega: `?pay=<uuid>`. */
+const payFromUrl = () => {
+  try {
+    const id = new URLSearchParams(window.location.search).get("pay") ?? "";
+    return /^[0-9a-f-]{36}$/i.test(id) ? id : "";
+  } catch {
+    return "";
+  }
+};
 const when = (iso: string) => new Date(iso).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 export function CallHelperCabinet({ productHref }: { productHref: string }) {
@@ -47,6 +61,9 @@ export function CallHelperCabinet({ productHref }: { productHref: string }) {
   const [error, setError] = useState<ErrorKey | null>(null);
   const [busy, setBusy] = useState(false);
   const [edit, setEdit] = useState<{ id: string | null; name: string; form: Form } | null>(null);
+  const [billing, setBilling] = useState<Billing | null>(null);
+  const [pick, setPick] = useState<{ plan: string; operators: number; months: number } | null>(null);
+  const [pay, setPay] = useState<PayState | null>(null);
 
   const api = useCallback(async (k: string, method: string, path: string, body?: unknown) => {
     const response = await fetch(API + path, {
@@ -69,6 +86,10 @@ export function CallHelperCabinet({ productHref }: { productHref: string }) {
         setScripts((s.scripts as Script[]) ?? []);
         setCalls((c.calls as Call[]) ?? []);
         setKey(k);
+        // Оплата — отдельно: её отказ не мешает работать со сценариями.
+        api(k, "GET", "/billing")
+          .then((b) => setBilling(b as unknown as Billing))
+          .catch(() => setBilling(null));
         try {
           sessionStorage.setItem(STORE, k);
         } catch {
@@ -94,6 +115,30 @@ export function CallHelperCabinet({ productHref }: { productHref: string }) {
     if (saved) void load(saved);
   }, [load]);
 
+  // Вернулись с оплаты: спрашиваем счёт, пока банк не ответил (до 3 минут).
+  useEffect(() => {
+    const id = payFromUrl();
+    if (!key || !id) return;
+    let stop = false;
+    let tries = 0;
+    const ask = async () => {
+      try {
+        const r = (await api(key, "GET", `/billing/${id}`)) as { payment?: { status: PayState["status"] } };
+        const status = r.payment?.status ?? "pending";
+        if (stop) return;
+        setPay({ id, status });
+        if (status === "paid") void load(key);
+        if (status === "pending" && ++tries < 36) setTimeout(ask, 5000);
+      } catch {
+        if (!stop) setPay(null);
+      }
+    };
+    void ask();
+    return () => {
+      stop = true;
+    };
+  }, [key, api, load]);
+
   function exit() {
     try {
       sessionStorage.removeItem(STORE);
@@ -105,6 +150,8 @@ export function CallHelperCabinet({ productHref }: { productHref: string }) {
     setScripts([]);
     setCalls([]);
     setEdit(null);
+    setBilling(null);
+    setPay(null);
   }
 
   async function act(run: () => Promise<unknown>) {
@@ -114,6 +161,20 @@ export function CallHelperCabinet({ productHref }: { productHref: string }) {
       await run();
       await load(key);
       setEdit(null);
+    } catch (e) {
+      setError(errorKey((e as Error).message));
+      setBusy(false);
+    }
+  }
+
+  async function startPay(choice: { plan: string; operators: number; months: number }) {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = (await api(key, "POST", "/billing", choice)) as { payment?: { url?: string } };
+      const url = r.payment?.url ?? "";
+      if (!/^https:\/\//.test(url)) throw new Error("pay_failed");
+      window.location.assign(url);
     } catch (e) {
       setError(errorKey((e as Error).message));
       setBusy(false);
@@ -194,7 +255,14 @@ export function CallHelperCabinet({ productHref }: { productHref: string }) {
           ))}
         </dl>
         {me.org.plan === "trial" && me.used_minutes === 0 && !calls.length ? <p className="mt-4 text-[0.88rem] text-white/55">{T.access.notStarted}</p> : null}
+        {billing?.paid_until && me.org.plan !== "trial" ? (
+          <p className="mt-4 text-[0.9rem] text-white/70">
+            {T.access.paidUntil}: <b className="text-white">{day(billing.paid_until)}</b>
+          </p>
+        ) : null}
       </section>
+
+      {billing ? <PaySection billing={billing} pick={pick} setPick={setPick} pay={pay} busy={busy} onPay={startPay} /> : null}
 
       <section>
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -312,6 +380,7 @@ export function CallHelperCabinet({ productHref }: { productHref: string }) {
                     <span className="text-white/55">{when(c.started_at)}</span>
                     <span>
                       <b className="text-white">{c.operator || "без имени"}</b>
+                      {c.summary_locked ? <span className="mt-1 block text-white/55">{T.calls.locked}</span> : null}
                       {s ? (
                         <>
                           <span className="mt-1 block">
@@ -322,7 +391,7 @@ export function CallHelperCabinet({ productHref }: { productHref: string }) {
                         </>
                       ) : null}
                     </span>
-                    <span className="font-mono text-white/70 md:text-right">{s ? mmss(s.seconds) : T.calls.live}</span>
+                    <span className="font-mono text-white/70 md:text-right">{s ? mmss(s.seconds) : c.ended_at ? mmss(c.seconds ?? 0) : T.calls.live}</span>
                   </li>
                 );
               })}
@@ -331,5 +400,102 @@ export function CallHelperCabinet({ productHref }: { productHref: string }) {
         )}
       </section>
     </div>
+  );
+}
+
+/** «Оплата тарифа»: выбор тарифа, мест и срока, сумма и переход на СБП Platega. */
+function PaySection({
+  billing,
+  pick,
+  setPick,
+  pay,
+  busy,
+  onPay,
+}: {
+  billing: Billing;
+  pick: { plan: string; operators: number; months: number } | null;
+  setPick: (p: { plan: string; operators: number; months: number }) => void;
+  pay: PayState | null;
+  busy: boolean;
+  onPay: (choice: { plan: string; operators: number; months: number }) => void;
+}) {
+  const chosen = pick ?? { plan: billing.plan === "work" ? "work" : "start", operators: Math.max(1, billing.operators), months: 1 };
+  const tariff = billing.tariffs.find((t) => t.key === chosen.plan) ?? billing.tariffs[0];
+  const total = tariff ? tariff.rub * chosen.operators * chosen.months : 0;
+  const stillPaid = billing.paid_until && Date.parse(billing.paid_until) > Date.now();
+  return (
+    <section className={card}>
+      <h2 className={h2}>{T.pay.title}</h2>
+      {pay ? (
+        <p role="status" className={`mt-3 text-[0.95rem] ${pay.status === "paid" ? "text-green" : pay.status === "failed" ? "text-[#ff9b8a]" : "text-white/75"}`}>
+          {T.pay.status[pay.status]}
+        </p>
+      ) : null}
+      {!billing.on ? (
+        <p className="mt-3 text-[0.95rem] leading-relaxed text-white/70">
+          {T.pay.off}{" "}
+          <a href={company.telegramUrl} className="text-green underline-offset-4 hover:underline">
+            {T.pay.write}
+          </a>
+        </p>
+      ) : (
+        <form
+          className="mt-4 grid gap-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            onPay(chosen);
+          }}
+        >
+          <fieldset className="grid gap-3 md:grid-cols-2">
+            <legend className="mb-2 text-[0.84rem] text-white/60">{T.pay.plan}</legend>
+            {billing.tariffs.map((t) => (
+              <label key={t.key} className={`cursor-pointer rounded-xl border p-4 ${chosen.plan === t.key ? "border-green/70 bg-green/10" : "border-line"}`}>
+                <input type="radio" name="plan" value={t.key} className="sr-only" checked={chosen.plan === t.key} onChange={() => setPick({ ...chosen, plan: t.key })} />
+                <b className="text-white">«{t.name}»</b>
+                <span className="mt-1 block text-[0.88rem] text-white/65">
+                  {rubs(t.rub)} {T.pay.perSeat}, {t.minutes.toLocaleString("ru-RU")} {T.pay.minutes}
+                </span>
+              </label>
+            ))}
+          </fieldset>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="grid gap-1.5 text-[0.84rem] text-white/60">
+              {T.pay.seats}
+              <input
+                className={field}
+                type="number"
+                min={1}
+                max={500}
+                required
+                value={chosen.operators}
+                onChange={(e) => setPick({ ...chosen, operators: Math.min(500, Math.max(1, Number.parseInt(e.target.value, 10) || 1)) })}
+              />
+            </label>
+            <label className="grid gap-1.5 text-[0.84rem] text-white/60">
+              {T.pay.months}
+              <select className={field} value={chosen.months} onChange={(e) => setPick({ ...chosen, months: Number(e.target.value) })}>
+                {billing.months.map((m) => (
+                  <option key={m} value={m}>
+                    {m} {T.pay.monthsShort}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <p className="text-[1.05rem] text-white">
+            {T.pay.total}: <b className="font-display text-[1.4rem]">{rubs(total)}</b>
+          </p>
+          <p className="text-[0.84rem] leading-relaxed text-white/55">
+            {stillPaid ? `${T.pay.extend} ` : ""}
+            {T.pay.over}: {rubs(billing.over_rub)}. {T.pay.note}
+          </p>
+          <div>
+            <button type="submit" disabled={busy} className={cta}>
+              {busy ? T.pay.going : T.pay.button}
+            </button>
+          </div>
+        </form>
+      )}
+    </section>
   );
 }

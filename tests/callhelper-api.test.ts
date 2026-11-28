@@ -17,6 +17,7 @@ import { EXAMPLE_SCRIPT } from "@/lib/callhelper/script";
 const NOW = new Date("2026-12-15T10:00:00Z");
 const KEY = newOrgKey();
 const SID = "11111111-1111-4111-8111-111111111111";
+const PAY = "33333333-3333-4333-8333-333333333333";
 
 function world(over: Partial<Org> = {}) {
   const org: Org = { id: "org-1", name: "Тест", plan: "trial", operators: 1, trialStartedAt: null, paidUntil: null, active: true, ...over };
@@ -72,6 +73,11 @@ function world(over: Partial<Org> = {}) {
     recognize: async () => ({ text: "а сколько это стоит" }),
     suggest: async (script, lines) => ({ hint: {} as never, phrase: `этапов ${script.stages.length}, реплик ${lines.length}`, source: "code" }),
     limit: () => !state.limited,
+    billing: {
+      on: true,
+      invoice: async () => ({ id: PAY, url: "https://pay.example/x", amountRub: 4900 }),
+      payment: async (_o, id) => (id === PAY ? { id, status: "pending", amountRub: 4900, paidUntil: null } : null),
+    },
   };
   const ask = (method: string, path: string, body?: unknown, opts: { key?: string | null; now?: Date; bytes?: Uint8Array } = {}) => {
     const [p, q = ""] = path.split("?");
@@ -225,8 +231,8 @@ test("описание API: каждый адрес со страницы ест
   await w.ask("POST", "calls", {});
   const callId = w.calls[0].id;
   for (const doc of CALLHELPER_API_DOCS) {
-    const id = doc.path.startsWith("/scripts") ? SID : callId;
-    const reply = await w.ask(doc.method, doc.path.replace("{id}", id).slice(1), { name: "x", script: EXAMPLE_SCRIPT, lines: [] });
+    const id = doc.path.startsWith("/scripts") ? SID : doc.path.startsWith("/billing") ? PAY : callId;
+    const reply = await w.ask(doc.method, doc.path.replace("{id}", id).slice(1), { name: "x", script: EXAMPLE_SCRIPT, lines: [], plan: "start", operators: 1, months: 1 });
     assert.notEqual(reply.status, 404, `${doc.method} ${doc.path}`);
     assert.doesNotMatch(doc.title + doc.what, /[—–]/, "без длинных тире");
   }
