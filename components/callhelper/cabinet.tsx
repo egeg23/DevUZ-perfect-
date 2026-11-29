@@ -184,7 +184,7 @@ export function CallHelperCabinet({ productHref, extensionHref }: { productHref:
   const locked = me.via === "key" && !me.login;
 
   return (
-    <div className="grid gap-6">
+    <div className="grid min-w-0 gap-6 [&>*]:min-w-0">
       <header className={`${card} flex flex-wrap items-center justify-between gap-4`}>
         <div className="flex items-center gap-4">
           <span className="grid h-12 w-12 place-items-center rounded-2xl bg-green/15 font-display text-[1.3rem] font-extrabold text-green">{me.org.name.slice(0, 1).toUpperCase()}</span>

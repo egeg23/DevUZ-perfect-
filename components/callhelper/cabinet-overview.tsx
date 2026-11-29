@@ -1,5 +1,8 @@
 "use client";
 
+import { useState } from "react";
+
+import { CabinetDay } from "@/components/callhelper/cabinet-day";
 import { card, day, h2, label, minutes, mmss, num, rubs, scoreTone, type StatsReply } from "@/components/callhelper/cabinet-kit";
 import { CALLHELPER_CABINET as T } from "@/content/callhelper-page";
 
@@ -10,12 +13,13 @@ import { CALLHELPER_CABINET as T } from "@/content/callhelper-page";
  */
 export function CabinetOverview({ data, days, setDays }: { data: StatsReply; days: number; setDays: (d: number) => void }) {
   const { stats: s, balance: b, locked } = data;
+  const [open, setOpen] = useState<string | null>(null);
   const plan = (T.access.plan as Record<string, string>)[b.plan] ?? b.plan;
   const share = b.minutes_included ? Math.min(1, b.minutes_used / b.minutes_included) : 0;
   const access = b.access === "ok" ? null : (T.overview.access as Record<string, string>)[b.access];
 
   return (
-    <div className="grid gap-6">
+    <div className="grid min-w-0 gap-6 [&>*]:min-w-0">
       {access ? (
         <p role="alert" className="rounded-2xl border border-[#ff9b8a]/40 bg-[#ff9b8a]/10 p-4 text-[0.95rem] text-[#ffc4b8]">
           {access}
@@ -115,9 +119,14 @@ export function CabinetOverview({ data, days, setDays }: { data: StatsReply; day
           ) : null}
 
           <section className={card}>
-            <p className={label}>{T.overview.chart}</p>
-            <Bars data={s.byDay} />
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <p className={label}>{T.overview.chart}</p>
+              <p className="text-[0.78rem] text-white/45">{T.day.hint}</p>
+            </div>
+            <Bars data={s.byDay} picked={open} onPick={(d) => setOpen(open === d ? null : d)} />
           </section>
+
+          {open ? <CabinetDay day={open} onClose={() => setOpen(null)} /> : null}
 
           {!locked ? (
             <div className="grid gap-4 lg:grid-cols-3">
@@ -166,8 +175,8 @@ function Ring({ share }: { share: number }) {
   );
 }
 
-/** Звонки по дням столбиками, подпись — каждый седьмой день. */
-function Bars({ data }: { data: { day: string; calls: number; seconds: number }[] }) {
+/** Звонки по дням столбиками, подпись — каждый седьмой день. Нажатие на день открывает его разбор. */
+function Bars({ data, picked, onPick }: { data: { day: string; calls: number; seconds: number }[]; picked: string | null; onPick: (day: string) => void }) {
   const max = Math.max(1, ...data.map((d) => d.calls));
   const w = 100 / Math.max(1, data.length);
   const step = data.length > 31 ? 14 : data.length > 7 ? 7 : 1;
@@ -177,9 +186,32 @@ function Bars({ data }: { data: { day: string; calls: number; seconds: number }[
         {data.map((d, i) => {
           const h = (d.calls / max) * 36;
           return (
-            <rect key={d.day} x={i * w + w * 0.15} y={40 - h} width={w * 0.7} height={Math.max(h, d.calls ? 0.8 : 0.25)} rx={0.6} fill={d.calls ? "var(--color-green, #3fd6c8)" : "rgb(255 255 255 / 0.12)"}>
+            <g
+              key={d.day}
+              role="button"
+              tabIndex={0}
+              aria-label={`${d.day.split("-").reverse().join(".")}: ${d.calls} зв.`}
+              aria-pressed={picked === d.day}
+              className="cursor-pointer outline-none"
+              onClick={() => onPick(d.day)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  onPick(d.day);
+                }
+              }}
+            >
+              <rect x={i * w} y={0} width={w} height={40} fill={picked === d.day ? "rgb(255 255 255 / 0.08)" : "transparent"} />
+              <rect
+                x={i * w + w * 0.15}
+                y={40 - h}
+                width={w * 0.7}
+                height={Math.max(h, d.calls ? 0.8 : 0.25)}
+                rx={0.6}
+                fill={picked === d.day ? "var(--color-gold)" : d.calls ? "var(--color-green, #3fd6c8)" : "rgb(255 255 255 / 0.12)"}
+              />
               <title>{`${d.day.split("-").reverse().join(".")}: ${d.calls} зв., ${Math.round(d.seconds / 60)} мин`}</title>
-            </rect>
+            </g>
           );
         })}
       </svg>

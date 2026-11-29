@@ -240,3 +240,44 @@ test("кабинет и страница: тексты без тире, вход
   const part = admin.slice(admin.indexOf("export async function resetOrgPasswordAction"));
   assert.match(part.slice(0, 200), /requireRole\("admin"\)/);
 });
+
+test("разбор дня: записались и отпали, воронка, советы оператору", async () => {
+  const { dayStats, lockedDay } = await import("@/lib/callhelper/stats");
+  const done = sum({ stagesDone: 3, stages: sum().stages.map((x) => ({ ...x, done: true })) });
+  const calls: StatCall[] = [
+    { startedAt: "2026-12-19T07:10:00Z", operator: "Анна", seconds: 200, summary: done },
+    { startedAt: "2026-12-19T07:40:00Z", operator: "Анна", seconds: 150, summary: { ...done, objections: ["Дорого"] } },
+    { startedAt: "2026-12-19T08:05:00Z", operator: "Игорь", seconds: 90, summary: sum({ recordNotice: false, banned: ["гарантируем"], objections: ["Дорого"] }) },
+    { startedAt: "2026-12-19T08:30:00Z", operator: "Игорь", seconds: 60, summary: sum({ objections: ["Дорого"] }) },
+    { startedAt: "2026-12-18T08:30:00Z", operator: "Игорь", seconds: 60, summary: sum() },
+  ];
+  const d = dayStats(calls, "2026-12-19");
+  assert.equal(d.calls, 4, "только звонки этого дня по Москве");
+  assert.equal(d.goal, 2);
+  assert.equal(d.dropped, 2);
+  assert.equal(d.goalRate, 50);
+  assert.deepEqual(d.funnel.map((f) => f.count), [4, 4, 2]);
+  assert.equal(d.byHour[10].calls, 2, "10:10 и 10:40 по Москве");
+  const dorogo = d.objections.find((o) => o.label === "Дорого")!;
+  assert.deepEqual([dorogo.count, dorogo.goal], [4, 2]);
+  const igor = d.operators.find((o) => o.name === "Игорь")!;
+  assert.equal(igor.goal, 0);
+  assert.deepEqual(igor.dropAt[0], { label: "Записать", count: 2 });
+  assert.ok(igor.advice.some((a) => a.includes("разговор записывается")));
+  assert.ok(igor.advice.some((a) => a.includes("«гарантируем»")));
+  assert.ok(igor.advice.some((a) => a.includes("«Дорого»")), "возражение, после которого не записываются");
+  const anna = d.operators.find((o) => o.name === "Анна")!;
+  assert.ok(anna.strengths.some((x) => x.includes("Записать")), "Анна лучше команды на этапе записи");
+  assert.equal(anna.best?.goal, true);
+  const l = lockedDay(d);
+  assert.equal(l.goal, 0);
+  assert.deepEqual(l.operators[0].advice, []);
+  assert.equal(l.calls, 4);
+
+  const w = world({ ...paid });
+  const r = await w.ask("GET", "stats/day?date=2026-12-19", null, "session");
+  assert.equal(r.status, 200);
+  assert.equal((await w.ask("GET", "stats/day?date=2027-02-01", null, "session")).status, 400, "будущий день");
+  assert.equal((await w.ask("GET", "stats/day?date=..%2F", null, "session")).status, 400);
+  assert.equal((await w.ask("GET", "stats/day?date=2026-12-19", null, "key")).status, 403);
+});

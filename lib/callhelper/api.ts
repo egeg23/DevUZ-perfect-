@@ -18,7 +18,7 @@ import { nicheScript } from "@/lib/callhelper/modes";
 import { NICHE_GROUPS, NICHES, nicheByKey, nicheKnown } from "@/lib/callhelper/niches";
 import { EXAMPLE_SCRIPT, cleanScript, formFromScript, scriptFromForm, scriptProblems, type CallScript, type ScriptForm } from "@/lib/callhelper/script";
 import { cleanLines, type Suggestion } from "@/lib/callhelper/suggest";
-import { STAT_DAYS, lockedStats, orgStats, type StatCall } from "@/lib/callhelper/stats";
+import { STAT_DAYS, dayStats, lockedDay, lockedStats, orgStats, type StatCall } from "@/lib/callhelper/stats";
 import { CALLHELPER_OVER_RUB, CALLHELPER_TARIFFS } from "@/lib/callhelper/tariffs";
 import { TRIAL } from "@/lib/callhelper/trial";
 
@@ -208,6 +208,17 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
         price_rub: tariff ? tariff.rub * seatsOf(org) : null,
       },
     });
+  }
+
+  // Развёрнутый день графика: `GET /stats/day?date=ГГГГ-ММ-ДД` (день по Москве, не старше 90 дней).
+  if (route === "GET stats/:id" && id === "day") {
+    const date = req.query.get("date") ?? "";
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return fail(400, "bad_request");
+    const start = Date.parse(`${date}T00:00:00+03:00`);
+    if (!Number.isFinite(start) || start > now.getTime() || now.getTime() - start > 91 * 86400_000) return fail(400, "bad_request");
+    const calls = await store.account!.statCalls(org.id, new Date(start - 3600_000));
+    const day = dayStats(calls, date);
+    return ok({ day: org.plan === "trial" ? lockedDay(day) : day, locked: org.plan === "trial" });
   }
 
   if (route === "GET account") {
