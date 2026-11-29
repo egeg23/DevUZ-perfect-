@@ -18,9 +18,9 @@ import { nicheScript } from "@/lib/callhelper/modes";
 import { NICHE_GROUPS, NICHES, nicheByKey, nicheKnown } from "@/lib/callhelper/niches";
 import { EXAMPLE_SCRIPT, cleanScript, formFromScript, scriptFromForm, scriptProblems, type CallScript, type ScriptForm } from "@/lib/callhelper/script";
 import { cleanLines, type Suggestion } from "@/lib/callhelper/suggest";
-import { STAT_DAYS, dayStats, lockedDay, lockedStats, orgStats, type StatCall } from "@/lib/callhelper/stats";
+import { STAT_DAYS, dayStats, orgStats, trialOpen, type StatCall } from "@/lib/callhelper/stats";
 import { CALLHELPER_OVER_RUB, CALLHELPER_TARIFFS } from "@/lib/callhelper/tariffs";
-import { TRIAL } from "@/lib/callhelper/trial";
+import { TRIAL, TRIAL_LIMITS } from "@/lib/callhelper/trial";
 
 /**
  * DevUz CallHelper API v1 — разбор запроса без Next и без базы: всё, что
@@ -102,18 +102,19 @@ const text = (value: unknown, max: number) =>
   typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max) : "";
 
 /**
- * На пробном итог звонка — только у первого звонка с итогом (TRIAL_LIMITS,
- * владелец, 25.11.2026: «побуждала к покупке»). Итог считается и хранится
- * всегда, а показывается после оплаты тарифа.
+ * На пробном итог звонка — у первых `TRIAL_LIMITS.summaries` звонков с итогом
+ * (владелец, 29.11.2026: «на 5 звонках показывалось, а дальше подписку
+ * просил»). Итог считается и хранится всегда, остальные открываются после
+ * оплаты тарифа.
  */
-async function trialSummaryOwner(store: ApiStore, org: Org): Promise<string | null | undefined> {
+async function trialSummaryOwner(store: ApiStore, org: Org): Promise<Set<string> | undefined> {
   if (org.plan !== "trial") return undefined;
   const done = (await store.calls(org.id, null, 200)).filter((c) => c.summary);
   done.sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
-  return done[0]?.id ?? null;
+  return new Set(done.slice(0, TRIAL_LIMITS.summaries).map((c) => c.id));
 }
-const shownCall = (c: StoredCall, first: string | null | undefined): StoredCall & { summaryLocked?: true } =>
-  first === undefined || !c.summary || c.id === first ? c : { ...c, summary: null, summaryLocked: true };
+const shownCall = (c: StoredCall, open: Set<string> | undefined): StoredCall & { summaryLocked?: true } =>
+  open === undefined || !c.summary || open.has(c.id) ? c : { ...c, summary: null, summaryLocked: true };
 
 const scriptOut = (s: StoredScript) => ({ id: s.id, name: s.name, script: s.script, form: formFromScript(s.script), updated_at: s.updatedAt });
 const callOut = (c: StoredCall & { summaryLocked?: true }) => ({
@@ -185,15 +186,19 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
   if (route === "GET stats") {
     const asked = Number(req.query.get("days"));
     const days = (STAT_DAYS as readonly number[]).includes(asked) ? asked : 30;
-    const calls = await store.account!.statCalls(org.id, new Date(now.getTime() - 2 * days * 86400_000));
-    const stats = orgStats(calls, now, days);
+    const trial = org.plan === "trial";
+    // Пробный короткий: берём звонки с самого начала, чтобы «первые пять» были первыми.
+    const raw = await store.account!.statCalls(org.id, trial ? new Date(0) : new Date(now.getTime() - 2 * days * 86400_000));
+    const open = trial ? trialOpen(raw, TRIAL_LIMITS.summaries) : null;
+    const stats = orgStats(open ? open.calls : raw, now, days);
     const tariff = CALLHELPER_TARIFFS.find((t) => t.key === org.plan);
     const usedMin = Math.floor(used / 60);
     const included = org.plan === "trial" ? TRIAL.minutes : (tariff?.minutes ?? 0) * seatsOf(org);
     const over = org.plan === "trial" ? 0 : Math.max(0, usedMin - included);
     return ok({
-      stats: org.plan === "trial" ? lockedStats(stats) : stats,
-      locked: org.plan === "trial",
+      stats,
+      locked: Boolean(open?.hidden),
+      ...(open ? { trial: { open: TRIAL_LIMITS.summaries, shown: open.shown, hidden: open.hidden } } : {}),
       balance: {
         plan: org.plan,
         operators: seatsOf(org),
@@ -216,9 +221,11 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return fail(400, "bad_request");
     const start = Date.parse(`${date}T00:00:00+03:00`);
     if (!Number.isFinite(start) || start > now.getTime() || now.getTime() - start > 91 * 86400_000) return fail(400, "bad_request");
-    const calls = await store.account!.statCalls(org.id, new Date(start - 3600_000));
-    const day = dayStats(calls, date);
-    return ok({ day: org.plan === "trial" ? lockedDay(day) : day, locked: org.plan === "trial" });
+    const trial = org.plan === "trial";
+    const raw = await store.account!.statCalls(org.id, trial ? new Date(0) : new Date(start - 3600_000));
+    const day = dayStats(trial ? trialOpen(raw, TRIAL_LIMITS.summaries).calls : raw, date);
+    const hidden = day.list.filter((c) => c.locked).length;
+    return ok({ day, locked: hidden > 0, ...(trial ? { trial: { open: TRIAL_LIMITS.summaries, hidden } } : {}) });
   }
 
   if (route === "GET account") {

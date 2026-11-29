@@ -17,7 +17,7 @@ import {
 } from "@/lib/callhelper/account";
 import { handleApi, type ApiStore } from "@/lib/callhelper/api";
 import type { CallSummary, Org } from "@/lib/callhelper/orgs";
-import { callScore, lockedStats, orgStats, type StatCall } from "@/lib/callhelper/stats";
+import { callScore, orgStats, trialOpen, type StatCall } from "@/lib/callhelper/stats";
 
 /**
  * Личный кабинет CallHelper (владелец, 29.11.2026: «Давай сделаем личные
@@ -137,11 +137,15 @@ test("статистика: звонки, качество, ошибки по с
   assert.equal(m.calls, 5);
   assert.equal(m.withSummary, 4);
   assert.ok(m.operators.some((o) => o.name === "Без имени"));
-  // Пробный: числа звонков есть, разбора качества нет.
-  const l = lockedStats(s);
-  assert.equal(l.calls, 3);
-  assert.equal(l.score, null);
-  assert.deepEqual(l.operators[0].errors, []);
+  // Пробный: разбор у первых двух звонков с итогом, остальные считаются, но без итога.
+  const t = trialOpen(calls, 2);
+  assert.deepEqual([t.shown, t.hidden], [2, 2]);
+  const ts = orgStats(t.calls, NOW, 30);
+  assert.equal(ts.calls, 5, "звонки и минуты — все");
+  assert.equal(ts.withSummary, 2, "в качество — только открытые");
+  const first2 = [...calls].filter((c) => c.summary).sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt)).slice(0, 2);
+  assert.ok(t.calls.filter((c) => c.summary).every((c) => first2.includes(c)), "открыты самые ранние");
+  assert.ok(t.calls.filter((c) => c.locked).every((c) => c.summary === null), "у закрытых итога нет");
 });
 
 function world(org: Org, password = "Кофе-и-звонки-7") {
@@ -220,11 +224,12 @@ test("кабинет без пароля: ключом можно задать �
   assert.equal((await w.ask("GET", "stats", null, "key")).status, 403);
 });
 
-test("пробный: статистика без разбора качества", async () => {
+test("пробный: разбор первых пяти звонков в статистике, дальше счёт закрытых", async () => {
   const w = world({ ...paid, plan: "trial", trialStartedAt: "2026-12-19T09:00:00Z" });
-  const r = (await w.ask("GET", "stats", null, "session")).body as { locked: boolean; stats: { score: number | null; calls: number } };
-  assert.equal(r.locked, true);
-  assert.equal(r.stats.score, null);
+  const r = (await w.ask("GET", "stats", null, "session")).body as { locked: boolean; trial: { open: number; shown: number; hidden: number }; stats: { score: number | null; calls: number; withSummary: number } };
+  assert.deepEqual(r.trial, { open: 5, shown: r.stats.withSummary, hidden: 0 });
+  assert.equal(r.locked, false, "пока звонков с итогом не больше пяти, закрытого нет");
+  assert.ok(r.stats.score !== null, "разбор качества виден");
   assert.equal(r.stats.calls, 1);
 });
 
@@ -242,7 +247,7 @@ test("кабинет и страница: тексты без тире, вход
 });
 
 test("разбор дня: записались и отпали, воронка, советы оператору", async () => {
-  const { dayStats, lockedDay } = await import("@/lib/callhelper/stats");
+  const { dayStats } = await import("@/lib/callhelper/stats");
   const done = sum({ stagesDone: 3, stages: sum().stages.map((x) => ({ ...x, done: true })) });
   const calls: StatCall[] = [
     { startedAt: "2026-12-19T07:10:00Z", operator: "Анна", seconds: 200, summary: done },
@@ -269,10 +274,11 @@ test("разбор дня: записались и отпали, воронка,
   const anna = d.operators.find((o) => o.name === "Анна")!;
   assert.ok(anna.strengths.some((x) => x.includes("Записать")), "Анна лучше команды на этапе записи");
   assert.equal(anna.best?.goal, true);
-  const l = lockedDay(d);
-  assert.equal(l.goal, 0);
-  assert.deepEqual(l.operators[0].advice, []);
-  assert.equal(l.calls, 4);
+  const l = dayStats(trialOpen(calls, 1).calls, "2026-12-19");
+  assert.equal(l.calls, 4, "звонки дня — все");
+  assert.equal(l.withSummary, 0, "первый с итогом — 18-го, в этот день открытых нет");
+  assert.equal(l.list.filter((c) => c.locked).length, 4);
+  assert.ok(l.list.every((c) => c.score === null && !c.flags.length));
 
   const w = world({ ...paid });
   const r = await w.ask("GET", "stats/day?date=2026-12-19", null, "session");
@@ -282,15 +288,16 @@ test("разбор дня: записались и отпали, воронка,
   assert.equal((await w.ask("GET", "stats/day?date=2026-12-19", null, "key")).status, 403);
 });
 
-test("пробный: закрытые блоки — заглушкой с кнопкой в «Оплату», без чисел", () => {
+test("пробный: разбор первых пяти звонков, дальше подписка по пунктам", async () => {
+  const { TRIAL_LIMITS } = await import("@/lib/callhelper/trial");
+  assert.equal(TRIAL_LIMITS.summaries, 5);
   const kit = readFileSync("components/callhelper/cabinet-locked.tsx", "utf8");
   assert.match(kit, /UPGRADE_EVENT/);
-  assert.doesNotMatch(kit, /props\.(stats|day)|\.score|\.errors/);
   assert.match(readFileSync("components/callhelper/cabinet.tsx", "utf8"), /addEventListener\(UPGRADE_EVENT/);
   for (const f of ["cabinet-overview", "cabinet-team", "cabinet-day"]) {
-    assert.match(readFileSync(`components/callhelper/${f}.tsx`, "utf8"), /<LockedTeaser /, f);
+    assert.match(readFileSync(`components/callhelper/${f}.tsx`, "utf8"), /<TrialUpsell /, f);
   }
-  for (const t of [CALLHELPER_CABINET.lockedCta, ...Object.values(CALLHELPER_CABINET.lockedBlocks)]) {
-    assert.doesNotMatch(t, /—|–| - /);
-  }
+  const tr = CALLHELPER_CABINET.trial;
+  assert.ok(tr.points.length >= 4);
+  for (const t of [tr.progress, tr.hidden, tr.dayHidden, tr.lead, tr.cta, tr.callLocked, ...tr.points]) assert.doesNotMatch(t, /—|–| - /);
 });

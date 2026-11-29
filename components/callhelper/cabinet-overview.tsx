@@ -4,7 +4,7 @@ import { useState } from "react";
 
 import { CabinetDay } from "@/components/callhelper/cabinet-day";
 import { card, day, h2, label, minutes, mmss, num, rubs, scoreTone, type StatsReply } from "@/components/callhelper/cabinet-kit";
-import { LockedTeaser } from "@/components/callhelper/cabinet-locked";
+import { TrialUpsell } from "@/components/callhelper/cabinet-locked";
 import { CALLHELPER_CABINET as T } from "@/content/callhelper-page";
 
 /**
@@ -13,7 +13,7 @@ import { CALLHELPER_CABINET as T } from "@/content/callhelper-page";
  * Только `transform` и `opacity` в движении нет вовсе: экран рабочий.
  */
 export function CabinetOverview({ data, days, setDays }: { data: StatsReply; days: number; setDays: (d: number) => void }) {
-  const { stats: s, balance: b, locked } = data;
+  const { stats: s, balance: b } = data;
   const [open, setOpen] = useState<string | null>(null);
   const plan = (T.access.plan as Record<string, string>)[b.plan] ?? b.plan;
   const share = b.minutes_included ? Math.min(1, b.minutes_used / b.minutes_included) : 0;
@@ -108,7 +108,9 @@ export function CabinetOverview({ data, days, setDays }: { data: StatsReply; day
             />
           </div>
 
-          {locked ? <LockedTeaser title={T.lockedBlocks.qualityTitle} text={T.lockedBlocks.quality} rows={2} /> : (
+          {data.trial ? <TrialUpsell open={data.trial.open} shown={data.trial.shown} hidden={data.trial.hidden} /> : null}
+
+          {(
             <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
               <Kpi title={T.overview.stages} value={pct(s.stagesRate)} small />
               <Kpi title={T.overview.record} value={pct(s.recordRate)} tone={s.recordRate !== null && s.recordRate < 90 ? "text-[#ff9b8a]" : undefined} small />
@@ -127,9 +129,7 @@ export function CabinetOverview({ data, days, setDays }: { data: StatsReply; day
 
           {open ? <CabinetDay day={open} onClose={() => setOpen(null)} /> : null}
 
-          {locked ? (
-            <LockedTeaser title={`${T.overview.errors} · ${T.overview.objections} · ${T.overview.stuck}`} text={T.lockedBlocks.lists} />
-          ) : (
+          {(
             <div className="grid gap-4 lg:grid-cols-3">
               <ListCard title={T.overview.errors} rows={s.errors.map((e) => ({ label: e.kind === "stage" ? `${T.team.kind.stage}: ${e.label}` : e.kind === "record" ? e.label : `${T.team.kind[e.kind]}: ${e.label}`, count: e.count }))} tone="bad" />
               <ListCard title={T.overview.objections} rows={s.objections} />

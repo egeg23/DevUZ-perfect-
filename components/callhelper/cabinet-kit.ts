@@ -48,7 +48,7 @@ export type Balance = {
   over_rub: number;
   price_rub: number | null;
 };
-export type StatsReply = { stats: OrgStats; locked: boolean; balance: Balance };
+export type StatsReply = { stats: OrgStats; locked: boolean; balance: Balance; trial?: { open: number; shown: number; hidden: number } };
 export type Account = { login: string | null; company: string; inn: string | null; phone: string | null; owner_name: string | null; key_hint: string; via: "key" | "session" };
 export type Payment = { id: string; created_at: string; plan: string; operators: number; months: number; amount_rub: number; status: string; paid_until: string | null };
 export type Me = { org: { name: string; plan: keyof typeof T.access.plan; operators: number; paid_until: string | null }; login: string | null; via: "key" | "session"; limits: { scripts: number } };

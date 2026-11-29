@@ -10,7 +10,7 @@ import type { CallSummary } from "@/lib/callhelper/orgs";
  * сказал обязательное, не дошёл до этапа сценария.
  */
 
-export type StatCall = { startedAt: string; operator: string | null; seconds: number; summary: CallSummary | null };
+export type StatCall = { startedAt: string; operator: string | null; seconds: number; summary: CallSummary | null; locked?: boolean };
 
 export type ErrorKind = "record" | "banned" | "must" | "stage";
 export type StatError = { kind: ErrorKind; label: string; count: number };
@@ -185,23 +185,26 @@ export function orgStats(calls: readonly StatCall[], now: Date, days: number): O
 }
 
 /**
- * Пробный: число звонков и минут — да, разбор качества — после оплаты
- * (итог звонка на пробном виден только у первого, TRIAL_LIMITS).
+ * Пробный: полный разбор — у первых `open` звонков с итогом (владелец,
+ * 29.11.2026: «на 5 звонках показывалось, а дальше подписку просил…
+ * пусть увидят, что это работает»). У остальных итог убирается до счёта:
+ * звонок и минуты считаются, в качество, ошибки и воронку он не идёт,
+ * в списке дня — с замком. Порядок — по времени начала, с первого звонка.
  */
-export function lockedStats(s: OrgStats): OrgStats {
-  return {
-    ...s,
-    stagesRate: null,
-    recordRate: null,
-    bannedCalls: 0,
-    mustMissedCalls: 0,
-    score: null,
-    prev: { ...s.prev, score: null },
-    operators: s.operators.map((o) => ({ ...o, stagesRate: null, recordRate: null, bannedCalls: 0, objections: [], errors: [], score: null })),
-    objections: [],
-    errors: [],
-    stuck: [],
-  };
+export function trialOpen(calls: readonly StatCall[], open: number): { calls: StatCall[]; shown: number; hidden: number } {
+  const keep = new Set(
+    calls
+      .filter((c) => c.summary)
+      .sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt))
+      .slice(0, open),
+  );
+  let hidden = 0;
+  const out = calls.map((c) => {
+    if (!c.summary || keep.has(c)) return c;
+    hidden += 1;
+    return { ...c, summary: null, locked: true };
+  });
+  return { calls: out, shown: keep.size, hidden };
 }
 
 /**
@@ -223,6 +226,8 @@ export type DayCall = {
   stoppedAt: string | null;
   objections: string[];
   flags: string[];
+  /** Пробный: итог у звонка есть, но откроется после оплаты. */
+  locked?: boolean;
 };
 
 export type ObjectionOutcome = { label: string; count: number; goal: number };
@@ -289,6 +294,7 @@ function dayCall(c: StatCall): DayCall {
     stoppedAt: stop,
     objections: s?.objections ?? [],
     flags,
+    ...(c.locked ? { locked: true } : {}),
   };
 }
 
@@ -429,20 +435,3 @@ export function dayStats(all: readonly StatCall[], day: string): DayStats {
 }
 
 /** Пробный: только сколько звонков и минут, по часам; без разбора и итогов. */
-export function lockedDay(d: DayStats): DayStats {
-  return {
-    ...d,
-    score: null,
-    goal: 0,
-    dropped: 0,
-    goalRate: null,
-    recordRate: null,
-    bannedCalls: 0,
-    funnel: [],
-    byHour: d.byHour.map((h) => ({ ...h, goal: 0 })),
-    objections: [],
-    errors: [],
-    operators: d.operators.map((o) => ({ ...o, score: null, goal: 0, dropped: 0, goalRate: null, recordRate: null, dropAt: [], errors: [], objections: [], best: null, worst: null, advice: [], strengths: [] })),
-    list: d.list.map((c) => ({ ...c, score: null, goal: null, stoppedAt: null, objections: [], flags: [] })),
-  };
-}

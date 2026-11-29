@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { cabinetApi, card, h2, label, minutes, mmss, num, scoreTone } from "@/components/callhelper/cabinet-kit";
-import { LockedTeaser } from "@/components/callhelper/cabinet-locked";
+import { TrialUpsell } from "@/components/callhelper/cabinet-locked";
 import { CALLHELPER_CABINET as T } from "@/content/callhelper-page";
 import type { DayCall, DayOperator, DayStats } from "@/lib/callhelper/stats";
 
@@ -18,7 +18,7 @@ import type { DayCall, DayOperator, DayStats } from "@/lib/callhelper/stats";
  * получается, что поправить завтра, лучший и слабый звонок, возражения.
  */
 export function CabinetDay({ day, onClose }: { day: string; onClose: () => void }) {
-  const [data, setData] = useState<{ day: DayStats; locked: boolean } | null>(null);
+  const [data, setData] = useState<{ day: DayStats; trial?: { open: number; hidden: number } } | null>(null);
   const [failed, setFailed] = useState(false);
   const [view, setView] = useState<"leader" | "operators">("leader");
 
@@ -27,7 +27,7 @@ export function CabinetDay({ day, onClose }: { day: string; onClose: () => void 
     setData(null);
     setFailed(false);
     cabinetApi("GET", `/stats/day?date=${day}`).then(
-      (r) => !stop && setData(r as unknown as { day: DayStats; locked: boolean }),
+      (r) => !stop && setData(r as unknown as { day: DayStats; trial?: { open: number; hidden: number } }),
       () => !stop && setFailed(true),
     );
     return () => {
@@ -67,8 +67,8 @@ export function CabinetDay({ day, onClose }: { day: string; onClose: () => void 
       {data && !data.day.calls ? <p className="text-white/65">{T.day.empty}</p> : null}
       {data && data.day.calls ? (
         <>
-          {view === "leader" ? <Leader d={data.day} locked={data.locked} /> : <Operators d={data.day} locked={data.locked} />}
-          {data.locked ? <LockedTeaser title={T.lockedBlocks.dayTitle} text={view === "leader" ? T.lockedBlocks.dayLeader : T.lockedBlocks.dayOperator} /> : null}
+          {data.trial?.hidden ? <TrialUpsell open={data.trial.open} hidden={data.trial.hidden} day /> : null}
+          {view === "leader" ? <Leader d={data.day} /> : <Operators d={data.day} />}
         </>
       ) : null}
     </section>
@@ -88,7 +88,7 @@ function Stat({ title, value, tone, sub }: { title: string; value: string; tone?
   );
 }
 
-function Leader({ d, locked }: { d: DayStats; locked: boolean }) {
+function Leader({ d }: { d: DayStats }) {
   const judged = d.goal + d.dropped;
   const maxHour = Math.max(1, ...d.byHour.map((h) => h.calls));
   const hours = d.byHour.filter((h) => h.hour >= 7 && h.hour <= 22);
@@ -98,19 +98,19 @@ function Leader({ d, locked }: { d: DayStats; locked: boolean }) {
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <Stat title={T.day.calls} value={num(d.calls)} sub={`${mmss(d.avgSeconds)} в среднем`} />
         <Stat title={T.day.talk} value={num(minutes(d.seconds))} />
-        {!locked ? (
+        {(
           <>
             <Stat title={T.day.goal} value={num(d.goal)} tone="text-green" sub={judged ? `${d.goalRate}% звонков` : undefined} />
             <Stat title={T.day.dropped} value={num(d.dropped)} tone={d.dropped ? "text-gold" : undefined} />
             <Stat title={T.day.score} value={d.score === null ? "·" : String(d.score)} tone={scoreTone(d.score)} />
             <Stat title={T.day.record} value={pct(d.recordRate)} tone={d.recordRate !== null && d.recordRate < 90 ? "text-[#ff9b8a]" : undefined} />
           </>
-        ) : null}
+        )}
       </div>
-      {!locked ? <p className="-mt-2 text-[0.78rem] text-white/45">{T.day.goalHint}</p> : null}
+      <p className="-mt-2 text-[0.78rem] text-white/45">{T.day.goalHint}</p>
 
       <div className="grid gap-5 lg:grid-cols-2 [&>*]:min-w-0">
-        {!locked && d.funnel.length ? (
+        {d.funnel.length ? (
           <div>
             <p className={label}>{T.day.funnel}</p>
             <p className="mt-1 text-[0.78rem] text-white/45">{T.day.funnelHint}</p>
@@ -139,17 +139,17 @@ function Leader({ d, locked }: { d: DayStats; locked: boolean }) {
             {hours.map((h) => (
               <div key={h.hour} className="flex flex-1 flex-col items-center gap-1" title={`${h.hour}:00 · ${h.calls} зв., ${T.day.hoursGoal} ${h.goal}`}>
                 <div className="relative w-full rounded-t bg-white/15" style={{ height: `${(h.calls / maxHour) * 100}px` }}>
-                  {!locked && h.goal ? <div className="absolute bottom-0 w-full rounded-t bg-green/80" style={{ height: `${(h.goal / maxHour) * 100}px` }} /> : null}
+                  {h.goal ? <div className="absolute bottom-0 w-full rounded-t bg-green/80" style={{ height: `${(h.goal / maxHour) * 100}px` }} /> : null}
                 </div>
                 <span className="text-[0.62rem] text-white/40">{h.hour}</span>
               </div>
             ))}
           </div>
-          {!locked ? (
+          {(
             <p className="mt-2 flex items-center gap-2 text-[0.75rem] text-white/50">
               <span className="inline-block h-2 w-3 rounded bg-white/15" /> {T.day.calls.toLowerCase()} <span className="inline-block h-2 w-3 rounded bg-green/80" /> {T.day.hoursGoal}
             </p>
-          ) : null}
+          )}
         </div>
       </div>
 
@@ -174,9 +174,9 @@ function Leader({ d, locked }: { d: DayStats; locked: boolean }) {
                   <td className="py-2 pr-3 text-white/85">
                     {o.calls} <span className="text-white/45">· {mmss(o.avgSeconds)}</span>
                   </td>
-                  <td className="py-2 pr-3 text-green">{locked ? "·" : `${o.goal} (${pct(o.goalRate)})`}</td>
+                  <td className="py-2 pr-3 text-green">{`${o.goal} (${pct(o.goalRate)})`}</td>
                   <td className="py-2 pr-3 text-white/85">
-                    {locked ? "·" : o.dropped}
+                    {o.dropped}
                     {o.dropAt[0] ? (
                       <span className="block text-[0.78rem] text-gold">
                         {T.day.stoppedMost} «{o.dropAt[0].label}»
@@ -192,7 +192,7 @@ function Leader({ d, locked }: { d: DayStats; locked: boolean }) {
         </div>
       </div>
 
-      {!locked && d.objections.length ? (
+      {d.objections.length ? (
         <div>
           <p className={label}>{T.day.objections}</p>
           <ul className="mt-3 grid gap-2 sm:grid-cols-2">
@@ -228,7 +228,8 @@ function CallRow({ c }: { c: DayCall }) {
       <span className="text-white/50">{time(c.at)}</span>
       <b className="text-white">{c.operator}</b>
       <span>
-        {c.goal === true ? <span className="text-green">{T.day.result.goal}</span> : c.goal === false ? <span className="text-gold">{T.day.result.dropped} «{c.stoppedAt}»</span> : <span className="text-white/45">{T.day.result.none}</span>}
+        {c.locked ? <span className="text-white/55">🔒 {T.trial.callLocked}</span> : null}
+        {c.locked ? null : c.goal === true ? <span className="text-green">{T.day.result.goal}</span> : c.goal === false ? <span className="text-gold">{T.day.result.dropped} «{c.stoppedAt}»</span> : <span className="text-white/45">{T.day.result.none}</span>}
         {c.objections.length ? <span className="text-white/55"> · {c.objections.join(", ")}</span> : null}
         {c.flags.length ? <span className="block text-[0.8rem] text-[#ffb59f]">{c.flags.join(" · ")}</span> : null}
       </span>
@@ -240,17 +241,17 @@ function CallRow({ c }: { c: DayCall }) {
   );
 }
 
-function Operators({ d, locked }: { d: DayStats; locked: boolean }) {
+function Operators({ d }: { d: DayStats }) {
   return (
     <ul className="grid gap-4 lg:grid-cols-2">
       {d.operators.map((o) => (
-        <OperatorCard key={o.name} o={o} locked={locked} />
+        <OperatorCard key={o.name} o={o} />
       ))}
     </ul>
   );
 }
 
-function OperatorCard({ o, locked }: { o: DayOperator; locked: boolean }) {
+function OperatorCard({ o }: { o: DayOperator }) {
   const judged = o.goal + o.dropped;
   return (
     <li className="grid content-start gap-4 rounded-2xl border border-line bg-ink/40 p-4">
@@ -263,10 +264,10 @@ function OperatorCard({ o, locked }: { o: DayOperator; locked: boolean }) {
       </div>
       <div className="grid grid-cols-3 gap-2">
         <Stat title={T.day.calls} value={String(o.calls)} sub={`${minutes(o.seconds)} мин`} />
-        <Stat title={T.day.goal} value={locked ? "·" : String(o.goal)} tone="text-green" sub={!locked && judged ? `из ${judged}` : undefined} />
-        <Stat title={T.day.dropped} value={locked ? "·" : String(o.dropped)} tone={o.dropped ? "text-gold" : undefined} />
+        <Stat title={T.day.goal} value={String(o.goal)} tone="text-green" sub={judged ? `из ${judged}` : undefined} />
+        <Stat title={T.day.dropped} value={String(o.dropped)} tone={o.dropped ? "text-gold" : undefined} />
       </div>
-      {!locked ? (
+      {(
         <>
           {o.strengths.length ? (
             <div>
@@ -315,7 +316,7 @@ function OperatorCard({ o, locked }: { o: DayOperator; locked: boolean }) {
             </div>
           ) : null}
         </>
-      ) : null}
+      )}
     </li>
   );
 }

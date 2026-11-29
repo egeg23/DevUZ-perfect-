@@ -3,7 +3,7 @@
 import { useState } from "react";
 
 import { card, h2, minutes, mmss, num, scoreTone, type StatsReply } from "@/components/callhelper/cabinet-kit";
-import { LockedTeaser } from "@/components/callhelper/cabinet-locked";
+import { TrialUpsell } from "@/components/callhelper/cabinet-locked";
 import { CALLHELPER_CABINET as T } from "@/content/callhelper-page";
 
 /**
@@ -13,14 +13,14 @@ import { CALLHELPER_CABINET as T } from "@/content/callhelper-page";
  */
 export function CabinetTeam({ data }: { data: StatsReply }) {
   const [open, setOpen] = useState<string | null>(null);
-  const { stats, locked } = data;
+  const { stats } = data;
   return (
     <section className="grid gap-4">
       <div>
         <h2 className={h2}>{T.team.title}</h2>
         <p className="mt-1 text-[0.9rem] text-white/60">{T.team.lead}</p>
       </div>
-      {locked ? <p className={`${card} text-[0.95rem] text-white/70`}>{T.overview.locked}</p> : null}
+      {data.trial ? <TrialUpsell open={data.trial.open} shown={data.trial.shown} hidden={data.trial.hidden} /> : null}
       {!stats.operators.length ? (
         <p className={`${card} text-[0.95rem] text-white/70`}>{T.team.empty}</p>
       ) : (
@@ -44,12 +44,7 @@ export function CabinetTeam({ data }: { data: StatsReply }) {
                     <Cell title={T.team.score} value={o.score === null ? "·" : String(o.score)} tone={scoreTone(o.score)} />
                   </span>
                 </button>
-                {isOpen && locked ? (
-                  <div className="mt-4">
-                    <LockedTeaser title={o.name} text={T.lockedBlocks.person} rows={2} />
-                  </div>
-                ) : null}
-                {isOpen && !locked ? (
+                {isOpen ? (
                   <div className="mt-4 grid gap-4 border-t border-line pt-4 md:grid-cols-3">
                     <div className="grid grid-cols-2 gap-3">
                       <Cell title={T.team.stages} value={o.stagesRate === null ? "·" : `${o.stagesRate}%`} />

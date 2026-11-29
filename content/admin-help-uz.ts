@@ -1078,6 +1078,7 @@ export const uz: HelpCopy = {
           body: [
             "Har bir koll-markazning saytda shaxsiy kabineti bor: qo‘ng‘iroqlar statistikasi, operatorlar xatolari, daqiqalar, to‘lov, ssenariylar va kalit. Kirish rahbarning pochtasi va paroli bilan. Tarifni xizmat sahifasida sotib olgan mijoz kabinetni to‘lovdan keyin darhol o‘zi oladi. Kalitni siz yoki bot bergan bo‘lsa, avval kalit bilan kiradi va pochta hamda parolni o‘zi belgilaydi. Shundan keyin kalit faqat kengaytma va API uchun ishlaydi, statistika va pulni faqat rahbar ko‘radi.",
             "«Koll-markazlar va kalitlar» jadvalida nom ostida «Kabinet» ko‘rinadi: kirish pochtasi yoki «kabinet parolsiz». Mijoz parolni unutib, bizga yozsa, «Parolni tiklash» tugmasini bosing: yangi parol jadval ustida bir marta ko‘rinadi, mijoz kabinetdan chiqariladi va u parolni kabinet sozlamalarida almashtiradi. Parolning o‘zi bizda saqlanmaydi, faqat izi, shuning uchun eskisini ko‘rib bo‘lmaydi.",
+            "Sinov tarifida kabinet birinchi beshta qo‘ng‘iroqning to‘liq tahlilini ko‘rsatadi: sifat, xatolar, kim yozildi va kim tushib qoldi, operatorlarga maslahatlar. Beshinchidan keyingi qo‘ng‘iroqlar son va daqiqalarda hisoblanadi, lekin tahlili qulf ostida, statistika ustida esa nechta qo‘ng‘iroq tahlilni kutayotgani, obuna nimani ochishi va to‘lovga o‘tish tugmasi yozilgan. Shunday qilib mijoz tahlil ishlashini ko‘radi va nima uchun to‘lashini tushunadi.",
           ],
         },
         {
