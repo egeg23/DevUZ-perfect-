@@ -9,6 +9,7 @@ import { CALLHELPER_API_PATH } from "@/content/callhelper-api";
 import { CALLHELPER_EXT_PATH } from "@/content/callhelper-extension";
 import { CALLHELPER_CABINET_PATH, CALLHELPER_OFFER_PATH, CALLHELPER_PAGE as P, CALLHELPER_PAGE_PATH } from "@/content/callhelper-page";
 import { CALLHELPER_PRIVACY_PATH } from "@/content/callhelper-privacy";
+import { NICHE_GROUPS, NICHES } from "@/lib/callhelper/niches";
 import { signupOpen } from "@/lib/callhelper/signup-store";
 import { CALLHELPER_OVER_RUB, CALLHELPER_TARIFFS, CALLHELPER_TRIAL, launchText } from "@/lib/callhelper/tariffs";
 import { isLocale } from "@/lib/i18n";
@@ -105,6 +106,32 @@ export default async function CallHelperProductPage({ params }: { params: Promis
                 </li>
               ))}
             </ul>
+          </div>
+        </section>
+
+        <section>
+          <h2 className={h2}>{P.niches.title}</h2>
+          <p className="mt-4 max-w-3xl text-[1rem] leading-relaxed text-white/80">{P.niches.lead}</p>
+          <div className="mt-6 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {Object.entries(NICHE_GROUPS).map(([group, label]) => (
+              <div key={group} className="rounded-2xl border border-line bg-surface/60 p-5">
+                <p className="text-[0.82rem] uppercase tracking-[0.18em] text-green">{label}</p>
+                <ul className="mt-3 grid gap-1.5 text-[0.92rem] text-white/80">
+                  {NICHES.filter((n) => n.group === group).map((n) => (
+                    <li key={n.key}>{n.name}</li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+          <h3 className="mt-8 font-display text-[1.25rem] font-bold text-white">{P.niches.modesTitle}</h3>
+          <div className="mt-4 grid gap-4 md:grid-cols-3">
+            {P.niches.modes.map((m) => (
+              <div key={m.t} className="rounded-2xl border border-line bg-surface/60 p-5">
+                <p className="font-semibold text-white">{m.t}</p>
+                <p className="mt-2 text-[0.92rem] leading-relaxed text-white/70">{m.d}</p>
+              </div>
+            ))}
           </div>
         </section>
 

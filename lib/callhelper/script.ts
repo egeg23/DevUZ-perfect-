@@ -42,6 +42,25 @@ export type CallScript = {
   must: string[];
   /** Слова, которых оператор говорить не должен. */
   banned: string[];
+  /**
+   * Режим (владелец, 29.11.2026): «Наш скрипт» — готовый сценарий ниши,
+   * «Автоматический» — сценарий колл-центра, а чего в нём нет, берётся из
+   * ниши, «Ручной» — только то, что написал колл-центр. Нет — «Автоматический»
+   * без ниши: так работали сценарии до режимов. Разбор — modes.ts.
+   */
+  mode?: ScriptMode;
+  /** Ключ готовой ниши (niches/index.ts). */
+  niche?: string;
+  /** Название компании колл-центра: подставляется в готовый сценарий. */
+  company?: string;
+};
+
+export type ScriptMode = "ours" | "auto" | "manual";
+export const SCRIPT_MODES: readonly ScriptMode[] = ["ours", "auto", "manual"];
+const modeOf = (raw: unknown): ScriptMode | undefined => (SCRIPT_MODES.includes(raw as ScriptMode) ? (raw as ScriptMode) : undefined);
+const nicheKeyOf = (raw: unknown): string | undefined => {
+  const key = String(raw ?? "").trim().toLowerCase();
+  return /^[a-z][a-z0-9_]{1,40}$/.test(key) ? key : undefined;
 };
 
 export const LIMITS = {
@@ -92,12 +111,26 @@ export function cleanScript(raw: unknown): CallScript {
       .slice(0, LIMITS.objections),
     must: (Array.isArray(src.must) ? src.must : []).map((m) => clip(m, LIMITS.text)).filter(Boolean).slice(0, LIMITS.must),
     banned: splitWords(src.banned, LIMITS.banned),
+    ...(modeOf(src.mode) ? { mode: modeOf(src.mode) } : {}),
+    ...(nicheKeyOf(src.niche) ? { niche: nicheKeyOf(src.niche) } : {}),
+    ...(clip(src.company, 80) ? { company: clip(src.company, 80) } : {}),
   };
 }
 
 /** Что в сценарии не так — показывается над формой. Пустой список — можно звонить. */
-export function scriptProblems(script: CallScript): string[] {
+export function scriptProblems(script: CallScript, nicheKnown: (key: string) => boolean = () => false): string[] {
   const out: string[] = [];
+  const niche = !!script.niche && nicheKnown(script.niche);
+  if (script.niche && !niche) out.push("niche");
+  // «Наш скрипт» — весь сценарий из ниши; «Автоматический» с нишей добирает из неё пустое.
+  if (script.mode === "ours") {
+    if (!niche) out.push("niche");
+    return [...new Set(out)];
+  }
+  if (niche && script.mode !== "manual") {
+    if (script.stages.some((s) => !s.words.length)) out.push("stageWords");
+    return out;
+  }
   if (!script.product) out.push("product");
   if (!script.goal) out.push("goal");
   if (!script.stages.length) out.push("stages");
@@ -117,6 +150,10 @@ export type ScriptForm = {
   must: string;
   /** Через запятую. */
   banned: string;
+  /** ours | auto | manual; пусто — auto. */
+  mode?: string;
+  niche?: string;
+  company?: string;
 };
 
 const parts = (line: string): string[] => line.split("|").map((p) => p.trim());
@@ -136,6 +173,9 @@ export function scriptFromForm(form: Partial<ScriptForm>): CallScript {
     }),
     must: lines(form.must),
     banned: form.banned,
+    mode: form.mode,
+    niche: form.niche,
+    company: form.company,
   });
 }
 
@@ -147,6 +187,9 @@ export function formFromScript(script: CallScript): ScriptForm {
     objections: script.objections.map((o) => [o.name, o.words.join(", "), o.answer].join(" | ")).join("\n"),
     must: script.must.join("\n"),
     banned: script.banned.join(", "),
+    mode: script.mode ?? "auto",
+    niche: script.niche ?? "",
+    company: script.company ?? "",
   };
 }
 

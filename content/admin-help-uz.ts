@@ -1037,6 +1037,15 @@ export const uz: HelpCopy = {
           ],
         },
         {
+          id: "niches",
+          title: "Tayyor sohalar va rejimlar",
+          body: [
+            "Ssenariy ustida «Rejim» tanlanadi. «Bizning skript»: suflyor qo‘ng‘iroqni soha uchun tayyor ssenariy bo‘yicha to‘liq olib boradi, qo‘ng‘iroq markazidan faqat «Kompaniya nomi» kerak. «Avtomatik»: asosiysi qo‘ng‘iroq markazi ssenariysi, unda yo‘q narsani (bosqichlar, e’tirozlarga javoblar, soha bilimi) suflyor tayyor sohadan oladi. «Qo‘lda»: faqat qo‘ng‘iroq markazi yozgan narsa, sohasiz va umumiy javoblarsiz, sun’iy intellekt ssenariydan chiqmaydi.",
+            "«Tayyor soha» ichida guruhlar bo‘yicha o‘ttizta soha bor: avto, tibbiyot va go‘zallik, ko‘chmas mulk va qurilish, moliya va huquq, ta’lim, xizmatlar, biznes uchun. Tanlov ostida soha nega foydali ekani bir qatorda yozilgan. Ssenariylar shu sohadagi tajribali operator kabi yozilgan: o‘z bosqichlari, o‘n ikkitadan ortiq e’tiroz va javoblar, taqiqlangan so‘zlar. Ularda narx, muddat va va’dalar yo‘q: ularni kompaniya aytadi.",
+            "«Tayyor ssenariyni maydonlarga olish» soha ssenariysini pastdagi maydonlarga qo‘yadi, uni o‘zingizga moslash uchun. Kompaniya nomi unga ajratilgan joyga qo‘yiladi. Qo‘ng‘iroq markazlari xuddi shu soha va rejimlarni kabinetda va Chrome kengaytmasida ko‘radi.",
+          ],
+        },
+        {
           id: "stt",
           title: "Nutqni tanish kaliti",
           body: [

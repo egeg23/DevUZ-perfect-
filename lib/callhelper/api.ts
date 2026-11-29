@@ -13,6 +13,8 @@ import {
   type CallSummary,
   type Org,
 } from "@/lib/callhelper/orgs";
+import { nicheScript } from "@/lib/callhelper/modes";
+import { NICHE_GROUPS, NICHES, nicheByKey, nicheKnown } from "@/lib/callhelper/niches";
 import { EXAMPLE_SCRIPT, cleanScript, formFromScript, scriptFromForm, scriptProblems, type CallScript, type ScriptForm } from "@/lib/callhelper/script";
 import { cleanLines, type Suggestion } from "@/lib/callhelper/suggest";
 import { CALLHELPER_OVER_RUB, CALLHELPER_TARIFFS } from "@/lib/callhelper/tariffs";
@@ -155,6 +157,20 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
   // Пример сценария: с него начинает колл-центр, у которого своего ещё нет.
   if (route === "GET scripts/:id" && id === "example") return ok({ script: EXAMPLE_SCRIPT, form: formFromScript(EXAMPLE_SCRIPT) });
 
+  // Готовые сценарии ниш: список для выбора и сам сценарий, чтобы начать с него и поправить под себя.
+  if (route === "GET templates") {
+    return ok({
+      groups: NICHE_GROUPS,
+      templates: NICHES.map((n) => ({ key: n.key, name: n.name, group: n.group, call: n.call, why: n.why })),
+    });
+  }
+  if (route === "GET templates/:id") {
+    const niche = nicheByKey(id);
+    if (!niche) return fail(404, "not_found");
+    const script = { ...nicheScript(niche), mode: "auto" as const, niche: niche.key };
+    return ok({ template: { key: niche.key, name: niche.name, group: niche.group, call: niche.call, why: niche.why, facts: niche.facts }, script, form: formFromScript(script) });
+  }
+
   if (route === "PUT scripts" || route === "PUT scripts/:id") {
     if (id && !UUID.test(id)) return fail(404, "not_found");
     let body: Record<string, unknown>;
@@ -166,7 +182,7 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
     const name = text(body?.name, 120) || "Сценарий";
     // Сценарий — готовой структурой или простыми текстовыми полями, как в панели (`form`).
     const script = body?.form && typeof body.form === "object" ? scriptFromForm(body.form as Partial<ScriptForm>) : cleanScript(body?.script);
-    const problems = scriptProblems(script);
+    const problems = scriptProblems(script, nicheKnown);
     if (problems.length) return fail(400, "script", { problems });
     if (!id && (await store.scripts(org.id)).length >= scriptsLimitOf(org)) return fail(402, "scripts_limit", { limit: scriptsLimitOf(org) });
     const saved = await store.saveScript(org.id, id ?? null, name, script);

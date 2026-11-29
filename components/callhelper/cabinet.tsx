@@ -16,7 +16,9 @@ import { company } from "@/content/company";
 const API = "/api/callhelper/v1";
 const STORE = "ch-cabinet-key";
 
-type Form = { product: string; goal: string; stages: string; objections: string; must: string; banned: string };
+type Form = { product: string; goal: string; stages: string; objections: string; must: string; banned: string; mode?: string; niche?: string; company?: string };
+type Niche = { key: string; name: string; group: string; why: string };
+type Mode = keyof typeof T.scripts.modes;
 type Script = { id: string; name: string; form: Form };
 type Summary = { seconds: number; stages: { name: string; done: boolean }[]; stagesDone: number; objections: string[]; banned: string[]; recordNotice: boolean };
 type Call = { id: string; operator: string | null; started_at: string; ended_at: string | null; seconds: number | null; summary: Summary | null; summary_locked?: boolean };
@@ -30,7 +32,7 @@ type Me = {
 };
 type ErrorKey = keyof typeof T.errors;
 
-const EMPTY: Form = { product: "", goal: "", stages: "", objections: "", must: "", banned: "" };
+const EMPTY: Form = { product: "", goal: "", stages: "", objections: "", must: "", banned: "", mode: "auto", niche: "", company: "" };
 const FIELDS = ["product", "goal", "stages", "objections", "must", "banned"] as const;
 const field = "w-full rounded-xl border border-line bg-ink/60 px-4 py-3 text-[0.95rem] text-white placeholder:text-white/40 focus:border-green/60 focus:outline-none";
 const card = "rounded-2xl border border-line bg-surface/60 p-5";
@@ -57,6 +59,7 @@ export function CallHelperCabinet({ productHref }: { productHref: string }) {
   const [key, setKey] = useState("");
   const [me, setMe] = useState<Me | null>(null);
   const [scripts, setScripts] = useState<Script[]>([]);
+  const [niches, setNiches] = useState<{ groups: Record<string, string>; templates: Niche[] }>({ groups: {}, templates: [] });
   const [calls, setCalls] = useState<Call[]>([]);
   const [error, setError] = useState<ErrorKey | null>(null);
   const [busy, setBusy] = useState(false);
@@ -82,6 +85,10 @@ export function CallHelperCabinet({ productHref }: { productHref: string }) {
       setError(null);
       try {
         const [m, s, c] = await Promise.all([api(k, "GET", "/me"), api(k, "GET", "/scripts"), api(k, "GET", "/calls?limit=100")]);
+        api(k, "GET", "/templates").then(
+          (n) => setNiches({ groups: (n.groups as Record<string, string>) ?? {}, templates: (n.templates as Niche[]) ?? [] }),
+          () => undefined,
+        );
         setMe(m as unknown as Me);
         setScripts((s.scripts as Script[]) ?? []);
         setCalls((c.calls as Call[]) ?? []);
@@ -287,6 +294,65 @@ export function CallHelperCabinet({ productHref }: { productHref: string }) {
             }}
           >
             <input className={field} required minLength={2} maxLength={120} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} placeholder={T.scripts.name} aria-label={T.scripts.name} />
+            <div className="grid gap-1.5 text-[0.84rem] text-white/60">
+              {T.scripts.mode}
+              <div className="flex flex-wrap gap-2">
+                {(Object.keys(T.scripts.modes) as Mode[]).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setEdit({ ...edit, form: { ...edit.form, mode: m } })}
+                    className={`rounded-full border px-4 py-2 text-[0.86rem] font-semibold ${(edit.form.mode || "auto") === m ? "border-green bg-green/15 text-white" : "border-white/20 text-white/70 hover:border-white/50"}`}
+                  >
+                    {T.scripts.modes[m].name}
+                  </button>
+                ))}
+              </div>
+              <span className="text-[0.82rem] text-white/50">{T.scripts.modes[(edit.form.mode as Mode) in T.scripts.modes ? (edit.form.mode as Mode) : "auto"].about}</span>
+            </div>
+            {edit.form.mode !== "manual" ? (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="grid gap-1.5 text-[0.84rem] text-white/60">
+                  {T.scripts.niche}
+                  <select className={field} value={edit.form.niche ?? ""} onChange={(e) => setEdit({ ...edit, form: { ...edit.form, niche: e.target.value } })}>
+                    <option value="">{T.scripts.nicheNone}</option>
+                    {Object.entries(niches.groups).map(([group, label]) => (
+                      <optgroup key={group} label={label}>
+                        {niches.templates
+                          .filter((n) => n.group === group)
+                          .map((n) => (
+                            <option key={n.key} value={n.key}>
+                              {n.name}
+                            </option>
+                          ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                </label>
+                <label className="grid gap-1.5 text-[0.84rem] text-white/60">
+                  {T.scripts.company}
+                  <input className={field} maxLength={80} value={edit.form.company ?? ""} onChange={(e) => setEdit({ ...edit, form: { ...edit.form, company: e.target.value } })} />
+                </label>
+              </div>
+            ) : null}
+            {edit.form.niche && edit.form.mode !== "manual" ? (
+              <button
+                type="button"
+                disabled={busy}
+                className={`${ghost} justify-self-start`}
+                onClick={async () => {
+                  try {
+                    const got = (await api(key, "GET", `/templates/${edit.form.niche}`)) as { form?: Form; template?: { name: string } };
+                    if (got.form) setEdit({ ...edit, name: edit.name || got.template?.name || "Мой сценарий", form: { ...got.form, mode: edit.form.mode, company: edit.form.company } });
+                  } catch {
+                    setError("failed");
+                  }
+                }}
+              >
+                {T.scripts.takeNiche}
+              </button>
+            ) : null}
+            {edit.form.mode === "ours" ? <p className="text-[0.84rem] text-white/55">{T.scripts.oursNote}</p> : null}
             {FIELDS.map((f) => (
               <label key={f} className="grid gap-1.5 text-[0.84rem] text-white/60">
                 {T.scripts.fields[f]}

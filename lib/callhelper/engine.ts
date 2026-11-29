@@ -1,3 +1,4 @@
+import { resolveScript, type Resolved } from "@/lib/callhelper/modes";
 import type { CallObjection, CallScript } from "@/lib/callhelper/script";
 
 /**
@@ -87,11 +88,16 @@ export function hasWord(text: string, word: string): boolean {
 
 export type FoundObjection = { name: string; answer: string; from: "script" | "base" };
 
-/** Возражение в словах клиента: сначала свои возражения колл-центра, потом общие. */
-export function objectionIn(text: string, script: CallScript): FoundObjection | null {
+/**
+ * Возражение в словах клиента: сначала свои возражения колл-центра (в
+ * «Автоматическом» за ними — возражения ниши), потом общие. В «Ручном» общих
+ * нет (`base = false`): только то, что написал колл-центр.
+ */
+export function objectionIn(text: string, script: CallScript, base = true): FoundObjection | null {
   for (const o of script.objections) {
     if (o.words.some((w) => hasWord(text, w))) return { name: o.name, answer: o.answer, from: "script" };
   }
+  if (!base) return null;
   for (const o of BASE_OBJECTIONS) {
     if (!o.words.some((w) => hasWord(text, w))) continue;
     // Колл-центр завёл возражение с тем же названием, но другими словами: ответ — его.
@@ -120,11 +126,17 @@ export type CallHint = {
   next: string;
 };
 
+/** Подсказка по сценарию колл-центра: режим и ниша разбираются здесь (modes.ts). */
 export function analyze(script: CallScript, lines: readonly CallLine[]): CallHint {
+  return analyzeResolved(resolveScript(script), lines);
+}
+
+export function analyzeResolved(resolved: Resolved, lines: readonly CallLine[]): CallHint {
+  const { script, base } = resolved;
   const said = lines.filter((l) => l.who === "operator").map((l) => l.text);
   const operator = said.join("\n");
   const last = lines[lines.length - 1];
-  const objection = last && last.who === "client" ? objectionIn(last.text, script) : null;
+  const objection = last && last.who === "client" ? objectionIn(last.text, script, base) : null;
 
   const stages = script.stages.map((s) => ({ name: s.name, done: s.words.some((w) => hasWord(operator, w)) }));
   const firstOpen = stages.findIndex((s) => !s.done);

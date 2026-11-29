@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 
-import { analyze, objectionIn, type CallLine } from "@/lib/callhelper/engine";
+import { analyzeResolved, objectionIn, type CallLine } from "@/lib/callhelper/engine";
+import { resolveScript } from "@/lib/callhelper/modes";
 import type { CallScript } from "@/lib/callhelper/script";
 import { CALLHELPER_TARIFFS } from "@/lib/callhelper/tariffs";
 import { TRIAL, TRIAL_LIMITS, trialLeft } from "@/lib/callhelper/trial";
@@ -113,11 +114,12 @@ export type CallSummary = {
  * пройдено, какие возражения звучали, что оператор нарушил.
  */
 export function callSummary(script: CallScript, lines: readonly CallLine[], seconds: number): CallSummary {
-  const hint = analyze(script, lines);
+  const resolved = resolveScript(script);
+  const hint = analyzeResolved(resolved, lines);
   const objections: string[] = [];
   for (const line of lines) {
     if (line.who !== "client") continue;
-    const found = objectionIn(line.text, script);
+    const found = objectionIn(line.text, resolved.script, resolved.base);
     if (found && !objections.includes(found.name)) objections.push(found.name);
   }
   return {

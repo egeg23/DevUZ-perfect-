@@ -27,7 +27,9 @@ const SCRIPT_PROBLEMS = {
   goal: "Впишите цель звонка.",
   stages: "Нужен хотя бы один этап.",
   stageWords: "У каждого этапа третьей частью строки нужны слова, по которым он считается пройденным.",
+  niche: "Выберите готовую нишу: в режиме «Наш скрипт» сценарий берётся из неё.",
 };
+const FORM_KEYS = ["mode", "niche", "company", "product", "goal", "stages", "objections", "must", "banned"];
 
 let cfg = { key: "", operator: "", scriptId: "", shift: false, server: CLOUD_ORIGIN };
 let box = false;
@@ -109,12 +111,37 @@ async function loadScripts() {
   $("edit").disabled = !scripts.length;
 }
 
-function openScript(script) {
+let nichesLoaded = false;
+/** Готовые ниши в выбор — один раз за открытие панели. */
+async function loadNiches() {
+  if (nichesLoaded) return;
+  try {
+    const { groups = {}, templates = [] } = await api("GET", "/templates");
+    const select = $("script-form").elements.niche;
+    for (const [group, label] of Object.entries(groups)) {
+      const box = document.createElement("optgroup");
+      box.label = label;
+      for (const t of templates.filter((n) => n.group === group)) {
+        const option = document.createElement("option");
+        option.value = t.key;
+        option.textContent = t.name;
+        box.append(option);
+      }
+      select.append(box);
+    }
+    nichesLoaded = true;
+  } catch {
+    // Без списка ниш можно писать свой сценарий.
+  }
+}
+
+async function openScript(script) {
   editing = script ? script.id : null;
   $("script-title").textContent = script ? "Изменить сценарий" : "Новый сценарий";
   $("script-problems").hidden = true;
   const form = $("script-form");
   form.reset();
+  await loadNiches();
   if (script) fillScript(script.name, script.form);
   show("v-script");
 }
@@ -122,14 +149,14 @@ function openScript(script) {
 function fillScript(name, fields) {
   const form = $("script-form");
   if (name) form.elements.name.value = name;
-  for (const key of ["product", "goal", "stages", "objections", "must", "banned"]) form.elements[key].value = fields?.[key] || "";
+  for (const key of FORM_KEYS) form.elements[key].value = fields?.[key] || (key === "mode" ? "auto" : "");
 }
 
 async function saveScript(event) {
   event.preventDefault();
   const form = $("script-form");
   const fields = {};
-  for (const key of ["product", "goal", "stages", "objections", "must", "banned"]) fields[key] = form.elements[key].value;
+  for (const key of FORM_KEYS) fields[key] = form.elements[key].value;
   try {
     const saved = await api("PUT", editing ? `/scripts/${editing}` : "/scripts", { name: form.elements.name.value, form: fields });
     cfg.scriptId = saved.script.id;
@@ -543,6 +570,17 @@ $("edit").addEventListener("click", () => openScript(scripts.find((s) => s.id ==
 $("new").addEventListener("click", () => openScript(null));
 $("script-back").addEventListener("click", () => show("v-ready"));
 $("script-form").addEventListener("submit", saveScript);
+$("take-niche").addEventListener("click", async () => {
+  const form = $("script-form");
+  const niche = form.elements.niche.value;
+  if (!niche) return alertText(SCRIPT_PROBLEMS.niche);
+  try {
+    const got = await api("GET", `/templates/${encodeURIComponent(niche)}`);
+    fillScript(form.elements.name.value || got.template.name, { ...got.form, mode: form.elements.mode.value, company: form.elements.company.value });
+  } catch (error) {
+    alertText(explain(error));
+  }
+});
 $("example").addEventListener("click", async () => {
   try {
     const example = await api("GET", "/scripts/example");
