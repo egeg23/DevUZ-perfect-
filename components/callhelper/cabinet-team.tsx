@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { card, h2, minutes, mmss, num, scoreTone, type StatsReply } from "@/components/callhelper/cabinet-kit";
+import { LockedTeaser } from "@/components/callhelper/cabinet-locked";
 import { CALLHELPER_CABINET as T } from "@/content/callhelper-page";
 
 /**
@@ -43,6 +44,11 @@ export function CabinetTeam({ data }: { data: StatsReply }) {
                     <Cell title={T.team.score} value={o.score === null ? "·" : String(o.score)} tone={scoreTone(o.score)} />
                   </span>
                 </button>
+                {isOpen && locked ? (
+                  <div className="mt-4">
+                    <LockedTeaser title={o.name} text={T.lockedBlocks.person} rows={2} />
+                  </div>
+                ) : null}
                 {isOpen && !locked ? (
                   <div className="mt-4 grid gap-4 border-t border-line pt-4 md:grid-cols-3">
                     <div className="grid grid-cols-2 gap-3">

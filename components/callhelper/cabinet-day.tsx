@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { cabinetApi, card, h2, label, minutes, mmss, num, scoreTone } from "@/components/callhelper/cabinet-kit";
+import { LockedTeaser } from "@/components/callhelper/cabinet-locked";
 import { CALLHELPER_CABINET as T } from "@/content/callhelper-page";
 import type { DayCall, DayOperator, DayStats } from "@/lib/callhelper/stats";
 
@@ -66,8 +67,8 @@ export function CabinetDay({ day, onClose }: { day: string; onClose: () => void 
       {data && !data.day.calls ? <p className="text-white/65">{T.day.empty}</p> : null}
       {data && data.day.calls ? (
         <>
-          {data.locked ? <p className="text-[0.92rem] text-white/65">{T.day.locked}</p> : null}
           {view === "leader" ? <Leader d={data.day} locked={data.locked} /> : <Operators d={data.day} locked={data.locked} />}
+          {data.locked ? <LockedTeaser title={T.lockedBlocks.dayTitle} text={view === "leader" ? T.lockedBlocks.dayLeader : T.lockedBlocks.dayOperator} /> : null}
         </>
       ) : null}
     </section>

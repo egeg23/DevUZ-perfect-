@@ -281,3 +281,16 @@ test("разбор дня: записались и отпали, воронка,
   assert.equal((await w.ask("GET", "stats/day?date=..%2F", null, "session")).status, 400);
   assert.equal((await w.ask("GET", "stats/day?date=2026-12-19", null, "key")).status, 403);
 });
+
+test("пробный: закрытые блоки — заглушкой с кнопкой в «Оплату», без чисел", () => {
+  const kit = readFileSync("components/callhelper/cabinet-locked.tsx", "utf8");
+  assert.match(kit, /UPGRADE_EVENT/);
+  assert.doesNotMatch(kit, /props\.(stats|day)|\.score|\.errors/);
+  assert.match(readFileSync("components/callhelper/cabinet.tsx", "utf8"), /addEventListener\(UPGRADE_EVENT/);
+  for (const f of ["cabinet-overview", "cabinet-team", "cabinet-day"]) {
+    assert.match(readFileSync(`components/callhelper/${f}.tsx`, "utf8"), /<LockedTeaser /, f);
+  }
+  for (const t of [CALLHELPER_CABINET.lockedCta, ...Object.values(CALLHELPER_CABINET.lockedBlocks)]) {
+    assert.doesNotMatch(t, /—|–| - /);
+  }
+});

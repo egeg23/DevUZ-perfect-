@@ -23,6 +23,7 @@ import {
   type Script,
   type StatsReply,
 } from "@/components/callhelper/cabinet-kit";
+import { UPGRADE_EVENT } from "@/components/callhelper/cabinet-locked";
 import { CabinetOverview } from "@/components/callhelper/cabinet-overview";
 import { CabinetBilling, CabinetCalls, CabinetScripts } from "@/components/callhelper/cabinet-parts";
 import { CabinetTeam } from "@/components/callhelper/cabinet-team";
@@ -58,6 +59,15 @@ export function CallHelperCabinet({ productHref, extensionHref }: { productHref:
   const [account, setAccount] = useState<Account | null>(null);
   const [pay, setPay] = useState<PayState | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    const go = () => {
+      setTab("billing");
+      window.scrollTo({ top: 0 });
+    };
+    window.addEventListener(UPGRADE_EVENT, go);
+    return () => window.removeEventListener(UPGRADE_EVENT, go);
+  }, []);
   const [busy, setBusy] = useState(false);
 
   const signedOut = useCallback(() => {

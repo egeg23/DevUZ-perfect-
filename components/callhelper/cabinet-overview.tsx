@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { CabinetDay } from "@/components/callhelper/cabinet-day";
 import { card, day, h2, label, minutes, mmss, num, rubs, scoreTone, type StatsReply } from "@/components/callhelper/cabinet-kit";
+import { LockedTeaser } from "@/components/callhelper/cabinet-locked";
 import { CALLHELPER_CABINET as T } from "@/content/callhelper-page";
 
 /**
@@ -107,16 +108,14 @@ export function CabinetOverview({ data, days, setDays }: { data: StatsReply; day
             />
           </div>
 
-          {locked ? <p className={`${card} text-[0.95rem] text-white/70`}>{T.overview.locked}</p> : null}
-
-          {!locked ? (
+          {locked ? <LockedTeaser title={T.lockedBlocks.qualityTitle} text={T.lockedBlocks.quality} rows={2} /> : (
             <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
               <Kpi title={T.overview.stages} value={pct(s.stagesRate)} small />
               <Kpi title={T.overview.record} value={pct(s.recordRate)} tone={s.recordRate !== null && s.recordRate < 90 ? "text-[#ff9b8a]" : undefined} small />
               <Kpi title={T.overview.bannedCalls} value={num(s.bannedCalls)} tone={s.bannedCalls ? "text-gold" : undefined} small />
               <Kpi title={T.overview.mustCalls} value={num(s.mustMissedCalls)} tone={s.mustMissedCalls ? "text-gold" : undefined} small />
             </div>
-          ) : null}
+          )}
 
           <section className={card}>
             <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -128,13 +127,15 @@ export function CabinetOverview({ data, days, setDays }: { data: StatsReply; day
 
           {open ? <CabinetDay day={open} onClose={() => setOpen(null)} /> : null}
 
-          {!locked ? (
+          {locked ? (
+            <LockedTeaser title={`${T.overview.errors} · ${T.overview.objections} · ${T.overview.stuck}`} text={T.lockedBlocks.lists} />
+          ) : (
             <div className="grid gap-4 lg:grid-cols-3">
               <ListCard title={T.overview.errors} rows={s.errors.map((e) => ({ label: e.kind === "stage" ? `${T.team.kind.stage}: ${e.label}` : e.kind === "record" ? e.label : `${T.team.kind[e.kind]}: ${e.label}`, count: e.count }))} tone="bad" />
               <ListCard title={T.overview.objections} rows={s.objections} />
               <ListCard title={T.overview.stuck} hint={T.overview.stuckHint} rows={s.stuck} tone="warn" />
             </div>
-          ) : null}
+          )}
         </>
       )}
     </div>
