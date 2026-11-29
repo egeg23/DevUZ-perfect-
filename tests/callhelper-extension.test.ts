@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { CALLHELPER_API_BASE } from "@/content/callhelper-api";
@@ -183,4 +183,14 @@ test("ответ коробки без тарифа: «Коробка DevUz», �
   const panel = readFileSync(`${EXT}/panel.mjs`, "utf8");
   for (const code of ["box_class", "box_unknown", "forbidden"]) assert.match(panel, new RegExp(`${code}: "`), `понятный текст для ${code}`);
   assert.match(panel, /\$\("quota"\)\.textContent = quotaLine\(me\)/);
+});
+
+test("установка: из Chrome Web Store и архивом, магазин — только настоящий адрес", async () => {
+  const { CALLHELPER_EXT, CALLHELPER_EXT_STORE, CALLHELPER_EXT_ZIP } = await import("@/content/callhelper-extension");
+  assert.ok(CALLHELPER_EXT_STORE === "" || /^https:\/\/chromewebstore\.google\.com\/detail\/[\w-]+\/[a-p]{32}$/.test(CALLHELPER_EXT_STORE), "адрес магазина");
+  assert.ok(existsSync(`public${CALLHELPER_EXT_ZIP}`), "архив на месте");
+  const page = readFileSync("app/[locale]/callhelper/extension/page.tsx", "utf8");
+  assert.match(page, /CALLHELPER_EXT_STORE \?/, "без адреса магазина — «скоро»");
+  assert.match(page, /download/, "архив скачивается");
+  for (const t of [JSON.stringify(CALLHELPER_EXT.ways), JSON.stringify(CALLHELPER_EXT.storeSteps)]) assert.doesNotMatch(t, /[—–]| - /);
 });

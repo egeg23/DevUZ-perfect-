@@ -1058,8 +1058,13 @@ https://claude.ai/artifact/G9YB1JE9UN2oEnnD9Do7Y2.
   памяти панели до конца звонка. Архив — `public/callhelper-ext/devuz-callhelper.zip`
   (`node scripts/callhelper/pack-extension.mjs` после любой правки
   расширения, иначе тест красный), установка по шагам —
-  `/ru/callhelper/extension` (`content/callhelper-extension.ts`). В магазин
-  Chrome не выложено: нужен аккаунт разработчика владельца. Проверено в
+  `/ru/callhelper/extension` (`content/callhelper-extension.ts`). **Два
+  пути установки** (владелец, 29.11.2026: «Сделай возможность установить как
+  через хром, так и отдельным архивом»): «Из Chrome Web Store» одним нажатием
+  и «Архивом»; пока магазин не одобрил, `CALLHELPER_EXT_STORE` пуст и на
+  странице «скоро», одобрил — вписать адрес страницы в магазине. dmg и exe
+  не делаем: Chrome не даёт ставить расширение установщиком, а своя
+  программа для звонков из настольных телефонов — отдельный продукт. Проверено в
   Chromium на синтетическом звуке и тестовом сервере; настоящий звонок с
   захватом вкладки проверяет человек. **Коробка DevUz Box** — поле «Адрес
   сервера» (`server.mjs`, `checkServer`): https://devuz.studio или адрес в сети
