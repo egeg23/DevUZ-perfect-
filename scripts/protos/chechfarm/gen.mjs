@@ -188,6 +188,19 @@ ${lang}
 </div>`;
 }
 
+/* «Разработано студией DevUz» внизу боевого сайта (владелец, 29.11.2026:
+   «Размести внизу их сайта строчку с нашим маленьким логотипом с переходом к
+   нам»). Знак — public/brand/logo-square-alpha.svg, id свои (dzf…), чтобы не
+   спорить с другими svg страницы. Метка Метрики — чтобы видеть переходы. */
+const DZ_STAR = "M0 -100 L29.29 -70.71 L70.71 -70.71 L70.71 -29.29 L100 0 L70.71 29.29 L70.71 70.71 L29.29 70.71 L0 100 L-29.29 70.71 L-70.71 70.71 L-70.71 29.29 L-100 0 L-70.71 -29.29 L-70.71 -70.71 L-29.29 -70.71 Z";
+const DZ_LOGO = `<svg class="dz-by-mk" viewBox="-104 -104 208 208" aria-hidden="true" focusable="false"><defs><linearGradient id="dzfg" x1="0" y1="-1" x2="1" y2="1"><stop offset="0" stop-color="#5B9BFF"/><stop offset=".55" stop-color="#3B82F6"/><stop offset="1" stop-color="#22F0A0"/></linearGradient><mask id="dzfc"><rect x="-104" y="-104" width="208" height="208" fill="#fff"/><path d="M-22 -34 L-58 0 L-22 34M22 -34 L58 0 L22 34" stroke="#000" stroke-width="15" fill="none" stroke-linecap="round" stroke-linejoin="round"/></mask></defs><path d="${DZ_STAR}" fill="url(#dzfg)" mask="url(#dzfc)"/><rect x="-5" y="-27" width="10" height="54" rx="5" fill="#E8B14C"/></svg>`;
+function devuzBy(l) {
+  const t = T(l);
+  const lang = l === "ru" || l === "uz" ? l : "en";
+  const url = `https://devuz.studio/${lang}?utm_source=czechfarm.org&amp;utm_medium=referral&amp;utm_campaign=made-by`;
+  return `<p class="dz-by"><a href="${url}" target="_blank" rel="noopener">${DZ_LOGO}<span>${t("Разработано студией", "Ishlab chiquvchi:", "Developed by")} <b translate="no" lang="en">DevUz</b></span></a></p>`;
+}
+
 function footHtml(l) {
   const t = T(l);
   return `<footer class="foot"><div class="wrap">
@@ -196,7 +209,7 @@ function footHtml(l) {
 <div><b>${t("Разделы", "Bo‘limlar", "Sections")}</b><ul>${NAV.map(([id, n]) => `<li><a href="${href(l, id)}">${n[LANGS.indexOf(l)]}</a></li>`).join("")}</ul></div>
 ${PROD ? `<div><b>${t("Связь", "Aloqa", "Contact")}</b><ul><li data-live-wrap="phone" hidden><a data-live="phone"></a></li><li data-live-wrap="email" hidden><a data-live="email"></a></li><li data-live-wrap="address" hidden><span data-live="address"></span></li><li><a href="${href(l, "contacts")}#form">${t("Написать в компанию", "Kompaniyaga yozish", "Write to the company")}</a></li></ul></div>
 </div>
-<div class="rights"><p>© ${new Date().getFullYear()} CZECHFARM alliance. Health. Trust. Value.</p><p>${t("Информация на сайте не заменяет консультацию врача.", "Saytdagi ma’lumot shifokor maslahatining o‘rnini bosmaydi.", "Information on this website does not replace a doctor’s consultation.")} <a href="${href(l, "privacy")}">${t("Политика обработки данных", "Ma’lumotlarni qayta ishlash siyosati", "Privacy policy")}</a></p></div>
+<div class="rights"><p>© ${new Date().getFullYear()} CZECHFARM alliance. Health. Trust. Value.</p><p>${t("Информация на сайте не заменяет консультацию врача.", "Saytdagi ma’lumot shifokor maslahatining o‘rnini bosmaydi.", "Information on this website does not replace a doctor’s consultation.")} <a href="${href(l, "privacy")}">${t("Политика обработки данных", "Ma’lumotlarni qayta ishlash siyosati", "Privacy policy")}</a></p>${devuzBy(l)}</div>
 ` : `<div><b>${t("Связь", "Aloqa", "Contact")}</b><ul><li>${t("Телефон, почта и адрес появятся после согласования с компанией", "Telefon, pochta va manzil kompaniya bilan kelishilgach chiqadi", "Phone, email and address will appear once the company confirms them")}</li><li><a href="${href(l, "contacts")}#form">${t("Написать в компанию", "Kompaniyaga yozish", "Write to the company")}</a></li><li><a href="${href(l, "panel")}">${t("Вход для сотрудников", "Xodimlar uchun kirish", "Staff sign-in")}</a></li></ul></div>
 </div>
 <div class="rights"><p>${t("Это макет DevUz Studio: так может выглядеть сайт CZECHFARM. Тексты собраны по техническому заданию компании. Названий препаратов, производителей, цифр, адресов и контактов на макете нет: их даёт и утверждает компания. Знак: логотип компании. Продукты и новости с пометкой «демо» добавлены из демо-панели.", "Bu DevUz Studio maketi: CZECHFARM sayti shunday ko‘rinishi mumkin. Matnlar kompaniyaning texnik topshirig‘i asosida. Maketda dori nomlari, ishlab chiqaruvchilar, raqamlar, manzil va kontaktlar yo‘q: ularni kompaniya beradi va tasdiqlaydi. Belgi: kompaniya logotipi. «Demo» belgili mahsulot va yangiliklar demo-paneldan qo‘shilgan.", "A DevUz Studio mockup of how the CZECHFARM website could look. Texts follow the company’s brief. There are no product names, manufacturers, figures, addresses or contacts: the company provides and approves them. The mark is the company logo. Products and news marked “demo” come from the demo panel.")}</p>

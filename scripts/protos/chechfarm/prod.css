@@ -86,3 +86,10 @@ html.cf-wait .cf-pre{display:grid}
 .rc-list b{font-size:15px;line-height:1.3}
 .rc-list i{font-style:normal;font-size:12px;letter-spacing:.1em;color:var(--ink3)}
 @media (prefers-reduced-motion:reduce){.rc-list a{transition:none}.rc-list a:hover{transform:none}}
+
+/* «Разработано студией DevUz» — тихая строка внизу подвала. */
+.foot .dz-by{margin:8px 0 0}
+.foot .dz-by a{display:inline-flex;align-items:center;gap:8px;text-decoration:none;opacity:.72;transition:opacity .2s}
+.foot .dz-by a:hover,.foot .dz-by a:focus-visible{opacity:1}
+.foot .dz-by .dz-by-mk{width:18px;height:18px;flex:none}
+.foot .dz-by b{font-weight:600}

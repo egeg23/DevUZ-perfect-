@@ -120,7 +120,11 @@ test("czechfarm: страницы на четырёх языках, без сл�
     const f = dir + lang + p + "index.html";
     assert.ok(existsSync(f), "нет страницы " + lang + p);
     const html = readFileSync(f, "utf8");
-    assert.ok(!/__PROTO_BASE__|mockup-terms|dz-intro|демо-панел|Это макет|DevUz/i.test(html), "след макета на " + lang + p);
+    /* Внизу — одна строка «Разработано студией DevUz» (владелец, 29.11.2026); больше DevUz на боевом сайте нигде нет. */
+    const by = html.match(/<p class="dz-by">[\s\S]*?<\/p>/g) || [];
+    assert.equal(by.length, 1, "нет строки «Разработано студией DevUz» на " + lang + p);
+    assert.match(by[0], /href="https:\/\/devuz\.studio\/(ru|uz|en)\?utm_source=czechfarm\.org/);
+    assert.ok(!/__PROTO_BASE__|mockup-terms|dz-intro|демо-панел|Это макет|DevUz/i.test(html.replace(by[0], "")), "след макета на " + lang + p);
     assert.ok(html.includes('"live":null') && html.includes("__SITE_URL__"), "серверу нечего подставлять на " + lang + p);
     assert.ok(html.includes('content="index, follow"'), "боевой сайт закрыт от поиска");
     assert.ok(!html.includes("id=\"kit\""), "блок цены макета на боевом сайте");
@@ -129,7 +133,7 @@ test("czechfarm: страницы на четырёх языках, без сл�
   assert.match(ar, /<html lang="ar" dir="rtl"( class="on-dark")?>/);
   const text = ar.slice(ar.indexOf("<body")).replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<svg[\s\S]*?<\/svg>/g, "").replace(/<li translate="no" lang="en">[^<]*<\/li>/g, "").replace(/<[^>]+>/g, " ");
   /* Названия оптовиков (distBlock) — имена компаний латиницей, помечены translate="no". */
-  const latin = [...new Set(text.match(/[A-Za-z]{4,}/g) || [])].filter((w) => !["CZECHFARM", "Health", "Trust", "Value", "alliance"].includes(w));
+  const latin = [...new Set(text.match(/[A-Za-z]{4,}/g) || [])].filter((w) => !["CZECHFARM", "Health", "Trust", "Value", "alliance", "DevUz"].includes(w));
   assert.deepEqual(latin, [], "английский на арабской главной");
   assert.ok(!existsSync(new URL("ar-missing.json", ROOT)), "у арабского не хватает строк");
   /* Макет остаётся на трёх языках и без арабского. */
