@@ -109,8 +109,8 @@ test("модель: в «Автоматическом» знает нишу, в 
   };
   await suggest({ ...own, mode: "auto", niche: "implants" }, [{ who: "client", text: "а больно?" }], ask);
   await suggest({ ...own, mode: "manual", niche: "implants" }, [{ who: "client", text: "а больно?" }], ask);
-  assert.match(prompts[0], /<niche>/);
+  assert.match(prompts[0], /\n<niche>\n/);
   assert.match(prompts[0], /Режим сценария: Автоматический/);
-  assert.doesNotMatch(prompts[1], /<niche>/);
+  assert.doesNotMatch(prompts[1], /\n<niche>\n/);
   assert.match(prompts[1], /Режим сценария: Ручной/);
 });

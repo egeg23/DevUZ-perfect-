@@ -70,7 +70,7 @@ test("возражение только в последней реплике к�
 
 test("сценарий из формы и обратно; пустой сценарий не годится", () => {
   const form = formFromScript(EXAMPLE_SCRIPT);
-  assert.deepEqual(scriptFromForm(form), EXAMPLE_SCRIPT);
+  assert.deepEqual(scriptFromForm(form), { ...EXAMPLE_SCRIPT, mode: "auto" });
   assert.deepEqual(scriptProblems(EXAMPLE_SCRIPT), []);
   assert.deepEqual(scriptProblems(scriptFromForm({})), ["product", "goal", "stages"]);
   assert.ok(scriptProblems(scriptFromForm({ product: "a", goal: "b", stages: "Этап | фраза" })).includes("stageWords"));
