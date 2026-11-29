@@ -1,3 +1,4 @@
+import { normLogin, passwordProblem, sessionHash, sessionTokenOk } from "@/lib/callhelper/account";
 import { PAY_MONTHS, invoiceRub, parseInvoiceAsk, type InvoiceAsk, type PayStatus } from "@/lib/callhelper/billing";
 import type { CallLine } from "@/lib/callhelper/engine";
 import {
@@ -17,7 +18,9 @@ import { nicheScript } from "@/lib/callhelper/modes";
 import { NICHE_GROUPS, NICHES, nicheByKey, nicheKnown } from "@/lib/callhelper/niches";
 import { EXAMPLE_SCRIPT, cleanScript, formFromScript, scriptFromForm, scriptProblems, type CallScript, type ScriptForm } from "@/lib/callhelper/script";
 import { cleanLines, type Suggestion } from "@/lib/callhelper/suggest";
+import { STAT_DAYS, lockedStats, orgStats, type StatCall } from "@/lib/callhelper/stats";
 import { CALLHELPER_OVER_RUB, CALLHELPER_TARIFFS } from "@/lib/callhelper/tariffs";
+import { TRIAL } from "@/lib/callhelper/trial";
 
 /**
  * DevUz CallHelper API v1 — разбор запроса без Next и без базы: всё, что
@@ -56,6 +59,19 @@ export type ApiStore = {
   recognize(pcm: Uint8Array): Promise<{ text: string } | { error: "stt_off" | "stt_down" }>;
   suggest(script: CallScript, lines: CallLine[]): Promise<Suggestion>;
   limit(key: string, max: number): boolean;
+  /**
+   * Личный кабинет (account-store.ts): сессия по паролю, данные кабинета,
+   * новый ключ, оплаты, звонки для статистики. Нет — кабинетных адресов нет.
+   */
+  account?: {
+    orgBySession(hash: string, now: Date): Promise<Org | null>;
+    get(orgId: string): Promise<{ login: string | null; company: string; inn: string | null; phone: string | null; ownerName: string | null; keyHint: string } | null>;
+    checkPassword(orgId: string, password: string): Promise<boolean>;
+    setCredentials(orgId: string, change: { login?: string; password?: string }): Promise<"ok" | "taken" | "failed">;
+    rotateKey(orgId: string): Promise<string | null>;
+    payments(orgId: string): Promise<{ id: string; createdAt: string; plan: string; operators: number; months: number; amountRub: number; status: string; paidUntil: string | null }[]>;
+    statCalls(orgId: string, since: Date): Promise<StatCall[]>;
+  };
   /** Оплата тарифа (billing-store.ts). Нет — оплаты нет, как при выключенной. */
   billing?: {
     on: boolean;
@@ -70,6 +86,8 @@ export type ApiRequest = {
   path: string[];
   query: URLSearchParams;
   auth: string | null;
+  /** Токен сессии кабинета из куки (только запросы с нашего сайта). */
+  session?: string | null;
   json(): Promise<unknown>;
   bytes(): Promise<Uint8Array>;
 };
@@ -118,10 +136,15 @@ async function scriptFor(store: ApiStore, orgId: string, scriptId: string | null
 }
 
 export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = new Date()): Promise<ApiReply> {
+  // Ключ — операторам и программам, сессия по паролю — руководителю в кабинете.
   const key = keyFromHeader(req.auth);
-  if (!key) return fail(401, "unauthorized");
-  const org = await store.orgByKeyHash(keyHash(key));
+  const token = !key && sessionTokenOk(req.session) ? req.session : null;
+  if (!key && !token) return fail(401, "unauthorized");
+  const org = key ? await store.orgByKeyHash(keyHash(key)) : ((await store.account?.orgBySession(sessionHash(token!), now)) ?? null);
   if (!org) return fail(401, "unauthorized");
+  const via = key ? "key" : "session";
+  // Кабинет (статистика, деньги, ключ): по паролю; ключом — только пока пароля нет.
+  const leader = via === "session" || !org.login;
 
   const used = await store.usedSeconds(org, now);
   const gate = orgGate(org, used, now.getTime());
@@ -130,7 +153,9 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
 
   if (route === "GET me") {
     return ok({
-      org: { id: org.id, name: org.name, plan: org.plan, operators: seatsOf(org) },
+      org: { id: org.id, name: org.name, plan: org.plan, operators: seatsOf(org), paid_until: org.paidUntil },
+      login: org.login ?? null,
+      via,
       access: gate.ok
         ? { ok: true, minutes_left: gate.minutesLeft, hours_left: gate.hoursLeft, minutes_included: gate.minutesIncluded }
         : { ok: false, reason: gate.reason },
@@ -150,6 +175,95 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
     const heard = await store.recognize(pcm);
     if ("error" in heard) return fail(503, heard.error);
     return ok({ who: req.query.get("who") === "operator" ? "operator" : "client", text: heard.text });
+  }
+
+  if (head === "stats" || head === "account" || head === "key" || head === "payments") {
+    if (!store.account) return fail(404, "not_found");
+    if (!leader) return fail(403, "use_password");
+  }
+
+  if (route === "GET stats") {
+    const asked = Number(req.query.get("days"));
+    const days = (STAT_DAYS as readonly number[]).includes(asked) ? asked : 30;
+    const calls = await store.account!.statCalls(org.id, new Date(now.getTime() - 2 * days * 86400_000));
+    const stats = orgStats(calls, now, days);
+    const tariff = CALLHELPER_TARIFFS.find((t) => t.key === org.plan);
+    const usedMin = Math.floor(used / 60);
+    const included = org.plan === "trial" ? TRIAL.minutes : (tariff?.minutes ?? 0) * seatsOf(org);
+    const over = org.plan === "trial" ? 0 : Math.max(0, usedMin - included);
+    return ok({
+      stats: org.plan === "trial" ? lockedStats(stats) : stats,
+      locked: org.plan === "trial",
+      balance: {
+        plan: org.plan,
+        operators: seatsOf(org),
+        paid_until: org.paidUntil,
+        access: gate.ok ? "ok" : gate.reason,
+        minutes_included: included,
+        minutes_used: usedMin,
+        minutes_left: Math.max(0, included - usedMin),
+        hours_left: gate.ok ? gate.hoursLeft : null,
+        over_minutes: over,
+        over_rub: over * CALLHELPER_OVER_RUB,
+        price_rub: tariff ? tariff.rub * seatsOf(org) : null,
+      },
+    });
+  }
+
+  if (route === "GET account") {
+    const acc = await store.account!.get(org.id);
+    return acc
+      ? ok({ account: { login: acc.login, company: acc.company, inn: acc.inn, phone: acc.phone, owner_name: acc.ownerName, key_hint: acc.keyHint, via } })
+      : fail(404, "not_found");
+  }
+
+  // Почта и пароль: первый раз — без старого пароля, дальше — только с ним.
+  if (route === "PUT account") {
+    let body: Record<string, unknown>;
+    try {
+      body = ((await req.json()) ?? {}) as Record<string, unknown>;
+    } catch {
+      return fail(400, "bad_json");
+    }
+    if (!store.limit(`account:${org.id}`, 10)) return fail(429, "rate");
+    const login = body.login === undefined || body.login === "" ? undefined : normLogin(body.login);
+    if (login === "") return fail(400, "bad_login");
+    const password = typeof body.password === "string" && body.password ? body.password : undefined;
+    const target = login ?? org.login ?? "";
+    if (password) {
+      const weak = passwordProblem(password, target);
+      if (weak) return fail(400, "weak_password", { problem: weak });
+    }
+    if (!org.login) {
+      if (!login || !password) return fail(400, "bad_login");
+    } else if (!(await store.account!.checkPassword(org.id, String(body.current_password ?? "")))) {
+      return fail(403, "wrong_password");
+    }
+    const done = await store.account!.setCredentials(org.id, { login, password });
+    if (done === "taken") return fail(409, "login_taken");
+    if (done === "failed") return fail(502, "save_failed");
+    return ok({ ok: true, login: login ?? org.login });
+  }
+
+  if (route === "POST key") {
+    if (!store.limit(`key:${org.id}`, 5)) return fail(429, "rate");
+    const fresh = await store.account!.rotateKey(org.id);
+    return fresh ? ok({ key: fresh, key_hint: fresh.slice(-4) }, 201) : fail(502, "save_failed");
+  }
+
+  if (route === "GET payments") {
+    return ok({
+      payments: (await store.account!.payments(org.id)).map((p) => ({
+        id: p.id,
+        created_at: p.createdAt,
+        plan: p.plan,
+        operators: p.operators,
+        months: p.months,
+        amount_rub: p.amountRub,
+        status: p.status,
+        paid_until: p.paidUntil,
+      })),
+    });
   }
 
   if (route === "GET scripts") return ok({ scripts: (await store.scripts(org.id)).map(scriptOut) });

@@ -162,7 +162,7 @@ test("пробный: итог показывается только у перв
       assert.equal(ends[1].call.summary_locked, undefined);
     }
   }
-  assert.match(read("components/callhelper/cabinet.tsx"), /summary_locked/);
+  assert.match(read("components/callhelper/cabinet-parts.tsx"), /summary_locked/);
   assert.ok(CALLHELPER_CABINET.calls.locked.includes("платном тарифе"));
 });
 

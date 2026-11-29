@@ -1073,6 +1073,14 @@ export const uz: HelpCopy = {
           ],
         },
         {
+          id: "cabinets",
+          title: "Mijozlarning shaxsiy kabinetlari",
+          body: [
+            "Har bir koll-markazning saytda shaxsiy kabineti bor: qo‘ng‘iroqlar statistikasi, operatorlar xatolari, daqiqalar, to‘lov, ssenariylar va kalit. Kirish rahbarning pochtasi va paroli bilan. Tarifni xizmat sahifasida sotib olgan mijoz kabinetni to‘lovdan keyin darhol o‘zi oladi. Kalitni siz yoki bot bergan bo‘lsa, avval kalit bilan kiradi va pochta hamda parolni o‘zi belgilaydi. Shundan keyin kalit faqat kengaytma va API uchun ishlaydi, statistika va pulni faqat rahbar ko‘radi.",
+            "«Koll-markazlar va kalitlar» jadvalida nom ostida «Kabinet» ko‘rinadi: kirish pochtasi yoki «kabinet parolsiz». Mijoz parolni unutib, bizga yozsa, «Parolni tiklash» tugmasini bosing: yangi parol jadval ustida bir marta ko‘rinadi, mijoz kabinetdan chiqariladi va u parolni kabinet sozlamalarida almashtiradi. Parolning o‘zi bizda saqlanmaydi, faqat izi, shuning uchun eskisini ko‘rib bo‘lmaydi.",
+          ],
+        },
+        {
           id: "signup",
           title: "Koll-markazlarni ro‘yxatdan o‘tkazish",
           body: [

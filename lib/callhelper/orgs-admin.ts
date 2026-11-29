@@ -23,7 +23,7 @@ export async function listOrgs(now: Date = new Date()): Promise<OrgRowView[]> {
   if (!db) return [];
   const { data, error } = await db
     .from("callhelper_orgs")
-    .select("id, name, contact, key_hint, plan, operators, trial_started_at, paid_until, active, created_at")
+    .select("id, name, contact, key_hint, plan, operators, trial_started_at, paid_until, active, created_at, login")
     .order("created_at", { ascending: false })
     .limit(200);
   if (error || !data?.length) return [];

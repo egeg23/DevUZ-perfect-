@@ -1,3 +1,4 @@
+import { sessionFromCookie } from "@/lib/callhelper/account";
 import { handleApi } from "@/lib/callhelper/api";
 import { apiStore } from "@/lib/callhelper/api-store";
 import { clientIp, rateLimit } from "@/lib/qualify/limiter";
@@ -7,9 +8,21 @@ export const dynamic = "force-dynamic";
 
 /**
  * DevUz CallHelper API v1 (lib/callhelper/api.ts): расширение браузера
- * оператора и чужие программы ходят сюда с ключом колл-центра. Куки не
- * нужны, поэтому запросы с любых адресов разрешены: доступ решает ключ.
+ * оператора и чужие программы ходят сюда с ключом колл-центра, поэтому
+ * запросы с любых адресов разрешены: доступ решает ключ. Кабинет на нашем
+ * сайте ходит с кукой сессии (account.ts): чужой сайт её не пришлёт
+ * (SameSite=Lax, а `*` в CORS куки не пускает), а меняющий запрос с кукой
+ * принимается только со своего адреса (Origin).
  */
+function sameOrigin(request: Request): boolean {
+  const origin = request.headers.get("origin");
+  if (!origin) return false;
+  try {
+    return new URL(origin).host === new URL(request.url).host || new URL(origin).host === request.headers.get("host");
+  } catch {
+    return false;
+  }
+}
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
@@ -31,12 +44,17 @@ async function run(request: Request, { params }: { params: Promise<{ path: strin
   const length = Number(request.headers.get("content-length") ?? 0);
   if (length > MAX_AUDIO) return Response.json({ error: "too_big" }, { status: 413, headers: CORS });
 
+  const auth = request.headers.get("authorization");
+  let session = auth ? null : sessionFromCookie(request.headers.get("cookie"));
+  if (session && request.method !== "GET" && !sameOrigin(request)) session = null;
+
   const reply = await handleApi(
     {
+      session,
       method: request.method,
       path,
       query: url.searchParams,
-      auth: request.headers.get("authorization"),
+      auth,
       async json() {
         const text = await request.text();
         if (text.length > MAX_JSON) throw new Error("too_big");

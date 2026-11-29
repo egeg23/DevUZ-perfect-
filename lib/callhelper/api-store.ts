@@ -1,4 +1,5 @@
 import type { ApiStore, StoredCall, StoredScript } from "@/lib/callhelper/api";
+import { accountOf, checkPassword, orgBySession, paymentsOf, rotateKey, setCredentials, statCalls } from "@/lib/callhelper/account-store";
 import { CALLHELPER_PAY_ON } from "@/lib/callhelper/billing";
 import { createInvoice, paymentStatus } from "@/lib/callhelper/billing-store";
 import { AUDIO_RATE, usageMonth, type CallSummary, type Org, type OrgPlan } from "@/lib/callhelper/orgs";
@@ -39,7 +40,8 @@ export function forgetOrg(orgId: string): void {
   scripts.delete(orgId);
 }
 
-type OrgRow = { id: string; name: string; plan: string; operators: number; trial_started_at: string | null; paid_until: string | null; active: boolean };
+type OrgRow = { id: string; name: string; plan: string; operators: number; trial_started_at: string | null; paid_until: string | null; active: boolean; login?: string | null };
+export const ORG_COLS = "id, name, plan, operators, trial_started_at, paid_until, active, login";
 export const orgOf = (r: OrgRow): Org => ({
   id: r.id,
   name: r.name,
@@ -48,6 +50,7 @@ export const orgOf = (r: OrgRow): Org => ({
   trialStartedAt: r.trial_started_at,
   paidUntil: r.paid_until,
   active: r.active,
+  login: r.login ?? null,
 });
 
 type CallRow = {
@@ -85,6 +88,16 @@ async function addUsage(orgId: string, seconds: number, now: Date): Promise<void
 }
 
 export const apiStore: ApiStore = {
+  // Лямбды: account-store берёт отсюда orgOf и forgetOrg.
+  account: {
+    orgBySession: (hash, now) => orgBySession(hash, now),
+    get: (orgId) => accountOf(orgId),
+    checkPassword: (orgId, password) => checkPassword(orgId, password),
+    setCredentials: (orgId, change) => setCredentials(orgId, change),
+    rotateKey: (orgId) => rotateKey(orgId),
+    payments: (orgId) => paymentsOf(orgId),
+    statCalls: (orgId, since) => statCalls(orgId, since),
+  },
   // Лямбды: billing-store сам берёт forgetOrg отсюда.
   billing: { on: CALLHELPER_PAY_ON, invoice: (org, ask, now) => createInvoice(org, ask, now), payment: (orgId, id, now) => paymentStatus(orgId, id, now) },
 
@@ -96,7 +109,7 @@ export const apiStore: ApiStore = {
     if (!db) return null;
     const { data, error } = await db
       .from("callhelper_orgs")
-      .select("id, name, plan, operators, trial_started_at, paid_until, active")
+      .select(ORG_COLS)
       .eq("key_hash", hash)
       .maybeSingle();
     if (error) return null;

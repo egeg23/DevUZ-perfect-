@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 
 import { record } from "@/lib/admin/audit";
 import { requestIp, requireRole } from "@/lib/admin/guard";
+import { resetPassword } from "@/lib/callhelper/account-store";
 import { createOrg, parseOrgPatch, reissueKey, updateOrg } from "@/lib/callhelper/orgs-admin";
 import { setSignupOpen } from "@/lib/callhelper/signup-store";
 import { STT_FOLDER, STT_KEY, checkStt, parseSttForm } from "@/lib/callhelper/stt-keys";
@@ -78,6 +79,23 @@ export async function reissueOrgKeyAction(_prev: OrgKeyState, form: FormData): P
   await record("callhelper.org_key_reissued", { actorStaffId: staff.id, ip: await requestIp(), meta: { org: id } });
   revalidatePath(PAGE);
   return { ok: true, key, name: str(form, "name", 160) };
+}
+
+export type OrgPassState = { ok: true; password: string; name: string } | { ok: false } | null;
+
+/**
+ * «Сбросить пароль» кабинета колл-центра (клиент забыл пароль и написал нам).
+ * Только владелец. Новый пароль — один раз в ответе формы, все сессии
+ * кабинета закрываются; в журнале — без пароля.
+ */
+export async function resetOrgPasswordAction(_prev: OrgPassState, form: FormData): Promise<OrgPassState> {
+  const staff = await requireRole("admin");
+  const id = str(form, "org", 40);
+  if (!UUID.test(id)) return { ok: false };
+  const password = await resetPassword(id);
+  if (!password) return { ok: false };
+  await record("callhelper.org_password_reset", { actorStaffId: staff.id, ip: await requestIp(), meta: { org: id } });
+  return { ok: true, password, name: str(form, "name", 160) };
 }
 
 /** Тариф, места, «оплачено до» и «включён» у колл-центра. */
