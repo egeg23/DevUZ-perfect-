@@ -5,6 +5,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { usePanelDict } from "@/components/admin/panel-locale";
 import { callhelperDict } from "@/content/admin-panel/callhelper";
 import { analyze, type CallLine } from "@/lib/callhelper/engine";
+import { nicheScript } from "@/lib/callhelper/modes";
+import { NICHE_GROUPS, NICHES, nicheByKey, nicheKnown } from "@/lib/callhelper/niches";
 import {
   EXAMPLE_SCRIPT,
   cleanScript,
@@ -23,7 +25,7 @@ function loadScript(): CallScript {
     const raw = localStorage.getItem(STORE);
     if (raw) {
       const script = cleanScript(JSON.parse(raw));
-      if (!scriptProblems(script).length) return script;
+      if (!scriptProblems(script, nicheKnown).length) return script;
     }
   } catch {
     // Память браузера закрыта: работаем с примером.
@@ -61,7 +63,9 @@ export function CallHelperDesk() {
 
   const hint = useMemo(() => analyze(script, lines), [script, lines]);
   const formScript = useMemo(() => scriptFromForm(form), [form]);
-  const problems = scriptProblems(formScript);
+  const problems = scriptProblems(formScript, nicheKnown);
+  const mode = form.mode || "auto";
+  const pickedNiche = nicheByKey(form.niche);
 
   async function ask(next: CallLine[]) {
     const id = ++asked.current;
@@ -124,7 +128,9 @@ export function CallHelperDesk() {
     goal: t.pGoal,
     stages: t.pStages,
     stageWords: t.pStageWords,
+    niche: t.pNiche,
   };
+  const modeHint = { ours: t.modeOursHint, auto: t.modeAutoHint, manual: t.modeManualHint }[mode as "ours" | "auto" | "manual"] ?? t.modeAutoHint;
 
   return (
     <>
@@ -225,6 +231,59 @@ export function CallHelperDesk() {
           <h2 className="text-sm font-semibold">{t.scriptTitle}</h2>
           <p className="mt-1 text-xs text-muted">{t.scriptLead}</p>
           <div className="mt-3 flex flex-col gap-3">
+            <div>
+              <span className="text-xs font-medium text-text">{t.fMode}</span>
+              <div className="mt-1 flex flex-wrap gap-2">
+                {(["ours", "auto", "manual"] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setForm({ ...form, mode: m })}
+                    className={`rounded-lg border px-3 py-1.5 text-sm ${mode === m ? "border-green bg-green/10 text-text" : "border-line text-muted hover:text-text"}`}
+                  >
+                    {{ ours: t.modeOurs, auto: t.modeAuto, manual: t.modeManual }[m]}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-1 text-[11px] text-muted">{modeHint}</p>
+            </div>
+            {mode !== "manual" ? (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="callhelper-niche" className="text-xs font-medium text-text">
+                    {t.fNiche}
+                  </label>
+                  <select id="callhelper-niche" value={form.niche ?? ""} onChange={(e) => setForm({ ...form, niche: e.target.value })} className={`${FIELD} mt-1`}>
+                    <option value="">{t.nicheNone}</option>
+                    {Object.entries(NICHE_GROUPS).map(([group, label]) => (
+                      <optgroup key={group} label={label}>
+                        {NICHES.filter((n) => n.group === group).map((n) => (
+                          <option key={n.key} value={n.key}>
+                            {n.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                  {pickedNiche ? <p className="mt-1 text-[11px] text-muted">{pickedNiche.why}</p> : null}
+                </div>
+                <div>
+                  <label htmlFor="callhelper-company" className="text-xs font-medium text-text">
+                    {t.fCompany}
+                  </label>
+                  <input id="callhelper-company" value={form.company ?? ""} maxLength={80} onChange={(e) => setForm({ ...form, company: e.target.value })} className={`${FIELD} mt-1`} />
+                </div>
+              </div>
+            ) : null}
+            {pickedNiche && mode !== "manual" ? (
+              <button
+                type="button"
+                onClick={() => setForm({ ...formFromScript({ ...nicheScript(pickedNiche, form.company || undefined), niche: pickedNiche.key, company: form.company || undefined }), mode })}
+                className="self-start text-sm text-green hover:underline"
+              >
+                {t.takeNiche}
+              </button>
+            ) : null}
             {(
               [
                 ["product", t.fProduct, null, 2],

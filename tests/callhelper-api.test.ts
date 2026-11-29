@@ -272,3 +272,19 @@ test("ключ не хранится, таблицы закрыты, блок к
     active: false,
   });
 });
+
+test("готовые ниши: список, сценарий ниши и сохранение в режиме «Наш скрипт»", async () => {
+  const w = world({ plan: "work", operators: 2 });
+  const list = await w.ask("GET", "templates");
+  assert.equal(list.status, 200);
+  assert.equal((list.body as { templates: unknown[] }).templates.length, 30);
+  const one = await w.ask("GET", "templates/implants");
+  assert.equal(one.status, 200);
+  assert.equal((one.body as { form: { niche: string } }).form.niche, "implants");
+  assert.equal((await w.ask("GET", "templates/nope")).status, 404);
+  const saved = await w.ask("PUT", "scripts", { name: "Имплантация", form: { mode: "ours", niche: "implants", company: "Улыбка" } });
+  assert.equal(saved.status, 200);
+  assert.equal(w.scripts[0].script.mode, "ours");
+  const bad = await w.ask("PUT", "scripts", { name: "Без ниши", form: { mode: "ours" } });
+  assert.equal(bad.status, 400);
+});

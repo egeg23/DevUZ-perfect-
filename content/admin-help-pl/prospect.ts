@@ -157,6 +157,15 @@ export const prospectSections: Record<string, HelpEntry> = {
         ],
       },
       {
+        id: "niches",
+        title: "Gotowe branże i tryby",
+        body: [
+          "Nad scenariuszem wybiera się «Tryb». «Nasz skrypt»: suflerka prowadzi rozmowę według gotowego scenariusza branży w całości, od call center potrzebna jest tylko «Nazwa firmy». «Automatyczny»: najważniejszy jest scenariusz call center, a czego w nim brakuje (etapy, odpowiedzi na zastrzeżenia, wiedza o branży), suflerka bierze z gotowej branży. «Ręczny»: tylko to, co napisało call center, bez branży i ogólnych odpowiedzi, AI nie wychodzi poza scenariusz.",
+          "W «Gotowa branża» jest trzydzieści branż w grupach: motoryzacja, medycyna i uroda, nieruchomości i budowa, finanse i prawo, edukacja, usługi, dla biznesu. Pod wyborem jedną linią napisano, dlaczego branża jest opłacalna. Scenariusze są napisane jak u doświadczonego konsultanta tej branży: własne etapy, dwanaście i więcej zastrzeżeń z odpowiedziami, zakazane słowa. Nie ma w nich cen, terminów ani obietnic: podaje je firma.",
+          "«Wstaw gotowy scenariusz do pól» wstawia scenariusz branży do pól poniżej, żeby dopasować go do siebie. Nazwa firmy trafia w przeznaczone dla niej miejsce. Call center widzą te same branże i tryby w panelu klienta i w rozszerzeniu Chrome.",
+        ],
+      },
+      {
         id: "stt",
         title: "Klucz rozpoznawania mowy",
         body: [

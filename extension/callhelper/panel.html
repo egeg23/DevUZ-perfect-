@@ -61,12 +61,23 @@
       <p id="script-problems" class="alert" hidden></p>
       <form id="script-form">
         <label class="field">Название<input name="name" maxlength="120" required /></label>
-        <label class="field">Что продаём<textarea name="product" rows="2" required></textarea></label>
-        <label class="field">Цель звонка<textarea name="goal" rows="2" required></textarea></label>
+        <label class="field">
+          Режим подсказок
+          <select name="mode">
+            <option value="ours">Наш скрипт: готовый сценарий ниши</option>
+            <option value="auto" selected>Автоматический: ваш сценарий, пробелы из ниши</option>
+            <option value="manual">Ручной: только ваш сценарий</option>
+          </select>
+        </label>
+        <label class="field">Готовая ниша<select name="niche"><option value="">Без ниши</option></select></label>
+        <label class="field">Название компании<input name="company" maxlength="80" /></label>
+        <button id="take-niche" class="btn ghost" type="button">Вставить сценарий ниши</button>
+        <label class="field">Что продаём<textarea name="product" rows="2"></textarea></label>
+        <label class="field">Цель звонка<textarea name="goal" rows="2"></textarea></label>
         <label class="field">
           Этапы: по строке на этап
           <small>Название | что сказать | слова, по которым этап пройден</small>
-          <textarea name="stages" rows="6" required></textarea>
+          <textarea name="stages" rows="6"></textarea>
         </label>
         <label class="field">
           Возражения: по строке

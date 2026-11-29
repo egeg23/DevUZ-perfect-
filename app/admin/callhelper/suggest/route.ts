@@ -1,5 +1,6 @@
 import { currentStaff } from "@/lib/admin/guard";
 import { opens } from "@/lib/admin/roles";
+import { nicheKnown } from "@/lib/callhelper/niches";
 import { cleanScript, scriptProblems } from "@/lib/callhelper/script";
 import { cleanLines, suggest } from "@/lib/callhelper/suggest";
 import { rateLimit } from "@/lib/qualify/limiter";
@@ -32,7 +33,7 @@ export async function POST(request: Request) {
   }
 
   const script = cleanScript(body.script);
-  if (scriptProblems(script).length) return Response.json({ error: "script" }, { status: 400 });
+  if (scriptProblems(script, nicheKnown).length) return Response.json({ error: "script" }, { status: 400 });
   const result = await suggest(script, cleanLines(body.lines));
   return Response.json(result, { headers: { "Cache-Control": "no-store" } });
 }
