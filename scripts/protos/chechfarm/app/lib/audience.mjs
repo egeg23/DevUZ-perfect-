@@ -34,8 +34,18 @@ export function makeAudience({ db, note, tg, now, publicUrl = "", onLead = null 
     recipients(seg) {
       const g = GROUP_SEG.exec(seg);
       if (g) return grp.chats(Number(g[1]));
-      const rows = db.all("select b.chat, coalesce(a.kind, b.kind) kind from bot_users b left join accounts a on a.id = b.account_id where b.blocked_at is null and b.chat not in (select chat_id from tg_staff)");
-      return rows.filter((r) => seg === "all" || r.kind === seg).map((r) => r.chat);
+      /* «Партнёрам» — только проверенные: привязанный партнёр из таблицы или одобренный
+         кабинет партнёра. Кнопка «Я партнёр» в боте и кабинет на проверке — это слова
+         самого человека: такие идут в «Клиентам». Заблокированный кабинет — только «Всем». */
+      const rows = db.all(`select b.chat, b.kind bkind, a.kind akind, a.status astatus,
+          exists(select 1 from partner_list p where p.chat = b.chat and p.chat != '') listed
+        from bot_users b left join accounts a on a.id = b.account_id where b.blocked_at is null and b.chat not in (select chat_id from tg_staff)`);
+      const kindOf = (r) => {
+        if (r.astatus === "blocked") return "";
+        if (r.listed || (r.akind === "partner" && r.astatus === "active")) return "partner";
+        return r.akind || r.bkind ? "client" : "";
+      };
+      return rows.filter((r) => seg === "all" || kindOf(r) === seg).map((r) => r.chat);
     },
     counts() {
       const all = db.get("select count(*) n from bot_users where chat not in (select chat_id from tg_staff)").n;

@@ -264,9 +264,11 @@ export async function closeTouchAction(formData: FormData) {
  * только касания. Письмо и карточка в Telegram — после ответа.
  */
 export async function skipProspectAction(formData: FormData) {
-  await requireStaff();
+  const staff = await requireStaff();
   const id = String(formData.get("prospect") ?? "");
-  await skipProspect(id, String(formData.get("reason") ?? ""));
+  if (!(await skipProspect(id, String(formData.get("reason") ?? ""), staff))) {
+    redirect(`/admin/prospect?open=${id}&e=not_yours#p-${id}`);
+  }
   const owner = await portionOwner(id);
   if (owner) {
     const top = await topUpPortion(owner);

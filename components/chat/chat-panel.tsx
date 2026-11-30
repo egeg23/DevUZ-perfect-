@@ -58,6 +58,12 @@ export function ChatPanel({
    */
   const [discount, setDiscount] = useState(false);
   /**
+   * Подпись сервера «гарантия не сработала» (`mp_…`). Скидку по гарантии
+   * закрепляет только она: флаг `discount` выше — то, что видит человек, а
+   * сервер верит лишь своей подписи.
+   */
+  const [promiseClaim, setPromiseClaim] = useState<string | null>(null);
+  /**
    * Минута на скидку: идёт таймер, скидка закреплена или ни то ни другое.
    * Закрепление приходит от сервера и хранится в браузере — поэтому скидка
    * видна и в разговоре, начатом через неделю.
@@ -119,8 +125,10 @@ export function ChatPanel({
     const tick = () => {
       const left = Math.ceil((PROMISE_SECONDS * 1000 - (Date.now() - waitStart)) / 1000);
       if (left <= 0) {
+        // Скидку здесь не показываем: её даёт только подпись сервера
+        // (событие `discount`/`promise`). Отсчёт браузера идёт от отправки,
+        // сервера — от прихода запроса, и они могут разойтись на секунды.
         setRemaining(0);
-        setDiscount(true);
         setWaitStart(null);
         return;
       }
@@ -154,7 +162,7 @@ export function ChatPanel({
             locale,
             qualified,
             requestNo,
-            discount,
+            promise: promiseClaim ?? undefined,
             // Закрепление едет в бота вместе с разговором: скидка остаётся и там.
             claim: minute.phase === "claimed" ? minute.claim : undefined,
             ref: readRef(),
@@ -175,7 +183,7 @@ export function ChatPanel({
     return () => {
       cancelled = true;
     };
-  }, [messages, busy, locale, qualified, requestNo, discount, minute]);
+  }, [messages, busy, locale, qualified, requestNo, promiseClaim, minute]);
 
   useEffect(() => {
     if (!prefill) return;
@@ -225,7 +233,7 @@ export function ChatPanel({
           messages: next.slice(1),
           locale,
           qualified,
-          discount,
+          promise: promiseClaim ?? undefined,
           // Окно первой минуты или закрепление — решает сервер, по подписи.
           ...minuteFields(minute),
           ref: readRef(),
@@ -286,6 +294,10 @@ export function ChatPanel({
             keepClaim(event.claim);
             setClaiming(false);
             setWaitStart(null);
+          } else if (event.type === "discount" && event.reason === "promise" && typeof event.claim === "string") {
+            // Сервер сам не уложился в двадцать секунд и подписал это.
+            setPromiseClaim(event.claim);
+            setDiscount(true);
           } else if (event.type === "text" && event.value) {
             const chunk = event.value;
             // Ответ пошёл — гарантия выполнена. Останавливаем отсчёт именно

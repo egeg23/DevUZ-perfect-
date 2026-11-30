@@ -4,7 +4,7 @@ import { isLocale, type Locale } from "@/lib/i18n";
 import { MAX_MESSAGE_CHARS, MAX_TURNS } from "@/lib/qualify/engine";
 import { createHandoff, updateHandoff } from "@/lib/qualify/handoff";
 import { clientIp, rateLimit } from "@/lib/qualify/limiter";
-import { checkClaim } from "@/lib/qualify/minute";
+import { checkClaim, checkPromise } from "@/lib/qualify/minute";
 import type { ChatMessage } from "@/lib/qualify/types";
 
 export const runtime = "nodejs";
@@ -35,7 +35,8 @@ export async function POST(request: Request) {
     locale?: unknown;
     qualified?: unknown;
     requestNo?: unknown;
-    discount?: unknown;
+    /** Подпись «гарантия двадцати секунд не сработала» (`mp_…`) — едет в бота. */
+    promise?: unknown;
     /** Закрепление скидки за первую минуту — едет в бота вместе с разговором. */
     claim?: unknown;
     token?: unknown;
@@ -70,7 +71,13 @@ export async function POST(request: Request) {
     transcript,
     qualified: body.qualified === true,
     requestNo,
-    discount: (await checkClaim(body.claim)) ? ("minute" as const) : body.discount === true ? ("promise" as const) : null,
+    // Скидку решает подпись сервера, не флаг из браузера: минута — `mc_…`,
+    // гарантия двадцати секунд — `mp_…` (lib/qualify/minute.ts).
+    discount: (await checkClaim(body.claim))
+      ? ("minute" as const)
+      : (await checkPromise(body.promise))
+        ? ("promise" as const)
+        : null,
     // Партнёр едет в бота вместе с разговором: заявка родится там.
     ref: refFromCookieHeader(request.headers.get("cookie")) ?? codeFromQuery(body.ref) ?? undefined,
   };

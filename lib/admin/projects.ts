@@ -1,4 +1,5 @@
 import { record } from "@/lib/admin/audit";
+import { canEdit } from "@/lib/admin/ownership";
 import { DEFAULT_TAX_PERCENT, LEADGEN_TAX_PERCENT, isDealKind, type DealKind } from "@/lib/admin/finance";
 import { parseQuote, type QuoteInput } from "@/lib/admin/quote";
 import type { Staff } from "@/lib/admin/session";
@@ -237,6 +238,10 @@ export async function createProject(
       .select("partner_id, partner_void_reason, partner_model, partner_agency_id, partner_client_id, assigned_staff_id, source")
       .eq("id", fields.leadId)
       .maybeSingle();
+    // Лид из формы — только свой (руководитель и владелец — любой): иначе
+    // менеджер заводил проект на чужом лиде и забирал себе его партнёра и
+    // продажу.
+    if (!lead || !canEdit({ assigned_staff_id: (lead.assigned_staff_id as string | null) ?? null }, staff)) return null;
     // Проект из лида ведёт тот, у кого лид, если ведущий не указан
     // (владелец, 13.10.2026): так продажа записывается на того, кто её
     // довёл, и продажи по людям наконец считаются.

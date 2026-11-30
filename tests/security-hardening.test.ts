@@ -74,3 +74,21 @@ test("код входа в приложение: попытка засчитан
   // Круги кончились — «неверно», код не сверяли.
   assert.match(fn, /return \{ check: "wrong", staffId: null, attempts: 0 \};\s*\n\}/);
 });
+
+test("лимитер сайтов клиентов: чистка минутного маршрута не стирает часовые счётчики и неудачи входа", async () => {
+  for (const app of ["chechfarm", "syanie"]) {
+    const { limiter } = await import(`../scripts/protos/${app}/app/server.mjs`);
+    const allow = limiter();
+    for (let i = 0; i < 5; i++) allow("reg:1.1.1.1", 5, 3600_000);
+    allow.hit("login:owner");
+    const realNow = Date.now;
+    try {
+      Date.now = () => realNow() + 120_000;
+      for (let i = 0; i < 5100; i++) allow(`poll:${i}`, 120, 60_000);
+      assert.equal(allow("reg:1.1.1.1", 5, 3600_000), false, `${app}: часовой предел регистрации сохранился`);
+      assert.equal(allow.full("login:owner", 1, 3600_000), true, `${app}: неудача входа сохранилась`);
+    } finally {
+      Date.now = realNow;
+    }
+  }
+});

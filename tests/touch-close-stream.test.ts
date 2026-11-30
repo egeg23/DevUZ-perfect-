@@ -19,7 +19,7 @@ import { visibleProspects } from "@/lib/admin/outreach-view";
 import { reportLine, touchesText } from "@/lib/admin/portion";
 import { STREAM_BUFFER, STREAM_OFF, STREAM_ON, streamCommand, streamHours, streamNeed, streamWaiting } from "@/lib/admin/stream";
 import { NEWS, newsActive, newsWindow } from "@/lib/admin/team-news";
-import { CLOSE_REASONS, CLOSE_TEXT, canClose, closeCallback, closesLead, isCloseReason, mayClose } from "@/lib/admin/touch-close";
+import { CLOSE_REASONS, CLOSE_TEXT, canClose, closeCallback, closesLead, isCloseReason, mayClose, maySkip } from "@/lib/admin/touch-close";
 
 const read = (file: string) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
 const between = (text: string, from: string, to?: string) =>
@@ -293,4 +293,32 @@ test("объявление: у каждого — своё, и всё про н�
   assert.match(store, /else \{\s*await db\.from\("team_news_sent"\)\.delete\(\)/);
   // Рядом с потоком — «🔑 Код для приложения» (tests/app-code-button.test.ts).
   assert.match(store, /sendKeyboard\(reader\.chat, text, \[\[STREAM_ON\], \[APP_CODE_BUTTON\]\]\)/);
+});
+
+test("«не пишем»: ничью — любой, чужую и из чужой порции — хозяин, руководитель, владелец", () => {
+  const free = { claimed_by: null, touched_by: null, handled_by: null };
+  const m = (id: string) => ({ id, role: "manager" as const });
+  assert.equal(maySkip(free, null, m("x")), true, "ничья компания из пула");
+  assert.equal(maySkip(free, "a", m("x")), false, "чужая порция");
+  assert.equal(maySkip(free, "a", m("a")), true, "своя порция");
+  assert.equal(maySkip({ ...free, claimed_by: "a" }, null, m("x")), false, "ведёт другой");
+  assert.equal(maySkip({ ...free, touched_by: "a" }, null, m("a")), true);
+  assert.equal(maySkip({ ...free, claimed_by: "a" }, "b", m("a")), false, "прежний хозяин не снимает из чужой порции");
+  assert.equal(maySkip({ ...free, claimed_by: "a" }, "a", { id: "x", role: "head" }), true);
+  assert.equal(maySkip({ ...free, claimed_by: "a" }, "a", { id: "x", role: "admin" }), true);
+
+  const store = readFileSync("lib/admin/outreach-store.ts", "utf8");
+  const skip = store.slice(store.indexOf("export async function skipProspect"));
+  assert.ok(skip.indexOf("skipAllowed(db, id, staff)") > 0);
+  assert.ok(skip.indexOf("skipAllowed(db, id, staff)") < skip.indexOf('.update({ status: "skipped"'));
+  const actions = readFileSync("app/admin/prospect/actions.ts", "utf8");
+  assert.match(actions, /if \(!\(await skipProspect\(id, String\(formData\.get\("reason"\) \?\? ""\), staff\)\)\) \{/);
+});
+
+test("«Что ответили» в чужое касание вписывает только тот, кто его ведёт", () => {
+  const store = readFileSync("lib/admin/outreach-store.ts", "utf8");
+  const manual = store.slice(store.indexOf("export async function recordManualAnswer("));
+  assert.ok(manual.indexOf("mayClose(") > 0);
+  assert.ok(manual.indexOf("mayClose(") < manual.indexOf("await recordManualInbound("));
+  assert.match(manual, /code: "not_yours"/);
 });

@@ -1700,13 +1700,21 @@ export async function queueStaffReply(input: {
  * Зато запоминается, кто это: дальше каждое сообщение клиента уходит ему
  * (tellManager), потому что модель больше не ответит.
  */
-export async function takeOverTalk(prospectId: string, staffId: string): Promise<void> {
+/**
+ * leadId — из карточки лида: касание должно быть этого лида (как у
+ * queueStaffReply), иначе право по своему лиду открывало бы чужое касание.
+ * false — такого касания у лида нет.
+ */
+export async function takeOverTalk(prospectId: string, staffId: string, leadId?: string): Promise<boolean> {
   const db = serviceClient();
-  if (!db) return;
-  await db
+  if (!db) return false;
+  let update = db
     .from("prospects")
     .update({ ai_handling: false, handover_reason: "менеджер отвечает сам", handled_by: staffId })
     .eq("id", prospectId);
+  if (leadId !== undefined) update = update.eq("lead_id", leadId);
+  const { data } = await update.select("id");
+  return (data?.length ?? 0) > 0;
 }
 
 /**

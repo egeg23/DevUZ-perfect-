@@ -32,9 +32,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Прогнать по SSH
-        uses: appleboy/ssh-action@v1
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
+        # Ввод из формы — только через переменные и с проверкой формы: в
+        # `script` он не подставляется, иначе строка из поля стала бы командой
+        # на сервере (проверка безопасности, 30.11.2026).
+        env:
+          IN_SET: ${{ inputs.set }}
+          IN_REPEAT: ${{ inputs.repeat }}
+          IN_MODELS: ${{ inputs.models }}
         with:
+          envs: IN_SET,IN_REPEAT,IN_MODELS
           host: ${{ secrets.VPS_HOST }}
+          fingerprint: ${{ secrets.VPS_HOST_FP }}
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
           port: ${{ secrets.VPS_PORT || 22 }}
@@ -44,4 +53,7 @@ jobs:
             cd "${{ secrets.VPS_APP_DIR || '/opt/devuz' }}"
             set -a; . ./.env; set +a
             export NODE_OPTIONS=--use-env-proxy
-            node --import ./tests/alias-hook.mjs scripts/llm-compare.mjs "${{ inputs.set }}" "${{ inputs.repeat }}" "${{ inputs.models }}"
+            case "$IN_SET" in all|talk|saas) ;; *) echo "набор: all, talk или saas"; exit 1;; esac
+            [[ "$IN_REPEAT" =~ ^[1-5]$ ]] || { echo "повторов: 1-5"; exit 1; }
+            [[ "$IN_MODELS" =~ ^[a-z0-9.,-]*$ ]] || { echo "модели: латиница, цифры, точка, дефис, запятая"; exit 1; }
+            node --import ./tests/alias-hook.mjs scripts/llm-compare.mjs "$IN_SET" "$IN_REPEAT" "$IN_MODELS"

@@ -10,6 +10,7 @@ import {
   SHOW_NORM,
   STAGES,
   canMark,
+  pairOk,
   dealsOf,
   dropOf,
   isUndoStage,
@@ -402,4 +403,18 @@ test("снимает ступень тот же, кто отмечает: мен
   assert.match(src, /record\("lead\.sales_unmarked"/);
   const ui = read("components/admin/stage-undo.tsx");
   assert.match(ui, /window\.confirm\(confirm\)/, "снимаем только после «точно?»");
+});
+
+test("отметка по лиду и касанию сразу — касание должно быть этого лида", () => {
+  const manager = { id: ME, role: "manager" as const };
+  assert.ok(pairOk(manager, "L1", { lead_id: "L1" }));
+  assert.ok(!pairOk(manager, "L1", { lead_id: "L2", touched_by: ME }), "своё касание чужого лида — нельзя");
+  assert.ok(!pairOk({ id: OTHER, role: "admin" }, "L1", { lead_id: "L2" }), "пара не сходится — никому");
+  assert.ok(pairOk(manager, "L1", { lead_id: null, touched_by: ME }), "касание без лида — тот, кто ведёт");
+  assert.ok(!pairOk(manager, "L1", { lead_id: null, touched_by: OTHER }), "чужое касание без лида");
+  assert.ok(pairOk(manager, null, { lead_id: "L2" }), "без лида — решает canMark дальше");
+  const store = read("lib/admin/sales-stages-store.ts");
+  const target = store.slice(store.indexOf("async function markTarget("));
+  assert.ok(target.indexOf("pairOk(staff, leadId,") > 0);
+  assert.ok(target.indexOf("pairOk(staff, leadId,") < target.indexOf("const ok = canMark("));
 });

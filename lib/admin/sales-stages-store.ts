@@ -5,6 +5,7 @@ import { wants } from "@/lib/admin/notify-prefs";
 import {
   STAGES_DAYS,
   canMark,
+  pairOk,
   dealsOf,
   noShowDue,
   noShowKey,
@@ -272,6 +273,16 @@ async function markTarget(
       : Promise.resolve({ data: null }),
   ]);
   if ((leadId && !lead) || (prospectId && !prospect)) return "gone";
+  if (
+    !pairOk(staff, leadId, prospect && {
+      lead_id: str(prospect.lead_id),
+      handled_by: str(prospect.handled_by),
+      claimed_by: str(prospect.claimed_by),
+      touched_by: str(prospect.touched_by),
+    })
+  ) {
+    return "forbidden";
+  }
   const ownLeadId = leadId ?? str(prospect?.lead_id);
   let leadOwner: string | null = lead ? str(lead.assigned_staff_id) : null;
   if (!lead && ownLeadId) {

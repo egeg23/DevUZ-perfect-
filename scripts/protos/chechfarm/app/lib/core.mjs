@@ -502,11 +502,23 @@ export function makeCore({ db, secret, publicUrl = "", fetchImpl = fetch, now = 
   }
   const faqList = () => db.all("select id, q, a from faq order by sort, id");
 
+  /* Не сотрудник — не больше 10 сообщений и нажатий в минуту с чата: лишнее молча пропускаем,
+     иначе один чат засыпает обращениями базу, CRM и Telegram команды. */
+  const botSeen = new Map();
+  const botAllow = (chat) => {
+    const t = Date.now(), a = (botSeen.get(chat) || []).filter((x) => t - x < 6e4);
+    if (a.length >= 10) { botSeen.set(chat, a); return false; }
+    a.push(t); botSeen.set(chat, a);
+    if (botSeen.size > 5000) for (const [k, v] of botSeen) if (!v.length || t - v[v.length - 1] > 6e4) botSeen.delete(k);
+    return true;
+  };
+
   async function hook(update) {
     const u = tgUpdate(update);
     if (!u) return;
     const bot = tg();
     const staffRow = db.get("select t.user_id, u.name, u.role from tg_staff t join users u on u.id = t.user_id where t.chat_id = ? and u.disabled = 0", u.chat);
+    if (!staffRow && !botAllow(u.chat)) return;
     if (!staffRow && u.kind === "message") aud.subs.touch(u);
 
     if (u.kind === "button") {
@@ -593,7 +605,8 @@ export function makeCore({ db, secret, publicUrl = "", fetchImpl = fetch, now = 
       const hit = aud.pl.find({ chat: u.chat, code, username: u.username, phone: u.contact });
       const off = u.contact ? { reply_markup: { remove_keyboard: true } } : {};
       if (hit?.fresh) {
-        await bot.send(u.chat, `Готово${hit.p.name ? ", " + hit.p.name : ""}: вы в списке партнёров CZECHFARM. Новости и рассылки для партнёров будут приходить сюда.`, off);
+        /* Имя — из Telegram, не из таблицы: таблицу компании человеку не показываем. */
+        await bot.send(u.chat, `Готово${u.name && u.name !== "Без имени" ? ", " + u.name : ""}: вы в списке партнёров CZECHFARM. Новости и рассылки для партнёров будут приходить сюда.`, off);
         if (code || u.contact || u.start !== null) return sendFaq(u.chat, "");
       } else if (u.contact) {
         return bot.send(u.chat, "Спасибо! Этого номера пока нет в нашем списке партнёров. Напишите название компании, и команда добавит вас.", off);

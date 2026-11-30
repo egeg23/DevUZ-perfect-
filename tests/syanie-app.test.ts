@@ -50,7 +50,7 @@ function fakeNet() {
   return { calls, fetchImpl };
 }
 
-async function boot(publicUrl = "https://syanie.test", opts: { live?: boolean } = {}) {
+async function boot(publicUrl = "https://syanie.test", opts: { live?: boolean; trustProxy?: boolean } = {}) {
   const { openDb } = await load("lib/db.mjs");
   const { makeCore } = await load("lib/core.mjs");
   const { createApp } = await load("server.mjs");
@@ -60,7 +60,7 @@ async function boot(publicUrl = "https://syanie.test", opts: { live?: boolean } 
   const renderer = opts.live ? await import(new URL("../gen.mjs", APP).href) : null;
   const uploadsDir = opts.live ? mkdtempSync(join(tmpdir(), "sy-up-")) : "";
   const core = makeCore({ db, secret: "test-secret-0123456789", publicUrl, fetchImpl: net.fetchImpl, renderer });
-  const handle = createApp({ core, siteDir: new URL("site/", APP).pathname, adminDir: new URL("admin/", APP).pathname, uploadsDir, setupCode: "setup-42", publicUrl, commit: "abc" });
+  const handle = createApp({ core, siteDir: new URL("site/", APP).pathname, adminDir: new URL("admin/", APP).pathname, uploadsDir, setupCode: "setup-42", publicUrl, commit: "abc", trustProxy: !!opts.trustProxy });
   const server: Server = createServer(handle);
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   const port = (server.address() as { port: number }).port;
@@ -931,4 +931,17 @@ test("сияние на сервере клиники: образ из GitHub, �
   assert.match(read("Dockerfile"), /USER node/);
   assert.match(read("deploy/Caddyfile"), /reverse_proxy syanie-app:3000/);
   execFileSync("bash", ["-n", new URL("deploy/remote.sh", APP).pathname]);
+});
+
+test("сияние на сервере клиники: вход — считаются только неудачи, по логину и адресу из конца X-Forwarded-For", async () => {
+  const a = await boot("https://syanie.test", { trustProxy: true });
+  try {
+    assert.equal((await a.adminPost("/setup", { code: "setup-42", login: "glavvrach", name: "Евгений", pass: "длинный-пароль" })).status, 200);
+    const login = (pass: string, ip: string) => a.call("/api/admin/login", { login: "glavvrach", pass }, { "X-SY": "1", "X-Forwarded-For": ip });
+    for (let i = 0; i < 12; i++) assert.equal((await login("длинный-пароль", "2.2.2.2")).status, 200, "удачный вход посчитан неудачей");
+    for (let i = 0; i < 10; i++) assert.equal((await login("не-тот-пароль", "1.1.1.1")).status, 401);
+    assert.equal((await login("длинный-пароль", "1.1.1.1")).status, 429);
+    assert.equal((await login("длинный-пароль", "9.9.9.9, 1.1.1.1")).status, 429, "адрес взят из начала X-Forwarded-For");
+    assert.equal((await login("длинный-пароль", "2.2.2.2")).status, 200, "подбор с чужого адреса запер главного врача");
+  } finally { await a.close(); }
 });

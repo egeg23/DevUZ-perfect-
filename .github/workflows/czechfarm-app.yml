@@ -155,7 +155,7 @@ jobs:
         id: script
         run: echo "b64=$(base64 -w0 scripts/protos/chechfarm/app/deploy/remote.sh)" >> "$GITHUB_OUTPUT"
       - name: Запуск по SSH
-        uses: appleboy/ssh-action@v1
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
         env:
           CF_SCRIPT: ${{ steps.script.outputs.b64 }}
           CF_APP: ${{ env.APP }}:${{ github.sha }}
@@ -172,6 +172,7 @@ jobs:
           GH_ACTOR: ${{ github.actor }}
         with:
           host: ${{ secrets.CZECHFARM_HOST }}
+          fingerprint: ${{ secrets.CZECHFARM_HOST_FP }}
           username: ${{ secrets.CZECHFARM_USER }}
           key: ${{ secrets.CZECHFARM_SSH_KEY }}
           password: ${{ secrets.CZECHFARM_PASSWORD }}

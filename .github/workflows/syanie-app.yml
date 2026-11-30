@@ -133,7 +133,7 @@ jobs:
         id: script
         run: echo "b64=$(base64 -w0 scripts/protos/syanie/app/deploy/remote.sh)" >> "$GITHUB_OUTPUT"
       - name: Запуск по SSH
-        uses: appleboy/ssh-action@v1
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
         env:
           SY_SCRIPT: ${{ steps.script.outputs.b64 }}
           SY_APP: ${{ env.APP }}:${{ github.sha }}
@@ -151,6 +151,7 @@ jobs:
           GH_ACTOR: ${{ github.actor }}
         with:
           host: ${{ secrets.SYANIE_HOST }}
+          fingerprint: ${{ secrets.SYANIE_HOST_FP }}
           username: ${{ secrets.SYANIE_USER }}
           key: ${{ secrets.SYANIE_SSH_KEY }}
           password: ${{ secrets.SYANIE_PASSWORD }}
