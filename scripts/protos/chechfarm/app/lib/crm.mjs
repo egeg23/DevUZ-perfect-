@@ -52,8 +52,12 @@ export function amoPayload(l) {
   return [{ name: leadTitle(l), _embedded: { contacts: [contact], tags: [{ name: "сайт" }, { name: KIND_NAME[l.kind] || l.kind }] } }];
 }
 
+/* Комментарий Bitrix24 — разметка: слова посетителя экранируются, иначе его «<a>» и «<img>»
+   рисуются в карточке сделки. */
+const escHtml = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
 export function b24Payload(l) {
-  const f = { TITLE: leadTitle(l), NAME: l.name || "", COMPANY_TITLE: l.org || "", COMMENTS: leadText(l).replace(/\n/g, "<br>"), SOURCE_ID: "WEB", SOURCE_DESCRIPTION: "Сайт CZECHFARM" };
+  const f = { TITLE: leadTitle(l), NAME: l.name || "", COMPANY_TITLE: l.org || "", COMMENTS: escHtml(leadText(l)).replace(/\n/g, "<br>"), SOURCE_ID: "WEB", SOURCE_DESCRIPTION: "Сайт CZECHFARM" };
   if (l.phone) f.PHONE = [{ VALUE: l.phone, VALUE_TYPE: "WORK" }];
   if (l.email) f.EMAIL = [{ VALUE: l.email, VALUE_TYPE: "WORK" }];
   return { fields: f, params: { REGISTER_SONET_EVENT: "Y" } };

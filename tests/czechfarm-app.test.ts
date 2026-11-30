@@ -102,6 +102,8 @@ test("czechfarm: разбор CRM, Telegram, адресов и файлов", as
   const l = { no: "CF-AAAAAA", kind: "partner", name: "Ali", org: "Pharma", email: "a@b.uz", phone: "+998901112233", msg: "Препарат", extra: "{}" };
   assert.equal(amoPayload(l)[0]._embedded.contacts[0].custom_fields_values.length, 2);
   assert.match(b24Payload(l).fields.TITLE, /Запуск бренда: Pharma \(CF-AAAAAA\)/);
+  const c = b24Payload({ ...l, msg: '<img src=x onerror="a()">\nвторая' }).fields.COMMENTS;
+  assert.ok(!c.includes("<img") && c.includes("&lt;img src=x onerror=&quot;a()&quot;&gt;<br>вторая"), "слова посетителя в Bitrix24 — разметкой");
   assert.equal(tgUpdate({ message: { chat: { id: -5, type: "group" }, text: "x" } }), null, "группы не разбираем");
   assert.equal(tgUpdate({ callback_query: { id: "q", data: "take:3", from: {}, message: { message_id: 9, chat: { id: 1 } } } }).data, "take:3");
   const faq = [{ id: 1, q: "Где купить препараты?", a: "В аптеках" }, { id: 2, q: "Как стать партнёром?", a: "Заявка на сайте" }];
@@ -479,6 +481,11 @@ test("czechfarm: подписчики бота и рассылки — из па
     await press(a, 901, "kind:partner");
     await say(a, 902, "/start"); await press(a, 902, "kind:client");
     await say(a, 666, "/start"); await press(a, 666, "kind:client");
+    /* Кнопка «Я партнёр» — слова самого человека: в «Партнёрам» не попадает, пока он не найден в таблице. */
+    assert.deepEqual(a.core.aud.subs.recipients("partner"), [], "самозваный партнёр попал в партнёрскую рассылку");
+    assert.deepEqual(a.core.aud.subs.recipients("client").sort(), ["666", "901", "902"]);
+    a.core.aud.pl.import([["Гость 901", "Pharma 901", "@u901"]], { name: 0, org: 1, tg: 2 }, "тест");
+    await say(a, 901, "здравствуйте");
     const aud = (await a.call("/api/admin/audience")).json;
     assert.deepEqual([aud.counts.all, aud.counts.partner, aud.counts.client], [3, 1, 2], "сотрудник посчитан подписчиком или сегменты неверны");
     /* Из панели: клиентам; заблокировавший бота отмечается. */
@@ -972,6 +979,12 @@ test("czechfarm: партнёры из таблицы — Excel и CSV, стол
     let list = (await a.call("/api/admin/partners")).json.partners;
     assert.equal(list.find((p: any) => p.org === "Pharma Line").state, "in");
     assert.deepEqual(a.core.aud.subs.recipients("partner"), ["701"]);
+    /* В ответе — имя из Telegram, не строка таблицы компании. */
+    const hello = a.net.calls.filter((c) => c.body?.chat_id === "701" && /списке партнёров/.test(c.body.text || "")).pop()!;
+    assert.ok(hello && !/Валиев/.test(hello.body.text), "бот показал имя из таблицы партнёров");
+    /* Визитка без user_id (набрана руками или переслана) — не свой номер. */
+    await a.tg({ message: { message_id: 4, date: 1, chat: { id: 702, type: "private" }, from: { id: 702, first_name: "Бек" }, contact: { phone_number: "998912223344", first_name: "Бек" } } });
+    assert.equal((await a.call("/api/admin/partners")).json.partners.find((p: any) => p.org === "Med Plus").state, "out", "контакт без user_id засчитан как свой");
     /* Бек — номером, которым поделился кнопкой (свой, не чужой контакт). */
     await a.tg({ message: { message_id: 2, date: 1, chat: { id: 702, type: "private" }, from: { id: 702, first_name: "Бек" }, contact: { phone_number: "998912223344", user_id: 999 } } });
     assert.equal((await a.call("/api/admin/partners")).json.partners.find((p: any) => p.org === "Med Plus").state, "out", "чужой контакт засчитан");
@@ -1245,5 +1258,50 @@ test("czechfarm: карта сайта с датами и языками, llms.t
 
     /* Правка в панели двигает дату правки в карте сайта. */
     assert.ok(a.core.modified() > 0);
+  } finally { await a.close(); }
+});
+
+test("czechfarm: вход — считаются только неудачи, по логину и адресу, адрес из конца X-Forwarded-For", async () => {
+  const a = await boot({ trustProxy: true });
+  try {
+    await owner(a);
+    const login = (pass: string, ip: string) => a.call("/api/admin/login", { login: "owner", pass }, { "X-CF": "1", "X-Forwarded-For": ip });
+    /* Удачные входы счёт не тратят. */
+    for (let i = 0; i < 12; i++) assert.equal((await login("длинный-пароль", "2.2.2.2")).status, 200, "удачный вход посчитан неудачей");
+    /* Подбор с одного адреса: после 10 неудач — 429, подмена первого адреса не помогает. */
+    for (let i = 0; i < 10; i++) assert.equal((await login("не-тот-пароль", "1.1.1.1")).status, 401);
+    assert.equal((await login("длинный-пароль", "1.1.1.1")).status, 429);
+    assert.equal((await login("длинный-пароль", "9.9.9.9, 1.1.1.1")).status, 429, "адрес взят из начала X-Forwarded-For");
+    /* Владелец с другого адреса входит: подбор чужого не запер его. */
+    assert.equal((await login("длинный-пароль", "2.2.2.2")).status, 200);
+    /* Кабинет — так же. */
+    await a.call("/api/acc/register", { kind: "client", name: "Apteka", email: "a@apteka.uz", pass: "long-password" });
+    const acc = (pass: string, ip: string) => a.call("/api/acc/login", { email: "a@apteka.uz", pass }, { "X-Forwarded-For": ip });
+    for (let i = 0; i < 12; i++) assert.equal((await acc("long-password", "3.3.3.3")).status, 200);
+    for (let i = 0; i < 10; i++) assert.equal((await acc("wrong-password", "4.4.4.4")).status, 401);
+    assert.equal((await acc("long-password", "4.4.4.4")).status, 429);
+    assert.equal((await acc("long-password", "3.3.3.3")).status, 200);
+  } finally { await a.close(); }
+});
+
+test("czechfarm: менеджер не видит счётчики, коды подтверждения сайта, CRM и логины команды", async () => {
+  const a = await boot();
+  try {
+    await owner(a);
+    await a.adminPost("/site/counters", { metrika: "114750829", yandex: "ya-code-1", google: "g-code-1" });
+    const ownerCookie = a.getCookie();
+    assert.equal((await a.call("/api/admin/settings")).json.metrika, "114750829");
+    await a.adminPost("/users", { login: "head1", name: "Руководитель", role: "head", pass: "пароль-руководителя" });
+    await a.adminPost("/users", { login: "manager1", name: "Менеджер", role: "manager", pass: "пароль-менеджера" });
+    a.setCookie(""); await a.adminPost("/login", { login: "manager1", pass: "пароль-менеджера" });
+    const s = (await a.call("/api/admin/settings")).json;
+    assert.ok(s.tg, "менеджер не может привязать свой Telegram");
+    assert.ok(!s.metrika && !s.yandex && !s.google && !s.crm.kind, "менеджеру отданы счётчики или CRM");
+    assert.ok(!/114750829|ya-code-1|g-code-1/.test(JSON.stringify(s)));
+    const u = (await a.call("/api/admin/users")).json.users;
+    assert.deepEqual(u.map((x: any) => x.login), ["manager1"], "менеджеру отданы логины команды");
+    a.setCookie(""); await a.adminPost("/login", { login: "head1", pass: "пароль-руководителя" });
+    assert.equal((await a.call("/api/admin/users")).json.users.length, 3);
+    a.setCookie(ownerCookie);
   } finally { await a.close(); }
 });

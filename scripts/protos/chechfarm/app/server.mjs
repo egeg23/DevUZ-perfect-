@@ -52,13 +52,18 @@ const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 
 export function limiter() {
   const seen = new Map();
-  return (key, max, ms) => {
+  const tidy = (t, ms) => { if (seen.size > 5000) for (const [k, v] of seen) if (!v.length || t - v[v.length - 1] > ms) seen.delete(k); };
+  const allow = (key, max, ms) => {
     const t = Date.now(), a = (seen.get(key) || []).filter((x) => t - x < ms);
     if (a.length >= max) { seen.set(key, a); return false; }
     a.push(t); seen.set(key, a);
-    if (seen.size > 5000) for (const [k, v] of seen) if (!v.length || t - v[v.length - 1] > ms) seen.delete(k);
+    tidy(t, ms);
     return true;
   };
+  /* Счёт только неудач (вход): full — предел уже набран, hit — записать неудачу. */
+  allow.full = (key, max, ms) => { const t = Date.now(); return (seen.get(key) || []).filter((x) => t - x < ms).length >= max; };
+  allow.hit = (key) => { const t = Date.now(); seen.set(key, [...(seen.get(key) || []).filter((x) => t - x < 36e5), t]); tidy(t, 36e5); };
+  return allow;
 }
 
 class HttpError extends Error { constructor(code, msg) { super(msg); this.code = code; } }
@@ -175,10 +180,21 @@ export function createApp({ core, siteDir, adminDir, dataDir = "", setupCode = "
     return { d: { ...d, tr: t }, tr: r };
   }
   const allow = limiter();
+  /* Вход: считаются только неудачи, удачный вход счёт не тратит. Строго — логин с этого
+     адреса и сам адрес; мягко — логин со всех адресов (подбор с многих адресов), предел
+     высокий, чтобы чужой человек не запер вход владельцу. */
+  const loginGate = (kind, ip, login) => {
+    const l = String(login || "").toLowerCase().slice(0, 200);
+    const keys = [[`${kind}:ip:${ip}`, 20, 15 * 6e4], [`${kind}:${l}|${ip}`, 10, 15 * 6e4], [`${kind}:${l}`, 50, 60 * 6e4]];
+    return { blocked: keys.some(([k, m, ms]) => allow.full(k, m, ms)), fail: () => keys.forEach(([k]) => allow.hit(k)) };
+  };
   const cardPreviews = new Map();
   const randomTok = () => randomBytes(18).toString("base64url");
   const uploadsDir = dataDir ? join(dataDir, "uploads") : "", irDir = dataDir ? join(dataDir, "ir") : "";
-  const ipOf = (req) => (trustProxy && String(req.headers["x-forwarded-for"] || "").split(",")[0].trim()) || req.socket.remoteAddress || "?";
+  /* Адрес посетителя — последний в X-Forwarded-For: его дописал наш прокси (Caddy, nginx
+     выкатки или веб-сервер компании). Первые адреса присылает сам посетитель — по ним
+     пределы входа и заявок обходились подменой заголовка. */
+  const ipOf = (req) => (trustProxy && String(req.headers["x-forwarded-for"] || "").split(",").map((x) => x.trim()).filter(Boolean).pop()) || req.socket.remoteAddress || "?";
   const cookies = (req) => Object.fromEntries(String(req.headers.cookie || "").split(";").map((c) => c.trim().split("=")).filter((x) => x[0]).map(([k, ...v]) => [k, decodeURIComponent(v.join("="))]));
   const secure = publicUrl.startsWith("https://");
   const setCookie = (res, v, age, name = COOKIE) => res.setHeader("Set-Cookie", `${name}=${v}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${age}${secure ? "; Secure" : ""}`);
@@ -519,12 +535,15 @@ export function createApp({ core, siteDir, adminDir, dataDir = "", setupCode = "
     if (M === "POST" && /^\/accounts\/\d+$/.test(path)) { lead(); core.aud.acc.setStatus(id, (await body(req)).status, who); return { accounts: core.aud.acc.list() }; }
 
     /* Подключения и команда — владелец. */
-    if (M === "GET" && path === "/settings") return core.settingsView();
+    /* Менеджеру — только бот (привязать свой Telegram): CRM, счётчики и коды подтверждения сайта
+       он не видит, как и в «Сайте». */
+    if (M === "GET" && path === "/settings") { const v = core.settingsView(); return user.role === "manager" ? { tg: v.tg, crm: { kind: "" }, metrika: null, yandex: null, google: null, publicUrl: v.publicUrl } : v; }
     if (M === "POST" && /^\/connect\/(tg|amo|b24)$/.test(path)) { owner(); return await core.connect[path.slice(9)](await body(req), who); }
     if (M === "POST" && path === "/connect/crm-auto") { owner(); core.connect.crmAuto(!!(await body(req)).on, who); return core.settingsView(); }
     if (M === "POST" && /^\/connect\/(tg|crm)\/off$/.test(path)) { owner(); return await core.connect.off(path.split("/")[2], who); }
     if (M === "POST" && path === "/tg/link") return { url: core.connect.tgLink(user.id) };
-    if (M === "GET" && path === "/users") return { users: core.users.list(), roles: ROLES, kinds: KINDS };
+    /* Менеджеру — только он сам (свой пароль): логины и роли команды — владельцу и руководителю. */
+    if (M === "GET" && path === "/users") return { users: user.role === "manager" ? core.users.list().filter((u) => u.id === user.id) : core.users.list(), roles: ROLES, kinds: KINDS };
     if (M === "POST" && path === "/users") { owner(); core.users.add(await body(req), who); return { users: core.users.list() }; }
     if (M === "POST" && /^\/users\/\d+$/.test(path)) { owner(); const b = await body(req); if (b.role) core.users.setRole(id, b.role, who); if (b.kinds) core.users.setKinds(id, b.kinds, who); return { users: core.users.list() }; }
     if (M === "POST" && /^\/users\/\d+\/off$/.test(path)) { owner(); if (id === user.id) throw new HttpError(400, "Себя отключить нельзя"); core.users.disable(id, who); return { users: core.users.list() }; }
@@ -551,9 +570,10 @@ export function createApp({ core, siteDir, adminDir, dataDir = "", setupCode = "
       }
       if (a === "login" && M === "POST") {
         const b = await body(req);
-        if (!allow("alogin:" + ip, 10, 15 * 6e4) || !allow("alogin:" + String(b.email || "").toLowerCase(), 10, 15 * 6e4)) throw new HttpError(429, "Слишком много попыток, подождите 15 минут");
+        const gate = loginGate("alogin", ip, b.email);
+        if (gate.blocked) throw new HttpError(429, "Слишком много попыток, подождите 15 минут");
         const sid = core.aud.acc.login(b.email, b.pass);
-        if (!sid) throw new HttpError(401, "Почта или пароль не подошли");
+        if (!sid) { gate.fail(); throw new HttpError(401, "Почта или пароль не подошли"); }
         setCookie(res, sid, 90 * 86400, ACOOKIE);
         return send(res, 200, { ok: true });
       }
@@ -605,9 +625,10 @@ export function createApp({ core, siteDir, adminDir, dataDir = "", setupCode = "
       }
       if (path === "/login" && M === "POST") {
         const b = await body(req);
-        if (!allow("login:" + ip, 10, 15 * 6e4) || !allow("login:" + String(b.login || "").toLowerCase(), 10, 15 * 6e4)) throw new HttpError(429, "Слишком много попыток, подождите 15 минут");
+        const gate = loginGate("login", ip, b.login);
+        if (gate.blocked) throw new HttpError(429, "Слишком много попыток, подождите 15 минут");
         const s = core.auth.login(b.login, b.pass);
-        if (!s) throw new HttpError(401, "Логин или пароль не подошли");
+        if (!s) { gate.fail(); throw new HttpError(401, "Логин или пароль не подошли"); }
         setCookie(res, s, 90 * 86400);
         return send(res, 200, { ok: true });
       }
