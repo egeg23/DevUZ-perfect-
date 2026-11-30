@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { cases } from "@/content/cases";
+import { caseDate, cases } from "@/content/cases";
 
 /**
  * Карточки кейсов с роликом сцены первого экрана, как у SamAuto (владелец,
@@ -93,4 +93,27 @@ test("прототип — со страницы кейса: сначала пр
   assert.match(readFileSync("content/company.ts", "utf8"), /salesTelegramUrl: "https:\/\/t\.me\/devuz_sales"/);
   // Открыт без пароля только SamAuto — по слову владельца, 21.10.2026.
   assert.deepEqual(cases.filter((c) => c.prototype?.open).map((c) => c.slug), ["samauto"]);
+});
+
+test("CZECHFARM: премиум-клиент, боевой сайт, ролик 60 к/с и срок работы", () => {
+  // Владелец, 29.11.2026: «Добавь CZECHFARM к нам в кейсы, также сделай 60
+  // фпс пролет на превью как у остальных, покажи дату когда делали, можешь
+  // дать ссылку на их сайт. Укажи что это "премиум клиент"».
+  const item = cases.find((c) => c.slug === "czechfarm");
+  assert.ok(item);
+  assert.equal(item.premium, true);
+  assert.equal(item.url, "https://czechfarm.org");
+  assert.equal(item.teaser, "/cases/czechfarm/teaser");
+  assert.ok(item.until && item.until > item.date, "нет конца работы");
+  assert.match(caseDate(item, "ru"), /26 октября – 28 ноября 2026$/);
+  for (const f of ["teaser-16.mp4", "teaser-9.mp4", "poster-16.webp", "poster-9.webp"]) {
+    const path = `public/cases/czechfarm/${f}`;
+    assert.ok(existsSync(path), f);
+    if (f.endsWith(".mp4")) assert.ok(readFileSync(path).length < 4_000_000, `${f} тяжелее 4 МБ`);
+  }
+  // Плашка — на карточке и в кейсе, на всех языках сайта.
+  assert.match(readFileSync("components/sections/cases.tsx", "utf8"), /item\.premium/);
+  assert.match(readFileSync("app/[locale]/cases/[slug]/page.tsx", "utf8"), /item\.premium/);
+  const dict = readFileSync("content/dictionaries.ts", "utf8");
+  assert.equal(dict.match(/premiumBadge: "/g)?.length, 6);
 });

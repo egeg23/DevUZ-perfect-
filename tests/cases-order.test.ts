@@ -44,7 +44,8 @@ test("по дате новые сверху; на сайте — сначала 
   const home = casesOnSite.filter((c) => c.slug !== showcaseSlug && !c.demo).slice(0, 6);
   // SamAuto — первым: кейс с живым прототипом (владелец, 21.10.2026). Дальше
   // кейсы с роликом по дате: Nek Dental Studio (10.11.2026) — самый свежий.
-  assert.deepEqual(home.map((c) => c.slug), ["samauto", "nek-dental", "jiguli", "syanie-severa", "tovar", "sia"]);
+  // CZECHFARM (29.11.2026) — с роликом сцены, по дате макета (26.10.2026).
+  assert.deepEqual(home.map((c) => c.slug), ["samauto", "nek-dental", "czechfarm", "jiguli", "syanie-severa", "tovar"]);
   assert.ok(home.every((c) => coverRank(c) === 0), "на главной карточка без ролика");
   // Макеты 30.10-04.11.2026 (05.11.2026: «добавь … в раздел кейсов тоже») —
   // со снимками, без ролика: по дате они сверху, на главной ролики прежние.

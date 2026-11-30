@@ -138,9 +138,16 @@ export default async function CasePage({
         ) : (
           <>
             {crumbs}
-            <span className="mt-8 inline-block rounded-md border border-line px-2.5 py-1 font-mono text-[0.65rem] uppercase tracking-[0.14em] text-green">
-              {t(item.category, locale)}
-            </span>
+            <div className="mt-8 flex flex-wrap items-start gap-2">
+              <span className="inline-block rounded-md border border-line px-2.5 py-1 font-mono text-[0.65rem] uppercase tracking-[0.14em] text-green">
+                {t(item.category, locale)}
+              </span>
+              {item.premium ? (
+                <span className="inline-block rounded-md border border-[#e9c77f]/60 px-2.5 py-1 font-mono text-[0.65rem] uppercase tracking-[0.14em] text-[#e9c77f]">
+                  ★ {dict.cases.premiumBadge}
+                </span>
+              ) : null}
+            </div>
 
             <h1 className="mt-5 text-[clamp(2.2rem,5.4vw,3.8rem)] font-extrabold leading-[1.04]">
               {item.name}
@@ -161,6 +168,8 @@ export default async function CasePage({
             className="mt-7 inline-flex items-center gap-2 rounded-xl bg-green px-5 py-3 font-semibold text-ink transition-colors hover:bg-white"
           >
             {dict.cases.liveSite}
+            {/* Адрес сайта на кнопке: куда она ведёт, видно до нажатия. */}
+            <span className="font-mono text-[0.85em] opacity-70">{new URL(item.url).host.replace(/^www\./, "")}</span>
             <span aria-hidden="true">↗</span>
           </a>
         ) : null}

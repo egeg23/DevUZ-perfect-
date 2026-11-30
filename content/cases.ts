@@ -30,6 +30,18 @@ export type Case = {
    * на карточке.
    */
   date: string;
+  /**
+   * Конец работы, если она шла дольше одного дня: тот же формат, что `date`.
+   * Тогда на карточке и в кейсе стоит промежуток «с … по …», а сортирует
+   * по-прежнему `date`.
+   */
+  until?: string;
+  /**
+   * Премиум-клиент — золотая плашка на карточке и в кейсе (владелец,
+   * 29.11.2026, про CZECHFARM: «Укажи что это „премиум клиент“»). Ставится
+   * руками, только клиенту, который оплатил и получил боевой проект.
+   */
+  premium?: true;
   /** Живой адрес, если проект публичный. */
   url?: string;
   /** Грейд ниши по ICP: 1 — высший приоритет, 3 — низший. */
@@ -3006,7 +3018,16 @@ export const cases: Case[] = [
     slug: "czechfarm",
     name: "CZECHFARM",
     monogram: "CF",
+    // Макет — 26.10.2026, боевой сайт после оплаты — до последнего круга
+    // правок (владелец, 29.11.2026: «покажи дату когда делали, можешь дать
+    // ссылку на их сайт. Укажи что это „премиум клиент“»).
     date: "2026-10-26",
+    until: "2026-11-28",
+    url: "https://czechfarm.org",
+    premium: true,
+    // Ролик сцены «путь препарата» 60 к/с: кадры сцены с их сайта, ключ
+    // SCENE_KEY_CHECHFARM. Ведёт карточка на страницу кейса, а оттуда на сайт.
+    teaser: "/cases/czechfarm/teaser",
     shots: 4,
     tier: 1,
     niches: ["фармацевтическая компания", "фарма", "запуск фарм-брендов", "вывод препаратов на рынок", "дистрибуция препаратов", "pharmaceutical company", "pharma brand launch", "farmatsevtika kompaniyasi", "farm-brend", "制药公司"],
@@ -3016,34 +3037,34 @@ export const cases: Case[] = [
     forNiches: [],
     accent: "green",
     category: {
-      ru: "Макет корпоративного сайта фармкомпании с панелью",
-      en: "Corporate website mock-up for a pharmaceutical company, with a panel",
-      uz: "Farmatsevtika kompaniyasi uchun panelli korporativ sayt maketi",
-      zh: "带管理后台的制药公司企业官网样稿",
-      uk: "Макет корпоративного сайту фармкомпанії з панеллю",
-      pl: "Makieta strony firmowej firmy farmaceutycznej z panelem",
+      ru: "Корпоративный сайт фармкомпании: сцена, каталог, панель и бот",
+      en: "Corporate website for a pharmaceutical company: scene, catalogue, panel and bot",
+      uz: "Farmatsevtika kompaniyasi korporativ sayti: sahna, katalog, panel va bot",
+      zh: "制药公司企业官网：滚动场景、产品目录、管理后台与机器人",
+      uk: "Корпоративний сайт фармкомпанії: сцена, каталог, панель і бот",
+      pl: "Strona firmowa firmy farmaceutycznej: scena, katalog, panel i bot",
     },
     summary: {
-      ru: "Фармацевтическая компания CZECHFARM запускает фарм-бренды под ключ для производителей, которые выходят на рынок Узбекистана: бренд, маркетинг и точки сбыта у неё уже налажены. Сайт на трёх языках для производителей, аптек, врачей, пациентов и инвесторов, и панель, куда обращение с сайта приходит первой строкой.",
-      en: "CZECHFARM is a pharmaceutical company that launches pharma brands turnkey for manufacturers entering the Uzbek market: its brand, marketing and points of sale are already in place. A site in three languages for manufacturers, pharmacies, doctors, patients and investors, plus a panel where each enquiry from the site arrives on top.",
-      uz: "CZECHFARM farmatsevtika kompaniyasi O‘zbekiston bozoriga kirayotgan ishlab chiqaruvchilar uchun farm-brendlarni kalit topshirish asosida ishga tushiradi: brend, marketing va sotuv nuqtalari unda allaqachon yo‘lga qo‘yilgan. Ishlab chiqaruvchilar, dorixonalar, shifokorlar, bemorlar va investorlar uchun uch tildagi sayt hamda saytdan kelgan murojaat birinchi qatorda tushadigan panel.",
-      zh: "CZECHFARM 是一家制药公司，为进入乌兹别克斯坦市场的生产商提供一站式药品品牌落地：品牌、营销和销售渠道都已就绪。样稿是一个面向生产商、药店、医生、患者和投资者的三语网站，并配有管理后台，网站上的每条咨询都会排在第一行出现。",
-      uk: "Фармацевтична компанія CZECHFARM запускає фарм-бренди під ключ для виробників, які виходять на ринок Узбекистану: бренд, маркетинг і точки збуту в неї вже налагоджені. Сайт трьома мовами для виробників, аптек, лікарів, пацієнтів та інвесторів, і панель, куди звернення з сайту надходить першим рядком.",
-      pl: "CZECHFARM to firma farmaceutyczna, która wprowadza marki farmaceutyczne pod klucz dla producentów wchodzących na rynek Uzbekistanu: marka, marketing i punkty sprzedaży są u niej już gotowe. Strona w trzech językach dla producentów, aptek, lekarzy, pacjentów i inwestorów oraz panel, do którego zapytanie ze strony trafia na samą górę.",
+      ru: "Фармацевтическая компания CZECHFARM запускает фарм-бренды под ключ для производителей, которые выходят на рынок Узбекистана. Начали с макета, после оплаты довели до боевого сайта czechfarm.org на четырёх языках, арабский справа налево: каталог препаратов, панель, комната инвестора и Telegram-бот с рассылками, всё по смете.",
+      en: "CZECHFARM is a pharmaceutical company that launches pharma brands turnkey for manufacturers entering the Uzbek market. We started with a mock-up and, once the client paid, took it to the live site czechfarm.org in four languages, with Arabic right to left: a product catalogue, a panel, an investor room and a Telegram bot with mailings, all to the estimate.",
+      uz: "CZECHFARM farmatsevtika kompaniyasi O‘zbekiston bozoriga kirayotgan ishlab chiqaruvchilar uchun farm-brendlarni kalit topshirish asosida ishga tushiradi. Maketdan boshladik, to‘lovdan keyin uni to‘rt tildagi czechfarm.org jangovar saytiga yetkazdik, arab tili o‘ngdan chapga: preparatlar katalogi, panel, investor xonasi va xabar tarqatadigan Telegram-bot, hammasi smeta bo‘yicha.",
+      zh: "CZECHFARM 是一家制药公司，为进入乌兹别克斯坦市场的生产商提供一站式药品品牌落地。我们从样稿起步，客户付款后把它做成了正式上线的四语网站 czechfarm.org，阿拉伯语从右到左排版：药品目录、管理后台、投资者专区，以及可群发消息的 Telegram 机器人，全部按报价单交付。",
+      uk: "Фармацевтична компанія CZECHFARM запускає фарм-бренди під ключ для виробників, які виходять на ринок Узбекистану. Почали з макета, після оплати довели його до бойового сайту czechfarm.org чотирма мовами, арабська справа наліво: каталог препаратів, панель, кімната інвестора й Telegram-бот із розсилками, усе за кошторисом.",
+      pl: "CZECHFARM to firma farmaceutyczna, która wprowadza marki farmaceutyczne pod klucz dla producentów wchodzących na rynek Uzbekistanu. Zaczęliśmy od makiety, a po opłacie doprowadziliśmy ją do działającej strony czechfarm.org w czterech językach, z arabskim od prawej do lewej: katalog leków, panel, pokój inwestora i bot w Telegramie z wysyłkami, wszystko według kosztorysu.",
     },
     description: {
-      ru: "Макет собран по техническому заданию компании: формула Health. Trust. Value., миссия, модель создания стоимости и пять аудиторий. Препаратов, цифр и контактов в задании нет, поэтому на их месте устройство блока с пометкой «после согласования», а не выдуманные данные. На первом экране стеклянная капсула по прокрутке раскрывается на бирюзовую и золотую половины, как в знаке. Главное, запуск бренда под ключ, показано делом: производитель вписывает название препарата и страну, и коробка проходит путь «Сейчас, Бренд, Маркетинг, Точки сбыта, Под ключ», а кнопка открывает заявку, где название и страна уже вписаны. Рядом переключатель «Сам или с CZECHFARM». Для инвесторов живая цепочка из семи шагов, от здоровья до масштабирования: импульс бежит по узлам сам, нажатие останавливает его на шаге. Блок «Кто вы? Сайт подстроится» меняет первый экран под производителя, аптеку, врача, пациента или инвестора. В панели обращения, новости, портфель продуктов, заголовки страниц для поиска и история действий; менеджер не видит обращения инвесторов.",
-      en: "The mock-up follows the company's brief: the Health. Trust. Value. formula, the mission, the value-creation model and five audiences. The brief has no products, figures or contacts, so in their place the site shows how each block will work, marked as to be agreed, instead of made-up data. On the first screen a glass capsule opens on scroll into a teal half and a gold half, like the logo. The main idea, a turnkey brand launch, is shown in action: a manufacturer types in a product name and a country, and a box travels from an unknown product through brand, marketing and points of sale to a turnkey launch; a button then opens a request with the name and country already filled in. Next to it a single switch compares going alone with going with CZECHFARM. For investors there is a live chain of seven steps from health to scale: a pulse runs along the nodes by itself, and a tap stops it on a step. An audience picker adapts the first screen for a manufacturer, pharmacy, doctor, patient or investor. The panel holds enquiries, news, the product portfolio, page titles for search and an action log; a manager does not see investor enquiries.",
-      uz: "Maket kompaniyaning texnik topshirig‘i asosida yig‘ilgan: Health. Trust. Value. formulasi, missiya, qiymat yaratish modeli va beshta auditoriya. Topshiriqda preparatlar, raqamlar va kontaktlar yo‘q, shuning uchun ularning o‘rnida o‘ylab topilgan ma’lumot emas, kelishib olinadi degan belgi bilan blok tuzilishi turadi. Birinchi ekranda shisha kapsula skroll bilan xuddi belgidagidek firuza va oltin yarmlarga ochiladi. Asosiy ma’no, brendni kalit topshirish asosida ishga tushirish, amalda ko‘rsatilgan: ishlab chiqaruvchi preparat nomi va mamlakatni yozadi, quti esa noma’lum mahsulotdan brend, marketing va sotuv nuqtalari orqali tayyor ishga tushirishgacha yo‘l bosadi, tugma esa nomi va mamlakati yozib qo‘yilgan arizani ochadi. Yonida bitta almashtirgich: o‘zingiz yoki CZECHFARM bilan. Investorlar uchun salomatlikdan kengayishgacha yetti qadamli jonli zanjir: impuls tugunlar bo‘ylab o‘zi yuguradi, bosilganda qadamda to‘xtaydi. Auditoriya tanlovi birinchi ekranni ishlab chiqaruvchi, dorixona, shifokor, bemor yoki investorga moslaydi. Panelda murojaatlar, yangiliklar, mahsulotlar portfeli, qidiruv uchun sahifa sarlavhalari va amallar tarixi; menejer investorlar murojaatlarini ko‘rmaydi.",
-      zh: "样稿依据公司提供的技术任务书制作：Health. Trust. Value. 品牌公式、使命、价值创造模式和五类受众。任务书中没有药品、数字和联系方式，因此这些位置展示的是区块的结构，并注明待确认，而不是编造的数据。首屏上，一枚玻璃胶囊随滚动分开成青绿色和金色两半，与标志一致。核心内容，即一站式品牌落地，用操作来展示：生产商输入药品名称和国家，一个包装盒便从无人知晓走过品牌、营销和销售渠道，直到全面上市；按钮会打开已填好名称和国家的申请表。旁边的开关对比自己做和与 CZECHFARM 合作。面向投资者的是一条七步的动态链条，从健康一直到规模化：脉冲自动沿节点移动，点击即停在某一步。受众选择会让首屏适配生产商、药店、医生、患者或投资者。后台包括咨询、新闻、产品组合、用于搜索的页面标题和操作记录；经理看不到投资者的咨询。",
-      uk: "Макет зібрано за технічним завданням компанії: формула Health. Trust. Value., місія, модель створення вартості й п'ять аудиторій. Препаратів, цифр і контактів у завданні немає, тож на їхньому місці устрій блока з позначкою, що це погодимо, а не вигадані дані. На першому екрані скляна капсула під час прокручування розкривається на бірюзову й золоту половини, як у знаку. Головне, запуск бренду під ключ, показано ділом: виробник вписує назву препарату й країну, і коробка проходить шлях від невідомого продукту через бренд, маркетинг і точки збуту до запуску під ключ, а кнопка відкриває заявку, де назву й країну вже вписано. Поруч один перемикач: самому чи з CZECHFARM. Для інвесторів живий ланцюжок із семи кроків, від здоров'я до масштабування: імпульс біжить вузлами сам, натискання зупиняє його на кроці. Вибір аудиторії підлаштовує перший екран під виробника, аптеку, лікаря, пацієнта чи інвестора. У панелі звернення, новини, портфель продуктів, заголовки сторінок для пошуку й історія дій; менеджер не бачить звернень інвесторів.",
-      pl: "Makieta powstała według specyfikacji firmy: formuła Health. Trust. Value., misja, model tworzenia wartości i pięć grup odbiorców. W specyfikacji nie ma leków, liczb ani kontaktów, więc w ich miejscu strona pokazuje układ bloku z dopiskiem, że to do uzgodnienia, a nie zmyślone dane. Na pierwszym ekranie szklana kapsułka przy przewijaniu otwiera się na turkusową i złotą połowę, jak w znaku. Najważniejsze, wprowadzenie marki pod klucz, widać w działaniu: producent wpisuje nazwę leku i kraj, a pudełko przechodzi drogę od nieznanego produktu przez markę, marketing i punkty sprzedaży do startu pod klucz; przycisk otwiera zgłoszenie z już wpisaną nazwą i krajem. Obok jeden przełącznik: samemu czy z CZECHFARM. Dla inwestorów żywy łańcuch siedmiu kroków, od zdrowia do skalowania: impuls sam biegnie po węzłach, a dotknięcie zatrzymuje go na kroku. Wybór odbiorcy dopasowuje pierwszy ekran do producenta, apteki, lekarza, pacjenta lub inwestora. W panelu: zapytania, aktualności, portfel produktów, tytuły stron dla wyszukiwarek i historia działań; menedżer nie widzi zapytań inwestorów.",
+      ru: "Первый экран сайта рассказывает их дело без слов: по прокрутке камера пролетает над заводом, таблетки сыплются в банку, банка уходит в фирменную коробку, грузовик везёт её по трассе, и коробка ложится на полку аптеки под вывеской CZECHFARM. Шесть ключевых кадров и пять переходов, у телефона своё вертикальное видео, кадры лежат на сервере только шифром, а сайт открывается, когда сцена загружена целиком, с настоящим счётчиком загрузки. «Наши продукты»: 46 препаратов в шести направлениях, упаковки стоят на подиумах и переведены на язык посетителя, в окне препарата регистрационное удостоверение. Рядом партнёры и производители бегущей строкой. Панель в стекле поверх их орла: обращения с сайта первой строкой, правка любого текста, картинки и порядка блоков на каждой странице и каждом языке с переводом на остальные, свои блоки, новости, рассылки в бот по группам, партнёры из таблицы Excel со статусом «в боте», электронные визитки с QR. Инвестор получает личную комнату с документами и журналом. Сайт работает на сервере компании, выкатка идёт из GitHub.",
+      en: "The first screen tells their business without words: on scroll the camera flies over the plant, tablets pour into a jar, the jar goes into a branded box, a truck drives it down the highway, and the box lands on a pharmacy shelf under a CZECHFARM sign. Six key frames and five transitions, a vertical video of its own on phones, frames stored on the server only encrypted, and the site opens once the scene has fully loaded, with a real loading counter. Our products: 46 medicines in six areas, the packs stand on podiums and are translated into the visitor's language, and each product window shows its registration certificate. Partners and manufacturers run alongside as a ticker. The glass panel over their eagle holds enquiries from the site on top, editing of any text, image and block order on every page and in every language with translation into the others, custom blocks, news, bot mailings by group, partners imported from an Excel sheet with an in the bot status, and digital business cards with QR codes. An investor gets a personal room with documents and an access log. The site runs on the company's own server and deploys from GitHub.",
+      uz: "Saytning birinchi ekrani ularning ishini so‘zsiz aytib beradi: skroll bilan kamera zavod ustidan uchadi, tabletkalar bankaga to‘kiladi, banka firma qutisiga tushadi, yuk mashinasi uni trassa bo‘ylab olib ketadi va quti CZECHFARM yozuvi ostidagi dorixona javoniga joylashadi. Oltita asosiy kadr va beshta o‘tish, telefonda o‘zining vertikal videosi, kadrlar serverda faqat shifrlangan holda turadi, sayt esa sahna to‘liq yuklangach, haqiqiy yuklanish hisoblagichi bilan ochiladi. «Mahsulotlarimiz»: oltita yo‘nalishda 46 ta preparat, qadoqlar podiumlarda turadi va tashrif buyuruvchi tiliga tarjima qilingan, preparat oynasida ro‘yxatdan o‘tish guvohnomasi. Yonida hamkorlar va ishlab chiqaruvchilar yuguruvchi qatorda. Ularning burguti ustidagi shisha panel: saytdan kelgan murojaatlar birinchi qatorda, har bir sahifa va har bir tilda istalgan matn, rasm va bloklar tartibini tahrirlash va boshqa tillarga tarjima, o‘z bloklari, yangiliklar, guruhlar bo‘yicha botga xabar tarqatish, Excel jadvalidan hamkorlar «botda» holati bilan, QR kodli elektron vizitkalar. Investor hujjatlar va jurnal bilan shaxsiy xona oladi. Sayt kompaniya serverida ishlaydi, GitHub’dan yangilanadi.",
+      zh: "网站首屏不用文字就讲清了他们的业务：随着滚动，镜头掠过工厂，药片倒进药瓶，药瓶装进品牌包装盒，卡车沿公路把它运走，最后包装盒落在挂着 CZECHFARM 招牌的药店货架上。六个关键帧、五段过渡，手机上有专门的竖版视频，所有帧在服务器上只以加密形式存放；整个场景加载完毕后网站才打开，加载进度是真实的。“我们的产品”收录六大方向的 46 种药品，包装立在展台上，并按访客语言翻译，药品窗口里附有注册证。旁边是合作伙伴和生产商的滚动标志带。管理后台是覆盖在他们鹰形标志上的玻璃风格：网站咨询排在第一行，可在每个页面、每种语言修改任意文字、图片和区块顺序并自动翻译到其他语言，可添加自定义区块和新闻，按分组向机器人订阅者群发，从 Excel 表格导入合作伙伴并显示其是否已在机器人中，还能制作带二维码的电子名片。投资者拥有带文件和访问记录的专属空间。网站运行在公司自己的服务器上，通过 GitHub 自动部署。",
+      uk: "Перший екран сайту розповідає їхню справу без слів: під час прокручування камера пролітає над заводом, таблетки сиплються в банку, банка йде у фірмову коробку, вантажівка везе її трасою, і коробка лягає на полицю аптеки під вивіскою CZECHFARM. Шість ключових кадрів і п'ять переходів, у телефона своє вертикальне відео, кадри лежать на сервері лише шифром, а сайт відкривається, коли сцену завантажено повністю, зі справжнім лічильником завантаження. «Наші продукти»: 46 препаратів у шести напрямах, упаковки стоять на подіумах і перекладені мовою відвідувача, у вікні препарату реєстраційне посвідчення. Поруч партнери й виробники біжучим рядком. Панель у склі поверх їхнього орла: звернення із сайту першим рядком, правка будь-якого тексту, картинки й порядку блоків на кожній сторінці й кожною мовою з перекладом на інші, свої блоки, новини, розсилки в бот за групами, партнери з таблиці Excel зі статусом «у боті», електронні візитки з QR. Інвестор отримує особисту кімнату з документами й журналом. Сайт працює на сервері компанії, викатка йде з GitHub.",
+      pl: "Pierwszy ekran strony opowiada ich biznes bez słów: przy przewijaniu kamera przelatuje nad fabryką, tabletki sypią się do słoika, słoik trafia do firmowego pudełka, ciężarówka wiezie je autostradą, a pudełko ląduje na półce apteki pod szyldem CZECHFARM. Sześć klatek kluczowych i pięć przejść, na telefonie własne pionowe wideo, klatki leżą na serwerze tylko zaszyfrowane, a strona otwiera się, gdy scena wczyta się w całości, z prawdziwym licznikiem ładowania. „Nasze produkty”: 46 leków w sześciu kierunkach, opakowania stoją na podestach i są przetłumaczone na język odwiedzającego, a w oknie leku jest świadectwo rejestracji. Obok partnerzy i producenci w przewijanym pasku. Szklany panel na tle ich orła: zapytania ze strony na samej górze, edycja dowolnego tekstu, obrazka i kolejności bloków na każdej stronie i w każdym języku z tłumaczeniem na pozostałe, własne bloki, aktualności, wysyłki do bota według grup, partnerzy z arkusza Excel ze statusem „w bocie” i elektroniczne wizytówki z kodem QR. Inwestor dostaje osobisty pokój z dokumentami i dziennikiem wejść. Strona działa na serwerze firmy i wdraża się z GitHuba.",
     },
-    tech: ["HTML", "CSS", "JavaScript", "three.js", "WebGL", "Canvas", "WebCrypto"],
+    tech: ["HTML", "CSS", "JavaScript", "Node.js", "SQLite", "WebGL", "WebCrypto", "Docker", "Telegram Bot API"],
     metrics: [
-      { value: "7", label: { ru: "шагов в живой цепочке стоимости", en: "steps in the live value chain", uz: "qadam jonli qiymat zanjirida", zh: "步动态价值链", uk: "кроків у живому ланцюжку вартості", pl: "kroków w żywym łańcuchu wartości" } },
-      { value: "5", label: { ru: "аудиторий, под которые подстраивается сайт", en: "audiences the site adapts to", uz: "auditoriya, sayt ularga moslashadi", zh: "类受众，网站随之调整", uk: "аудиторій, під які підлаштовується сайт", pl: "grup odbiorców, do których strona się dopasowuje" } },
-      { value: "3", label: { ru: "языка: русский, узбекский, английский", en: "languages: Russian, Uzbek, English", uz: "til: rus, o‘zbek, ingliz", zh: "种语言：俄语、乌兹别克语、英语", uk: "мови: російська, узбецька, англійська", pl: "języki: rosyjski, uzbecki, angielski" } },
+      { value: "46", label: { ru: "препаратов в каталоге, упаковки на языке посетителя", en: "medicines in the catalogue, packs in the visitor's language", uz: "preparat katalogda, qadoqlar tashrif buyuruvchi tilida", zh: "种药品收录在目录中，包装随访客语言切换", uk: "препаратів у каталозі, упаковки мовою відвідувача", pl: "leków w katalogu, opakowania w języku odwiedzającego" } },
+      { value: "4", label: { ru: "языка сайта, арабский справа налево", en: "site languages, Arabic right to left", uz: "sayt tili, arab tili o‘ngdan chapga", zh: "种网站语言，阿拉伯语从右到左", uk: "мови сайту, арабська справа наліво", pl: "języki strony, arabski od prawej do lewej" } },
+      { value: "6", label: { ru: "ключевых кадров в сцене пути препарата", en: "key frames in the scene of a medicine's journey", uz: "asosiy kadr preparat yo‘li sahnasida", zh: "个关键帧，构成药品之旅场景", uk: "ключових кадрів у сцені шляху препарату", pl: "klatek kluczowych w scenie drogi leku" } },
     ],
   },
   {
@@ -3259,13 +3280,20 @@ export const casesOnSite: readonly Case[] = [...casesByDate].sort(
  * Дата под языком сайта: «2 октября 2026» или «август 2026», если известен
  * только месяц. Хвост «г.» / «р.» срезается: в подписи карточки он лишний.
  */
-export function caseDate(item: Pick<Case, "date">, locale: Locale): string {
-  const [year, month, day] = item.date.split("-").map(Number);
-  const at = new Date(Date.UTC(year, month - 1, day || 1, 12));
-  const options: Intl.DateTimeFormatOptions = day
+export function caseDate(item: Pick<Case, "date"> & Pick<Partial<Case>, "until">, locale: Locale): string {
+  const at = (date: string) => {
+    const [year, month, day] = date.split("-").map(Number);
+    return { at: new Date(Date.UTC(year, month - 1, day || 1, 12)), day: Boolean(day) };
+  };
+  const from = at(item.date);
+  const options: Intl.DateTimeFormatOptions = from.day
     ? { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }
     : { month: "long", year: "numeric", timeZone: "UTC" };
-  return new Intl.DateTimeFormat(locale, options).format(at).replace(/\s?(г|р)\.$/, "");
+  const clean = (text: string) => text.replace(/\s?(г|р)\.$/, "");
+  if (!item.until) return clean(new Intl.DateTimeFormat(locale, options).format(from.at));
+  // Промежуток — средствами самого Intl: «октябрь – ноябрь 2026», «Oct – Nov
+  // 2026», 2026年10月至11月; год один раз, если он общий.
+  return clean(new Intl.DateTimeFormat(locale, options).formatRange(from.at, at(item.until).at));
 }
 
 export function caseBySlug(slug: string): Case | undefined {
