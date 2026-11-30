@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { requestIp, requireStaff } from "@/lib/admin/guard";
+import { requestIp, requireSection } from "@/lib/admin/guard";
 import {
   cancelOrder,
   issueInvoice,
@@ -44,55 +44,64 @@ async function run(operation: () => Promise<{ ok: true } | Refused>): Promise<ne
   redirect(result.ok ? "/admin/orders?r=ok" : failedUrl(result));
 }
 
+/**
+ * Действия с заказами — тем, кому открыт раздел «Заказы магазина» (роль и
+ * галочки владельца, opens): закрытый галочкой раздел не должен оставлять
+ * кнопку «оплата получена» доступной прямым запросом.
+ */
+function orderStaff() {
+  return requireSection("/admin/orders");
+}
+
 function orderId(formData: FormData): string {
   return String(formData.get("order") ?? "");
 }
 
 export async function issueInvoiceAction(formData: FormData) {
-  const staff = await requireStaff();
+  const staff = await orderStaff();
   const ip = await requestIp();
   await run(() => issueInvoice(orderId(formData), staff, ip));
 }
 
 export async function markPaidAction(formData: FormData) {
-  const staff = await requireStaff();
+  const staff = await orderStaff();
   const ip = await requestIp();
   const ref = String(formData.get("ref") ?? "");
   await run(() => markOrderPaid(orderId(formData), ref, staff, ip));
 }
 
 export async function markDeliveredAction(formData: FormData) {
-  const staff = await requireStaff();
+  const staff = await orderStaff();
   const ip = await requestIp();
   await run(() => markOrderDelivered(orderId(formData), staff, ip));
 }
 
 export async function cancelOrderAction(formData: FormData) {
-  const staff = await requireStaff();
+  const staff = await orderStaff();
   const ip = await requestIp();
   await run(() => cancelOrder(orderId(formData), staff, ip));
 }
 
 export async function reopenOrderAction(formData: FormData) {
-  const staff = await requireStaff();
+  const staff = await orderStaff();
   const ip = await requestIp();
   await run(() => reopenOrder(orderId(formData), staff, ip));
 }
 
 export async function revokeAccessAction(formData: FormData) {
-  const staff = await requireStaff();
+  const staff = await orderStaff();
   const ip = await requestIp();
   await run(() => revokeEntitlement(orderId(formData), staff, ip));
 }
 
 export async function restoreAccessAction(formData: FormData) {
-  const staff = await requireStaff();
+  const staff = await orderStaff();
   const ip = await requestIp();
   await run(() => restoreEntitlement(orderId(formData), staff, ip));
 }
 
 export async function setAmountAction(formData: FormData) {
-  const staff = await requireStaff();
+  const staff = await orderStaff();
   const ip = await requestIp();
   const usd = Number.parseFloat(String(formData.get("usd") ?? ""));
   await run(() => setOrderAmount(orderId(formData), usd, staff, ip));
@@ -109,7 +118,7 @@ export async function setAmountAction(formData: FormData) {
  * покупателю, а любой промежуточный тайник живёт дольше вкладки.
  */
 export async function reissueLinkAction(formData: FormData) {
-  const staff = await requireStaff();
+  const staff = await orderStaff();
   const ip = await requestIp();
   const result = await reissueOrderLink(orderId(formData), staff, ip);
   revalidatePath("/admin/orders");

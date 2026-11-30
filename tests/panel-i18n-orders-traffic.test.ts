@@ -263,3 +263,11 @@ test("страницы разделов: весь текст — из слова
   }
   assert.match(read("app/admin/traffic/page.tsx"), /locale=\{staff\.panel_locale\}/);
 });
+
+test("действия с заказами — только тем, кому открыт раздел «Заказы магазина»", () => {
+  const actions = read("app/admin/orders/actions.ts");
+  assert.doesNotMatch(actions, /requireStaff\(/);
+  assert.match(actions, /return requireSection\("\/admin\/orders"\);/);
+  const paid = actions.slice(actions.indexOf("export async function markPaidAction("));
+  assert.match(paid.slice(0, 200), /const staff = await orderStaff\(\);/);
+});

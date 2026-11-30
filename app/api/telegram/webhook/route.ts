@@ -2241,13 +2241,19 @@ async function handlePortionButton(
     }
     if (action === "skip" && source === "stream") {
       // В потоке замен нет — следующая компания приходит и так.
-      await skipProspect(prospectId, "Поток: не подошла");
+      if (!(await skipProspect(prospectId, "Поток: не подошла", staff))) {
+        await answerCallback(query.id, "Эту компанию ведёт другой сотрудник.");
+        return;
+      }
       await done("✖ Не подошла · следующая придёт");
       await feedStream(staff.id);
       return;
     }
     if (action === "skip") {
-      await skipProspect(prospectId, "Порция дня: не подошла");
+      if (!(await skipProspect(prospectId, "Порция дня: не подошла", staff))) {
+        await answerCallback(query.id, "Эту компанию ведёт другой сотрудник.");
+        return;
+      }
       // В счёт порции идут только касания, поэтому на место пропущенной —
       // сразу новая компания. Выдаём до ответа (это быстро), чтобы сказать
       // человеку, будет ли замена; письмо и карточка — после ответа.
