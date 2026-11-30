@@ -84,13 +84,18 @@ export function norm(text: string): string {
   return String(text ?? "").toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").trim();
 }
 
+/** Слова-вставки, которые не меняют смысл фразы. */
+const FILLERS = "это|вообще|же|там|ну|все|примерно|хоть|у вас|вам|мне|бы|то|уже|просто";
+
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** Слово или фраза сценария стоит в тексте с начала слова: «дорог» ловит «дорого», но не «недорого». */
 export function hasWord(text: string, word: string): boolean {
   const w = norm(word);
   if (w.length < 2) return false;
-  return new RegExp(`(?:^|[^\\p{L}\\p{N}])${escape(w)}`, "u").test(norm(text));
+  // Между словами фразы человек вставляет «это», «вообще», «же»: «сколько это вообще стоит» — тот же вопрос, что «сколько стоит».
+  const body = w.split(" ").map(escape).join(`(?:\\s+(?:${FILLERS}))*\\s+`);
+  return new RegExp(`(?:^|[^\\p{L}\\p{N}])${body}`, "u").test(norm(text).replace(/[,.!?;:]+/g, " ").replace(/\s+/g, " "));
 }
 
 export type FoundObjection = { name: string; answer: string; from: "script" | "base" };
