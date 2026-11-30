@@ -202,6 +202,9 @@ test("оферта: обучение на репликах операторов 
   assert.match(offer, /реплики собеседника не сохраняются/i);
   assert.match(offer, /тарифе «WOW»: 24 990 ₽ за одно место оператора в месяц, в пакете 3 000 минут/);
   assert.match(offer, /набралось 5 000 минут/);
+  assert.match(offer, /по всем её операторам вместе/);
+  assert.match(offer, /на тарифах «Старт» и «Рабочий» и на пробном периоде и на них не отключается/);
+  assert.match(offer, /Отключить сохранение можно только на тарифе «WOW»/);
   assert.equal(CALLHELPER_WOW.rub, 24_990);
   assert.ok(!CALLHELPER_TARIFFS.some((t) => t.rub === CALLHELPER_WOW.rub), "WOW не в списке тарифов сайта");
   // Владелец: «Больше никуда не выноси».
