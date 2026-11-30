@@ -63,6 +63,9 @@ export class Segmenter {
     this.noise = o.floor;
     this.clock = 0;
     this.segStart = 0;
+    // Живой поток реплики: `sink.open(startMs)` отдаёт приёмник кадров или null.
+    this.sink = null;
+    this.live = null;
   }
 
   /** Сколько миллисекунд звука прошло через нарезку. */
@@ -114,6 +117,13 @@ export class Segmenter {
       this.quiet = 0;
     } else this.quiet++;
 
+    // Речи набралось на реплику, а не на щелчок: звук идёт на сервер, пока человек говорит.
+    if (this.live) this.live.push(frame);
+    else if (this.sink && this.voiced * o.frameMs >= o.minMs) {
+      this.live = this.sink.open(this.segStart);
+      if (this.live) for (const kept of this.seg) this.live.push(kept);
+    }
+
     const long = this.seg.length * o.frameMs >= o.maxMs;
     if (this.quiet * o.frameMs >= o.endMs || long) return this.close(long);
     return null;
@@ -127,14 +137,19 @@ export class Segmenter {
     // Хвост тишины короче: оставляем `tailMs`.
     const cut = Math.max(0, this.quiet - Math.ceil(o.tailMs / o.frameMs));
     const keep = frames.length - cut;
+    const live = this.live;
+    this.live = null;
     this.seg = keepTalking ? [] : null;
     this.segStart = this.ms;
     this.voiced = 0;
     this.quiet = 0;
-    if (!frames || voiced * o.frameMs < o.minMs) return null;
+    if (!frames || voiced * o.frameMs < o.minMs) {
+      live?.cancel();
+      return null;
+    }
     const out = new Float32Array(keep * this.frame);
     for (let i = 0; i < keep; i++) out.set(frames[i], i * this.frame);
-    return { startMs: start, pcm: toPcm16(out) };
+    return { startMs: start, pcm: toPcm16(out), live };
   }
 
   /** Конец звонка: отдать то, что недоговорено. */
@@ -176,4 +191,54 @@ export function splitLead(text) {
   const cut = ends.find((at) => at >= 24);
   if (!cut || clean.length - cut < 8) return [clean, ""];
   return [clean.slice(0, cut), clean.slice(cut).trim()];
+}
+
+const OPENER = /^(понимаю|согласен|согласна|да[,.]|конечно|хорошо|логично|справедливо|разумно|это (правда|важно|нормально))/i;
+
+/**
+ * Подсказка по частям. Ответы на возражения начинаются с присоединения
+ * («Понимаю, сумма серьёзная.»), а довод идёт вторым предложением: крупно
+ * показываем довод, присоединение — обычным текстом перед ним.
+ */
+export function phraseParts(text) {
+  const clean = String(text ?? "").trim();
+  const end = clean.match(/[.!?…]+(?=\s+\S)/);
+  const cut = end ? end.index + end[0].length : 0;
+  if (cut && cut <= 60 && OPENER.test(clean) && clean.length - cut >= 12) {
+    const [lead, rest] = splitLead(clean.slice(cut).trim());
+    return { opener: clean.slice(0, cut), lead, rest };
+  }
+  const [lead, rest] = splitLead(clean);
+  return { opener: "", lead, rest };
+}
+
+/** Кадр потока реплики: байт вида (1 звук, 2 реплики разговора), длина, содержимое. */
+export const LIVE_AUDIO = 1;
+export const LIVE_META = 2;
+export function liveFrame(kind, data) {
+  const out = new Uint8Array(5 + data.length);
+  out[0] = kind;
+  new DataView(out.buffer).setUint32(1, data.length);
+  out.set(data, 5);
+  return out;
+}
+
+/** Ответ сервера строками JSON: собирает строки из кусков и зовёт `onEvent` на каждую. */
+export function lineReader(onEvent) {
+  const decoder = new TextDecoder();
+  let rest = "";
+  return (chunk) => {
+    rest += decoder.decode(chunk, { stream: true });
+    let at;
+    while ((at = rest.indexOf("\n")) >= 0) {
+      const line = rest.slice(0, at).trim();
+      rest = rest.slice(at + 1);
+      if (!line) continue;
+      try {
+        onEvent(JSON.parse(line));
+      } catch {
+        // битая строка — пропускаем
+      }
+    }
+  };
 }

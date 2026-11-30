@@ -1,7 +1,7 @@
 // DevUz CallHelper: боковая панель оператора. Слушает микрофон и звук вкладки
 // со звонком, режет речь на реплики, шлёт их в API CallHelper и показывает
 // подсказку. Разговор живёт только в памяти этой панели до конца звонка.
-import { Segmenter, callIsOver, insertLine, keepHeld, makeResampler, splitLead } from "./audio-core.mjs";
+import { LIVE_AUDIO, LIVE_META, Segmenter, callIsOver, insertLine, keepHeld, lineReader, liveFrame, makeResampler, phraseParts, toPcm16 } from "./audio-core.mjs";
 import { API_PATH, CLOUD_ORIGIN, checkServer, isBox, permissionFor, quotaLine } from "./server.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -42,6 +42,9 @@ let rig = null;
 // Что сейчас на экране в подсказке: чтобы фраза ИИ не выбивала ответ сценария из-под глаз.
 let shownPhrase = "";
 let shownForObjection = false;
+// Живой поток реплик: звук идёт на сервер, пока человек говорит. Сервер или
+// браузер не умеют (коробка по http, старая версия) — работаем кусками, как раньше.
+let liveOff = false;
 
 function show(view) {
   for (const v of VIEWS) $(v).hidden = v !== view;
@@ -268,6 +271,7 @@ function listen(stream, who, playback) {
   if (playback) source.connect(ctx.destination);
   const resample = makeResampler(ctx.sampleRate);
   const segmenter = new Segmenter();
+  segmenter.sink = { open: (startMs) => openLive(who, startMs) };
   node.port.onmessage = (event) => {
     if (!rig || rig.closing) return;
     for (const piece of segmenter.feed(resample(event.data))) route(who, piece);
@@ -277,6 +281,14 @@ function listen(stream, who, playback) {
 
 /** Куда идёт реплика: в идущий звонок, а в смене между звонками — на проверку «это клиент заговорил?». */
 function route(who, piece) {
+  if (piece.live) {
+    // Реплика уже ушла потоком: ждём текст. Поток не справился — тот же звук идёт куском.
+    const mine = call;
+    piece.live.end().then((done) => {
+      if (!done && call === mine && mine && !mine.ending) hear(who, piece);
+    });
+    return;
+  }
   if (call && !call.ending) return hear(who, piece);
   if (!rig.shift) return;
   // Оператор между звонками: на сервер не шлём, держим последние секунды на случай, если это уже приветствие.
@@ -327,6 +339,7 @@ function beginCall(made) {
     lines: [],
     queue: { client: Promise.resolve(), operator: Promise.resolve() },
     catchup: 0,
+    hintSeq: 0,
     hintBusy: false,
     hintAgain: false,
     ending: false,
@@ -360,6 +373,114 @@ function showIdle() {
   $("alt").hidden = true;
   shownPhrase = "";
   shownForObjection = false;
+}
+
+/**
+ * Живой поток одной реплики. Звук уходит кадрами, пока человек говорит; в
+ * конце — кадр с репликами разговора. Ответ читается по строкам: текст, ответ
+ * сценария, фраза ИИ по словам. Отдаёт приёмник кадров для нарезки.
+ */
+function openLive(who, startMs) {
+  const mine = call;
+  if (!mine || mine.ending || liveOff || mine.catchup > 0) return null;
+  let feed;
+  const body = new ReadableStream({
+    start(controller) {
+      feed = controller;
+    },
+  });
+  let open = true;
+  const put = (kind, data) => {
+    if (!open) return;
+    try {
+      feed.enqueue(liveFrame(kind, data));
+    } catch {
+      open = false;
+    }
+  };
+  const done = readLive(mine, who, startMs, body);
+  return {
+    push: (frame) => put(LIVE_AUDIO, new Uint8Array(toPcm16(frame).buffer)),
+    end() {
+      const lines = who === "client" ? mine.lines.slice(-60).map((l) => ({ who: l.who, text: l.text })) : [];
+      put(LIVE_META, new TextEncoder().encode(JSON.stringify({ lines })));
+      if (open) {
+        open = false;
+        try {
+          feed.close();
+        } catch {
+          // поток уже оборван
+        }
+      }
+      return done;
+    },
+    cancel() {
+      open = false;
+      try {
+        feed.error(new Error("cancel"));
+      } catch {
+        // поток уже закрыт
+      }
+    },
+  };
+}
+
+/** Читает ответ живого потока. true — реплика обработана (текст получен или его нет), false — нужен запасной путь. */
+async function readLive(mine, who, startMs, body) {
+  let res;
+  try {
+    res = await fetch(`${cfg.server + API_PATH}/calls/${mine.id}/live?who=${who}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${cfg.key}`, "Content-Type": "application/octet-stream" },
+      body,
+      duplex: "half",
+    });
+  } catch {
+    // Браузер или сеть не дают слать тело потоком (нужен HTTP/2): дальше кусками.
+    liveOff = true;
+    return false;
+  }
+  if (!res.ok || !res.body) {
+    if (res.status === 404 || res.status === 405 || res.status === 501) liveOff = true;
+    return false;
+  }
+  let heard = false;
+  let failed = false;
+  const seq = ++mine.hintSeq;
+  const current = () => call === mine && !mine.ending && mine.hintSeq === seq;
+  const onEvent = (event) => {
+    if (event.error) {
+      failed = true;
+      return;
+    }
+    if (typeof event.text === "string") {
+      heard = true;
+      if (call !== mine || !event.text) return;
+      mine.lastHeard = Date.now();
+      insertLine(mine.lines, { who, text: event.text, t: startMs });
+      renderLines();
+      // Реплика оператора двигает этапы: спрашиваем подсказку обычным путём.
+      if (who === "operator") askHint();
+      return;
+    }
+    if (!current()) return;
+    if (event.hint) renderHint(event, false);
+    else if (typeof event.delta === "string") typeWord(event.delta);
+    else if (event.cut) typeEnd(null);
+    else if (event.phrase) typeEnd(event.phrase);
+  };
+  const feed = lineReader(onEvent);
+  try {
+    const reader = res.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      feed(value);
+    }
+  } catch {
+    failed = true;
+  }
+  return heard || !failed;
 }
 
 /** Реплика ушла на распознавание. По одной на голос за раз: порядок внутри голоса не путается. */
@@ -430,7 +551,8 @@ async function askHint() {
   try {
     const lines = mine.lines.slice(-60).map((l) => ({ who: l.who, text: l.text }));
     const path = `/calls/${mine.id}/hint`;
-    const shown = () => call === mine && !mine.ending;
+    const seq = ++mine.hintSeq;
+    const shown = () => call === mine && !mine.ending && mine.hintSeq === seq;
     // Ответ сценария приходит сразу (без ИИ), фраза ИИ — следом: оператор не
     // ждёт модель, чтобы увидеть, что сказать на возражение.
     let full = false;
@@ -459,20 +581,63 @@ async function askHint() {
 /** Оператор сейчас говорит: фразу под рукой не меняем, он её читает. */
 const operatorTalks = () => Boolean(rig?.ears.find((ear) => ear.who === "operator")?.segmenter.seg);
 
-/** Первое предложение крупно, остальное мельче: во время разговора читается одна строка. */
-function setPhrase(text) {
+/**
+ * Довод крупно, присоединение перед ним и остаток после — обычным текстом: во
+ * время разговора читается одна строка. `plain` — фраза ещё печатается по
+ * словам: показываем как есть, без перестановок на ходу.
+ */
+function setPhrase(text, plain = false) {
   const box = $("phrase");
-  const [lead, rest] = splitLead(text);
+  const parts = plain ? { opener: "", lead: text, rest: "" } : phraseParts(text);
   box.textContent = "";
-  const first = document.createElement("span");
-  first.className = "lead";
-  first.textContent = lead;
-  box.append(first);
-  if (rest) {
-    const more = document.createElement("span");
-    more.className = "more";
-    more.textContent = ` ${rest}`;
-    box.append(more);
+  const add = (cls, value) => {
+    if (!value) return;
+    const span = document.createElement("span");
+    span.className = cls;
+    span.textContent = value;
+    box.append(span);
+  };
+  add("opener", parts.opener ? `${parts.opener} ` : "");
+  add("lead", parts.lead);
+  add("more", parts.rest ? ` ${parts.rest}` : "");
+}
+
+// Куда печатается фраза ИИ по словам: под ответ сценария («Или так») или на его место.
+let typing = null;
+
+/** Слово фразы ИИ пришло: печатаем сразу, оператор начинает читать, не дожидаясь конца. */
+function typeWord(word) {
+  if (!typing) {
+    if (shownForObjection && shownPhrase) {
+      typing = { where: "alt", text: "" };
+      $("alt").hidden = false;
+    } else if (!shownPhrase || !operatorTalks()) {
+      typing = { where: "main", text: "", backup: shownPhrase };
+    } else typing = { where: "none", text: "" };
+  }
+  typing.text += word;
+  if (typing.where === "alt") $("alt").textContent = `Или так: ${typing.text}`;
+  else if (typing.where === "main") setPhrase(typing.text, true);
+}
+
+/** Фраза ИИ дописана (`phrase`) или отброшена проверкой (null): тогда на экране остаётся ответ сценария. */
+function typeEnd(phrase) {
+  const was = typing;
+  typing = null;
+  if (!phrase) {
+    if (was?.where === "alt") $("alt").hidden = true;
+    else if (was?.where === "main") setPhrase(was.backup || "…");
+    return;
+  }
+  if (!was) {
+    // Слов по одному не было (фраза пришла разом): те же правила, что у печати.
+    typeWord(phrase);
+    return typeEnd(phrase);
+  }
+  if (was.where === "alt") $("alt").textContent = `Или так: ${phrase}`;
+  else if (was.where === "main") {
+    setPhrase(phrase);
+    shownPhrase = phrase;
   }
 }
 
@@ -492,7 +657,10 @@ function renderHint(result, final = true) {
       shownPhrase = result.phrase;
       shownForObjection = Boolean(hint.objection);
     }
-    if (!final) alt.hidden = true;
+    if (!final) {
+      alt.hidden = true;
+      typing = null;
+    }
   } else if (shownForObjection && shownPhrase && result.phrase !== shownPhrase) {
     alt.textContent = `Или так: ${result.phrase}`;
     alt.hidden = false;

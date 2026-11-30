@@ -60,6 +60,7 @@ async function run(request: Request, { params }: { params: Promise<{ path: strin
         if (text.length > MAX_JSON) throw new Error("too_big");
         return text ? JSON.parse(text) : {};
       },
+      stream: request.body ? () => request.body as unknown as AsyncIterable<Uint8Array> : undefined,
       async bytes() {
         const buf = new Uint8Array(await request.arrayBuffer());
         return buf.byteLength > MAX_AUDIO ? new Uint8Array(MAX_AUDIO + 1) : buf;
@@ -67,7 +68,28 @@ async function run(request: Request, { params }: { params: Promise<{ path: strin
     },
     apiStore,
   );
+  if (reply.stream) return new Response(ndjson(reply.stream), { status: reply.status, headers: { ...CORS, "Content-Type": "application/x-ndjson; charset=utf-8", "X-Accel-Buffering": "no" } });
   return Response.json(reply.body, { status: reply.status, headers: CORS });
+}
+
+/** Ответ строками JSON: расширение читает их по мере прихода. Клиент ушёл — поток закрывается, распознавание бросается. */
+function ndjson(events: AsyncIterable<unknown>): ReadableStream<Uint8Array> {
+  const iterator = events[Symbol.asyncIterator]();
+  const encoder = new TextEncoder();
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const next = await iterator.next();
+        if (next.done) controller.close();
+        else controller.enqueue(encoder.encode(`${JSON.stringify(next.value)}\n`));
+      } catch {
+        controller.close();
+      }
+    },
+    async cancel() {
+      await iterator.return?.();
+    },
+  });
 }
 
 export { run as GET, run as POST, run as PUT, run as DELETE };

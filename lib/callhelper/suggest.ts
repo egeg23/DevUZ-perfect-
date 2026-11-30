@@ -46,7 +46,7 @@ export function maskPersonal(text: string): string {
 const SYSTEM = `Ты суфлёр оператора колл-центра. Оператор говорит с клиентом по телефону, ты видишь сценарий звонка и последние реплики.
 Напиши одну фразу, которую оператор скажет следующей: одно короткое предложение до 20 слов, в крайнем случае два, разговорным русским языком, как говорит вежливый живой человек. Оператор читает её с экрана во время разговора, длинную он прочесть не успеет.
 Правила:
-- Веди к цели звонка из сценария и к текущему этапу. Если клиент возразил, сначала отработай возражение, опираясь на ответ из сценария.
+- Веди к цели звонка из сценария и к текущему этапу. Если клиент возразил, ответь именно на возражение: возьми один довод из ответа сценария и скажи его своими словами. Не уходи от возражения в вопрос этапа.
 - Не обещай того, чего нет в сценарии. Не называй цены, сроки и числа, которых нет в сценарии или в словах клиента.
 - Не используй запрещённые слова из сценария.
 - Без списков, кавычек, тире и пояснений для оператора.
@@ -157,6 +157,67 @@ export async function suggest(script: CallScript, lines: readonly CallLine[], as
   const phrase = raw ? cleanPhrase(raw) : "";
   if (phrase && !phraseProblems(phrase, resolved.script, lines, resolved.facts).length) return { hint, phrase, source: "model" };
   return { hint, phrase: hint.next, source: "code" };
+}
+
+export type AskStream = (system: string, prompt: string) => AsyncIterable<string>;
+
+const askModelStream: AskStream = async function* (system, prompt) {
+  if (!process.env.ANTHROPIC_API_KEY) return;
+  const stream = anthropic("callhelper").messages.stream({
+    model: CALLHELPER_MODEL,
+    max_tokens: PHRASE_TOKENS,
+    thinking: { type: "disabled" },
+    system,
+    messages: [{ role: "user", content: prompt }],
+  });
+  for await (const event of stream) {
+    if (event.type === "content_block_delta" && event.delta.type === "text_delta") yield event.delta.text;
+  }
+};
+
+/**
+ * Что уходит расширению по ходу подсказки: сначала ответ сценария (кодом,
+ * сразу), потом фраза ИИ по словам, в конце она целиком или отказ от неё.
+ */
+export type HintEvent = Suggestion | { delta: string } | { phrase: string; source: "model" } | { cut: true };
+
+/** Проверки, которые имеют смысл на недописанной фразе. */
+const LIVE_SKIP = new Set(["пусто", "не по-русски"]);
+
+/**
+ * Подсказка потоком (владелец, 30.11.2026: «можем ли мы чтобы текст
+ * показывался по словам, а не сразу целым предложением?»). Слова фразы ИИ
+ * уходят по мере того, как модель их пишет, и проверяются на лету: появилось
+ * запрещённое слово или придуманное число — фраза обрывается (`cut`), на
+ * экране остаётся ответ сценария.
+ */
+export async function* suggestStream(script: CallScript, lines: readonly CallLine[], ask: AskStream = askModelStream): AsyncGenerator<HintEvent> {
+  const resolved = resolveScript(script);
+  const hint = analyzeResolved(resolved, lines);
+  yield { hint, phrase: hint.next, source: "code" };
+  const problems = (text: string) => phraseProblems(text, resolved.script, lines, resolved.facts);
+  let raw = "";
+  let shown = "";
+  try {
+    for await (const piece of ask(SYSTEM, promptOf(resolved, lines, hint))) {
+      raw += piece;
+      const typed = raw.replace(/\s+/g, " ").replace(/^["«“„'\s]+/, "");
+      // Показываем только дописанные слова: по обрывку слова проверка ошибается.
+      const ready = typed.slice(0, typed.search(/\S*$/));
+      if (ready.length <= shown.length) continue;
+      if (problems(ready.trim()).some((p) => !LIVE_SKIP.has(p))) {
+        yield { cut: true };
+        return;
+      }
+      yield { delta: ready.slice(shown.length) };
+      shown = ready;
+    }
+  } catch (error) {
+    console.error("CallHelper: модель не ответила —", modelTroubleSays(error));
+  }
+  const phrase = cleanPhrase(raw);
+  if (phrase && !problems(phrase).length) yield { phrase, source: "model" };
+  else yield { cut: true };
 }
 
 /** Реплики из тела запроса: только два вида, длина и число ограничены. */

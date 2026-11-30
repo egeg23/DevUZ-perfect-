@@ -16,10 +16,12 @@ import {
   type CallSummary,
   type Org,
 } from "@/lib/callhelper/orgs";
+import { LEARN, applyFinding, findingsOf, repliesOf, type LearnedReply, type ReplyRow } from "@/lib/callhelper/learn";
 import { nicheScript } from "@/lib/callhelper/modes";
 import { NICHE_GROUPS, NICHES, nicheByKey, nicheKnown } from "@/lib/callhelper/niches";
 import { EXAMPLE_SCRIPT, cleanScript, formFromScript, scriptFromForm, scriptProblems, type CallScript, type ScriptForm } from "@/lib/callhelper/script";
-import { cleanLines, quickSuggest, type Suggestion } from "@/lib/callhelper/suggest";
+import type { LiveStt } from "@/lib/callhelper/stt-stream";
+import { cleanLines, quickSuggest, type HintEvent, type Suggestion } from "@/lib/callhelper/suggest";
 import { STAT_DAYS, dayStats, orgStats, trialOpen, type StatCall } from "@/lib/callhelper/stats";
 import { CALLHELPER_OVER_RUB, CALLHELPER_TARIFFS } from "@/lib/callhelper/tariffs";
 import { TRIAL, TRIAL_LIMITS } from "@/lib/callhelper/trial";
@@ -76,6 +78,10 @@ export type ApiStore = {
   calls(orgId: string, since: Date | null, limit: number): Promise<StoredCall[]>;
   recognize(pcm: Uint8Array): Promise<{ text: string } | { error: "stt_off" | "stt_down" }>;
   suggest(script: CallScript, lines: CallLine[]): Promise<Suggestion>;
+  /** Открыть потоковое распознавание одной реплики. Нет — работает только `stt` целым куском. */
+  live?(): Promise<LiveStt | { error: string }>;
+  /** Подсказка потоком: ответ сценария, потом фраза ИИ по словам. */
+  suggestStream?(script: CallScript, lines: CallLine[]): AsyncIterable<HintEvent>;
   limit(key: string, max: number): boolean;
   /**
    * Личный кабинет (account-store.ts): сессия по паролю, данные кабинета,
@@ -89,6 +95,12 @@ export type ApiStore = {
     rotateKey(orgId: string): Promise<string | null>;
     payments(orgId: string): Promise<{ id: string; createdAt: string; plan: string; operators: number; months: number; amountRub: number; status: string; paidUntil: string | null }[]>;
     statCalls(orgId: string, since: Date): Promise<StatCall[]>;
+  };
+  /** Реплики операторов на возражения (learn-store.ts). Нет — не сохраняются и находок нет. */
+  learn?: {
+    save(orgId: string, callId: string, meta: { operator: string | null; niche: string | null; booked: boolean }, replies: readonly LearnedReply[]): Promise<void>;
+    list(orgId: string, since: Date): Promise<ReplyRow[]>;
+    byId(orgId: string, id: string): Promise<ReplyRow | null>;
   };
   /** Оплата тарифа (billing-store.ts). Нет — оплаты нет, как при выключенной. */
   billing?: {
@@ -108,15 +120,109 @@ export type ApiRequest = {
   session?: string | null;
   json(): Promise<unknown>;
   bytes(): Promise<Uint8Array>;
+  /** Тело запроса по мере прихода: звук реплики, пока человек говорит. */
+  stream?(): AsyncIterable<Uint8Array>;
 };
 
-export type ApiReply = { status: number; body: unknown };
+/** `stream` — ответ строками JSON по мере готовности (`calls/{id}/live`). */
+export type ApiReply = { status: number; body: unknown; stream?: AsyncIterable<unknown> };
 
 /** Сколько операторов с личными ключами может завести колл-центр. */
 export const OPERATORS_MAX = 200;
 
 const fail = (status: number, error: string, extra: Record<string, unknown> = {}): ApiReply => ({ status, body: { error, ...extra } });
 const ok = (body: unknown, status = 200): ApiReply => ({ status, body });
+
+/** Кадр потока `live`: байт вида, четыре байта длины, содержимое. */
+export const LIVE_AUDIO = 1;
+export const LIVE_META = 2;
+const LIVE_META_MAX = 120_000;
+const LIVE_AUDIO_MAX = 64_000;
+
+/**
+ * Одна реплика потоком (`POST calls/{id}/live`): звук уходит в распознавание,
+ * пока человек говорит; после конца звука — текст, ответ сценария и фраза ИИ
+ * по словам, всё одним ответом. Тело запроса — кадры: звук по мере речи и в
+ * конце один кадр с репликами разговора (к концу фразы клиента в них уже
+ * есть последние слова оператора). Сервер разговор не хранит.
+ */
+async function* liveTurn(
+  body: AsyncIterable<Uint8Array>,
+  stt: LiveStt,
+  who: "client" | "operator",
+  script: CallScript | null,
+  suggestStream: (script: CallScript, lines: CallLine[]) => AsyncIterable<HintEvent>,
+  hintAllowed: () => boolean,
+): AsyncGenerator<unknown> {
+  let rest: Uint8Array = new Uint8Array(0);
+  let meta: Record<string, unknown> = {};
+  let total = 0;
+  let odd: Uint8Array = new Uint8Array(0);
+  let bad = "";
+  const join = (a: Uint8Array, b: Uint8Array) => {
+    const out = new Uint8Array(a.length + b.length);
+    out.set(a);
+    out.set(b, a.length);
+    return out;
+  };
+  try {
+    read: for await (const chunk of body) {
+      rest = join(rest, chunk);
+      while (rest.length >= 5) {
+        const kind = rest[0];
+        const size = new DataView(rest.buffer, rest.byteOffset + 1, 4).getUint32(0);
+        if ((kind !== LIVE_AUDIO && kind !== LIVE_META) || size > (kind === LIVE_AUDIO ? LIVE_AUDIO_MAX : LIVE_META_MAX)) {
+          bad = "bad_frame";
+          break read;
+        }
+        if (rest.length < 5 + size) break;
+        const data = rest.subarray(5, 5 + size);
+        rest = rest.slice(5 + size);
+        if (kind === LIVE_META) {
+          try {
+            meta = JSON.parse(new TextDecoder().decode(data)) as Record<string, unknown>;
+          } catch {
+            bad = "bad_json";
+            break read;
+          }
+          continue;
+        }
+        total += data.length;
+        if (total > AUDIO_MAX_BYTES) {
+          bad = "too_big";
+          break read;
+        }
+        // Звук уходит целыми отсчётами: нечётный байт ждёт следующего кадра.
+        const all = join(odd, data);
+        const even = all.length - (all.length % 2);
+        odd = all.slice(even);
+        if (even) stt.write(all.subarray(0, even));
+      }
+    }
+  } catch {
+    bad = "aborted";
+  }
+  if (!bad && rest.length) bad = "bad_frame";
+  if (!bad && total < AUDIO_MIN_BYTES) bad = "audio";
+  if (bad) {
+    stt.abort();
+    yield { error: bad };
+    return;
+  }
+  const heard = await stt.end();
+  if ("error" in heard) {
+    yield { error: heard.error };
+    return;
+  }
+  yield { who, text: heard.text };
+  if (who !== "client" || !script || !heard.text) return;
+  if (!hintAllowed()) {
+    yield { error: "rate" };
+    return;
+  }
+  const lines = cleanLines([...(Array.isArray(meta?.lines) ? meta.lines : []), { who: "client", text: heard.text }]);
+  yield* suggestStream(script, lines);
+}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const text = (value: unknown, max: number) =>
@@ -214,9 +320,43 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
     return ok({ who: req.query.get("who") === "operator" ? "operator" : "client", text: heard.text });
   }
 
-  if (head === "stats" || head === "account" || head === "key" || head === "payments" || head === "operators") {
-    if (!store.account || (head === "operators" && !store.operators)) return fail(404, "not_found");
+  if (head === "stats" || head === "account" || head === "key" || head === "payments" || head === "operators" || head === "findings") {
+    if (!store.account || (head === "operators" && !store.operators) || (head === "findings" && !store.learn)) return fail(404, "not_found");
     if (!leader) return fail(403, "use_password");
+  }
+
+  // Находки: что операторы отвечают на возражения своими словами и чем кончаются такие звонки.
+  if (head === "findings") {
+    const learn = store.learn!;
+    const all = await store.scripts(org.id);
+    if (route === "GET findings") {
+      // На пробном разбор открыт у первых пяти звонков; находки копятся неделями, поэтому они с подпиской.
+      if (org.plan === "trial") return ok({ locked: true, findings: [], days: LEARN.days });
+      const pick = req.query.get("script_id");
+      const script = (all.find((s) => s.id === pick) ?? all[0])?.script ?? null;
+      const rows = await learn.list(org.id, new Date(now.getTime() - LEARN.days * 86400_000));
+      return ok({ locked: false, days: LEARN.days, learning: !org.learnOff, findings: findingsOf(rows, script) });
+    }
+    if (route === "POST findings/:id/apply" && UUID.test(id)) {
+      if (org.plan === "trial") return fail(402, "unpaid");
+      let body: Record<string, unknown> = {};
+      try {
+        body = ((await req.json()) ?? {}) as Record<string, unknown>;
+      } catch {
+        return fail(400, "bad_json");
+      }
+      const target = all.find((s) => s.id === body.script_id) ?? (all.length === 1 ? all[0] : null);
+      if (!target) return fail(400, "script", { problems: ["script_id"] });
+      const row = await learn.byId(org.id, id);
+      if (!row) return fail(404, "not_found");
+      const next = applyFinding(target.script, row.objection, row.text);
+      if (!next) return fail(409, "objection_gone");
+      const problems = scriptProblems(next, nicheKnown);
+      if (problems.length) return fail(400, "script", { problems });
+      const saved = await store.saveScript(org.id, target.id, target.name, next);
+      return saved ? ok({ script: scriptOut(saved) }) : fail(502, "save_failed");
+    }
+    return fail(404, "not_found");
   }
 
   // Операторы с личными ключами: заводит, отключает и перевыпускает руководитель.
@@ -473,7 +613,7 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
     if (!call) return fail(404, "not_found");
     if (route === "GET calls/:id") return ok({ call: callOut(shownCall(call, await trialSummaryOwner(store, org))) });
 
-    const live = req.method === "POST" && (action === "stt" || action === "hint");
+    const live = req.method === "POST" && (action === "stt" || action === "hint" || action === "live");
     if (live) {
       if (call.endedAt) return fail(409, "ended");
       if (!gate.ok) return fail(402, gate.reason);
@@ -490,6 +630,19 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
       const heard = await store.recognize(pcm);
       if ("error" in heard) return fail(503, heard.error);
       return ok({ who, text: heard.text });
+    }
+
+    if (route === "POST calls/:id/live") {
+      if (!store.live || !store.suggestStream) return fail(404, "not_found");
+      if (!req.stream) return fail(400, "audio");
+      if (!store.limit(`stt:${org.id}`, 240 * seatsOf(org))) return fail(429, "rate");
+      const who = req.query.get("who") === "operator" ? "operator" : "client";
+      const script = who === "client" ? await scriptFor(store, org.id, call.scriptId) : null;
+      const stt = await store.live();
+      if ("error" in stt) return fail(503, stt.error);
+      await store.tick(org.id, call.id, now);
+      const hintAllowed = () => store.limit(`hint:${org.id}`, 60 * seatsOf(org));
+      return { status: 200, body: null, stream: liveTurn(req.stream(), stt, who, script, store.suggestStream, hintAllowed) };
     }
 
     if (route === "POST calls/:id/hint") {
@@ -518,8 +671,15 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
         body = {};
       }
       const seconds = Math.min((now.getTime() - Date.parse(call.startedAt)) / 1000, callSecondsLimit(org));
-      const summary = callSummary(await scriptFor(store, org.id, call.scriptId), cleanLines(body.lines, 400), seconds);
+      const script = await scriptFor(store, org.id, call.scriptId);
+      const lines = cleanLines(body.lines, 400);
+      const summary = callSummary(script, lines, seconds);
       await store.endCall(org.id, call.id, summary, now);
+      // Обучение: только ответы оператора на возражения, без слов клиента. Сбой здесь звонок не роняет.
+      if (store.learn && !org.learnOff) {
+        const booked = summary.stages.length > 0 && summary.stagesDone === summary.stages.length;
+        await store.learn.save(org.id, call.id, { operator: call.operator, niche: script.niche ?? null, booked }, repliesOf(script, lines)).catch(() => {});
+      }
       const ended: StoredCall = { ...call, endedAt: now.toISOString(), seconds: summary.seconds, summary };
       return ok({ call: callOut(shownCall(ended, await trialSummaryOwner(store, org))) });
     }
