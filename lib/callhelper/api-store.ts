@@ -6,7 +6,8 @@ import { activeOperators, createOperator, listOperators, operatorByKeyHash, rota
 import { AUDIO_RATE, usageMonth, type CallSummary, type Org, type OrgPlan } from "@/lib/callhelper/orgs";
 import { cleanScript } from "@/lib/callhelper/script";
 import { STT_FOLDER, STT_KEY } from "@/lib/callhelper/stt-keys";
-import { suggest } from "@/lib/callhelper/suggest";
+import { openStt } from "@/lib/callhelper/stt-stream";
+import { suggest, suggestStream } from "@/lib/callhelper/suggest";
 import { sttFetch } from "@/lib/callhelper/stt-road";
 import { rateLimit } from "@/lib/qualify/limiter";
 import { appSecret } from "@/lib/secrets";
@@ -100,6 +101,27 @@ async function orgById(id: string): Promise<Org | null> {
   const org = data ? orgOf(data as OrgRow) : null;
   orgs.set(`id:${id}`, { at: now, value: org });
   return org;
+}
+
+let sttToldAt = 0;
+/**
+ * Потоковое распознавание отказало: причину (код gRPC и слово Яндекса, без
+ * ключа и звука) кладём в `stats_snapshots` «callhelper-stt-last», не чаще
+ * раза в минуту. Расширение при отказе само уходит на распознавание куском.
+ */
+function noteSttTrouble(detail: string): void {
+  console.error("callhelper: поток распознавания отказал —", detail);
+  if (Date.now() - sttToldAt < MINUTE) return;
+  sttToldAt = Date.now();
+  const db = serviceClient();
+  if (!db) return;
+  void db
+    .from("stats_snapshots")
+    .upsert({ key: "callhelper-stt-last", payload: { detail: detail.slice(0, 300), at: new Date().toISOString() } }, { onConflict: "key" })
+    .then(
+      () => {},
+      () => {},
+    );
 }
 
 export const apiStore: ApiStore = {
@@ -319,6 +341,23 @@ export const apiStore: ApiStore = {
   },
 
   suggest: (script, lines) => suggest(script, lines),
+
+  async live() {
+    const [key, folder] = await Promise.all([appSecret(STT_KEY), appSecret(STT_FOLDER)]);
+    if (!key || !folder) return { error: "stt_off" };
+    const stt = openStt(key, folder);
+    return {
+      write: stt.write,
+      abort: stt.abort,
+      async end() {
+        const heard = await stt.end();
+        if ("error" in heard) noteSttTrouble(heard.detail);
+        return heard;
+      },
+    };
+  },
+
+  suggestStream: (script, lines) => suggestStream(script, lines),
 
   limit: (key, max) => rateLimit(`callhelper-api:${key}`, { limit: max, windowMs: MINUTE }).ok,
 };

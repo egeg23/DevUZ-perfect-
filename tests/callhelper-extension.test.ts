@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { CALLHELPER_API_BASE } from "@/content/callhelper-api";
 import { AUDIO_MAX_BYTES, AUDIO_MIN_BYTES, AUDIO_RATE } from "@/lib/callhelper/orgs";
 
-import { RATE, SHIFT, Segmenter, callIsOver, insertLine, keepHeld, makeResampler, splitLead, toPcm16 } from "../extension/callhelper/audio-core.mjs";
+import { LIVE_AUDIO, LIVE_META, RATE, SHIFT, Segmenter, callIsOver, insertLine, keepHeld, lineReader, liveFrame, makeResampler, phraseParts, splitLead, toPcm16 } from "../extension/callhelper/audio-core.mjs";
 import { API_PATH, CLOUD_ORIGIN, checkServer, isBox, isLocalHost, permissionFor, quotaLine } from "../extension/callhelper/server.mjs";
 import { ZIP_PATH, packExtension } from "../scripts/callhelper/pack-extension.mjs";
 
@@ -212,4 +212,61 @@ test("подсказка: ответ сценария сразу, фраза И�
   // Пауза конца реплики: меньше ждём — раньше подсказка, но не режем на вдохе.
   const pause = new Segmenter().o.endMs;
   assert.ok(pause >= 450 && pause <= 600, `пауза ${pause} мс`);
+});
+
+test("живой поток: реплика уходит по мере речи, щелчок отменяется, кадры и строки ответа", () => {
+  // Речь: приёмник открывается, когда набралось голоса, и получает кадры с начала реплики.
+  const opened: { startMs: number; frames: number; cancelled: boolean }[] = [];
+  const seg = new Segmenter();
+  seg.sink = {
+    open(startMs: number) {
+      const live = { startMs, frames: 0, cancelled: false, push() { live.frames++; }, cancel() { live.cancelled = true; } };
+      opened.push(live);
+      return live;
+    },
+  };
+  const pieces = feedAll(seg, join(tone(300, 0), tone(1500, 0.2), tone(1500, 0)));
+  assert.equal(pieces.length, 1);
+  assert.equal(opened.length, 1, "на реплику один поток");
+  assert.ok(pieces[0].live, "кусок помнит свой поток");
+  assert.equal(opened[0].cancelled, false);
+  assert.ok(opened[0].frames * 20 >= 1400, `кадры с начала речи, не с открытия: ${opened[0].frames}`);
+
+  // Приёмник отказал (нет звонка, поток выключен): реплика идёт обычным куском.
+  const plain = new Segmenter();
+  plain.sink = { open: () => null };
+  const [piece] = feedAll(plain, join(tone(1500, 0.2), tone(1500, 0)));
+  assert.ok(piece && !piece.live);
+
+  // Кадр тела: вид, длина старшим байтом вперёд, данные.
+  const f = liveFrame(LIVE_AUDIO, Uint8Array.from([7, 8, 9]));
+  assert.deepEqual([...f], [1, 0, 0, 0, 3, 7, 8, 9]);
+  assert.equal(liveFrame(LIVE_META, new Uint8Array(300))[3], 1);
+
+  // Ответ строками: строка может прийти кусками, битая не роняет остальные.
+  const events: unknown[] = [];
+  const read = lineReader((e: unknown) => events.push(e));
+  const bytes = new TextEncoder().encode('{"who":"client","text":"дорого"}\n{"del' + 'ta":"Понимаю "}\nмусор\n{"cut":true}\n');
+  read(bytes.subarray(0, 30));
+  read(bytes.subarray(30, 61));
+  read(bytes.subarray(61));
+  assert.deepEqual(events, [{ who: "client", text: "дорого" }, { delta: "Понимаю " }, { cut: true }]);
+});
+
+test("фраза на экране: присоединение отдельно, главное крупно", () => {
+  const p = phraseParts("Понимаю вас. Давайте посчитаем точную сумму под ваш размер. Когда удобно приехать на замер?");
+  assert.equal(p.opener, "Понимаю вас.");
+  assert.match(p.lead, /^Давайте посчитаем/);
+  assert.match(p.rest, /замер\?$/);
+  assert.deepEqual(phraseParts("Когда вам удобно подойти?"), { opener: "", lead: "Когда вам удобно подойти?", rest: "" });
+  assert.equal(phraseParts("").lead, "");
+});
+
+test("панель: поток с запасным путём, слова по мере прихода, старая подсказка не перебивает новую", () => {
+  const panel = readFileSync("extension/callhelper/panel.mjs", "utf8");
+  assert.match(panel, /duplex: "half"/, "тело запроса потоком");
+  assert.match(panel, /liveOff/, "поток не завёлся: дальше обычным путём");
+  assert.match(panel, /hintSeq/);
+  assert.match(panel, /typeWord/);
+  assert.doesNotMatch(panel, /innerHTML\s*=\s*[^"'`]/, "текст модели на экран только текстом");
 });
