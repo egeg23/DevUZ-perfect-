@@ -8,8 +8,10 @@ import {
   closesLead,
   isCloseReason,
   mayClose,
+  maySkip,
   type CloseReason,
 } from "@/lib/admin/touch-close";
+import { todayInTashkent } from "@/lib/admin/pulse";
 import {
   OUTREACH_SYSTEM,
   OUTREACH_TOOL,
@@ -1402,7 +1404,15 @@ export async function recordManualAnswer(
   // скопировали из WhatsApp своё сообщение, и модель начала бы отвечать
   // самой себе, а в статистике появился ответ, которого не было.
   const prospect = await prospectById(id);
-  if (prospect?.message && isOwnMessage(text, prospect.message)) {
+  if (!prospect) return { ok: false, why: "Такого сайта в списке уже нет.", code: "gone" };
+  // Ответ клиента в чужое касание переносит только тот, кто его ведёт, —
+  // правило то же, что у «Клиент отказался» (mayClose). Иначе любой
+  // сотрудник мог вписать коллеге «ответ клиента», и модель отвечала бы на
+  // слова, которых клиент не писал.
+  if (!mayClose({ ...prospect, handled_by: await handledBy(id) }, staff)) {
+    return { ok: false, why: "Это касание ведёт другой сотрудник.", code: "not_yours" };
+  }
+  if (prospect.message && isOwnMessage(text, prospect.message)) {
     return { ok: false, why: "Это наше же сообщение. Вставьте то, что ответил клиент.", code: "own_message" };
   }
 
@@ -1494,10 +1504,22 @@ async function createOutreachLead(
   return data ? String(data.id) : null;
 }
 
-/** Убрать сайт из очереди руками: не всякую находку стоит писать. */
-export async function skipProspect(id: string, reason: string): Promise<void> {
+/** Кто нажал «Отвечать самому»: этой колонки нет в COLUMNS. */
+async function handledBy(id: string): Promise<string | null> {
   const db = serviceClient();
-  if (!db) return;
+  if (!db) return null;
+  const { data } = await db.from("prospects").select("handled_by").eq("id", id).maybeSingle();
+  return (data?.handled_by as string | null | undefined) ?? null;
+}
+
+/**
+ * Убрать сайт из очереди руками: не всякую находку стоит писать.
+ * false — компанию ведёт другой сотрудник или она в чужой порции (maySkip).
+ */
+export async function skipProspect(id: string, reason: string, staff: Pick<Staff, "id" | "role">): Promise<boolean> {
+  const db = serviceClient();
+  if (!db) return false;
+  if (!(await skipAllowed(db, id, staff))) return false;
   await db
     .from("prospects")
     .update({ status: "skipped", skip_reason: reason.trim().slice(0, 300) || null })
@@ -1505,6 +1527,34 @@ export async function skipProspect(id: string, reason: string): Promise<void> {
     // «Писать руками» — тоже: кнопка «не пишем» там есть, и раньше она молча
     // ничего не делала — карточка без телеграма так и висела в работе.
     .in("status", ["new", "contacting", "manual"]);
+  return true;
+}
+
+async function skipAllowed(
+  db: NonNullable<ReturnType<typeof serviceClient>>,
+  id: string,
+  staff: Pick<Staff, "id" | "role">,
+): Promise<boolean> {
+  if (staff.role === "admin" || staff.role === "head") return true;
+  const [{ data: p }, { data: portion }] = await Promise.all([
+    db.from("prospects").select("claimed_by, touched_by, handled_by").eq("id", id).maybeSingle(),
+    db
+      .from("touch_portions")
+      .select("staff_id")
+      .eq("day", todayInTashkent(new Date()))
+      .eq("prospect_id", id)
+      .maybeSingle(),
+  ]);
+  if (!p) return false;
+  return maySkip(
+    {
+      claimed_by: (p.claimed_by as string | null) ?? null,
+      touched_by: (p.touched_by as string | null) ?? null,
+      handled_by: (p.handled_by as string | null) ?? null,
+    },
+    (portion?.staff_id as string | undefined) ?? null,
+    staff,
+  );
 }
 
 /**

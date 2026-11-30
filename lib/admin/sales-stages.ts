@@ -559,6 +559,21 @@ export function canMark(
   return (target.handled_by ?? target.claimed_by ?? target.touched_by ?? null) === viewer.id;
 }
 
+/**
+ * Лид и касание пришли вместе: касание должно быть этого лида. Иначе право
+ * по своему лиду давало отметку в чужом касании. Касание ещё без лида —
+ * отмечать вправе тот, кто его ведёт (canMark по касанию).
+ */
+export function pairOk(
+  viewer: { id: string; role: Role },
+  leadId: string | null,
+  prospect: { lead_id?: string | null; handled_by?: string | null; claimed_by?: string | null; touched_by?: string | null } | null,
+): boolean {
+  if (!leadId || !prospect) return true;
+  if (prospect.lead_id) return prospect.lead_id === leadId;
+  return canMark(viewer, { hasLead: false, ...prospect });
+}
+
 /** Сумма «Назвал цену» из формы: целые доллары, от 1 до 1 000 000. */
 export function parseAmount(raw: unknown): number | null {
   const n = Number(String(raw ?? "").replace(/[\s$,]/g, ""));

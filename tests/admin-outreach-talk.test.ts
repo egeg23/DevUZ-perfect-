@@ -196,7 +196,7 @@ test("после «Отвечать самому» каждое сообщени
   // менеджеру касания.
   assert.match(store, /handover_reason: "менеджер отвечает сам", handled_by: staffId/);
   assert.match(store, /const to = p\?\.handled_by \?\? p\?\.claimed_by;/);
-  assert.match(read("app/admin/leads/[id]/actions.ts"), /await takeOverTalk\(prospectId, staff\.id\);/);
+  assert.match(read("app/admin/leads/[id]/actions.ts"), /await takeOverTalk\(prospectId, staff\.id, leadId\)/);
   // Новое касание начинается с модели и без прежнего «отвечает сам».
   const outreach = read("lib/admin/outreach-store.ts");
   assert.equal((outreach.match(/ai_handling: true,\s*handover_reason: null,\s*handled_by: null,/g) ?? []).length, 2);
@@ -219,4 +219,22 @@ test("ответ в своей переписке не расходует час
   // написал. Считать их вместе значило бы молчать в ответ на вопрос клиента.
   const talk = read("lib/admin/outreach-talk-store.ts");
   assert.doesNotMatch(talk, /HOURLY_CAP|sentLastHour/);
+});
+
+test("«Отвечать самому» из карточки — только касание этого лида", () => {
+  // Право проверялось по лиду, а касание бралось любое из формы: свой лид
+  // открывал чужое касание.
+  const store = read("lib/admin/outreach-talk-store.ts");
+  const take = store.slice(store.indexOf("export async function takeOverTalk("));
+  assert.match(take.slice(0, 700), /if \(leadId !== undefined\) update = update\.eq\("lead_id", leadId\);/);
+  assert.match(take.slice(0, 800), /return \(data\?\.length \?\? 0\) > 0;/);
+  const action = read("app/admin/leads/[id]/actions.ts");
+  assert.match(action, /if \(!\(await takeOverTalk\(prospectId, staff\.id, leadId\)\)\) redirect\(`\/admin\/leads\/\$\{leadId\}`\);/);
+});
+
+test("заметка команде в карточке — только тем, кому лид виден", () => {
+  const action = read("app/admin/leads/[id]/actions.ts");
+  const send = action.slice(action.indexOf("export async function sendFromCardAction("));
+  assert.ok(send.indexOf("canSeeLead(lead, staff)") > 0);
+  assert.ok(send.indexOf("canSeeLead(lead, staff)") < send.indexOf("await postMessage("));
 });

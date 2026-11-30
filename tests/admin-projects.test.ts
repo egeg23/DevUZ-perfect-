@@ -106,3 +106,10 @@ test("карточка проекта ведёт на договор в любо
   assert.match(card, /contractErrorText\(contractError, contractDetail\)/);
   assert.match(read("app/admin/contracts/actions.ts"), /\?contract=\$\{result\.why\}\$\{detail\}#contract/);
 });
+
+test("проект из лида — только по лиду, который сотрудник вправе править", () => {
+  const store = read("lib/admin/projects.ts");
+  const at = store.indexOf("export async function createProject(");
+  const create = store.slice(at, at + 4000);
+  assert.match(create, /if \(!lead \|\| !canEdit\(\{ assigned_staff_id: \(lead\.assigned_staff_id as string \| null\) \?\? null \}, staff\)\) return null;/);
+});

@@ -16,7 +16,7 @@ import {
   type OwnershipResult,
 } from "@/lib/admin/ownership";
 import { leadById } from "@/lib/admin/leads";
-import { canEdit, canReveal } from "@/lib/admin/ownership";
+import { canEdit, canReveal, canSeeLead } from "@/lib/admin/ownership";
 import { queueStaffReply, takeOverTalk, type StaffReplyError } from "@/lib/admin/outreach-talk-store";
 import { record } from "@/lib/admin/audit";
 import { decideTransfer, requestTransfer } from "@/lib/admin/transfers";
@@ -152,7 +152,7 @@ export async function takeOverTalkAction(formData: FormData) {
   const lead = await leadById(leadId);
   if (!lead || !canEdit(lead, staff) || !prospectId) redirect(`/admin/leads/${leadId}`);
 
-  await takeOverTalk(prospectId, staff.id);
+  if (!(await takeOverTalk(prospectId, staff.id, leadId))) redirect(`/admin/leads/${leadId}`);
   await record("prospect.taken_over", {
     actorStaffId: staff.id,
     targetType: "prospect",
@@ -219,6 +219,9 @@ export async function sendFromCardAction(
     return result === "bot_sent" ? { ok: true } : { ok: false, reason: result };
   }
   if (channel !== "note") return { ok: false, reason: "forbidden" };
+  // Заметку пишут те, кому лид виден (как страница карточки): менеджер в
+  // чужой взятый лид не пишет.
+  if (!canSeeLead(lead, staff)) return { ok: false, reason: "forbidden" };
   // Пустое поле кнопка не отправляет; пришло мимо неё — postMessage не запишет, ответ «не получилось».
   const ok = await postMessage(leadId, staff, String(body ?? "").slice(0, MAX_BODY), await requestIp());
   revalidatePath(`/admin/leads/${leadId}`);

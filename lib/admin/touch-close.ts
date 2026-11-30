@@ -74,6 +74,22 @@ export function mayClose(
   return [p.claimed_by, p.touched_by, p.handled_by ?? null].includes(staff.id);
 }
 
+/**
+ * «Не пишем» (убрать из очереди): ничью компанию из пула — любой; компанию,
+ * которую кто-то уже ведёт или которая лежит в чужой сегодняшней порции, —
+ * только её хозяин, руководитель и владелец. Иначе любой сотрудник снимал
+ * компании из порции коллеги.
+ */
+export function maySkip(
+  p: { claimed_by: string | null; touched_by: string | null; handled_by?: string | null },
+  portionOwner: string | null,
+  staff: { id: string; role: Role },
+): boolean {
+  if (staff.role === "admin" || staff.role === "head") return true;
+  const owners = [p.claimed_by, p.touched_by, p.handled_by ?? null, portionOwner].filter(Boolean);
+  return owners.length === 0 || owners.includes(staff.id);
+}
+
 /** Лид закрывается, только если он ещё в работе: выигранный отказ касания не отменяет. */
 export function closesLead(status: string | null | undefined): boolean {
   return status === "new" || status === "taken";
