@@ -379,3 +379,18 @@ test("личные ключи операторов: имя закреплено,
   assert.equal(list.shared_key_calls, true);
   assert.equal((await w.ask("POST", "calls", {})).status, 201);
 });
+
+test("nginx пропускает звук до предела кода: лимит тела у /api/callhelper/v1/ выше AUDIO_MAX_BYTES", () => {
+  // 30.11.2026: на боевом сервере реплика длиннее ~4 с получала 413 от nginx
+  // (общий лимит сайта 128 КБ), до приложения звук не доходил.
+  const conf = readFileSync("deploy/nginx-extra/devuz-callhelper.conf", "utf8");
+  assert.match(conf, /location \^~ \/api\/callhelper\/v1\/ \{/);
+  const m = conf.match(/client_max_body_size (\d+)([km])/);
+  assert.ok(m, "client_max_body_size задан");
+  const bytes = Number(m![1]) * (m![2] === "m" ? 1024 * 1024 : 1024);
+  assert.ok(bytes > AUDIO_MAX_BYTES, `лимит nginx ${bytes} должен быть больше ${AUDIO_MAX_BYTES}`);
+  // Расширение режет речь не длиннее 12 с — это меньше предела кода.
+  const ext = readFileSync("extension/callhelper/audio-core.mjs", "utf8");
+  const maxMs = Number(ext.match(/maxMs: (\d+)/)![1]);
+  assert.ok((maxMs / 1000) * 16000 * 2 <= AUDIO_MAX_BYTES);
+});
