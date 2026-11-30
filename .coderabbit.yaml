@@ -43,14 +43,14 @@ reviews:
         Боевые сайты клиентов на их серверах (node без пакетов, SQLite).
         Особенно: вход в панель и роли, загрузки файлов, тексты из панели и
         от посетителей в HTML, вебхуки, личные ссылки (комната инвестора).
-tools:
-  gitleaks:
-    enabled: true
-  actionlint:
-    enabled: true
-  shellcheck:
-    enabled: true
-  semgrep:
-    enabled: true
+  tools:
+    gitleaks:
+      enabled: true
+    actionlint:
+      enabled: true
+    shellcheck:
+      enabled: true
+    semgrep:
+      enabled: true
 chat:
   auto_reply: true
