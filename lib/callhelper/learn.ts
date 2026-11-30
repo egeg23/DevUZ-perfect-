@@ -1,4 +1,4 @@
-import { analyzeResolved, BASE_OBJECTIONS, norm, objectionIn, type CallLine } from "@/lib/callhelper/engine";
+import { analyzeResolved, BASE_OBJECTIONS, norm, objectionOfLine, type CallLine } from "@/lib/callhelper/engine";
 import { resolveScript } from "@/lib/callhelper/modes";
 import { LIMITS, type CallScript } from "@/lib/callhelper/script";
 import { maskPersonal } from "@/lib/callhelper/suggest";
@@ -52,7 +52,7 @@ export function repliesOf(script: CallScript, lines: readonly CallLine[]): Learn
   const out: LearnedReply[] = [];
   for (let i = 0; i < lines.length && out.length < LEARN.perCall; i++) {
     if (lines[i].who !== "client") continue;
-    const found = objectionIn(lines[i].text, resolved.script, resolved.base);
+    const found = objectionOfLine(lines[i], resolved.script, resolved.base);
     if (!found || out.some((r) => r.objection === found.name)) continue;
     const said: string[] = [];
     for (let j = i + 1; j < lines.length && lines[j].who === "operator"; j++) said.push(lines[j].text);

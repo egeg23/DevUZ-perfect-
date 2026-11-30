@@ -2,9 +2,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { analyze, hasWord, objectionIn } from "@/lib/callhelper/engine";
+import { analyze, hasWord, objectionByName, objectionIn } from "@/lib/callhelper/engine";
+import { repliesOf } from "@/lib/callhelper/learn";
+import { nicheScript, resolveScript } from "@/lib/callhelper/modes";
+import { NICHES } from "@/lib/callhelper/niches";
+import { callSummary } from "@/lib/callhelper/orgs";
+import { PARAPHRASES } from "@/tests/fixtures/callhelper-paraphrases";
 import { EXAMPLE_SCRIPT, cleanScript, formFromScript, scriptFromForm, scriptProblems } from "@/lib/callhelper/script";
-import { PHRASE_MAX, cleanLines, maskPersonal, phraseProblems, quickSuggest, suggest } from "@/lib/callhelper/suggest";
+import { PHRASE_MAX, cleanLines, maskPersonal, objectionList, phraseProblems, quickSuggest, splitReply, suggest, suggestStream, type HintEvent, type Suggestion } from "@/lib/callhelper/suggest";
 import { SECTIONS } from "@/lib/admin/roles";
 
 /**
@@ -293,4 +298,83 @@ test("слова-вставки не прячут вопрос: «сколько
   assert.ok(!hasWord("сколько лет стоит клиника", "сколько стоит"), "чужое слово между словами фразы не пропускаем");
   assert.ok(!hasWord("недорого", "дорого"));
   assert.ok(hasWord("это дорого!", "дорого"));
+});
+
+test("возражение узнаёт ИИ по смыслу: «кусается сумма» это «Дорого», слов сценария в реплике нет", async () => {
+  const resolved = resolveScript(EXAMPLE_SCRIPT);
+  const list = objectionList(resolved);
+  const n = list.findIndex((o) => o.name === "Дорого") + 1;
+  assert.ok(n > 0);
+  const lines = [
+    { who: "operator" as const, text: "Здравствуйте, разговор записывается." },
+    { who: "client" as const, text: "ой, кусается конечно сумма" },
+  ];
+  assert.equal(analyze(EXAMPLE_SCRIPT, lines).objection, null, "по словам не узнаётся");
+
+  // Обычная подсказка: первая строка ответа модели — номер возражения.
+  let prompt = "";
+  const got = await suggest(EXAMPLE_SCRIPT, lines, async (_s, p) => {
+    prompt = p;
+    return `#${n}\nПонимаю вас, давайте посчитаем точно под ваш размер?`;
+  });
+  assert.equal(got.hint.objection?.name, "Дорого");
+  assert.equal(got.source, "model");
+  assert.doesNotMatch(got.phrase, /#/);
+  assert.match(prompt, new RegExp(`${n}\\. Дорого\\. Ответ сценария`), "модель видит список возражений с ответами");
+
+  // Поток: сначала ответ кода без возражения, потом он же с возражением от ИИ, потом слова.
+  const events: HintEvent[] = [];
+  for await (const e of suggestStream(EXAMPLE_SCRIPT, lines, async function* () {
+    for (const piece of ["#", String(n), "\nПонимаю ", "вас, давайте ", "посчитаем точно?"]) yield piece;
+  })) events.push(e);
+  const hints = events.filter((e): e is Suggestion => "hint" in e);
+  assert.equal(hints.length, 2);
+  assert.equal(hints[0].hint.objection, null);
+  assert.equal(hints[1].hint.objection?.name, "Дорого");
+  assert.equal(hints[1].phrase, list[n - 1].answer, "на экран встаёт ответ сценария на узнанное возражение");
+  const typed = events.filter((e): e is { delta: string } => "delta" in e).map((e) => e.delta).join("");
+  assert.equal(typed.trim(), "Понимаю вас, давайте посчитаем");
+  assert.deepEqual(events[events.length - 1], { phrase: "Понимаю вас, давайте посчитаем точно?", source: "model" });
+
+  // #0, чужой номер и ответ после оператора возражения не дают.
+  assert.equal((await suggest(EXAMPLE_SCRIPT, lines, async () => "#0\nПодскажите, какой у вас размер кухни?")).hint.objection, null);
+  assert.equal((await suggest(EXAMPLE_SCRIPT, lines, async () => "#77\nПодскажите, какой у вас размер кухни?")).hint.objection, null);
+  assert.equal((await suggest(EXAMPLE_SCRIPT, lines.slice(0, 1), async () => `#${n}\nПодскажите, какой у вас размер кухни?`)).hint.objection, null);
+});
+
+test("ответ модели: номер возражения отделяется от фразы, как бы она его ни написала", () => {
+  assert.deepEqual(splitReply(""), { pick: null, body: "", ready: false });
+  assert.deepEqual(splitReply("#"), { pick: null, body: "", ready: false });
+  assert.deepEqual(splitReply("#1"), { pick: null, body: "", ready: false }, "«#1» может быть началом «#12»");
+  assert.deepEqual(splitReply("#12\n"), { pick: 12, body: "", ready: true });
+  assert.deepEqual(splitReply("#3\nПонимаю вас."), { pick: 3, body: "Понимаю вас.", ready: true });
+  assert.deepEqual(splitReply("  #3. Понимаю вас."), { pick: 3, body: "Понимаю вас.", ready: true }, "в одну строку");
+  assert.deepEqual(splitReply("Понимаю вас."), { pick: null, body: "Понимаю вас.", ready: true }, "первую строку забыла");
+  assert.deepEqual(splitReply("#нет Понимаю"), { pick: null, body: "нет Понимаю", ready: true });
+});
+
+test("метка ИИ на реплике: возражение попадает в итог звонка и в находки, чужое имя не проходит", () => {
+  const lines = [
+    { who: "operator" as const, text: "Здравствуйте, разговор записывается." },
+    { who: "client" as const, text: "кусается сумма", tag: "Дорого" },
+    { who: "operator" as const, text: "Слышу вас, у соседей такая кухня стоит пятый год, давайте покажу образцы." },
+    { who: "client" as const, text: "ну не знаю", tag: "Выдумано" },
+  ];
+  assert.deepEqual(callSummary(EXAMPLE_SCRIPT, lines, 60).objections, ["Дорого"]);
+  assert.equal(repliesOf(EXAMPLE_SCRIPT, lines)[0]?.objection, "Дорого");
+  assert.deepEqual(cleanLines([{ who: "client", text: "а", tag: "  Дорого  " }, { who: "client", text: "б", tag: 5 }]), [{ who: "client", text: "а", tag: "Дорого" }, { who: "client", text: "б" }]);
+  assert.equal(objectionByName("дорого", EXAMPLE_SCRIPT)?.name, "Дорого");
+  assert.equal(objectionByName("Подумаю", { ...EXAMPLE_SCRIPT, objections: [] }, false), null, "в «Ручном» общих нет");
+});
+
+test("замер: список слов узнаёт меньше четверти живых формулировок, поэтому узнаёт ИИ", () => {
+  const script = nicheScript(NICHES.find((x) => x.key === "implants")!, "Улыбка");
+  const real = PARAPHRASES.filter(([, want]) => want);
+  const caught = real.filter(([text, want]) => objectionIn(text, script, true)?.name === want).length;
+  assert.ok(real.length >= 40);
+  assert.ok(caught / real.length < 0.25, `по словам: ${caught} из ${real.length}`);
+  // Зато слова не выдумывают возражение там, где его нет.
+  for (const [text, want] of PARAPHRASES) if (!want) assert.equal(objectionIn(text, script, true), null, text);
+  // Каждое название из замера есть в нише: по ним сверяется ответ модели.
+  for (const [, want] of real) assert.ok(script.objections.some((o) => o.name === want), String(want));
 });

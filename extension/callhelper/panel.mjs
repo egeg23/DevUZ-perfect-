@@ -402,7 +402,7 @@ function openLive(who, startMs) {
   return {
     push: (frame) => put(LIVE_AUDIO, new Uint8Array(toPcm16(frame).buffer)),
     end() {
-      const lines = who === "client" ? mine.lines.slice(-60).map((l) => ({ who: l.who, text: l.text })) : [];
+      const lines = who === "client" ? mine.lines.slice(-60).map(wire) : [];
       put(LIVE_META, new TextEncoder().encode(JSON.stringify({ lines })));
       if (open) {
         open = false;
@@ -464,8 +464,10 @@ async function readLive(mine, who, startMs, body) {
       return;
     }
     if (!current()) return;
-    if (event.hint) renderHint(event, false);
-    else if (typeof event.delta === "string") typeWord(event.delta);
+    if (event.hint) {
+      tagLast(mine, event.hint);
+      renderHint(event, false);
+    } else if (typeof event.delta === "string") typeWord(event.delta);
     else if (event.cut) typeEnd(null);
     else if (event.phrase) typeEnd(event.phrase);
   };
@@ -540,6 +542,19 @@ function renderLines() {
   list.lastElementChild?.scrollIntoView({ block: "nearest" });
 }
 
+/** Реплика для сервера: с названием возражения, если ИИ его узнал. */
+const wire = (l) => (l.tag ? { who: l.who, text: l.text, tag: l.tag } : { who: l.who, text: l.text });
+
+/**
+ * ИИ узнал возражение по смыслу («кусается сумма» это «Дорого»): помечаем
+ * последнюю реплику клиента. С меткой возражение попадает в итог звонка и в
+ * находки, а следующая подсказка видит его сразу.
+ */
+function tagLast(mine, hint) {
+  const last = mine.lines[mine.lines.length - 1];
+  if (hint?.objection?.name && last?.who === "client") last.tag = hint.objection.name;
+}
+
 async function askHint() {
   const mine = call;
   if (!mine || mine.ending || mine.catchup > 0) return;
@@ -549,7 +564,7 @@ async function askHint() {
   }
   mine.hintBusy = true;
   try {
-    const lines = mine.lines.slice(-60).map((l) => ({ who: l.who, text: l.text }));
+    const lines = mine.lines.slice(-60).map(wire);
     const path = `/calls/${mine.id}/hint`;
     const seq = ++mine.hintSeq;
     const shown = () => call === mine && !mine.ending && mine.hintSeq === seq;
@@ -563,7 +578,10 @@ async function askHint() {
       .catch(() => {});
     const result = await api("POST", path, { lines });
     full = true;
-    if (shown()) renderHint(result, true);
+    if (shown()) {
+      tagLast(mine, result.hint);
+      renderHint(result, true);
+    }
   } catch (error) {
     if (error.code === "call_limit") {
       alertText(explain(error));
@@ -707,7 +725,7 @@ async function endCall() {
   await Promise.race([Promise.allSettled([mine.queue.client, mine.queue.operator]), new Promise((r) => setTimeout(r, 3000))]);
   let summary = null;
   try {
-    const ended = await api("POST", `/calls/${mine.id}/end`, { lines: mine.lines.slice(-400).map((l) => ({ who: l.who, text: l.text })) });
+    const ended = await api("POST", `/calls/${mine.id}/end`, { lines: mine.lines.slice(-400).map(wire) });
     summary = ended.call;
   } catch {
     summary = null;
