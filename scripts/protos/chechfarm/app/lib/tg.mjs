@@ -49,8 +49,9 @@ export function tgUpdate(update) {
     kind: "message", chat: String(m.chat.id), messageId: m.message_id, at: (m.date || 0) * 1000 || Date.now(),
     text: text || `[${what}]`, name: [f.first_name, f.last_name].filter(Boolean).join(" ") || f.username || "Без имени",
     photo: m.photo && m.photo.length ? m.photo[m.photo.length - 1].file_id : "",
-    /* Номер, которым человек поделился кнопкой (только свой, не чужой контакт). */
-    contact: m.contact && (!m.contact.user_id || m.contact.user_id === f.id) ? String(m.contact.phone_number || "") : "",
+    /* Номер, которым человек поделился кнопкой: только свой. Контакт без user_id (визитка,
+       набранная руками или пересланная) — не его номер, по нему чужого партнёра не ищем. */
+    contact: m.contact && f.id && m.contact.user_id === f.id ? String(m.contact.phone_number || "") : "",
     username: f.username || "", lang: String(f.language_code || "").slice(0, 2), replyTo: m.reply_to_message ? m.reply_to_message.message_id : null,
     start: /^\/start(?:\s+(\S+))?$/.exec(m.text || "")?.[1] ?? (m.text === "/start" ? "" : null),
   };
