@@ -1563,6 +1563,16 @@ CallHelper». План с конкурентами (Balto, Cresta, SIGURD IT, Ju
   только сайты, не приложения); калькулятор — «сколько стоит сайт» 22 977;
   коробка — «ИИ-агенты для бизнеса» 3 097; лидогенерация — «лидогенерация для
   бизнеса», «услуги лидогенерации». Держит `tests/indexnow-site.test.ts`.
+- **Главная и разделы на en, pl, uk, uz — по планировщику Google** (владелец,
+  30.11.2026, на «все тексты адаптированы под выдачу… На всех языках?» —
+  «Делай»; кнопка «Вордстат — проверить ключ» → `site-langs`,
+  `scripts/seo/site-queries.mjs`, цифры — `docs/research/site-queries-langs.md`):
+  запрос первым в заголовке и в описании главной, кейсов, калькулятора,
+  проверки сайта и контактов. en — «web design agency» 14 800, «website
+  examples», «how much does a website cost», «free website checker»; pl —
+  «tworzenie stron internetowych» и «software house» 22 200; uk — «розробка
+  сайтів під ключ», «скільки коштує сайт»; uz — «Toshkentda sayt yaratish»
+  1 300. Китайский и коробка не менялись. Держит `tests/indexnow-site.test.ts`.
 - Для агентов — «Версия сайта для ИИ-агентов» выше; упоминания на чужих
   сайтах — «Статьи на площадках».
 - Держит `tests/worldwide.test.ts`.

@@ -810,9 +810,9 @@ const en: Dictionary = {
   },
   seo: {
     home: {
-      title: "Web & Mobile App Development Company — DevUz Studio",
+      title: "Web Design Agency & Web Development Company — DevUz Studio",
       description:
-        "Marketing and development for businesses worldwide: promotion that brings in leads, websites, mobile apps, marketplaces, AI products. Online cost estimate.",
+        "Web design agency and web development company for businesses worldwide: websites, mobile apps, marketplaces, AI products and marketing that brings in leads. Online cost estimate.",
     },
     services: {
       title: "Services: Websites, Apps, AI | DevUz Studio",
@@ -820,14 +820,14 @@ const en: Dictionary = {
         "Five directions: corporate websites, mobile apps, AI products, marketplaces and delivery, integrations. Price range and timeline for each.",
     },
     cases: {
-      title: "Portfolio: Websites, Apps, Marketplaces — DevUz",
+      title: "Website Examples & Web Design Portfolio — DevUz",
       description:
-        "Projects in production: a delivery service, a marketplace, AI lead qualification, equipment rental. Task, stack and outcome for each.",
+        "Website examples from our web design portfolio: a delivery service, a marketplace, AI lead qualification, equipment rental. Task, stack and outcome for each.",
     },
     calculator: {
-      title: "Website & App Development Cost Calculator | DevUz",
+      title: "How Much Does a Website Cost? Website Cost Calculator | DevUz",
       description:
-        "Estimate the price of a website, app or marketplace in a minute. Pick the options you need and get the exact price and a timeline in weeks.",
+        "How much does a website cost? Estimate the website cost or app development cost in a minute: pick the options you need and get the exact price and a timeline in weeks.",
     },
     products: {
       title: "Buy Ready-Made Projects and Services — Source Code | DevUz",
@@ -835,14 +835,14 @@ const en: Dictionary = {
         "A ready marketplace, delivery service, AI services and landing pages with source code. From $500 to $30,000. Building the same from scratch costs 40–70% more.",
     },
     audit: {
-      title: "Free Website Check in 60 Seconds — DevUz",
+      title: "Free Website Checker: Website Audit in 60 Seconds — DevUz",
       description:
-        "Enter your website address and get a report: speed, mobile layout, certificate, search visibility. No sign-up, results right on the screen.",
+        "Free website checker: enter your address and get a website audit in 60 seconds. Speed, mobile layout, certificate, search visibility. No sign-up, results right on the screen.",
     },
     contact: {
-      title: "Hire a Web Development Studio — DevUz Studio",
+      title: "Hire a Web Developer or a Whole Web Team — DevUz Studio",
       description:
-        "Write in the chat — we reply within 20 seconds, around the clock. If we miss it, you get 30% off. Let's discuss scope, timeline and cost.",
+        "Hire a web developer team: write in the chat and we reply within 20 seconds, around the clock. If we miss it, you get 30% off. Let's discuss scope, timeline and cost.",
     },
     about: {
       title: "About DevUz — a Development Studio Working Worldwide",
@@ -1236,9 +1236,9 @@ const uz: Dictionary = {
   },
   seo: {
     home: {
-      title: "Toshkentda sayt va ilova yaratish — DevUz",
+      title: "Toshkentda sayt yaratish va mobil ilovalar — DevUz",
       description:
-        "Toshkentda marketing va dasturlash: buyurtma olib keladigan reklama, saytlar, mobil ilovalar, marketpleyslar, AI-mahsulotlar. Narxni onlayn hisoblaymiz.",
+        "Toshkentda sayt yaratish, mobil ilovalar va marketing: buyurtma olib keladigan reklama, marketpleyslar, AI-mahsulotlar. Narxni onlayn hisoblaymiz.",
     },
     services: {
       title: "Xizmatlar: sayt, ilova, AI — Toshkent | DevUz",
@@ -2098,9 +2098,9 @@ const uk: Dictionary = {
   },
   seo: {
     home: {
-      title: "Розробка сайтів і застосунків під ключ — DevUz Studio",
+      title: "Розробка сайтів під ключ і застосунків — веб-студія DevUz",
       description:
-        "Маркетинг і розробка для бізнесу по всьому світу: просування, що приводить заявки, сайти, мобільні застосунки, маркетплейси, AI-продукти. Рахуємо вартість онлайн.",
+        "Розробка сайтів під ключ, мобільних застосунків і AI-продуктів для бізнесу по всьому світу. Веб-студія з маркетингом, що приводить заявки. Розрахунок вартості онлайн.",
     },
     services: {
       title: "Послуги: сайти, застосунки, AI під ключ | DevUz Studio",
@@ -2108,14 +2108,14 @@ const uk: Dictionary = {
         "П'ять напрямів: корпоративні сайти, мобільні застосунки, AI-продукти, маркетплейси й доставка, інтеграції. Діапазон цін і термін за кожним напрямом.",
     },
     cases: {
-      title: "Портфоліо: сайти, застосунки, маркетплейси — DevUz",
+      title: "Приклади сайтів і портфоліо веб-студії DevUz",
       description:
-        "Проєкти в продакшені: сервіс доставки, маркетплейс, AI-кваліфікація лідів, оренда техніки. Для кожного — завдання, стек і результат.",
+        "Приклади сайтів і застосунків у продакшені: сервіс доставки, маркетплейс, AI-кваліфікація лідів, оренда техніки. Для кожного завдання, стек і результат.",
     },
     calculator: {
-      title: "Вартість розробки сайту — онлайн-калькулятор | DevUz",
+      title: "Скільки коштує сайт: калькулятор вартості розробки | DevUz",
       description:
-        "Порахуйте ціну сайту, застосунку чи маркетплейсу за хвилину. Позначте потрібні опції — калькулятор покаже точну ціну в доларах і гривнях і термін у тижнях.",
+        "Скільки коштує сайт? Порахуйте вартість розробки сайту, застосунку чи маркетплейсу за хвилину: калькулятор покаже точну ціну в доларах і гривнях та термін у тижнях.",
     },
     products: {
       title: "Купити готові проєкти й сервіси — вихідний код | DevUz",
@@ -2123,14 +2123,14 @@ const uk: Dictionary = {
         "Готові маркетплейс, сервіс доставки, ШІ-сервіси й лендинги з вихідним кодом. Від 500 до 30 000 $. Розробка такого самого з нуля дорожча на 40–70%.",
     },
     audit: {
-      title: "Безкоштовна перевірка сайту за 60 секунд — DevUz",
+      title: "Безкоштовна перевірка сайту за 60 секунд: аудит сайту — DevUz",
       description:
-        "Введіть адресу сайту й отримайте звіт: швидкість, мобільна верстка, сертифікат, видимість у пошуку. Без реєстрації, результат одразу на екрані.",
+        "Безкоштовна перевірка сайту: введіть адресу й отримайте аудит сайту. Швидкість, мобільна верстка, сертифікат, видимість у пошуку. Без реєстрації, результат одразу на екрані.",
     },
     contact: {
-      title: "Замовити розробку сайту — DevUz Studio",
+      title: "Замовити сайт під ключ: розробка сайту — DevUz Studio",
       description:
-        "Напишіть у чат — відповімо за 20 секунд, цілодобово. Не встигнемо — знижка 30% на проєкт. Обговоримо завдання, терміни й вартість розробки.",
+        "Замовити сайт під ключ: напишіть у чат, відповімо за 20 секунд, цілодобово. Не встигнемо, знижка 30% на проєкт. Обговоримо завдання, терміни й вартість розробки.",
     },
     about: {
       title: "Про студію DevUz — розробка для бізнесу по всьому світу",
@@ -2544,9 +2544,9 @@ const pl: Dictionary = {
   },
   seo: {
     home: {
-      title: "Tworzenie stron i aplikacji pod klucz — DevUz Studio",
+      title: "Tworzenie stron internetowych i aplikacji — software house DevUz",
       description:
-        "Marketing i programowanie dla firm na całym świecie: promocja, która przynosi zapytania, strony, aplikacje mobilne, marketplace'y, produkty AI. Wycena online.",
+        "Tworzenie stron internetowych, aplikacji mobilnych i produktów AI dla firm na całym świecie. Software house z marketingiem, który przynosi zapytania. Wycena online.",
     },
     services: {
       title: "Usługi: strony, aplikacje, AI pod klucz | DevUz Studio",
@@ -2554,14 +2554,14 @@ const pl: Dictionary = {
         "Pięć specjalizacji: strony firmowe, aplikacje mobilne, produkty AI, marketplace'y i dostawy, integracje. Widełki cen i terminy dla każdej z nich.",
     },
     cases: {
-      title: "Portfolio: strony, aplikacje, marketplace'y — DevUz",
+      title: "Realizacje stron internetowych: portfolio DevUz",
       description:
-        "Projekty na produkcji: serwis dostaw, marketplace, kwalifikacja leadów przez AI, wynajem sprzętu. Przy każdym — zadanie, stack i wynik.",
+        "Realizacje stron internetowych i aplikacji: serwis dostaw, marketplace, kwalifikacja leadów przez AI, wynajem sprzętu. Przy każdej zadanie, stack i wynik.",
     },
     calculator: {
-      title: "Koszt stworzenia strony — kalkulator online | DevUz",
+      title: "Ile kosztuje strona internetowa? Kalkulator kosztu | DevUz",
       description:
-        "Policz cenę strony, aplikacji lub marketplace'u w minutę. Zaznacz potrzebne opcje — kalkulator pokaże dokładną cenę w dolarach i złotych oraz termin w tygodniach.",
+        "Ile kosztuje strona internetowa? Policz koszt strony internetowej, aplikacji lub marketplace'u w minutę: kalkulator pokaże cenę w dolarach i złotych oraz termin w tygodniach.",
     },
     products: {
       title: "Gotowe projekty i serwisy z kodem źródłowym | DevUz",
@@ -2569,14 +2569,14 @@ const pl: Dictionary = {
         "Gotowy marketplace, serwis dostaw, serwisy AI i landing page'e z kodem źródłowym. Od 500 do 30 000 $. Takie samo rozwiązanie od zera kosztuje 40–70% więcej.",
     },
     audit: {
-      title: "Bezpłatna kontrola strony w 60 sekund — DevUz",
+      title: "Darmowy audyt strony w 60 sekund: szybkość i SEO — DevUz",
       description:
-        "Wpisz adres strony i otrzymaj raport: szybkość, wersja mobilna, certyfikat, widoczność w wyszukiwarce. Bez rejestracji, wynik od razu na ekranie.",
+        "Darmowy audyt strony: wpisz adres i otrzymaj raport. Szybkość, wersja mobilna, certyfikat, audyt SEO i widoczność w wyszukiwarce. Bez rejestracji, wynik od razu na ekranie.",
     },
     contact: {
-      title: "Zamów stworzenie strony — DevUz Studio",
+      title: "Strona internetowa na zamówienie — DevUz Studio",
       description:
-        "Napisz na czacie — odpowiemy w 20 sekund, całą dobę. Nie zdążymy — rabat 30% na projekt. Omówimy zadanie, terminy i koszt realizacji.",
+        "Strona internetowa na zamówienie: napisz na czacie, odpowiemy w 20 sekund, całą dobę. Nie zdążymy, rabat 30% na projekt. Omówimy zadanie, terminy i koszt realizacji.",
     },
     about: {
       title: "O studiu DevUz — software house dla firm z całego świata",
