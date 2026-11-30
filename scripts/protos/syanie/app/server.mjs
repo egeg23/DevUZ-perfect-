@@ -22,12 +22,14 @@ const COOKIE = "sy_s";
 /* Простой счётчик попыток по ключу: окно и потолок. */
 export function limiter() {
   const seen = new Map();
-  const tidy = (t, ms) => { if (seen.size > 5000) for (const [k, v] of seen) if (!v.length || t - v[v.length - 1] > ms) seen.delete(k); };
+  /* Чистим по самому длинному окну (час): минутный маршрут не должен стирать счётчики
+     часового (регистрация) и 15-минутного. */
+  const tidy = (t) => { if (seen.size > 5000) for (const [k, v] of seen) if (!v.length || t - v[v.length - 1] > 36e5) seen.delete(k); };
   const allow = (key, max, ms) => {
     const t = Date.now(), a = (seen.get(key) || []).filter((x) => t - x < ms);
     if (a.length >= max) { seen.set(key, a); return false; }
     a.push(t); seen.set(key, a);
-    tidy(t, ms);
+    tidy(t);
     return true;
   };
   /* Счёт только неудач (вход): full — предел уже набран, hit — записать неудачу. */
