@@ -1,0 +1,56 @@
+# CodeRabbit — проверка PR с упором на безопасность.
+# Владелец, 30.11.2026: «Пусть coderabbit проверит … на дыры и тд, вон
+# сколько взломов сейчас». У репозитория меньше 10 звёзд, поэтому сам
+# CodeRabbit PR не смотрит: проверку зовёт комментарий «@coderabbitai review»
+# на PR (сессия разработки пишет его на каждый свой PR). Находки — подсказка
+# человеку и сессии, слияние решает «Сборка и проверка типов».
+language: ru-RU
+reviews:
+  profile: assertive
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  auto_review:
+    enabled: true
+    drafts: false
+  path_filters:
+    - "!content/proto-bundles/**"
+    - "!content/proto-instant/**"
+    - "!public/**"
+    - "!docs/screens/**"
+    - "!**/*.lock"
+    - "!package-lock.json"
+  path_instructions:
+    - path: "**/*"
+      instructions: |
+        Главное — безопасность. Репозиторий открытый: ключи, пароли, токены,
+        реквизиты и данные клиентов в код, тесты и логи Actions не попадают.
+        Ищи: проверку входа и роли у каждого обработчика и server action
+        (просмотр раздела по галочке не даёт права менять — действия проверяют
+        роль), чужие данные по id из запроса (IDOR), XSS (innerHTML,
+        dangerouslySetInnerHTML, сборка HTML строками из ввода), SSRF (чужой
+        адрес — только через lib/audit/fetch.ts), сравнение секретов только
+        через secretOk, фильтры PostgREST `.or()` из ввода пользователя,
+        обход путей при отдаче файлов, лимиты частоты у дорогих точек
+        (модель, Telegram), внедрение в промпт модели.
+    - path: ".github/workflows/**"
+      instructions: |
+        Ввод (`github.event.*`, inputs) не подставляется в `run:` напрямую —
+        только через env. Секреты не печатаются в лог (лог публичный).
+        Права `permissions` — минимальные.
+    - path: "scripts/protos/{chechfarm,syanie}/app/**"
+      instructions: |
+        Боевые сайты клиентов на их серверах (node без пакетов, SQLite).
+        Особенно: вход в панель и роли, загрузки файлов, тексты из панели и
+        от посетителей в HTML, вебхуки, личные ссылки (комната инвестора).
+tools:
+  gitleaks:
+    enabled: true
+  actionlint:
+    enabled: true
+  shellcheck:
+    enabled: true
+  semgrep:
+    enabled: true
+chat:
+  auto_reply: true
