@@ -21,6 +21,8 @@ const ERRORS = {
   box_class: "Эта коробка DevUz не тянет живой суфлёр: он работает на модели «Про» и старше.",
   box_unknown: "Коробка ещё не узнала свою модель. Подождите минуту и попробуйте снова.",
   forbidden: "Менять сценарии на коробке может руководитель в «Офисе».",
+  operator_off: "Руководитель отключил ваш ключ. Попросите у него новый.",
+  use_operator_key: "В колл-центре теперь личные ключи операторов. Попросите у руководителя свой ключ: он начинается на cho_.",
 };
 const SCRIPT_PROBLEMS = {
   product: "Впишите, что продаёте.",
@@ -82,7 +84,12 @@ async function enter() {
   alertText("");
   const me = await api("GET", "/me");
   box = isBox(me);
-  $("org").textContent = me.org?.name || "";
+  // Личный ключ: имя закреплено руководителем, своё не подставляем.
+  if (me.operator?.name) {
+    cfg.operator = me.operator.name;
+    chrome.storage.local.set({ operator: cfg.operator });
+  }
+  $("org").textContent = me.operator?.name ? `${me.org?.name || ""} · ${me.operator.name}` : me.org?.name || "";
   const access = me.access || {};
   $("start").disabled = !access.ok;
   if (!access.ok) alertText(ERRORS[access.reason] || "Доступ закрыт.");

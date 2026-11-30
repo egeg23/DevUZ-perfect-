@@ -8,6 +8,8 @@ import {
   callSummary,
   keyFromHeader,
   keyHash,
+  keyHint,
+  operatorKeyLooksRight,
   orgGate,
   scriptsLimitOf,
   seatsOf,
@@ -42,14 +44,30 @@ export type StoredCall = {
   summary: CallSummary | null;
 };
 
+/** Оператор с личным ключом `cho_…` (миграция 0199). */
+export type StoredOperator = { id: string; name: string; keyHint: string; active: boolean; createdAt: string };
+
 export type ApiStore = {
   orgByKeyHash(hash: string): Promise<Org | null>;
+  /**
+   * Личные ключи операторов (operators-store.ts). Нет — работает только
+   * общий ключ, как до миграции 0199.
+   */
+  operators?: {
+    byKeyHash(hash: string): Promise<{ org: Org; operator: StoredOperator } | null>;
+    /** Сколько у колл-центра включённых операторов. */
+    count(orgId: string): Promise<number>;
+    list(orgId: string, now: Date): Promise<(StoredOperator & { onCall: boolean; lastCallAt: string | null })[]>;
+    create(orgId: string, name: string): Promise<{ operator: StoredOperator; key: string } | "taken" | "failed">;
+    rotate(orgId: string, id: string): Promise<string | null>;
+    setActive(orgId: string, id: string, active: boolean, now: Date): Promise<boolean>;
+  };
   usedSeconds(org: Org, now: Date): Promise<number>;
   startTrial(orgId: string, now: Date): Promise<void>;
   scripts(orgId: string): Promise<StoredScript[]>;
   saveScript(orgId: string, id: string | null, name: string, script: CallScript): Promise<StoredScript | null>;
   deleteScript(orgId: string, id: string): Promise<boolean>;
-  createCall(orgId: string, call: { scriptId: string | null; operator: string; externalId: string; source: string }, now: Date): Promise<StoredCall | null>;
+  createCall(orgId: string, call: { scriptId: string | null; operator: string; operatorId?: string | null; externalId: string; source: string }, now: Date): Promise<StoredCall | null>;
   call(orgId: string, id: string): Promise<StoredCall | null>;
   activeCalls(orgId: string, now: Date): Promise<number>;
   /** Звонок жив: отметка времени и секунды в счёт минут, не чаще раза в полминуты. */
@@ -93,6 +111,9 @@ export type ApiRequest = {
 };
 
 export type ApiReply = { status: number; body: unknown };
+
+/** Сколько операторов с личными ключами может завести колл-центр. */
+export const OPERATORS_MAX = 200;
 
 const fail = (status: number, error: string, extra: Record<string, unknown> = {}): ApiReply => ({ status, body: { error, ...extra } });
 const ok = (body: unknown, status = 200): ApiReply => ({ status, body });
@@ -141,11 +162,24 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
   const key = keyFromHeader(req.auth);
   const token = !key && sessionTokenOk(req.session) ? req.session : null;
   if (!key && !token) return fail(401, "unauthorized");
-  const org = key ? await store.orgByKeyHash(keyHash(key)) : ((await store.account?.orgBySession(sessionHash(token!), now)) ?? null);
+  // Личный ключ оператора: имя закреплено, отключённый не звонит, кабинет не открывает.
+  let operator: StoredOperator | null = null;
+  let org: Org | null = null;
+  if (key && operatorKeyLooksRight(key)) {
+    const hit = (await store.operators?.byKeyHash(keyHash(key))) ?? null;
+    if (!hit) return fail(401, "unauthorized");
+    if (!hit.operator.active) return fail(403, "operator_off");
+    operator = hit.operator;
+    org = hit.org;
+  } else {
+    org = key ? await store.orgByKeyHash(keyHash(key)) : ((await store.account?.orgBySession(sessionHash(token!), now)) ?? null);
+  }
   if (!org) return fail(401, "unauthorized");
-  const via = key ? "key" : "session";
-  // Кабинет (статистика, деньги, ключ): по паролю; ключом — только пока пароля нет.
-  const leader = via === "session" || !org.login;
+  const via = operator ? "operator" : key ? "key" : "session";
+  // Кабинет (статистика, деньги, ключ): по паролю; общим ключом — только пока пароля нет.
+  const leader = via === "session" || (via === "key" && !org.login);
+  // Есть личные ключи — общий ключ звонков не начинает: его могли переслать кому угодно.
+  const sharedBlocked = async () => via === "key" && Boolean(store.operators) && (await store.operators!.count(org!.id)) > 0;
 
   const used = await store.usedSeconds(org, now);
   const gate = orgGate(org, used, now.getTime());
@@ -157,6 +191,7 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
       org: { id: org.id, name: org.name, plan: org.plan, operators: seatsOf(org), paid_until: org.paidUntil },
       login: org.login ?? null,
       via,
+      ...(operator ? { operator: { name: operator.name } } : {}),
       access: gate.ok
         ? { ok: true, minutes_left: gate.minutesLeft, hours_left: gate.hoursLeft, minutes_included: gate.minutesIncluded }
         : { ok: false, reason: gate.reason },
@@ -169,6 +204,7 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
   // Минуты здесь не идут: счёт начинается со звонка.
   if (route === "POST stt") {
     if (!gate.ok) return fail(402, gate.reason);
+    if (await sharedBlocked()) return fail(403, "use_operator_key");
     if (!store.limit(`probe:${org.id}`, 30 * seatsOf(org))) return fail(429, "rate");
     const pcm = await req.bytes();
     if (pcm.byteLength > AUDIO_MAX_BYTES) return fail(413, "too_big", { max_bytes: AUDIO_MAX_BYTES });
@@ -178,9 +214,46 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
     return ok({ who: req.query.get("who") === "operator" ? "operator" : "client", text: heard.text });
   }
 
-  if (head === "stats" || head === "account" || head === "key" || head === "payments") {
-    if (!store.account) return fail(404, "not_found");
+  if (head === "stats" || head === "account" || head === "key" || head === "payments" || head === "operators") {
+    if (!store.account || (head === "operators" && !store.operators)) return fail(404, "not_found");
     if (!leader) return fail(403, "use_password");
+  }
+
+  // Операторы с личными ключами: заводит, отключает и перевыпускает руководитель.
+  if (head === "operators") {
+    const ops = store.operators!;
+    if (route === "GET operators") {
+      const list = await ops.list(org.id, now);
+      return ok({
+        operators: list.map((o) => ({ id: o.id, name: o.name, key_hint: o.keyHint, active: o.active, created_at: o.createdAt, on_call: o.onCall, last_call_at: o.lastCallAt })),
+        shared_key_calls: !list.some((o) => o.active),
+      });
+    }
+    if (route === "POST operators") {
+      let body: Record<string, unknown> = {};
+      try {
+        body = ((await req.json()) ?? {}) as Record<string, unknown>;
+      } catch {
+        return fail(400, "bad_json");
+      }
+      const name = text(body.name, 120);
+      if (name.length < 2) return fail(400, "bad_name");
+      if ((await ops.list(org.id, now)).length >= OPERATORS_MAX) return fail(409, "operators_limit", { max: OPERATORS_MAX });
+      const made = await ops.create(org.id, name);
+      if (made === "taken") return fail(409, "name_taken");
+      if (made === "failed") return fail(502, "save_failed");
+      return ok({ operator: { id: made.operator.id, name: made.operator.name, key_hint: made.operator.keyHint, active: true }, key: made.key }, 201);
+    }
+    if (id && UUID.test(id) && req.method === "POST") {
+      if (action === "key") {
+        const fresh = await ops.rotate(org.id, id);
+        return fresh ? ok({ key: fresh, key_hint: keyHint(fresh) }, 201) : fail(404, "not_found");
+      }
+      if (action === "off" || action === "on") {
+        return (await ops.setActive(org.id, id, action === "on", now)) ? ok({ ok: true }) : fail(404, "not_found");
+      }
+    }
+    return fail(404, "not_found");
   }
 
   if (route === "GET stats") {
@@ -371,6 +444,7 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
 
   if (route === "POST calls") {
     if (!gate.ok) return fail(402, gate.reason);
+    if (await sharedBlocked()) return fail(403, "use_operator_key");
     let body: Record<string, unknown> = {};
     try {
       body = ((await req.json()) ?? {}) as Record<string, unknown>;
@@ -382,7 +456,13 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
     if (org.plan === "trial" && !org.trialStartedAt) await store.startTrial(org.id, now);
     const call = await store.createCall(
       org.id,
-      { scriptId, operator: text(body.operator, 120), externalId: text(body.external_id, 160), source: text(body.source, 40) || "api" },
+      {
+        scriptId,
+        operator: operator ? operator.name : text(body.operator, 120),
+        operatorId: operator?.id ?? null,
+        externalId: text(body.external_id, 160),
+        source: text(body.source, 40) || "api",
+      },
       now,
     );
     return call ? ok({ call: callOut(call), limits: { call_seconds: callSecondsLimit(org) } }, 201) : fail(502, "save_failed");

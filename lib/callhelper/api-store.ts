@@ -2,6 +2,7 @@ import type { ApiStore, StoredCall, StoredScript } from "@/lib/callhelper/api";
 import { accountOf, checkPassword, orgBySession, paymentsOf, rotateKey, setCredentials, statCalls } from "@/lib/callhelper/account-store";
 import { CALLHELPER_PAY_ON } from "@/lib/callhelper/billing";
 import { createInvoice, paymentStatus } from "@/lib/callhelper/billing-store";
+import { activeOperators, createOperator, listOperators, operatorByKeyHash, rotateOperatorKey, setOperatorActive } from "@/lib/callhelper/operators-store";
 import { AUDIO_RATE, usageMonth, type CallSummary, type Org, type OrgPlan } from "@/lib/callhelper/orgs";
 import { cleanScript } from "@/lib/callhelper/script";
 import { STT_FOLDER, STT_KEY } from "@/lib/callhelper/stt-keys";
@@ -87,7 +88,29 @@ async function addUsage(orgId: string, seconds: number, now: Date): Promise<void
   if (hit) hit.value += whole;
 }
 
+/** Колл-центр по номеру (для личных ключей операторов): та же память, что у ключа. */
+async function orgById(id: string): Promise<Org | null> {
+  const now = Date.now();
+  const hit = orgs.get(`id:${id}`);
+  if (fresh(hit, now)) return hit.value;
+  const db = serviceClient();
+  if (!db) return null;
+  const { data, error } = await db.from("callhelper_orgs").select(ORG_COLS).eq("id", id).maybeSingle();
+  if (error) return null;
+  const org = data ? orgOf(data as OrgRow) : null;
+  orgs.set(`id:${id}`, { at: now, value: org });
+  return org;
+}
+
 export const apiStore: ApiStore = {
+  operators: {
+    byKeyHash: (hash) => operatorByKeyHash(hash, orgById),
+    count: (orgId) => activeOperators(orgId),
+    list: (orgId, now) => listOperators(orgId, now),
+    create: (orgId, name) => createOperator(orgId, name),
+    rotate: (orgId, id) => rotateOperatorKey(orgId, id),
+    setActive: (orgId, id, active, now) => setOperatorActive(orgId, id, active, now),
+  },
   // Лямбды: account-store берёт отсюда orgOf и forgetOrg.
   account: {
     orgBySession: (hash, now) => orgBySession(hash, now),
@@ -192,6 +215,7 @@ export const apiStore: ApiStore = {
         org_id: orgId,
         script_id: call.scriptId,
         operator: call.operator || null,
+        ...(call.operatorId ? { operator_id: call.operatorId } : {}),
         external_id: call.externalId || null,
         source: call.source,
         started_at: stamp,
