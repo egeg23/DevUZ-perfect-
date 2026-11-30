@@ -82,7 +82,12 @@ if (!PREMIUM.includes("__NEK_SCENE__;")) throw new Error("premium.js: нет м�
    у макета — прежние 3 с. */
 const SITE_JS = readFileSync(DIR + "site.js", "utf8");
 if (!SITE_JS.includes("IDLE=3000")) throw new Error("site.js: нет IDLE=3000");
-const JS = strip((process.env.CF_PROD === "1" ? SITE_JS.replace("IDLE=3000", "IDLE=1000") : SITE_JS) + "\n" + PREMIUM.replace("__NEK_SCENE__;", () => nekScene() + ";") + "\n" + readFileSync(DIR + "launch.js", "utf8")).replace(/\n\s*\n/g, "\n");
+/* Боевой сайт: новость — ссылкой на свою страницу статьи (app/lib/articles.mjs),
+   не окном. Макет — прежним окном. */
+const NEWS_CARD = "function newsHtml(x){var im=K.prod&&safeUrl(x.img);return '<button type=\"button\" class=\"nw\" data-nid=\"'+h(x.id)+'\">";
+if (!SITE_JS.includes(NEWS_CARD)) throw new Error("site.js: newsHtml изменился, поправьте NEWS_CARD в gen.mjs");
+const prodJs = (js) => js.replace("IDLE=3000", "IDLE=1000").replace(NEWS_CARD, "function newsHtml(x){var im=K.prod&&safeUrl(x.img);if(x.url&&/^\\/[\\w\\/-]+$/.test(x.url))return '<a class=\"nw\" href=\"'+h(x.url)+'\"><span class=\"im\" aria-hidden=\"true\">'+(im?'<img src=\"'+h(im)+'\" alt=\"\" loading=\"lazy\">':K.icImg)+'</span><span class=\"tx\"><time>'+day(x.ts)+'</time><h3>'+h(x.title)+'</h3></span></a>';return '<button type=\"button\" class=\"nw\" data-nid=\"'+h(x.id)+'\">");
+const JS = strip((process.env.CF_PROD === "1" ? prodJs(SITE_JS) : SITE_JS) + "\n" + PREMIUM.replace("__NEK_SCENE__;", () => nekScene() + ";") + "\n" + readFileSync(DIR + "launch.js", "utf8")).replace(/\n\s*\n/g, "\n");
 /* CF_PROD=1 — боевой сайт на сервере компании (app/): без видео DevUz,
    условий макета, демо-панели и блока цены; формы идут на сервер, продукты,
    новости, контакты и заголовки — из базы (K.live, подставляет сервер). */

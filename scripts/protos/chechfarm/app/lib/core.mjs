@@ -12,6 +12,7 @@ import { CATALOG, AREAS, CATALOG_FIXES } from "./catalog.mjs";
 import { CATALOG_TR, packImg } from "./catalog-tr.mjs";
 import { HERO_SLOTS } from "./hero.mjs";
 import { CERT_OF } from "./certs.mjs";
+import { SLUG, slugOf, articlePath, hasLang } from "./articles.mjs";
 import { cleanBlocks, titleOf } from "./custom-blocks.mjs";
 import { cleanTr } from "./translate.mjs";
 import { makeCards } from "./cards.mjs";
@@ -722,7 +723,10 @@ export function makeCore({ db, secret, publicUrl = "", fetchImpl = fetch, now = 
   /* Новость — на каждом языке сайта своим текстом; нет перевода — русский. */
   const cleanNews = (d) => {
     const o = { img: cut(d?.img, 300) };
-    for (const l of LANGS) o[l] = { title: cut(d?.[l]?.title, 200), body: cut(d?.[l]?.body, 20000) };
+    /* Свой адрес статьи (/news/<адрес>) и описание для поисковика — lib/articles.mjs. */
+    const slug = cut(d?.slug, 80).toLowerCase();
+    if (slug) { if (!SLUG.test(slug)) throw new Error("Адрес статьи — латиница, цифры и дефисы, например launch-pharma-brand"); o.slug = slug; }
+    for (const l of LANGS) { o[l] = { title: cut(d?.[l]?.title, 200), body: cut(d?.[l]?.body, 20000) }; const ds = cut(d?.[l]?.desc, 300); if (ds) o[l].desc = ds; }
     const auto = Object.fromEntries(LANGS.filter((l) => typeof d?.auto?.[l] === "boolean").map((l) => [l, d.auto[l]]));
     if (Object.keys(auto).length) o.auto = auto;
     if (!o.ru.title) throw new Error("Заголовок на русском обязателен");
@@ -730,9 +734,12 @@ export function makeCore({ db, secret, publicUrl = "", fetchImpl = fetch, now = 
     return o;
   };
   const news = {
-    list: () => db.all("select id, data, pub, ts from news order by ts desc, id desc").map((r) => ({ id: r.id, pub: !!r.pub, ts: r.ts, ...json(r.data, {}) })),
+    list: () => db.all("select id, data, pub, ts, at from news order by ts desc, id desc").map((r) => ({ id: r.id, pub: !!r.pub, ts: r.ts, at: r.at, ...json(r.data, {}) })),
     save(id, d, by) {
       const o = cleanNews(d), ts = Number(d?.ts) > 0 ? Number(d.ts) : now();
+      /* Адрес статьи не теряется, если правка пришла без него: на него уже ведут ссылки. */
+      if (!o.slug && id) { const prev = json(db.get("select data from news where id = ?", id)?.data, {}); if (prev.slug) o.slug = prev.slug; }
+      if (o.slug && db.all("select id, data from news").some((r) => r.id !== Number(id) && json(r.data, {}).slug === o.slug)) throw new Error("Такой адрес уже у другой статьи");
       if (id) db.run("update news set data = ?, ts = ?, at = ? where id = ?", JSON.stringify(o), ts, now(), id);
       else id = Number(db.run("insert into news(data, pub, ts, at) values(?, 0, ?, ?)", JSON.stringify(o), ts, now()).lastInsertRowid);
       changed(); note(by, `Сохранил новость «${o.ru.title}»`);
@@ -787,7 +794,8 @@ export function makeCore({ db, secret, publicUrl = "", fetchImpl = fetch, now = 
   function live(lang) {
     return {
       prod: products.list().filter((p) => p.pub).map(({ sort, dose, key, ...p }) => { const o = localProduct(p, key, lang); return CERT_OF[key] ? { ...o, rc: CERT_OF[key] } : o; }),
-      news: news.list().filter((n) => n.pub).map((n) => ({ id: n.id, pub: true, ts: n.ts, img: n.img, title: n[lang]?.title || n.ru.title, body: n[lang]?.title ? n[lang].body : n.ru.body })),
+      /* Статья открывается своей страницей (url), текст в страницу не кладём. */
+      news: news.list().filter((n) => n.pub).map((n) => { const l = hasLang(n, lang) ? lang : "ru"; return { id: n.id, pub: true, ts: n.ts, img: n.img, title: n[l]?.title || n.ru.title, url: articlePath(l, slugOf(n)) }; }),
       contacts: contacts.get(),
     };
   }

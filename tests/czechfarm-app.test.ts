@@ -285,7 +285,7 @@ test("czechfarm: продукты, новости, контакты и заго�
     assert.ok(en2.includes("X\\u003c/script>\\u003cb>") && !en2.includes("X</script>"), "название продукта закрыло скрипт страницы");
     assert.ok((await a.call("/en/news")).text.includes("News EN"));
     assert.ok((await a.call("/uz/news")).text.includes("Новость"), "нет перевода — русский");
-    assert.equal((await a.call("/sitemap.xml")).text.match(/<loc>/g)!.length, 32, "8 страниц на 4 языках, без кабинета");
+    assert.equal((await a.call("/sitemap.xml")).text.match(/<loc>/g)!.length, 34, "8 страниц на 4 языках, без кабинета, и статья на двух своих языках");
     assert.equal((await a.call("/about/")).status, 301);
   } finally { await a.close(); }
 });
@@ -1304,4 +1304,73 @@ test("czechfarm: менеджер не видит счётчики, коды п�
     assert.equal((await a.call("/api/admin/users")).json.users.length, 3);
     a.setCookie(ownerCookie);
   } finally { await a.close(); }
+});
+
+/* Владелец DevUz, 30.11.2026: «В разделе новости делаем 3 статьи и подбиваем
+   по гугл трендс и конкурентам ключевые запросы… Делаем на всех языках».
+   Статья — своей страницей с заголовком, описанием, языками, разметкой и в
+   карте сайта; в окне на «Новостях» её поисковик не видел. */
+test("czechfarm: статья новостей — своя страница на каждом языке, в карте сайта и llms.txt", async () => {
+  const { bodyHtml, slugOf, descOf } = await load("lib/articles.mjs");
+  const html = bodyHtml("Первый абзац **важно**.\n\n## Плюсы\n- раз\n- два <script>\n\n1. шаг\n2. шаг\n\n[ссылка](javascript:alert(1)) и [наша](/partners) и [их](https://norma.uz/x)");
+  assert.ok(html.includes("<p>Первый абзац <b>важно</b>.</p>") && html.includes("<h2>Плюсы</h2>") && html.includes("<ul><li>раз</li><li>два &lt;script&gt;</li></ul>") && html.includes("<ol><li>шаг</li><li>шаг</li></ol>"));
+  assert.ok(!html.includes("javascript:") && html.includes('<a href="/partners">наша</a>') && html.includes('href="https://norma.uz/x" rel="noopener"'), "ссылки — только https и свои");
+  assert.equal(slugOf({ id: 4, en: { title: "Launching Your Own Pharma Brand in Uzbekistan!" } }), "launching-your-own-pharma-brand-in-uzbekistan");
+  assert.equal(slugOf({ id: 4, slug: "Bad Slug" }), "n-4");
+  assert.ok(descOf({ ru: { body: "## Заголовок\n\n" + "слово ".repeat(60) } }, "ru").length <= 161);
+  const a = await boot();
+  try {
+    await owner(a);
+    assert.equal((await a.adminPost("/news", { slug: "плохой адрес", ru: { title: "X", body: "Y" } })).status, 400);
+    const L = (t: string) => ({ title: t, body: `Абзац ${t}.\n\n## Подзаголовок\n- пункт`, desc: `Описание ${t}` });
+    const nid = (await a.adminPost("/news", { slug: "pharma-brand-uz", ru: L("Запуск фарм-бренда"), uz: L("Farm brend"), en: L("Pharma brand launch"), ar: L("إطلاق علامة") })).json.id;
+    assert.equal((await a.call("/news/pharma-brand-uz")).status, 404, "черновик не виден");
+    await a.adminPost(`/news/${nid}/pub`, {});
+    assert.equal((await a.adminPost("/news", { slug: "pharma-brand-uz", ru: { title: "Другая", body: "Т" } })).status, 400, "адрес занят");
+    const ru = await a.call("/news/pharma-brand-uz");
+    assert.equal(ru.status, 200);
+    assert.ok(ru.text.includes("<title>Запуск фарм-бренда · CZECHFARM</title>") && ru.text.includes('<meta name="description" content="Описание Запуск фарм-бренда">'));
+    assert.ok(ru.text.includes('<link rel="canonical" href="https://czechfarm.test/news/pharma-brand-uz">'));
+    assert.ok(ru.text.includes('hreflang="en" href="https://czechfarm.test/en/news/pharma-brand-uz"') && ru.text.includes('hreflang="x-default" href="https://czechfarm.test/news/pharma-brand-uz"'));
+    assert.ok(ru.text.includes("<h1 class=\"rise\">Запуск фарм-бренда</h1>") && ru.text.includes("<h2>Подзаголовок</h2>") && ru.text.includes('"@type":"Article"'));
+    assert.ok(!ru.text.includes('id="news-l"'), "в статье нет списка новостей");
+    const ar = await a.call("/ar/news/pharma-brand-uz");
+    assert.ok(ar.status === 200 && ar.text.includes('dir="rtl"') && ar.text.includes("إطلاق علامة"));
+    assert.equal((await a.call("/en/news/pharma-brand-uz/")).status, 301);
+    assert.equal((await a.call("/en/news/nope")).status, 404);
+    const list = (await a.call("/en/news")).text;
+    assert.ok(list.includes('href="/en/news/pharma-brand-uz"'), "статья ссылкой на «Новостях» без скриптов");
+    const map = (await a.call("/sitemap.xml")).text;
+    for (const u of ["/news/pharma-brand-uz", "/uz/news/pharma-brand-uz", "/en/news/pharma-brand-uz", "/ar/news/pharma-brand-uz"]) assert.ok(map.includes(`<loc>https://czechfarm.test${u}</loc>`), u);
+    assert.ok((await a.call("/llms.txt")).text.includes("[Pharma brand launch](https://czechfarm.test/en/news/pharma-brand-uz)"));
+    /* Правка из старой панели без адреса — адрес остаётся: на него ведут ссылки. */
+    await a.adminPost(`/news/${nid}`, { ru: L("Запуск фарм-бренда 2"), uz: L("Farm brend"), en: L("Pharma brand launch"), ar: L("إطلاق علامة") });
+    assert.equal((await a.call("/news/pharma-brand-uz")).status, 200);
+    /* Языка нет — на русскую версию. */
+    const only = (await a.adminPost("/news", { slug: "ru-only", ru: { title: "Только русский", body: "Текст." } })).json.id;
+    await a.adminPost(`/news/${only}/pub`, {});
+    const moved = await a.call("/uz/news/ru-only");
+    assert.equal(moved.status, 301);
+    assert.equal(moved.headers.get("location"), "/news/ru-only");
+    const { articlePaths } = await load("server.mjs");
+    assert.ok(articlePaths(a.core).includes("/ar/news/pharma-brand-uz"), "IndexNow получает адреса статей");
+  } finally { await a.close(); }
+});
+
+/* Три статьи «Новостей» (docs/czechfarm-news): на четырёх языках, без тире и
+   штампов, узбекский и английский без кириллицы, ссылки — свои на свой язык
+   или https. Тот же разбор, что у страницы статьи. */
+test("czechfarm: три статьи новостей готовы к публикации на четырёх языках", async () => {
+  const { problems } = await import(new URL("../scripts/czechfarm-news.mjs", import.meta.url).href);
+  const { bodyHtml, descOf } = await load("lib/articles.mjs");
+  const slugs = new Set<string>();
+  for (const f of ["01-launch-pharma-brand", "02-gmp-uzbekistan", "03-bad-or-medicine"]) {
+    const a = (await import(new URL(`../docs/czechfarm-news/${f}.mjs`, import.meta.url).href)).default;
+    assert.deepEqual(problems(a), [], f);
+    assert.ok(!slugs.has(a.slug), "адрес повторяется"); slugs.add(a.slug);
+    for (const l of ["ru", "uz", "en", "ar"]) {
+      assert.ok(bodyHtml(a[l].body).includes("<h2>"), `${f} ${l}: подзаголовки`);
+      assert.ok(a[l].desc && descOf(a, l) === a[l].desc, `${f} ${l}: своё описание для поисковика`);
+    }
+  }
 });

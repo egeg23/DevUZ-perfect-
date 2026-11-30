@@ -15,6 +15,7 @@ import { blocksOf, applyTexts, applyImages, orderBlocks, hideBlocks } from "./li
 import { addCustom, titleOf, cleanBlocks } from "./lib/custom-blocks.mjs";
 import { translate, trState, fillLangs, productPlan, TR_LANGS, columns } from "./lib/translate.mjs";
 import { llmsText } from "./lib/agent.mjs";
+import { articlePage, articlePath, hasLang, newsLinks, slugOf, LANGS as ART_LANGS } from "./lib/articles.mjs";
 import { readSheet } from "./lib/sheet.mjs";
 import { cardHtml, goneHtml, vcard, normCard, THEMES, ANIMS, ACCENTS, CARD_LANGS } from "./lib/cards.mjs";
 
@@ -42,6 +43,12 @@ const pagePath = (l, pg) => `/${l === "ru" ? "" : l + "/"}${pg}`;
 export function sitePaths(siteDir) {
   const out = [];
   for (const l of MAP_LANGS) for (const pg of MAP_PAGES) if (existsSync(mapFile(siteDir, l, pg))) out.push(pagePath(l, pg));
+  return out;
+}
+/** Адреса опубликованных статей на всех их языках (карта сайта, IndexNow). */
+export function articlePaths(core) {
+  const out = [];
+  for (const n of core.news.list()) if (n.pub) for (const l of ART_LANGS) if (hasLang(n, l)) out.push(articlePath(l, slugOf(n)));
   return out;
 }
 /** Отпечаток сборки страниц: время главной. Новая выкатка — новый отпечаток. */
@@ -173,8 +180,8 @@ export function createApp({ core, siteDir, adminDir, dataDir = "", setupCode = "
   }
   async function trNews(id, d) {
     const prev = id ? core.news.list().find((x) => x.id === id) : null;
-    const n = { ...d }; for (const l of TR_LANGS) n[l] = { title: String(d?.[l]?.title || "").trim(), body: String(d?.[l]?.body || "").trim() };
-    const r = await fillLangs(n, prev ? { ...prev, auto: prev.auto } : null, "ru", ["title", "body"].filter((k) => n.ru[k]), trCall);
+    const n = { ...d }; for (const l of TR_LANGS) n[l] = { title: String(d?.[l]?.title || "").trim(), body: String(d?.[l]?.body || "").trim(), desc: String(d?.[l]?.desc || "").trim() };
+    const r = await fillLangs(n, prev ? { ...prev, auto: prev.auto } : null, "ru", ["title", "body", "desc"].filter((k) => n.ru[k]), trCall);
     return { d: n, tr: r };
   }
   async function trProduct(id, d) {
@@ -354,6 +361,8 @@ export function createApp({ core, siteDir, adminDir, dataDir = "", setupCode = "
         html = hideBlocks(orderBlocks(applyImages(applyTexts(html, own), own), core.site.order(pg || "home")), core.site.hidden(pg || "home"));
         html = html.replace('"live":null', '"live":' + JSON.stringify(core.live(lang)).replace(/</g, "\\u003c"));
         if (pg === "products") html = heroPacks(html, lang);
+        /* Статьи ссылками прямо в странице: поисковик видит их и без скриптов. */
+        if (pg === "news") { const ls = core.live(lang).news; if (ls.length) html = html.replace('<div class="news" id="news-l" aria-live="polite"></div>', `<div class="news" id="news-l" aria-live="polite">${newsLinks(ls.map((x) => ({ ...x, slug: x.url.split("/").pop() })), lang)}</div>`); }
         const s = core.seoFor(lang, pg || "home");
         if (s?.t) html = html.replace(/<title>[^<]*<\/title>/, `<title>${esc(s.t)}</title>`).replace(/(<meta property="og:title" content=")[^"]*"/, `$1${esc(s.t)}"`);
         if (s?.d) html = html.replace(/(<meta name="description" content=")[^"]*"/, `$1${esc(s.d)}"`).replace(/(<meta property="og:description" content=")[^"]*"/, `$1${esc(s.d)}"`);
@@ -364,6 +373,21 @@ export function createApp({ core, siteDir, adminDir, dataDir = "", setupCode = "
         if (head.length) html = html.replace("</head>", head.join("\n") + "\n</head>");
       }
       cache.set(key, html && { html, gz: gzipSync(html) });
+    }
+    return cache.get(key);
+  }
+  /* Страница статьи — из готовой страницы «Новости» того же языка (lib/articles.mjs). */
+  function article(lang, slug) {
+    const n = core.news.list().find((x) => x.pub && slugOf(x) === slug);
+    if (!n) return null;
+    if (!hasLang(n, lang)) return { moved: hasLang(n, "ru") ? articlePath("ru", slugOf(n)) : null };
+    if (core.version() !== seen) { cache = new Map(); seen = core.version(); }
+    const key = `${lang}:news/${slug}`;
+    if (!cache.has(key)) {
+      const base = page(lang, "news");
+      if (!base) return null;
+      const html = articlePage(base.html, n, lang, publicUrl);
+      cache.set(key, { html, gz: gzipSync(html) });
     }
     return cache.get(key);
   }
@@ -726,19 +750,32 @@ export function createApp({ core, siteDir, adminDir, dataDir = "", setupCode = "
             urls.push(`<url><loc>${esc(publicUrl + pagePath(l, pg))}</loc>${t ? `<lastmod>${iso(t)}</lastmod>` : ""}${alt}</url>`);
           }
         }
+        for (const n of core.news.list()) {
+          if (!n.pub) continue;
+          const slug = slugOf(n), langs = ART_LANGS.filter((l) => hasLang(n, l)), t = Math.max(Number(n.at) || 0, Number(n.ts) || 0);
+          const alt = langs.map((l) => `<xhtml:link rel="alternate" hreflang="${l}" href="${esc(publicUrl + articlePath(l, slug))}"/>`).join("") + (langs.includes("ru") ? `<xhtml:link rel="alternate" hreflang="x-default" href="${esc(publicUrl + articlePath("ru", slug))}"/>` : "");
+          for (const l of langs) urls.push(`<url><loc>${esc(publicUrl + articlePath(l, slug))}</loc>${t ? `<lastmod>${iso(t)}</lastmod>` : ""}${alt}</url>`);
+        }
         return send(res, 200, `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${urls.join("")}</urlset>\n`, { "Content-Type": MIME[".xml"], "Cache-Control": "max-age=3600" });
       }
       /* Указатель для ИИ-агентов (lib/agent.mjs). */
       if (p === "/llms.txt") {
         let logos = [];
         try { logos = JSON.parse(readFileSync(join(siteDir, "agent.json"), "utf8")).logos || []; } catch { /* нет файла — без логотипов */ }
-        return send(res, 200, llmsText({ url: publicUrl, products: core.live("en").prod, contacts: core.contacts.get(), logos }), { "Content-Type": "text/markdown; charset=utf-8", "Cache-Control": "max-age=600" });
+        return send(res, 200, llmsText({ url: publicUrl, products: core.live("en").prod, contacts: core.contacts.get(), logos, articles: core.live("en").news }), { "Content-Type": "text/markdown; charset=utf-8", "Cache-Control": "max-age=600" });
       }
       /* Ключ IndexNow файлом: так Яндекс и Bing убеждаются, что сигнал от нас. */
       const ik = /^\/([a-f0-9]{32})\.txt$/.exec(p);
       if (ik && core.seoPing && ik[1] === core.seoPing.key()) return send(res, 200, ik[1], { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-cache" });
       if (p.startsWith("/protos/")) return staticFile(req, res, siteDir, p, "public, max-age=604800") || send(res, 404, "Нет файла");
       if (p.startsWith("/uploads/") && uploadsDir) return staticFile(req, res, uploadsDir, p.slice(9), "public, max-age=31536000, immutable") || send(res, 404, "Нет файла");
+      const am = /^(?:\/(uz|en|ar))?\/news\/([a-z0-9-]{1,80})\/?$/.exec(p);
+      if (am) {
+        if (p.endsWith("/")) { res.writeHead(301, { Location: p.replace(/\/+$/, "") }); return res.end(); }
+        const a = article(am[1] || "ru", am[2]);
+        if (a?.moved) { res.writeHead(301, { Location: a.moved }); return res.end(); }
+        if (a) return sendHtml(req, res, a);
+      }
       const r = routeOf(p);
       if (r && p !== "/" && p.endsWith("/") && r[1]) { res.writeHead(301, { Location: p.replace(/\/+$/, "") }); return res.end(); }
       if (r && r[0] === "ru" && req.method === "GET" && !(LANG_COOKIE in cookies(req))) {
@@ -775,9 +812,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   {
     const siteDir = env.SITE_DIR || join(dir, "site");
     if (publicUrl.startsWith("https://")) {
-      core.seoPing.deployed(buildStamp(siteDir), sitePaths(siteDir));
+      core.seoPing.deployed(buildStamp(siteDir), [...sitePaths(siteDir), ...articlePaths(core)]);
       let seenV = core.version();
-      setInterval(() => { const v = core.version(); if (v !== seenV) { seenV = v; core.seoPing.soon(sitePaths(siteDir)); } }, 30_000).unref();
+      setInterval(() => { const v = core.version(); if (v !== seenV) { seenV = v; core.seoPing.soon([...sitePaths(siteDir), ...articlePaths(core)]); } }, 30_000).unref();
     }
   }
   const port = Number(env.PORT || 3000);

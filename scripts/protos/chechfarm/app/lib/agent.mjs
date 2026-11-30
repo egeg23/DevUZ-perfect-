@@ -28,9 +28,9 @@ const one = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
 const md = (t) => one(t).replace(/[[\]]/g, "");
 
 /**
- * @param {{ url: string, products?: Array<Record<string, any>>, contacts?: Record<string, string>, logos?: Array<{name: string}> }} o
+ * @param {{ url: string, products?: Array<Record<string, any>>, contacts?: Record<string, string>, logos?: Array<{name: string}>, articles?: Array<{title: string, url: string}> }} o
  */
-export function llmsText({ url, products = [], contacts = {}, logos = [] }) {
+export function llmsText({ url, products = [], contacts = {}, logos = [], articles = [] }) {
   const base = String(url || "").replace(/\/$/, "");
   const page = (l, p) => `${base}/${l === "ru" ? "" : l + "/"}${p}`;
   const out = [];
@@ -65,6 +65,13 @@ export function llmsText({ url, products = [], contacts = {}, logos = [] }) {
         out.push(`- ${md(p.name)}${p.rx === "rx" ? " (prescription only)" : ""}${bits ? `: ${bits}` : ""}${rc}`);
       }
     }
+    out.push("");
+  }
+  const arts = articles.filter((a) => a && a.title && /^\/[\w/-]+$/.test(String(a.url || "")));
+  if (arts.length) {
+    out.push("## Articles");
+    out.push("");
+    for (const a of arts) out.push(`- [${md(a.title)}](${base}${a.url})`);
     out.push("");
   }
   out.push("## Registration certificates");
