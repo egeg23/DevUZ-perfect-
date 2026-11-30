@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { CALLHELPER_API_DOCS, CALLHELPER_API_ERRORS } from "@/content/callhelper-api";
 import { handleApi, type ApiRequest, type ApiStore, type StoredCall, type StoredScript } from "@/lib/callhelper/api";
-import { AUDIO_MAX_BYTES, callSummary, keyFromHeader, keyHash, keyLooksRight, newOrgKey, orgGate, usageMonth, type Org } from "@/lib/callhelper/orgs";
+import { AUDIO_MAX_BYTES, callSummary, keyFromHeader, keyHash, keyLooksRight, newOperatorKey, newOrgKey, operatorKeyLooksRight, orgGate, usageMonth, type Org } from "@/lib/callhelper/orgs";
 import { parseOrgPatch } from "@/lib/callhelper/orgs-admin";
 import { EXAMPLE_SCRIPT } from "@/lib/callhelper/script";
 
@@ -25,8 +25,36 @@ function world(over: Partial<Org> = {}) {
   const calls: StoredCall[] = [];
   const state = { used: 0, ticks: 0, limited: false, trialStarted: false, session: "", password: "" };
   let n = 0;
+  const ops: { id: string; name: string; hash: string; active: boolean; operatorId?: string }[] = [];
   const store: ApiStore = {
     orgByKeyHash: async (hash) => (hash === keyHash(KEY) ? org : null),
+    operators: {
+      byKeyHash: async (hash) => {
+        const o = ops.find((x) => x.hash === hash);
+        return o ? { org, operator: { id: o.id, name: o.name, keyHint: "abcd", active: o.active, createdAt: NOW.toISOString() } } : null;
+      },
+      count: async () => ops.filter((o) => o.active).length,
+      list: async () => ops.map((o) => ({ id: o.id, name: o.name, keyHint: "abcd", active: o.active, createdAt: NOW.toISOString(), onCall: false, lastCallAt: null })),
+      create: async (_o, name) => {
+        if (ops.some((o) => o.name.toLowerCase() === name.toLowerCase())) return "taken";
+        const key = newOperatorKey();
+        const id = `44444444-4444-4444-8444-00000000000${ops.length + 1}`;
+        ops.push({ id, name, hash: keyHash(key), active: true });
+        return { operator: { id, name, keyHint: key.slice(-4), active: true, createdAt: NOW.toISOString() }, key };
+      },
+      rotate: async (_o, id) => {
+        const o = ops.find((x) => x.id === id);
+        if (!o) return null;
+        const key = newOperatorKey();
+        o.hash = keyHash(key);
+        return key;
+      },
+      setActive: async (_o, id, active) => {
+        const o = ops.find((x) => x.id === id);
+        if (o) o.active = active;
+        return Boolean(o);
+      },
+    },
     usedSeconds: async () => state.used,
     startTrial: async () => {
       state.trialStarted = true;
@@ -44,12 +72,13 @@ function world(over: Partial<Org> = {}) {
     deleteScript: async (_o, id) => scripts.splice(0, scripts.length, ...scripts.filter((s) => s.id !== id)).length > scripts.length,
     createCall: async (_o, c, now) => {
       n += 1;
-      const call: StoredCall = {
+      const call: StoredCall & { operatorId?: string | null } = {
         id: `22222222-2222-4222-8222-00000000000${n}`,
         scriptId: c.scriptId,
         startedAt: now.toISOString(),
         endedAt: null,
         operator: c.operator,
+        operatorId: c.operatorId ?? null,
         externalId: c.externalId,
         source: c.source,
         seconds: 0,
@@ -106,7 +135,7 @@ function world(over: Partial<Org> = {}) {
     };
     return handleApi(req, store, opts.now ?? NOW);
   };
-  return { org, scripts, calls, state, ask };
+  return { org, scripts, calls, state, ops, ask };
 }
 
 test("ключ колл-центра: вид, отпечаток, заголовок", () => {
@@ -245,8 +274,10 @@ test("описание API: каждый адрес со страницы ест
   await w.ask("PUT", "scripts", { name: "Кухни", script: EXAMPLE_SCRIPT });
   await w.ask("POST", "calls", {});
   const callId = w.calls[0].id;
+  await w.ask("POST", "operators", { name: "Для описания" });
+  const opId = w.ops[0].id;
   for (const doc of CALLHELPER_API_DOCS) {
-    const id = doc.path.startsWith("/scripts") ? SID : doc.path.startsWith("/billing") ? PAY : callId;
+    const id = doc.path.startsWith("/scripts") ? SID : doc.path.startsWith("/billing") ? PAY : doc.path.startsWith("/operators") ? opId : callId;
     const reply = await w.ask(doc.method, doc.path.replace("{id}", id).slice(1), { name: "x", script: EXAMPLE_SCRIPT, lines: [], plan: "start", operators: 1, months: 1 });
     assert.notEqual(reply.status, 404, `${doc.method} ${doc.path}`);
     assert.doesNotMatch(doc.title + doc.what, /[—–]/, "без длинных тире");
@@ -302,4 +333,49 @@ test("готовые ниши: список, сценарий ниши и сох
   assert.equal(w.scripts[0].script.mode, "ours");
   const bad = await w.ask("PUT", "scripts", { name: "Без ниши", form: { mode: "ours" } });
   assert.equal(bad.status, 400);
+});
+
+test("личные ключи операторов: имя закреплено, один отключается, общий ключ больше не звонит", async () => {
+  const w = world({ plan: "work", operators: 5, paidUntil: "2027-02-01T00:00:00Z" });
+  // Без пароля кабинет открывается общим ключом: руководитель заводит операторов.
+  const anna = await w.ask("POST", "operators", { name: "Анна Смирнова" });
+  assert.equal(anna.status, 201);
+  const annaKey = (anna.body as { key: string }).key;
+  assert.ok(operatorKeyLooksRight(annaKey) && !keyLooksRight(annaKey), "личный ключ cho_, кабинет им не открыть");
+  assert.equal((await w.ask("POST", "operators", { name: "анна смирнова" })).status, 409, "имя не повторяется");
+  assert.equal((await w.ask("POST", "operators", { name: "А" })).status, 400);
+  const igorKey = ((await w.ask("POST", "operators", { name: "Игорь" })).body as { key: string }).key;
+
+  // Общий ключ звонков больше не начинает, читать может.
+  assert.deepEqual((await w.ask("POST", "calls", {})).body, { error: "use_operator_key" });
+  assert.equal((await w.ask("POST", "stt")).status, 403);
+  assert.equal((await w.ask("GET", "scripts")).status, 200);
+
+  // Имя из ключа, а не из того, что прислало расширение.
+  const me = (await w.ask("GET", "me", undefined, { key: annaKey })).body as { via: string; operator: { name: string } };
+  assert.deepEqual([me.via, me.operator.name], ["operator", "Анна Смирнова"]);
+  const call = await w.ask("POST", "calls", { operator: "Кто угодно" }, { key: annaKey });
+  assert.equal(call.status, 201);
+  assert.equal(w.calls.at(-1)?.operator, "Анна Смирнова");
+  assert.equal((w.calls.at(-1) as { operatorId?: string }).operatorId, w.ops[0].id);
+  assert.equal((await w.ask("GET", "stats", undefined, { key: annaKey })).status, 403, "кабинет личным ключом не открыть");
+  assert.equal((await w.ask("GET", "operators", undefined, { key: annaKey })).status, 403);
+
+  // Отключили Анну: её ключ не звонит, Игорь звонит.
+  assert.equal((await w.ask("POST", `operators/${w.ops[0].id}/off`)).status, 200);
+  assert.deepEqual((await w.ask("GET", "me", undefined, { key: annaKey })).body, { error: "operator_off" });
+  assert.equal((await w.ask("POST", "calls", {}, { key: igorKey })).status, 201);
+
+  // Новый ключ Игорю: старый перестаёт работать сразу.
+  const fresh = await w.ask("POST", `operators/${w.ops[1].id}/key`);
+  assert.equal(fresh.status, 201);
+  assert.equal((await w.ask("GET", "me", undefined, { key: igorKey })).status, 401);
+  assert.equal((await w.ask("GET", "me", undefined, { key: (fresh.body as { key: string }).key })).status, 200);
+
+  // Все отключены — общий ключ звонит снова.
+  await w.ask("POST", `operators/${w.ops[1].id}/off`);
+  const list = (await w.ask("GET", "operators")).body as { shared_key_calls: boolean; operators: unknown[] };
+  assert.equal(list.operators.length, 2);
+  assert.equal(list.shared_key_calls, true);
+  assert.equal((await w.ask("POST", "calls", {})).status, 201);
 });

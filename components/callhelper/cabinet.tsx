@@ -26,6 +26,7 @@ import {
 import { UPGRADE_EVENT } from "@/components/callhelper/cabinet-locked";
 import { CabinetOverview } from "@/components/callhelper/cabinet-overview";
 import { CabinetBilling, CabinetCalls, CabinetScripts } from "@/components/callhelper/cabinet-parts";
+import { CabinetOperators } from "@/components/callhelper/cabinet-operators";
 import { CabinetTeam } from "@/components/callhelper/cabinet-team";
 import { CALLHELPER_CABINET as T } from "@/content/callhelper-page";
 import { company } from "@/content/company";
@@ -233,7 +234,12 @@ export function CallHelperCabinet({ productHref, extensionHref }: { productHref:
       </nav>
 
       {tab === "overview" ? stats ? <CabinetOverview data={stats} days={days} setDays={setDays} /> : <p className="text-white/60">…</p> : null}
-      {tab === "team" ? stats ? <CabinetTeam data={stats} /> : <p className="text-white/60">…</p> : null}
+      {tab === "team" ? (
+        <div className="grid min-w-0 gap-6 [&>*]:min-w-0">
+          <CabinetOperators />
+          {stats ? <CabinetTeam data={stats} /> : <p className="text-white/60">…</p>}
+        </div>
+      ) : null}
       {tab === "calls" ? <CabinetCalls calls={calls} /> : null}
       {tab === "scripts" ? <CabinetScripts scripts={scripts} limit={me.limits.scripts} niches={niches} reload={loadAll} /> : null}
       {tab === "billing" ? billing ? <CabinetBilling billing={billing} payments={payments} pay={pay} onPay={startPay} busy={busy} /> : <p className="text-white/60">…</p> : null}

@@ -21,22 +21,34 @@ import { TRIAL, TRIAL_LIMITS, trialLeft } from "@/lib/callhelper/trial";
 export const KEY_PREFIX = "chk_";
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
 
-/** Новый ключ: `chk_` и 40 знаков без похожих букв. */
-export function newOrgKey(): string {
+/**
+ * Личный ключ оператора (`cho_…`, миграция 0199): его выпускает руководитель
+ * в кабинете, имя оператора закреплено за ключом. Кабинет им не открыть.
+ */
+export const OPERATOR_KEY_PREFIX = "cho_";
+
+function randomKey(prefix: string): string {
   const bytes = randomBytes(40);
-  let out = KEY_PREFIX;
+  let out = prefix;
   for (const b of bytes) out += ALPHABET[b % ALPHABET.length];
   return out;
 }
 
+/** Новый ключ: `chk_` и 40 знаков без похожих букв. */
+export const newOrgKey = (): string => randomKey(KEY_PREFIX);
+/** Новый личный ключ оператора: `cho_` и 40 знаков. */
+export const newOperatorKey = (): string => randomKey(OPERATOR_KEY_PREFIX);
+
+/** Общий ключ колл-центра (он же вход в кабинет, пока нет пароля). */
 export const keyLooksRight = (key: string) => /^chk_[A-Za-z0-9]{40}$/.test(key);
+export const operatorKeyLooksRight = (key: string) => /^cho_[A-Za-z0-9]{40}$/.test(key);
 export const keyHash = (key: string) => createHash("sha256").update(key).digest("hex");
 export const keyHint = (key: string) => key.slice(-4);
 
-/** Ключ из заголовка `Authorization: Bearer chk_…`. */
+/** Ключ из заголовка `Authorization: Bearer chk_…` или личный `cho_…`. */
 export function keyFromHeader(header: string | null): string | null {
   const m = /^Bearer\s+(\S+)$/i.exec(String(header ?? "").trim());
-  return m && keyLooksRight(m[1]) ? m[1] : null;
+  return m && (keyLooksRight(m[1]) || operatorKeyLooksRight(m[1])) ? m[1] : null;
 }
 
 export const ORG_PLANS = ["trial", "start", "work"] as const;
