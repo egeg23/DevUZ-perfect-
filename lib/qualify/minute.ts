@@ -61,7 +61,19 @@ export function minuteKey(): Promise<string | null> {
   return appSecret("DISCOUNT_SIGNING_SECRET");
 }
 
-function mac(key: string, kind: "window" | "claim", at: number): string {
+/**
+ * Подпись «гарантия двадцати секунд не сработала» (`mp_…`). Её выдаёт
+ * только сервер — когда сам держал или не успел первый ответ, — и браузер
+ * предъявляет её в следующих репликах и при переезде в Telegram. Флагу
+ * `discount: true` из тела запроса не верим: его пишет кто угодно.
+ */
+const PROMISE_PREFIX = "mp_";
+/** Скидка по гарантии — на разговор; месяца хватит, чтобы довести его до заявки. */
+const PROMISE_TTL_MS = 30 * 24 * 3600_000;
+
+type Kind = "window" | "claim" | "promise";
+
+function mac(key: string, kind: Kind, at: number): string {
   // 80 бит подписи: подбирать их перебором через rate limit — дольше, чем
   // жить закреплению.
   return createHmac("sha256", key).update(`devuz:minute:${kind}:${at}`).digest("hex").slice(0, 20);
@@ -74,7 +86,7 @@ function same(a: string, b: string): boolean {
 }
 
 /** Время из токена, если подпись наша; иначе null. */
-function openToken(token: unknown, prefix: string, kind: "window" | "claim", key: string): number | null {
+function openToken(token: unknown, prefix: string, kind: Kind, key: string): number | null {
   if (typeof token !== "string" || token.length > 64 || !token.startsWith(prefix)) return null;
   const [rawAt, sig] = token.slice(prefix.length).split("_");
   if (!rawAt || !sig || !/^[0-9a-z]{1,10}$/.test(rawAt) || !/^[0-9a-f]{20}$/.test(sig)) return null;
@@ -83,7 +95,7 @@ function openToken(token: unknown, prefix: string, kind: "window" | "claim", key
   return at;
 }
 
-function makeToken(prefix: string, kind: "window" | "claim", key: string, now: number): string {
+function makeToken(prefix: string, kind: Kind, key: string, now: number): string {
   const at = Math.floor(now / 1000);
   return `${prefix}${at.toString(36)}_${mac(key, kind, at)}`;
 }
@@ -120,6 +132,18 @@ export function validClaim(key: string, token: unknown, now = Date.now()): boole
   if (at === null) return false;
   const claimed = at * 1000;
   return claimed <= now + 60_000 && now - claimed <= CLAIM_TTL_MS;
+}
+
+/** Скидка по гарантии двадцати секунд — выдаёт сервер, когда сам не уложился. */
+export function issuePromise(key: string, now = Date.now()): string {
+  return makeToken(PROMISE_PREFIX, "promise", key, now);
+}
+
+export function validPromise(key: string, token: unknown, now = Date.now()): boolean {
+  const at = openToken(token, PROMISE_PREFIX, "promise", key);
+  if (at === null) return false;
+  const issued = at * 1000;
+  return issued <= now + 60_000 && now - issued <= PROMISE_TTL_MS;
 }
 
 /**
@@ -164,6 +188,19 @@ export async function checkClaim(token: unknown, now = Date.now()): Promise<bool
   const key = await minuteKey();
   if (!key) return false;
   return validClaim(key, token, now);
+}
+
+/** Подпись «гарантия не сработала»; нет ключа — null, скидку по гарантии не закрепить. */
+export async function promiseClaim(now = Date.now()): Promise<string | null> {
+  const key = await minuteKey();
+  return key ? issuePromise(key, now) : null;
+}
+
+export async function checkPromise(token: unknown, now = Date.now()): Promise<boolean> {
+  if (typeof token !== "string") return false;
+  const key = await minuteKey();
+  if (!key) return false;
+  return validPromise(key, token, now);
 }
 
 /* ── Закрепление за чатом в Telegram ───────────────────────────────────── */

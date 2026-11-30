@@ -4,6 +4,7 @@ import { botCopy } from "@/content/bot";
 import { buyerBot } from "@/content/buyer-bot";
 import { matchLocale, t, type Locale } from "@/lib/i18n";
 import { runQualifyTurn } from "@/lib/qualify/engine";
+import { botFlood, clipClientText, lastTurns } from "@/lib/qualify/bot-flood";
 import {
   claimHandoff,
   forgetSession,
@@ -488,6 +489,8 @@ async function handleClientMedia(message: NonNullable<Update["message"]>) {
   const media = mediaOf(message);
   if (!media || !message.message_id || !message.from?.id) return;
   if (await staffByTelegramId(message.from.id).catch(() => null)) return;
+  // Поток вещей от клиента — не поток копий владельцу и руководителю.
+  if (!(await floodPassed(message.chat.id, sessionFor(message.chat.id)?.locale ?? localeOf(message.from)))) return;
   await relayClientMedia({
     client: { chatId: message.chat.id, name: message.from.first_name ?? "", username: message.from.username ?? null },
     messageId: message.message_id,
@@ -1084,6 +1087,10 @@ async function handleClient(message: NonNullable<Update["message"]>) {
   // кружки и голосовые разобраны выше и сюда не доходят.
   if (await handleStaffText(message, text)) return;
 
+  // Предел потока: дальше — модель первички и «📩 Обращение в бота»
+  // владельцу и руководителю на каждое сообщение (lib/qualify/bot-flood.ts).
+  if (!(await floodPassed(chat.id, locale))) return;
+
   const session = sessionFor(chat.id) ?? startSession(chat.id, locale);
 
   // Скидка за первую минуту лежит в базе за чатом. Сессия в памяти могла
@@ -1101,7 +1108,21 @@ async function handleClient(message: NonNullable<Update["message"]>) {
   const scoutNote =
     session.transcript.length === 0 ? await scoutContext(message.from?.id) : null;
 
-  await respond(chat.id, session, message.from, text, { scoutNote });
+  await respond(chat.id, session, message.from, clipClientText(text), { scoutNote });
+}
+
+/**
+ * Клиент пишет не чаще предела. false — модель не зовём и никому ничего не
+ * пересылаем; клиенту один раз за окно — короткая просьба подождать.
+ */
+async function floodPassed(chatId: number, locale: Locale): Promise<boolean> {
+  const verdict = botFlood(chatId);
+  if (verdict === "ok") return true;
+  if (verdict === "tell") {
+    console.log("бот: предел сообщений чата", { chatId });
+    await sendMessage(chatId, botCopy(locale).slowDown);
+  }
+  return false;
 }
 
 /**
@@ -1381,7 +1402,9 @@ async function respond(
     }
 
     const result = await runQualifyTurn({
-      history,
+      // Модели — последние MAX_TURNS реплик, как в чате на сайте: вся
+      // переписка за неделю на каждое сообщение — это деньги, а не контекст.
+      history: lastTurns(history),
       locale: session.locale,
       source: "telegram",
       alreadyQualified: session.qualified,
