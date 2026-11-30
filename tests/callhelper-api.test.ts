@@ -7,6 +7,7 @@ import { handleApi, type ApiRequest, type ApiStore, type StoredCall, type Stored
 import { AUDIO_MAX_BYTES, callSummary, keyFromHeader, keyHash, keyLooksRight, newOperatorKey, newOrgKey, operatorKeyLooksRight, orgGate, usageMonth, type Org } from "@/lib/callhelper/orgs";
 import { parseOrgPatch } from "@/lib/callhelper/orgs-admin";
 import { EXAMPLE_SCRIPT } from "@/lib/callhelper/script";
+import { makeSttFetch } from "@/lib/callhelper/stt-road";
 
 /**
  * API DevUz CallHelper (владелец, 26.11.2026: «подготовить базу апи под
@@ -403,4 +404,45 @@ test("nginx пропускает звук до предела кода: лими
   const ext = readFileSync("extension/callhelper/audio-core.mjs", "utf8");
   const maxMs = Number(ext.match(/maxMs: (\d+)/)![1]);
   assert.ok((maxMs / 1000) * 16000 * 2 <= AUDIO_MAX_BYTES);
+});
+
+test("звук идёт в Яндекс напрямую, прокси — только если прямая дорога оборвалась", async () => {
+  const seen: string[] = [];
+  const agent = { direct: true };
+  const ok = makeSttFetch({
+    direct: () => agent,
+    fetchImpl: async (_url, init) => {
+      seen.push(init?.dispatcher === agent ? "direct" : "plain");
+      return new Response("{}");
+    },
+    fallback: async () => {
+      seen.push("proxy");
+      return new Response("{}");
+    },
+    log: () => {},
+  });
+  await ok("https://stt.api.cloud.yandex.net/x");
+  assert.deepEqual(seen, ["direct"]);
+
+  const lines: string[] = [];
+  const broken = makeSttFetch({
+    direct: () => agent,
+    fetchImpl: async () => {
+      throw new TypeError("fetch failed");
+    },
+    fallback: async () => new Response("запасная"),
+    log: (line) => lines.push(line),
+  });
+  assert.equal(await (await broken("https://stt.api.cloud.yandex.net/x")).text(), "запасная");
+  await broken("https://stt.api.cloud.yandex.net/x");
+  assert.equal(lines.length, 1, "о запасной дороге пишем один раз");
+
+  // Прокси не задан: обычный fetch, он и так прямой.
+  const plain = makeSttFetch({ direct: () => null, fetchImpl: async (_u, init) => new Response(init?.dispatcher ? "агент" : "обычный") });
+  assert.equal(await (await plain("https://stt.api.cloud.yandex.net/x")).text(), "обычный");
+
+  for (const file of ["lib/callhelper/api-store.ts", "lib/callhelper/stt-keys.ts"]) {
+    const src = readFileSync(file, "utf8");
+    assert.ok(src.includes("await sttFetch(url"), `${file}: распознавание ходит своей дорогой`);
+  }
 });

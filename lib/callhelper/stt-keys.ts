@@ -1,4 +1,4 @@
-import { roadFetch } from "@/lib/egress.mjs";
+import { sttFetch } from "@/lib/callhelper/stt-road";
 import { appSecret } from "@/lib/secrets";
 
 /**
@@ -47,7 +47,7 @@ export async function checkStt(key: string, folder: string): Promise<SttCheck> {
     "https://stt.api.cloud.yandex.net/speech/v1/stt:recognize" +
     `?folderId=${encodeURIComponent(folder)}&lang=ru-RU&format=lpcm&sampleRateHertz=8000`;
   try {
-    const res = await roadFetch(url, {
+    const res = await sttFetch(url, {
       method: "POST",
       headers: { Authorization: `Api-Key ${key}`, "Content-Type": "application/octet-stream" },
       body: SILENCE,
