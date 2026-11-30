@@ -74,6 +74,11 @@ export default async function LocaleLayout({
 
   return (
     <html lang={hreflang[locale]} className={`${display.variable} ${sans.variable} ${mono.variable}`}>
+      <head>
+        {/* Указатель для ИИ-агентов — по рекомендации llmstxt.org: агент,
+            открывший любую страницу, видит, где лежит весь сайт текстом. */}
+        <link rel="describedby" type="text/markdown" href="/llms.txt" />
+      </head>
       <body>
         <a
           href="#main"

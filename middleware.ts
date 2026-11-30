@@ -216,7 +216,10 @@ export function middleware(request: NextRequest) {
     // Агенту, который читает обычную страницу, — где лежит её текстовая версия.
     if (agent) {
       const response = NextResponse.next({ request: { headers } });
-      response.headers.set("Link", `<${agentMdHref(agent.locale, agent.segments)}>; rel="alternate"; type="text/markdown"`);
+      response.headers.set(
+        "Link",
+        `<${agentMdHref(agent.locale, agent.segments)}>; rel="alternate"; type="text/markdown", </llms.txt>; rel="describedby"; type="text/markdown"`,
+      );
       return rememberRef(request, response);
     }
     return rememberRef(request, NextResponse.next({ request: { headers } }));

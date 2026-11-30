@@ -1394,6 +1394,12 @@ https://claude.ai/artifact/G9YB1JE9UN2oEnnD9Do7Y2.
   (`content/callhelper.ts`, `content/leadgen.ts`, `content/box-copy.ts`).
   Сейчас там DevUz Box, лидогенерация и CallHelper (два последних — только
   по-русски, другим языкам — ссылка на `/ru.md`).
+- **Как агент находит указатель** (владелец, 30.11.2026, по рекомендации
+  llmstxt.org): `<link rel="describedby" type="text/markdown"
+  href="/llms.txt">` в `<head>` каждой страницы (`app/[locale]/layout.tsx`),
+  то же в заголовке `Link` рядом с двойником страницы (`middleware.ts`) и
+  неприметная ссылка «Для ИИ-агентов» в нижней строке подвала
+  (`dict.footer.agents`, шесть языков).
 - Распознавания «человек или робот» на входе нет и не делаем: всё решает
   адрес или заголовок запроса.
 - Держит `tests/agent-site.test.ts`.
