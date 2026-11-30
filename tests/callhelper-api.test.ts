@@ -7,6 +7,7 @@ import { handleApi, type ApiRequest, type ApiStore, type StoredCall, type Stored
 import { AUDIO_MAX_BYTES, callSummary, keyFromHeader, keyHash, keyLooksRight, newOperatorKey, newOrgKey, operatorKeyLooksRight, orgGate, usageMonth, type Org } from "@/lib/callhelper/orgs";
 import { parseOrgPatch } from "@/lib/callhelper/orgs-admin";
 import { EXAMPLE_SCRIPT } from "@/lib/callhelper/script";
+import { makeSttFetch } from "@/lib/callhelper/stt-road";
 
 /**
  * API DevUz CallHelper (владелец, 26.11.2026: «подготовить базу апи под
@@ -206,6 +207,16 @@ test("звонок от начала до итога: сценарий, звук
   assert.equal((hint.body as { phrase: string }).phrase, `этапов ${EXAMPLE_SCRIPT.stages.length}, реплик 2`);
   assert.ok(w.state.ticks >= 2, "живой звонок отмечается");
 
+  // «fast» — ответ сценария без модели: сразу, с найденным возражением, минуты не отмечает.
+  const ticks = w.state.ticks;
+  const quick = await w.ask("POST", `calls/${id}/hint`, { lines, fast: true });
+  assert.equal(quick.status, 200);
+  const q = quick.body as { phrase: string; source: string; hint: { objection: { name: string; answer: string } | null } };
+  assert.equal(q.source, "code");
+  assert.ok(q.hint.objection, "возражение «дорого» найдено кодом");
+  assert.equal(q.phrase, q.hint.objection!.answer, "фраза — ответ сценария на возражение");
+  assert.equal(w.state.ticks, ticks, "быстрая подсказка звонок не отмечает");
+
   const late = new Date(NOW.getTime() + 6 * 60_000);
   assert.equal((await w.ask("POST", `calls/${id}/hint`, { lines }, { now: late })).status, 402, "на пробном звонок до 5 минут");
 
@@ -393,4 +404,45 @@ test("nginx пропускает звук до предела кода: лими
   const ext = readFileSync("extension/callhelper/audio-core.mjs", "utf8");
   const maxMs = Number(ext.match(/maxMs: (\d+)/)![1]);
   assert.ok((maxMs / 1000) * 16000 * 2 <= AUDIO_MAX_BYTES);
+});
+
+test("звук идёт в Яндекс напрямую, прокси — только если прямая дорога оборвалась", async () => {
+  const seen: string[] = [];
+  const agent = { direct: true };
+  const ok = makeSttFetch({
+    direct: () => agent,
+    fetchImpl: async (_url, init) => {
+      seen.push(init?.dispatcher === agent ? "direct" : "plain");
+      return new Response("{}");
+    },
+    fallback: async () => {
+      seen.push("proxy");
+      return new Response("{}");
+    },
+    log: () => {},
+  });
+  await ok("https://stt.api.cloud.yandex.net/x");
+  assert.deepEqual(seen, ["direct"]);
+
+  const lines: string[] = [];
+  const broken = makeSttFetch({
+    direct: () => agent,
+    fetchImpl: async () => {
+      throw new TypeError("fetch failed");
+    },
+    fallback: async () => new Response("запасная"),
+    log: (line) => lines.push(line),
+  });
+  assert.equal(await (await broken("https://stt.api.cloud.yandex.net/x")).text(), "запасная");
+  await broken("https://stt.api.cloud.yandex.net/x");
+  assert.equal(lines.length, 1, "о запасной дороге пишем один раз");
+
+  // Прокси не задан: обычный fetch, он и так прямой.
+  const plain = makeSttFetch({ direct: () => null, fetchImpl: async (_u, init) => new Response(init?.dispatcher ? "агент" : "обычный") });
+  assert.equal(await (await plain("https://stt.api.cloud.yandex.net/x")).text(), "обычный");
+
+  for (const file of ["lib/callhelper/api-store.ts", "lib/callhelper/stt-keys.ts"]) {
+    const src = readFileSync(file, "utf8");
+    assert.ok(src.includes("await sttFetch(url"), `${file}: распознавание ходит своей дорогой`);
+  }
 });

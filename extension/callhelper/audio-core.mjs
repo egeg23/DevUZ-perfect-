@@ -50,7 +50,7 @@ export function toPcm16(float) {
  */
 export class Segmenter {
   constructor(opts = {}) {
-    const o = { frameMs: 30, startMs: 90, endMs: 700, maxMs: 12000, preMs: 240, minMs: 350, tailMs: 200, floor: 0.008, ...opts };
+    const o = { frameMs: 30, startMs: 90, endMs: 550, maxMs: 12000, preMs: 240, minMs: 350, tailMs: 200, floor: 0.008, ...opts };
     this.o = o;
     this.frame = Math.round((RATE * o.frameMs) / 1000);
     this.rest = new Float32Array(0);
@@ -164,4 +164,16 @@ export const callIsOver = (lastHeardAt, now) => now - lastHeardAt >= SHIFT.silen
 /** Куски оператора, сказанные не раньше чем за `holdMs` до `nowMs` (время потока). */
 export function keepHeld(pieces, nowMs) {
   return pieces.filter((p) => nowMs - p.startMs <= SHIFT.holdMs).slice(-4);
+}
+
+/**
+ * Первое предложение подсказки и остаток: первое показывается крупно. Слишком
+ * короткое начало («Понимаю.») склеивается со следующим предложением.
+ */
+export function splitLead(text) {
+  const clean = String(text ?? "").trim();
+  const ends = [...clean.matchAll(/[.!?…]+(?=\s+\S)/g)].map((m) => m.index + m[0].length);
+  const cut = ends.find((at) => at >= 24);
+  if (!cut || clean.length - cut < 8) return [clean, ""];
+  return [clean.slice(0, cut), clean.slice(cut).trim()];
 }

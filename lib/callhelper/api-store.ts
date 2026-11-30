@@ -7,7 +7,7 @@ import { AUDIO_RATE, usageMonth, type CallSummary, type Org, type OrgPlan } from
 import { cleanScript } from "@/lib/callhelper/script";
 import { STT_FOLDER, STT_KEY } from "@/lib/callhelper/stt-keys";
 import { suggest } from "@/lib/callhelper/suggest";
-import { roadFetch } from "@/lib/egress.mjs";
+import { sttFetch } from "@/lib/callhelper/stt-road";
 import { rateLimit } from "@/lib/qualify/limiter";
 import { appSecret } from "@/lib/secrets";
 import { serviceClient } from "@/lib/supabase";
@@ -301,7 +301,7 @@ export const apiStore: ApiStore = {
       "https://stt.api.cloud.yandex.net/speech/v1/stt:recognize" +
       `?folderId=${encodeURIComponent(folder)}&lang=ru-RU&topic=general&format=lpcm&sampleRateHertz=${AUDIO_RATE}`;
     try {
-      const res = await roadFetch(url, {
+      const res = await sttFetch(url, {
         method: "POST",
         headers: { Authorization: `Api-Key ${key}`, "Content-Type": "application/octet-stream" },
         body: new Uint8Array(pcm),

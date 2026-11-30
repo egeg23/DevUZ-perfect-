@@ -1,7 +1,7 @@
 // DevUz CallHelper: боковая панель оператора. Слушает микрофон и звук вкладки
 // со звонком, режет речь на реплики, шлёт их в API CallHelper и показывает
 // подсказку. Разговор живёт только в памяти этой панели до конца звонка.
-import { Segmenter, callIsOver, insertLine, keepHeld, makeResampler } from "./audio-core.mjs";
+import { Segmenter, callIsOver, insertLine, keepHeld, makeResampler, splitLead } from "./audio-core.mjs";
 import { API_PATH, CLOUD_ORIGIN, checkServer, isBox, permissionFor, quotaLine } from "./server.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -39,6 +39,9 @@ let scripts = [];
 let editing = null;
 let call = null;
 let rig = null;
+// Что сейчас на экране в подсказке: чтобы фраза ИИ не выбивала ответ сценария из-под глаз.
+let shownPhrase = "";
+let shownForObjection = false;
 
 function show(view) {
   for (const v of VIEWS) $(v).hidden = v !== view;
@@ -335,6 +338,9 @@ function beginCall(made) {
   $("stages").textContent = "";
   $("objection").hidden = true;
   $("phrase").textContent = "Слушаю разговор…";
+  $("alt").hidden = true;
+  shownPhrase = "";
+  shownForObjection = false;
   $("live").classList.remove("idle");
   $("stop").disabled = false;
   call.timer = setInterval(tick, 1000);
@@ -351,6 +357,9 @@ function showIdle() {
   $("stages").textContent = "";
   $("lines").textContent = "";
   $("phrase").textContent = "Жду звонок. Начну сам, как только услышу клиента.";
+  $("alt").hidden = true;
+  shownPhrase = "";
+  shownForObjection = false;
 }
 
 /** Реплика ушла на распознавание. По одной на голос за раз: порядок внутри голоса не путается. */
@@ -420,8 +429,19 @@ async function askHint() {
   mine.hintBusy = true;
   try {
     const lines = mine.lines.slice(-60).map((l) => ({ who: l.who, text: l.text }));
-    const result = await api("POST", `/calls/${mine.id}/hint`, { lines });
-    if (call === mine && !mine.ending) renderHint(result);
+    const path = `/calls/${mine.id}/hint`;
+    const shown = () => call === mine && !mine.ending;
+    // Ответ сценария приходит сразу (без ИИ), фраза ИИ — следом: оператор не
+    // ждёт модель, чтобы увидеть, что сказать на возражение.
+    let full = false;
+    api("POST", path, { lines, fast: true })
+      .then((quick) => {
+        if (shown() && !full) renderHint(quick, false);
+      })
+      .catch(() => {});
+    const result = await api("POST", path, { lines });
+    full = true;
+    if (shown()) renderHint(result, true);
   } catch (error) {
     if (error.code === "call_limit") {
       alertText(explain(error));
@@ -436,9 +456,51 @@ async function askHint() {
   }
 }
 
-function renderHint(result) {
+/** Оператор сейчас говорит: фразу под рукой не меняем, он её читает. */
+const operatorTalks = () => Boolean(rig?.ears.find((ear) => ear.who === "operator")?.segmenter.seg);
+
+/** Первое предложение крупно, остальное мельче: во время разговора читается одна строка. */
+function setPhrase(text) {
+  const box = $("phrase");
+  const [lead, rest] = splitLead(text);
+  box.textContent = "";
+  const first = document.createElement("span");
+  first.className = "lead";
+  first.textContent = lead;
+  box.append(first);
+  if (rest) {
+    const more = document.createElement("span");
+    more.className = "more";
+    more.textContent = ` ${rest}`;
+    box.append(more);
+  }
+}
+
+/**
+ * `final` — ответ с фразой ИИ. Ответ сценария на возражение фраза ИИ не
+ * заменяет, а встаёт под ним вариантом: текст, который оператор уже читает,
+ * не прыгает. Без возражения фраза ИИ заменяет пример этапа, если оператор
+ * ещё не заговорил.
+ */
+function renderHint(result, final = true) {
   const hint = result.hint || {};
-  if (result.phrase) $("phrase").textContent = result.phrase;
+  const alt = $("alt");
+  const byModel = result.source === "model";
+  if (!final || !byModel) {
+    if (result.phrase && (!final || !shownPhrase)) {
+      setPhrase(result.phrase);
+      shownPhrase = result.phrase;
+      shownForObjection = Boolean(hint.objection);
+    }
+    if (!final) alt.hidden = true;
+  } else if (shownForObjection && shownPhrase && result.phrase !== shownPhrase) {
+    alt.textContent = `Или так: ${result.phrase}`;
+    alt.hidden = false;
+  } else if (!shownPhrase || !operatorTalks()) {
+    setPhrase(result.phrase);
+    shownPhrase = result.phrase;
+    alt.hidden = true;
+  }
   $("objection").hidden = !hint.objection;
   if (hint.objection) $("objection").textContent = `Возражение: ${hint.objection.name}`;
 

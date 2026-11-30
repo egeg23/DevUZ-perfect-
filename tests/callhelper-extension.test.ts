@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { CALLHELPER_API_BASE } from "@/content/callhelper-api";
 import { AUDIO_MAX_BYTES, AUDIO_MIN_BYTES, AUDIO_RATE } from "@/lib/callhelper/orgs";
 
-import { RATE, SHIFT, Segmenter, callIsOver, insertLine, keepHeld, makeResampler, toPcm16 } from "../extension/callhelper/audio-core.mjs";
+import { RATE, SHIFT, Segmenter, callIsOver, insertLine, keepHeld, makeResampler, splitLead, toPcm16 } from "../extension/callhelper/audio-core.mjs";
 import { API_PATH, CLOUD_ORIGIN, checkServer, isBox, isLocalHost, permissionFor, quotaLine } from "../extension/callhelper/server.mjs";
 import { ZIP_PATH, packExtension } from "../scripts/callhelper/pack-extension.mjs";
 
@@ -193,4 +193,23 @@ test("установка: из Chrome Web Store и архивом, магази�
   assert.match(page, /CALLHELPER_EXT_STORE \?/, "без адреса магазина — «скоро»");
   assert.match(page, /download/, "архив скачивается");
   for (const t of [JSON.stringify(CALLHELPER_EXT.ways), JSON.stringify(CALLHELPER_EXT.storeSteps)]) assert.doesNotMatch(t, /[—–]| - /);
+});
+
+test("подсказка: ответ сценария сразу, фраза ИИ следом и не выбивает его из-под глаз", () => {
+  const panel = readFileSync("extension/callhelper/panel.mjs", "utf8");
+  assert.match(panel, /\{ lines, fast: true \}/, "сначала быстрая подсказка без ИИ");
+  assert.match(panel, /Или так: /, "на возражение фраза ИИ встаёт вариантом под ответом сценария");
+  assert.match(panel, /operatorTalks\(\)/, "пока оператор говорит, фраза не меняется");
+  assert.ok(readFileSync("extension/callhelper/panel.html", "utf8").includes('id="alt"'));
+
+  assert.deepEqual(splitLead("Понимаю, вопрос цены важный. Точную сумму назовёт врач после осмотра. Когда вам удобно?"), [
+    "Понимаю, вопрос цены важный.",
+    "Точную сумму назовёт врач после осмотра. Когда вам удобно?",
+  ]);
+  assert.deepEqual(splitLead("Понимаю. Давайте посчитаем точно, это бесплатно?"), ["Понимаю. Давайте посчитаем точно, это бесплатно?", ""], "короткое начало не отрывается");
+  assert.deepEqual(splitLead("Когда вам удобно подойти?"), ["Когда вам удобно подойти?", ""]);
+
+  // Пауза конца реплики: меньше ждём — раньше подсказка, но не режем на вдохе.
+  const pause = new Segmenter().o.endMs;
+  assert.ok(pause >= 450 && pause <= 600, `пауза ${pause} мс`);
 });

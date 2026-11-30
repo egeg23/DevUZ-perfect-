@@ -19,7 +19,7 @@ import {
 import { nicheScript } from "@/lib/callhelper/modes";
 import { NICHE_GROUPS, NICHES, nicheByKey, nicheKnown } from "@/lib/callhelper/niches";
 import { EXAMPLE_SCRIPT, cleanScript, formFromScript, scriptFromForm, scriptProblems, type CallScript, type ScriptForm } from "@/lib/callhelper/script";
-import { cleanLines, type Suggestion } from "@/lib/callhelper/suggest";
+import { cleanLines, quickSuggest, type Suggestion } from "@/lib/callhelper/suggest";
 import { STAT_DAYS, dayStats, orgStats, trialOpen, type StatCall } from "@/lib/callhelper/stats";
 import { CALLHELPER_OVER_RUB, CALLHELPER_TARIFFS } from "@/lib/callhelper/tariffs";
 import { TRIAL, TRIAL_LIMITS } from "@/lib/callhelper/trial";
@@ -493,15 +493,20 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
     }
 
     if (route === "POST calls/:id/hint") {
-      if (!store.limit(`hint:${org.id}`, 60 * seatsOf(org))) return fail(429, "rate");
       let body: Record<string, unknown>;
       try {
         body = (await req.json()) as Record<string, unknown>;
       } catch {
         return fail(400, "bad_json");
       }
+      // `fast` — ответ сценария без модели: расширение показывает его сразу и
+      // следом спрашивает фразу модели. Свой счёт частоты, минуты не трогает.
+      const fast = body?.fast === true;
+      if (!store.limit(`${fast ? "hint-fast" : "hint"}:${org.id}`, 60 * seatsOf(org))) return fail(429, "rate");
+      const script = await scriptFor(store, org.id, call.scriptId);
+      if (fast) return ok(quickSuggest(script, cleanLines(body?.lines)));
       await store.tick(org.id, call.id, now);
-      return ok(await store.suggest(await scriptFor(store, org.id, call.scriptId), cleanLines(body?.lines)));
+      return ok(await store.suggest(script, cleanLines(body?.lines)));
     }
 
     if (route === "POST calls/:id/end") {

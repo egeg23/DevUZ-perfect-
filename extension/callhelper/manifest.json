@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "DevUz CallHelper",
   "short_name": "CallHelper",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "ИИ-суфлёр для звонков: слышит разговор во вкладке и подсказывает оператору, что сказать.",
   "minimum_chrome_version": "116",
   "permissions": ["sidePanel", "tabCapture", "activeTab", "storage"],
