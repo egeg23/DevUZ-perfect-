@@ -139,7 +139,7 @@ test("сервер решает сам: скидку за минуту даёт 
   assert.match(chat, /history\.length === 1 && !discount \? shouldMissPromise\(\) : 0/);
 
   const handoff = read("app/api/handoff/route.ts");
-  assert.match(handoff, /\(await checkClaim\(body\.claim\)\) \? \("minute" as const\)/);
+  assert.match(handoff, /\(await checkClaim\(body\.claim\)\)\s*\?\s*\("minute" as const\)/);
 
   // Бот разбирает окно раньше партнёрских кодов и передачи разговора.
   const bot = read("app/api/telegram/webhook/route.ts");

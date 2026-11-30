@@ -10,8 +10,8 @@ import {
 } from "@/lib/qualify/engine";
 import { clientIp, rateLimit } from "@/lib/qualify/limiter";
 import { pathFromClient, refFromClient } from "@/lib/qualify/origin";
-import { SITE_GRACE_MS, checkClaim, claimMinute } from "@/lib/qualify/minute";
-import { shouldMissPromise } from "@/lib/qualify/promise";
+import { SITE_GRACE_MS, checkClaim, checkPromise, claimMinute, promiseClaim } from "@/lib/qualify/minute";
+import { PROMISE_SECONDS, shouldMissPromise } from "@/lib/qualify/promise";
 import type { DiscountReason } from "@/lib/promise-terms";
 import type { ChatMessage } from "@/lib/qualify/types";
 
@@ -21,6 +21,12 @@ export const dynamic = "force-dynamic";
 function sse(event: unknown): string {
   return `data: ${JSON.stringify(event)}\n\n`;
 }
+
+/**
+ * Сообщений в чат сайта за сутки на всех. Каждое — вызов Opus; дальше чат
+ * отвечает `chat_disabled`, и сайт показывает форму, как без ключа.
+ */
+export const CHAT_DAY_CAP = 1500;
 
 function badRequest(message: string, status = 400) {
   return Response.json({ error: message }, { status });
@@ -42,12 +48,17 @@ export async function POST(request: Request) {
       { status: 429, headers: { "Retry-After": String(limit.retryAfter) } },
     );
   }
+  // Предел на всех: перебор адресов обходит лимит по адресу, но не этот.
+  if (!rateLimit("chat:all", { limit: CHAT_DAY_CAP, windowMs: 24 * 3600_000 }).ok) {
+    return Response.json({ error: "chat_disabled" }, { status: 503 });
+  }
 
   let body: {
     messages?: unknown;
     locale?: unknown;
     qualified?: unknown;
-    discount?: unknown;
+    /** Подпись «гарантия двадцати секунд не сработала» (`mp_…`), выданная сервером раньше. */
+    promise?: unknown;
     /** Окно первой минуты (`mn_…`), если таймер ещё идёт. */
     minute?: unknown;
     /** Закрепление скидки за первую минуту (`mc_…`), выданное раньше. */
@@ -70,11 +81,13 @@ export async function POST(request: Request) {
   const alreadyQualified = body.qualified === true;
   // Минута на скидку: закрепление, выданное раньше, или окно, принесённое
   // сейчас. Её проверяет сервер по подписи и времени — слову браузера здесь
-  // не верим, в отличие от флага двадцати секунд ниже.
+  // не верим. Скидку по гарантии двадцати секунд — тоже: только подпись
+  // `mp_…`, которую этот же сервер выдал, когда сам не уложился. Флаг
+  // `discount: true` из тела запроса больше ничего не значит.
   const heldClaim = await checkClaim(body.claim);
   const newClaim = heldClaim ? null : await claimMinute(body.minute, SITE_GRACE_MS);
   const discount: DiscountReason | null =
-    heldClaim || newClaim ? "minute" : body.discount === true ? "promise" : null;
+    heldClaim || newClaim ? "minute" : (await checkPromise(body.promise)) ? "promise" : null;
   // Код партнёра из адреса, который сайт запомнил: чужой ввод, той же
   // формы, что и код, иначе — нет кода.
   // Сначала кука перехода по ссылке (сервер, 30 дней, со временем), потом
@@ -110,12 +123,36 @@ export async function POST(request: Request) {
   // Задержка назначается только на первой реплике разговора: обещание
   // касается скорости ответа, а не каждого сообщения подряд.
   const hold = history.length === 1 && !discount ? shouldMissPromise() : 0;
+  // Первая реплика без скидки — сервер сам смотрит, уложился ли он.
+  const watchPromise = history.length === 1 && !discount;
 
   const encoder = new TextEncoder();
 
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
-      const push = (event: unknown) => controller.enqueue(encoder.encode(sse(event)));
+      let closed = false;
+      let answered = false;
+      const push = (event: unknown) => {
+        if (!closed) controller.enqueue(encoder.encode(sse(event)));
+      };
+      // Двадцать секунд прошли, а первого слова нет (держим сами или модель
+      // медленная) — гарантия не сработала, и это решает сервер: браузеру
+      // уходит подпись `mp_…`, её он предъявит в следующих репликах.
+      const promiseTimer = watchPromise
+        ? setTimeout(() => {
+            if (answered) return;
+            void promiseClaim()
+              .then((token) => {
+                if (token) push({ type: "discount", reason: "promise", claim: token });
+              })
+              .catch(() => undefined);
+          }, PROMISE_SECONDS * 1000)
+        : null;
+      const finish = () => {
+        if (promiseTimer) clearTimeout(promiseTimer);
+        closed = true;
+        controller.close();
+      };
 
       try {
         // Скидка закреплена этим сообщением — браузер узнаёт об этом первым
@@ -124,10 +161,8 @@ export async function POST(request: Request) {
 
         if (hold > 0) {
           // Поток открыт, но пуст: клиент в это время ведёт свой отсчёт от
-          // момента отправки и сам покажет, что гарантия не сработала.
-          // Держать таймер на клиенте, а не ждать сигнала отсюда, — значит
-          // честно мерить то, что видит человек: его двадцать секунд идут
-          // и при медленной сети, и при медленной модели.
+          // момента отправки и показывает, что гарантия не сработала, а
+          // закрепляет скидку подпись `mp_…` с таймера выше.
           await new Promise((resolve) => setTimeout(resolve, hold));
         }
 
@@ -137,9 +172,13 @@ export async function POST(request: Request) {
           source: "chat",
           origin: { entryPath: page, entryRef: came },
           alreadyQualified,
-          discount,
+          // Держали первую реплику сами — скидка по гарантии уже в этой заявке.
+          discount: discount ?? (hold > 0 ? "promise" : null),
           attribution: { code: ref, at: refAt },
-          onText: (value) => push({ type: "text", value }),
+          onText: (value) => {
+            if (value.trim()) answered = true;
+            push({ type: "text", value });
+          },
           onEvent: (event: TurnEvent) => {
             if (event.type === "qualified") {
               push({
@@ -156,7 +195,7 @@ export async function POST(request: Request) {
         });
 
         push({ type: "done", qualified: result.qualified });
-        controller.close();
+        finish();
       } catch (error) {
         // Модель без денег, без ключа или перегружена — это не поломка
         // сайта, и посетителю о ней знать нечего. Ему нужен запасной путь:
@@ -173,7 +212,7 @@ export async function POST(request: Request) {
           console.error("chat", error);
           push({ type: "error" });
         }
-        controller.close();
+        finish();
       }
     },
   });

@@ -35,6 +35,11 @@ export type BotCopy = {
    * у владельца и руководителя «📩 Обращением в бота», ответит человек.
    */
   later: string;
+  /**
+   * Сообщений слишком много подряд: модель не зовём, клиенту — одна
+   * короткая просьба подождать (lib/qualify/bot-flood.ts).
+   */
+  slowDown: string;
   /** Непонятная команда в личке. */
   unknown: string;
   /** Короткая публичная справка. */
@@ -94,6 +99,7 @@ const ru: BotCopy = {
   error:
     "Что-то пошло не так на нашей стороне. Напишите сообщение ещё раз — обычно со второго всё проходит.",
   later: "Спасибо, сообщение получили и передали менеджеру. Он ответит вам здесь, в этом чате.",
+  slowDown: "Сообщений пришло много подряд, мы их видим. Дайте нам немного времени: менеджер ответит здесь, в этом чате.",
   unknown: "Такой команды у меня нет. Просто напишите, что нужно сделать, — я на связи.",
   help: [
     "<b>DevUz Studio</b>",
@@ -146,6 +152,7 @@ const en: BotCopy = {
   ].join("\n"),
   error: "Something broke on our side. Send the message again — it usually goes through the second time.",
   later: "Thank you, we got your message and passed it to a manager. They will reply right here in this chat.",
+  slowDown: "We got a lot of messages in a row and we can see them. Please give us a little time: a manager will reply right here in this chat.",
   unknown: "I don't have that command. Just write what you need — I'm here.",
   help: [
     "<b>DevUz Studio</b>",
@@ -198,6 +205,7 @@ const uz: BotCopy = {
   ].join("\n"),
   error: "Bizning tomonda nimadir ishlamadi. Xabarni yana yuboring — odatda ikkinchi marta o‘tib ketadi.",
   later: "Rahmat, xabaringizni oldik va menejerga yetkazdik. U sizga shu yerda, shu chatda javob beradi.",
+  slowDown: "Ketma-ket ko‘p xabar keldi, biz ularni ko‘ryapmiz. Bizga biroz vaqt bering: menejer shu yerda, shu chatda javob beradi.",
   unknown: "Bunday buyruq yo‘q. Shunchaki nima kerakligini yozing — men shu yerdaman.",
   help: [
     "<b>DevUz Studio</b>",
@@ -242,6 +250,7 @@ const zh: BotCopy = {
   ].join("\n"),
   error: "我们这边出了点问题。请再发一次消息 — 通常第二次就能成功。",
   later: "谢谢，我们已收到您的消息并转交给经理。经理会在这个聊天里回复您。",
+  slowDown: "我们连续收到了很多消息，都已看到。请给我们一点时间：经理会在这个聊天里回复您。",
   unknown: "我没有这个命令。直接写下您的需求就好 — 我在。",
   help: ["<b>DevUz Studio</b>", "", "用普通消息描述您的需求 — 我会问一两个补充问题，然后连同申请编号一起转交客户经理。", "", "/ref — 合作伙伴计划：链接与余额", "/reset — 重新开始对话"].join("\n"),
   reset: "好的，重新开始。请说说需要做什么。",
@@ -288,6 +297,7 @@ const uk: BotCopy = {
   error:
     "Щось пішло не так на нашому боці. Надішліть повідомлення ще раз — зазвичай із другої спроби все проходить.",
   later: "Дякуємо, повідомлення отримали й передали менеджеру. Він відповість вам тут, у цьому чаті.",
+  slowDown: "Повідомлень прийшло багато поспіль, ми їх бачимо. Дайте нам трохи часу: менеджер відповість тут, у цьому чаті.",
   unknown: "Такої команди в мене немає. Просто напишіть, що потрібно зробити, — я на зв'язку.",
   help: [
     "<b>DevUz Studio</b>",
@@ -341,6 +351,7 @@ const pl: BotCopy = {
   error:
     "Coś poszło nie tak po naszej stronie. Wyślij wiadomość jeszcze raz — zwykle za drugim razem wszystko działa.",
   later: "Dziękujemy, wiadomość dotarła i przekazaliśmy ją menedżerowi. Odpowie tutaj, w tym czacie.",
+  slowDown: "Dostaliśmy dużo wiadomości pod rząd i je widzimy. Dajcie nam chwilę: menedżer odpowie tutaj, w tym czacie.",
   unknown: "Nie znam takiej komendy. Po prostu napisz, czego potrzebujesz — jestem tutaj.",
   help: [
     "<b>DevUz Studio</b>",
