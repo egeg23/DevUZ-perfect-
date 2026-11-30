@@ -14,6 +14,7 @@ import { PACK_LANGS } from "./app/lib/catalog-tr.mjs";
 import { HERO_SLOTS, heroStyle } from "./app/lib/hero.mjs";
 import { CERTS, CERT_DIR } from "./app/lib/certs.mjs";
 import { DISTRIBUTORS, CHAINS } from "./app/lib/distributors.mjs";
+import { SEO } from "./seo.mjs";
 
 /*
  * Макет корпоративного сайта CZECHFARM (фармацевтическая компания) по ТЗ
@@ -588,6 +589,10 @@ const TITLES = {
 const DESC = ["CZECHFARM улучшает здоровье и качество жизни людей через доступ к современным решениям. Партнёрам, аптекам, врачам и инвесторам.", "CZECHFARM zamonaviy yechimlar orqali odamlarning salomatligi va hayot sifatini yaxshilaydi. Hamkorlar, dorixonalar, shifokorlar va investorlar uchun.", "CZECHFARM improves people’s health and quality of life through access to modern solutions. For partners, pharmacies, doctors and investors."];
 
 if (PROD) { for (const v of Object.values(TITLES)) v.push(tr(v[2])); DESC.push(tr(DESC[2])); }
+/* Боевой сайт: заголовок и описание каждой страницы под её запрос (seo.mjs). */
+const DESCS = {};
+if (PROD) for (const [p, v] of Object.entries(SEO)) { TITLES[p] = v.t; DESCS[p] = v.d; }
+const descOf = (p, i) => DESCS[p]?.[i] ?? DESC[i];
 
 /* ── Данные для скрипта ────────────────────────────────────────────── */
 function K(l, p) {
@@ -645,7 +650,7 @@ function K(l, p) {
 }
 
 function ld(l, p) {
-  const org = { "@type": "Organization", name: "CZECHFARM", slogan: "Health. Trust. Value.", description: DESC[LANGS.indexOf(l)] };
+  const org = { "@type": "Organization", name: "CZECHFARM", slogan: "Health. Trust. Value.", description: descOf(p, LANGS.indexOf(l)) };
   return JSON.stringify({ "@context": "https://schema.org", "@graph": [org, { "@type": "WebPage", name: TITLES[p][LANGS.indexOf(l)], inLanguage: l }] }).replace(/</g, "\\u003c");
 }
 
@@ -659,11 +664,11 @@ function page(l, p) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${TITLES[p][LANGS.indexOf(l)]}</title>
-<meta name="description" content="${DESC[LANGS.indexOf(l)]}">
+<meta name="description" content="${descOf(p, LANGS.indexOf(l))}">
 <meta name="robots" content="${PROD ? "index, follow" : "noindex, nofollow, noarchive"}">${PROD ? `\n<link rel="canonical" href="__SITE_URL__${href(l, p)}">\n<meta property="og:url" content="__SITE_URL__${href(l, p)}">` : ""}
 <meta name="theme-color" content="${isHome ? "#071a18" : "#f5f3ee"}">
 <meta property="og:title" content="${TITLES[p][LANGS.indexOf(l)]}">
-<meta property="og:description" content="${DESC[LANGS.indexOf(l)]}">
+<meta property="og:description" content="${descOf(p, LANGS.indexOf(l))}">
 <meta property="og:type" content="website">
 <link rel="icon" type="image/svg+xml" href="${IMG}/icon.svg">
 <link rel="apple-touch-icon" href="${IMG}/apple-180.png">
@@ -790,7 +795,7 @@ function panelData(l) {
     ui: Object.fromEntries(Object.entries(PANEL_UI).map(([k, v]) => [k, v[i]])),
     names: NAMES[l],
     site: href(l),
-    pages: PAGES.map((p) => ({ k: p || "home", n: p ? navName(p, l) : T(l)("Главная", "Bosh sahifa", "Home"), t: TITLES[p][i], d: DESC[i], href: href(l, p) })),
+    pages: PAGES.map((p) => ({ k: p || "home", n: p ? navName(p, l) : T(l)("Главная", "Bosh sahifa", "Home"), t: TITLES[p][i], d: descOf(p, i), href: href(l, p) })),
     fields: PRODUCT_FIELDS.map((f) => ({ id: f.id, t: f[l] })),
   };
 }

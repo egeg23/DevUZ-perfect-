@@ -1374,3 +1374,27 @@ test("czechfarm: три статьи новостей готовы к публи
     }
   }
 });
+
+test("заголовки и описания страниц боевого сайта под запросы (seo.mjs), макет прежний", async () => {
+  const { SEO } = await import(new URL("seo.mjs", ROOT).href);
+  const langs = ["ru", "uz", "en", "ar"];
+  const seen = new Set<string>();
+  for (const [p, v] of Object.entries(SEO) as [string, { t: string[]; d: string[] }][]) {
+    assert.equal(v.t.length, 4); assert.equal(v.d.length, 4);
+    langs.forEach((l, i) => {
+      const all = v.t[i] + " " + v.d[i];
+      assert.ok(v.t[i].length <= 70, `${p} ${l}: заголовок длиннее 70`);
+      assert.ok(v.d[i].length <= 165, `${p} ${l}: описание длиннее 165`);
+      assert.ok(!/[—–"<>]| - /.test(all), `${p} ${l}: тире или разметка`);
+      if (l !== "ru") assert.ok(!/[А-Яа-яЁё]/.test(all), `${p} ${l}: кириллица`);
+      assert.ok(!seen.has(v.d[i]), `${p} ${l}: описание повторяется`); seen.add(v.d[i]);
+      const html = readFileSync(join(SITE, ...(l === "ru" ? [] : [l]), ...(p ? [p] : []), "index.html"), "utf8");
+      assert.ok(html.includes(`<title>${v.t[i]}</title>`), `${p} ${l}: заголовок не на странице`);
+      assert.ok(html.includes(`<meta name="description" content="${v.d[i]}">`), `${p} ${l}: описание не на странице`);
+    });
+  }
+  assert.match(SEO[""].t[0], /^Фармацевтическая компания/);
+  assert.match(SEO.partners.t[2], /^Pharmaceutical distributor in Uzbekistan/);
+  const bundle = readFileSync(new URL("../content/proto-bundles/chechfarm.json", import.meta.url), "utf8");
+  assert.ok(!bundle.includes("Фармацевтическая компания в Узбекистане · CZECHFARM"), "макет получил боевой заголовок");
+});
