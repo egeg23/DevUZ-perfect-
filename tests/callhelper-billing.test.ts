@@ -139,38 +139,38 @@ test("API оплаты: выключена — pay_off; включена — с�
   assert.equal((await on.ask("GET", "billing/abc")).status, 404);
 });
 
-test("пробный: итог показывается только у первого звонка, у платного — у всех", async () => {
+test("пробный: итог показывается у первых пяти звонков, у платного — у всех", async () => {
   const lines = [{ who: "client", text: "это дорого" }];
   for (const plan of ["trial", "start"] as const) {
     const w = world(plan === "start" ? { plan, operators: 1, paidUntil: "2027-01-01T00:00:00Z" } : {});
     const ends = [];
-    for (let i = 0; i < 2; i += 1) {
+    for (let i = 0; i < 6; i += 1) {
       const at = new Date(NOW.getTime() + i * 600_000);
       await w.ask("POST", "calls", {}, at);
       ends.push((await w.ask("POST", `calls/${w.calls[i].id}/end`, { lines }, new Date(at.getTime() + 60_000))).body as { call: { summary: unknown; summary_locked?: boolean } });
     }
-    assert.ok(ends[0].call.summary, `${plan}: первый звонок с итогом`);
+    for (let i = 0; i < 5; i += 1) assert.ok(ends[i].call.summary, `${plan}: звонок ${i + 1} с итогом`);
     if (plan === "trial") {
-      assert.equal(ends[1].call.summary, null);
-      assert.equal(ends[1].call.summary_locked, true);
+      assert.equal(ends[5].call.summary, null, "шестой — под замком");
+      assert.equal(ends[5].call.summary_locked, true);
       const list = (await w.ask("GET", "calls")).body as { calls: { id: string; summary: unknown; summary_locked?: boolean }[] };
-      assert.equal(list.calls.filter((c) => c.summary).length, 1);
-      assert.equal(list.calls.find((c) => c.id === w.calls[0].id)?.summary !== null, true);
-      assert.equal(w.calls[1].summary !== null, true, "итог хранится: откроется после оплаты");
+      assert.equal(list.calls.filter((c) => c.summary).length, 5);
+      assert.equal(list.calls.find((c) => c.id === w.calls[5].id)?.summary_locked, true);
+      assert.equal(w.calls[5].summary !== null, true, "итог хранится: откроется после оплаты");
     } else {
-      assert.ok(ends[1].call.summary, "у платного итог у каждого звонка");
-      assert.equal(ends[1].call.summary_locked, undefined);
+      assert.ok(ends[5].call.summary, "у платного итог у каждого звонка");
+      assert.equal(ends[5].call.summary_locked, undefined);
     }
   }
-  assert.match(read("components/callhelper/cabinet.tsx"), /summary_locked/);
-  assert.ok(CALLHELPER_CABINET.calls.locked.includes("платном тарифе"));
+  assert.match(read("components/callhelper/cabinet-parts.tsx"), /summary_locked/);
+  assert.ok(CALLHELPER_CABINET.calls.locked.includes("первых пяти"));
 });
 
 test("оферта: правило итога на пробном, порядок оплаты — только с включённой оплатой и новой редакцией", () => {
   const all = CALLHELPER_OFFER.sections.flatMap((s) => s.items).join("\n");
-  assert.match(all, /итог звонка показывается только у первого звонка/);
+  assert.match(all, /итог звонка и его разбор в кабинете показываются у первых 5 звонков/);
   if (CALLHELPER_PAY_ON) {
-    assert.notEqual(CALLHELPER_OFFER_DATE, "28.11.2026", "включили оплату — новая дата редакции оферты");
+    assert.notEqual(CALLHELPER_OFFER_DATE, "29.11.2026", "включили оплату — новая дата редакции оферты");
     assert.match(all, /Platega/);
   } else {
     assert.doesNotMatch(all, /Platega/);

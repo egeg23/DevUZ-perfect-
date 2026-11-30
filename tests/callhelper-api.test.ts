@@ -23,7 +23,7 @@ function world(over: Partial<Org> = {}) {
   const org: Org = { id: "org-1", name: "Тест", plan: "trial", operators: 1, trialStartedAt: null, paidUntil: null, active: true, ...over };
   const scripts: StoredScript[] = [];
   const calls: StoredCall[] = [];
-  const state = { used: 0, ticks: 0, limited: false, trialStarted: false };
+  const state = { used: 0, ticks: 0, limited: false, trialStarted: false, session: "", password: "" };
   let n = 0;
   const store: ApiStore = {
     orgByKeyHash: async (hash) => (hash === keyHash(KEY) ? org : null),
@@ -73,19 +73,34 @@ function world(over: Partial<Org> = {}) {
     recognize: async () => ({ text: "а сколько это стоит" }),
     suggest: async (script, lines) => ({ hint: {} as never, phrase: `этапов ${script.stages.length}, реплик ${lines.length}`, source: "code" }),
     limit: () => !state.limited,
+    account: {
+      orgBySession: async (hash) => (hash === state.session ? org : null),
+      get: async () => ({ login: org.login ?? null, company: org.name, inn: null, phone: null, ownerName: null, keyHint: "abcd" }),
+      checkPassword: async (_o, password) => password === state.password,
+      setCredentials: async (_o, change) => {
+        if (change.login === "taken@example.ru") return "taken";
+        if (change.login) org.login = change.login;
+        if (change.password) state.password = change.password;
+        return "ok";
+      },
+      rotateKey: async () => "chk_" + "N".repeat(40),
+      payments: async () => [],
+      statCalls: async () => calls.map((c) => ({ startedAt: c.startedAt, operator: c.operator, seconds: c.seconds, summary: c.summary })),
+    },
     billing: {
       on: true,
       invoice: async () => ({ id: PAY, url: "https://pay.example/x", amountRub: 4900 }),
       payment: async (_o, id) => (id === PAY ? { id, status: "pending", amountRub: 4900, paidUntil: null } : null),
     },
   };
-  const ask = (method: string, path: string, body?: unknown, opts: { key?: string | null; now?: Date; bytes?: Uint8Array } = {}) => {
+  const ask = (method: string, path: string, body?: unknown, opts: { key?: string | null; session?: string; now?: Date; bytes?: Uint8Array } = {}) => {
     const [p, q = ""] = path.split("?");
     const req: ApiRequest = {
       method,
       path: p.split("/").filter(Boolean),
       query: new URLSearchParams(q),
-      auth: opts.key === null ? null : `Bearer ${opts.key ?? KEY}`,
+      auth: opts.key === null || opts.session ? null : `Bearer ${opts.key ?? KEY}`,
+      session: opts.session ?? null,
       json: async () => body ?? {},
       bytes: async () => opts.bytes ?? new Uint8Array(32_000),
     };

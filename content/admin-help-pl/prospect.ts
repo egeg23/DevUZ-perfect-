@@ -193,6 +193,15 @@ export const prospectSections: Record<string, HelpEntry> = {
         ],
       },
       {
+        id: "cabinets",
+        title: "Panele klientów",
+        body: [
+          "Każde call center ma panel na stronie: statystyki rozmów, błędy operatorów, minuty, płatności, scenariusze i klucz. Logowanie e-mailem i hasłem kierownika. Klient, który kupił taryfę na stronie usługi, dostaje panel sam, od razu po płatności. Komu klucz wydałeś ty lub bot, najpierw loguje się kluczem i sam ustawia e-mail i hasło. Potem klucz otwiera tylko rozszerzenie i API, a statystyki i pieniądze widzi tylko kierownik.",
+          "W tabeli «Call center i klucze» pod nazwą widać «Panel»: e-mail logowania albo «panel bez hasła». Klient zapomniał hasła i napisał do nas: kliknij «Zresetuj hasło», nowe hasło pokaże się raz nad tabelą, klient zostanie wylogowany i zmieni hasło w ustawieniach panelu. Samego hasła nie przechowujemy, tylko odcisk, więc starego nie da się podejrzeć.",
+          "Na okresie próbnym panel pokazuje pełną analizę pierwszych pięciu rozmów: jakość, błędy, kto się zapisał, a kto odpadł, porady dla operatorów. Rozmowy po piątej liczą się w liczbach i minutach, ale ich analiza jest zablokowana, a nad statystyką widać, ile rozmów czeka na analizę i co otworzy subskrypcja, z przyciskiem do płatności. Klient widzi, że analiza działa, i rozumie, za co płaci.",
+        ],
+      },
+      {
         id: "signup",
         title: "Rejestracja call center",
         body: [

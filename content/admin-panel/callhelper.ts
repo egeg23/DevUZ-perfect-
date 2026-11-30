@@ -250,6 +250,19 @@ export const callhelperDict = defineDict({
     pl: (name: string = "") => `Klucz dla «${name}». Skopiuj teraz: drugi raz się nie pokaże.`,
   },
   orgCopy: { ru: "Скопировать", uz: "Nusxa olish", pl: "Kopiuj" },
+  orgLogin: { ru: "Кабинет", uz: "Kabinet", pl: "Panel" },
+  orgNoLogin: { ru: "кабинет без пароля", uz: "kabinet parolsiz", pl: "panel bez hasła" },
+  orgResetPass: { ru: "Сбросить пароль", uz: "Parolni tiklash", pl: "Zresetuj hasło" },
+  orgResetSure: {
+    ru: "Старый пароль перестанет работать, клиента выкинет из кабинета. Сбросить?",
+    uz: "Eski parol ishlamay qoladi, mijoz kabinetdan chiqariladi. Tiklaymizmi?",
+    pl: "Stare hasło przestanie działać, klient zostanie wylogowany. Zresetować?",
+  },
+  orgPassOnce: {
+    ru: (name: string = "") => `Новый пароль для «${name}». Передайте клиенту и попросите сменить его в «Настройках» кабинета: второй раз он не покажется.`,
+    uz: (name: string = "") => `«${name}» uchun yangi parol. Mijozga bering va kabinet sozlamalarida almashtirishni so‘rang: ikkinchi marta ko‘rsatilmaydi.`,
+    pl: (name: string = "") => `Nowe hasło dla «${name}». Przekaż klientowi i poproś o zmianę w ustawieniach panelu: drugi raz się nie pokaże.`,
+  },
   orgCopied: { ru: "Скопировано", uz: "Nusxa olindi", pl: "Skopiowano" },
   orgPlanName: {
     ru: (plan: string = "trial") => ({ trial: "Пробный", start: "Старт", work: "Рабочий" } as Record<string, string>)[plan] ?? String(plan),

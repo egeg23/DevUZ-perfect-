@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
+import { CallHelperBuy } from "@/components/callhelper/buy";
 import { CallHelperSignup } from "@/components/callhelper/signup";
 import { Container } from "@/components/ui/container";
 import { CALLHELPER_ANCHOR, CALLHELPER_COPY as C } from "@/content/callhelper";
@@ -9,6 +10,7 @@ import { CALLHELPER_API_PATH } from "@/content/callhelper-api";
 import { CALLHELPER_EXT_PATH } from "@/content/callhelper-extension";
 import { CALLHELPER_CABINET_PATH, CALLHELPER_OFFER_PATH, CALLHELPER_PAGE as P, CALLHELPER_PAGE_PATH } from "@/content/callhelper-page";
 import { CALLHELPER_PRIVACY_PATH } from "@/content/callhelper-privacy";
+import { CALLHELPER_PAY_ON, PAY_MONTHS } from "@/lib/callhelper/billing";
 import { NICHE_GROUPS, NICHES } from "@/lib/callhelper/niches";
 import { signupOpen } from "@/lib/callhelper/signup-store";
 import { CALLHELPER_OVER_RUB, CALLHELPER_TARIFFS, CALLHELPER_TRIAL, launchText } from "@/lib/callhelper/tariffs";
@@ -160,6 +162,19 @@ export default async function CallHelperProductPage({ params }: { params: Promis
           <p className="mt-4 text-[0.9rem] text-white/60">
             Сверх пакета {CALLHELPER_OVER_RUB}&nbsp;₽ за минуту. Подключение тарифов с {launchText()}.
           </p>
+        </section>
+
+        <section id="buy" className="scroll-mt-28">
+          <h2 className={h2}>{P.buy.title}</h2>
+          {CALLHELPER_PAY_ON ? <p className="mb-6 mt-4 max-w-2xl text-[1rem] leading-relaxed text-white/80">{P.buy.lead}</p> : <div className="mt-4" />}
+          <CallHelperBuy
+            on={CALLHELPER_PAY_ON}
+            tariffs={CALLHELPER_TARIFFS.map((t) => ({ key: t.key, name: t.name, rub: t.rub, minutes: t.minutes }))}
+            months={PAY_MONTHS}
+            offerHref={`/ru/${CALLHELPER_OFFER_PATH}`}
+            privacyHref={`/ru/${CALLHELPER_PRIVACY_PATH}`}
+            cabinetHref={`/ru/${CALLHELPER_CABINET_PATH}`}
+          />
         </section>
 
         <section>

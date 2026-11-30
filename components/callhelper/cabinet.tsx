@@ -3,138 +3,160 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
+import {
+  ApiError,
+  cabinetApi,
+  card,
+  cta,
+  errorKey,
+  field,
+  ghost,
+  h2,
+  label,
+  returnFromUrl,
+  type Account,
+  type Billing,
+  type Call,
+  type ErrorKey,
+  type Me,
+  type Payment,
+  type Script,
+  type StatsReply,
+} from "@/components/callhelper/cabinet-kit";
+import { UPGRADE_EVENT } from "@/components/callhelper/cabinet-locked";
+import { CabinetOverview } from "@/components/callhelper/cabinet-overview";
+import { CabinetBilling, CabinetCalls, CabinetScripts } from "@/components/callhelper/cabinet-parts";
+import { CabinetTeam } from "@/components/callhelper/cabinet-team";
 import { CALLHELPER_CABINET as T } from "@/content/callhelper-page";
 import { company } from "@/content/company";
 
 /**
- * Кабинет колл-центра DevUz CallHelper: вход по ключу, остаток минут,
- * сценарии и итоги звонков. Ходит в тот же API v1, что расширение
- * (lib/callhelper/api.ts); своих прав у страницы нет. Ключ лежит в памяти
- * вкладки (sessionStorage) и пропадает, когда её закрыли.
+ * Личный кабинет колл-центра DevUz CallHelper (владелец, 29.11.2026: «вся
+ * статистика по звонкам для руководителя, главные ошибки по сотрудникам и
+ * тд. Баланс, оставшиеся минуты, ну короче, максимал но красиво и понятно»).
+ *
+ * Вход — почтой и паролем руководителя, пока их нет — ключом колл-центра
+ * (/api/callhelper/login). Дальше ходит в тот же API v1 с кукой сессии:
+ * ключ в памяти браузера не лежит.
+ * Вкладки: обзор, сотрудники, звонки, сценарии, оплата, настройки.
  */
 
-const API = "/api/callhelper/v1";
-const STORE = "ch-cabinet-key";
-
-type Form = { product: string; goal: string; stages: string; objections: string; must: string; banned: string; mode?: string; niche?: string; company?: string };
+type Tab = keyof typeof T.tabs;
 type Niche = { key: string; name: string; group: string; why: string };
-type Mode = keyof typeof T.scripts.modes;
-type Script = { id: string; name: string; form: Form };
-type Summary = { seconds: number; stages: { name: string; done: boolean }[]; stagesDone: number; objections: string[]; banned: string[]; recordNotice: boolean };
-type Call = { id: string; operator: string | null; started_at: string; ended_at: string | null; seconds: number | null; summary: Summary | null; summary_locked?: boolean };
-type Billing = { on: boolean; plan: string; operators: number; paid_until: string | null; tariffs: { key: string; name: string; rub: number; minutes: number }[]; months: number[]; over_rub: number };
 type PayState = { id: string; status: keyof typeof T.pay.status };
-type Me = {
-  org: { name: string; plan: keyof typeof T.access.plan; operators: number };
-  access: { ok: true; minutes_left: number | null; hours_left: number | null } | { ok: false; reason: string };
-  used_minutes: number;
-  limits: { scripts: number };
-};
-type ErrorKey = keyof typeof T.errors;
 
-const EMPTY: Form = { product: "", goal: "", stages: "", objections: "", must: "", banned: "", mode: "auto", niche: "", company: "" };
-const FIELDS = ["product", "goal", "stages", "objections", "must", "banned"] as const;
-const field = "w-full rounded-xl border border-line bg-ink/60 px-4 py-3 text-[0.95rem] text-white placeholder:text-white/40 focus:border-green/60 focus:outline-none";
-const card = "rounded-2xl border border-line bg-surface/60 p-5";
-const h2 = "font-display text-[1.35rem] font-bold text-white";
-const ghost = "rounded-full border border-white/20 px-4 py-2 text-[0.86rem] font-semibold text-white hover:border-white/50 disabled:opacity-50";
-const cta = "box-cta rounded-full px-5 py-2.5 text-[0.9rem] font-semibold text-ink disabled:opacity-60";
-
-const errorKey = (code: string | undefined): ErrorKey => (code && code in T.errors ? (code as ErrorKey) : "failed");
-const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
-const rubs = (n: number) => `${n.toLocaleString("ru-RU")} ₽`;
-const day = (iso: string) => new Date(iso).toLocaleDateString("ru-RU", { timeZone: "Europe/Moscow" });
-/** Номер счёта из адреса возврата Platega: `?pay=<uuid>`. */
-const payFromUrl = () => {
-  try {
-    const id = new URLSearchParams(window.location.search).get("pay") ?? "";
-    return /^[0-9a-f-]{36}$/i.test(id) ? id : "";
-  } catch {
-    return "";
-  }
-};
-const when = (iso: string) => new Date(iso).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-
-export function CallHelperCabinet({ productHref }: { productHref: string }) {
-  const [key, setKey] = useState("");
+export function CallHelperCabinet({ productHref, extensionHref }: { productHref: string; extensionHref: string }) {
   const [me, setMe] = useState<Me | null>(null);
+  const [checked, setChecked] = useState(false);
+  const [tab, setTab] = useState<Tab>("overview");
+  const [days, setDays] = useState(30);
+  const [stats, setStats] = useState<StatsReply | null>(null);
   const [scripts, setScripts] = useState<Script[]>([]);
-  const [niches, setNiches] = useState<{ groups: Record<string, string>; templates: Niche[] }>({ groups: {}, templates: [] });
   const [calls, setCalls] = useState<Call[]>([]);
-  const [error, setError] = useState<ErrorKey | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [edit, setEdit] = useState<{ id: string | null; name: string; form: Form } | null>(null);
+  const [niches, setNiches] = useState<{ groups: Record<string, string>; templates: Niche[] }>({ groups: {}, templates: [] });
   const [billing, setBilling] = useState<Billing | null>(null);
-  const [pick, setPick] = useState<{ plan: string; operators: number; months: number } | null>(null);
+  const [payments, setPayments] = useState<Payment[]>([]);
+  const [account, setAccount] = useState<Account | null>(null);
   const [pay, setPay] = useState<PayState | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
-  const api = useCallback(async (k: string, method: string, path: string, body?: unknown) => {
-    const response = await fetch(API + path, {
-      method,
-      headers: { Authorization: `Bearer ${k}`, ...(body ? { "Content-Type": "application/json" } : {}) },
-      body: body ? JSON.stringify(body) : undefined,
-    });
-    const json = (await response.json().catch(() => ({}))) as Record<string, unknown>;
-    if (!response.ok) throw new Error(String(json.error ?? "failed"));
-    return json;
+  useEffect(() => {
+    const go = () => {
+      setTab("billing");
+      window.scrollTo({ top: 0 });
+    };
+    window.addEventListener(UPGRADE_EVENT, go);
+    return () => window.removeEventListener(UPGRADE_EVENT, go);
+  }, []);
+  const [busy, setBusy] = useState(false);
+
+  const signedOut = useCallback(() => {
+    setMe(null);
+    setStats(null);
+    setChecked(true);
   }, []);
 
-  const load = useCallback(
-    async (k: string) => {
-      setBusy(true);
-      setError(null);
-      try {
-        const [m, s, c] = await Promise.all([api(k, "GET", "/me"), api(k, "GET", "/scripts"), api(k, "GET", "/calls?limit=100")]);
-        api(k, "GET", "/templates").then(
-          (n) => setNiches({ groups: (n.groups as Record<string, string>) ?? {}, templates: (n.templates as Niche[]) ?? [] }),
-          () => undefined,
-        );
-        setMe(m as unknown as Me);
-        setScripts((s.scripts as Script[]) ?? []);
-        setCalls((c.calls as Call[]) ?? []);
-        setKey(k);
-        // Оплата — отдельно: её отказ не мешает работать со сценариями.
-        api(k, "GET", "/billing")
-          .then((b) => setBilling(b as unknown as Billing))
-          .catch(() => setBilling(null));
-        try {
-          sessionStorage.setItem(STORE, k);
-        } catch {
-          /* вкладка без памяти: кабинет работает до перезагрузки */
-        }
-      } catch (e) {
-        setMe(null);
-        setError(errorKey((e as Error).message));
-      } finally {
-        setBusy(false);
-      }
-    },
-    [api],
-  );
-
-  useEffect(() => {
-    let saved = "";
+  const loadAll = useCallback(async () => {
     try {
-      saved = sessionStorage.getItem(STORE) ?? "";
-    } catch {
-      saved = "";
+      const m = (await cabinetApi("GET", "/me")) as unknown as Me;
+      setMe(m);
+      const [s, c, a] = await Promise.all([cabinetApi("GET", "/scripts"), cabinetApi("GET", "/calls?limit=100"), cabinetApi("GET", "/account").catch(() => null)]);
+      setScripts((s.scripts as Script[]) ?? []);
+      setCalls((c.calls as Call[]) ?? []);
+      setAccount((a?.account as Account) ?? null);
+      // Второстепенное — отдельно: отказ не мешает остальному.
+      cabinetApi("GET", "/templates").then((n) => setNiches({ groups: (n.groups as Record<string, string>) ?? {}, templates: (n.templates as Niche[]) ?? [] }), () => undefined);
+      cabinetApi("GET", "/billing").then((b) => setBilling(b as unknown as Billing), () => setBilling(null));
+      cabinetApi("GET", "/payments").then((p) => setPayments((p.payments as Payment[]) ?? []), () => setPayments([]));
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) signedOut();
+    } finally {
+      setChecked(true);
     }
-    if (saved) void load(saved);
-  }, [load]);
+  }, [signedOut]);
 
-  // Вернулись с оплаты: спрашиваем счёт, пока банк не ответил (до 3 минут).
+  const loadStats = useCallback(async (d: number) => {
+    try {
+      setStats((await cabinetApi("GET", `/stats?days=${d}`)) as unknown as StatsReply);
+    } catch {
+      setStats(null);
+    }
+  }, []);
+
+  // Открыли кабинет: вернулись с покупки без кабинета, иначе — есть ли сессия.
   useEffect(() => {
-    const id = payFromUrl();
-    if (!key || !id) return;
+    const buy = returnFromUrl("buy");
+    if (!buy) {
+      void loadAll();
+      return;
+    }
     let stop = false;
     let tries = 0;
     const ask = async () => {
       try {
-        const r = (await api(key, "GET", `/billing/${id}`)) as { payment?: { status: PayState["status"] } };
+        const r = (await cabinetApi("GET", `/api/callhelper/buy/${buy}`)) as { payment?: { status: string; signed_in: boolean } };
+        if (stop) return;
+        const status = r.payment?.status ?? "pending";
+        if (status === "paid") {
+          setNotice(r.payment?.signed_in ? `${T.bought.paid} ${T.bought.firstKey}` : T.bought.paidLogin);
+          void loadAll();
+          return;
+        }
+        if (status === "failed") {
+          setNotice(T.bought.failed);
+          void loadAll();
+          return;
+        }
+        setNotice(T.bought.pending);
+        if (++tries < 36) setTimeout(ask, 5000);
+      } catch {
+        if (!stop) void loadAll();
+      }
+    };
+    void ask();
+    return () => {
+      stop = true;
+    };
+  }, [loadAll]);
+
+  useEffect(() => {
+    if (me) void loadStats(days);
+  }, [me, days, loadStats]);
+
+  // Вернулись с оплаты из кабинета: спрашиваем счёт, пока банк не ответил (до 3 минут).
+  useEffect(() => {
+    const id = returnFromUrl("pay");
+    if (!me || !id) return;
+    let stop = false;
+    let tries = 0;
+    const ask = async () => {
+      try {
+        const r = (await cabinetApi("GET", `/billing/${id}`)) as { payment?: { status: PayState["status"] } };
         const status = r.payment?.status ?? "pending";
         if (stop) return;
         setPay({ id, status });
-        if (status === "paid") void load(key);
+        setTab("billing");
+        if (status === "paid") void loadAll();
         if (status === "pending" && ++tries < 36) setTimeout(ask, 5000);
       } catch {
         if (!stop) setPay(null);
@@ -144,69 +166,146 @@ export function CallHelperCabinet({ productHref }: { productHref: string }) {
     return () => {
       stop = true;
     };
-  }, [key, api, load]);
+    // Только при первом входе: me меняется после каждой загрузки.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [!!me]);
 
-  function exit() {
-    try {
-      sessionStorage.removeItem(STORE);
-    } catch {
-      /* нечего чистить */
-    }
-    setKey("");
-    setMe(null);
-    setScripts([]);
-    setCalls([]);
-    setEdit(null);
-    setBilling(null);
-    setPay(null);
-  }
-
-  async function act(run: () => Promise<unknown>) {
-    setBusy(true);
-    setError(null);
-    try {
-      await run();
-      await load(key);
-      setEdit(null);
-    } catch (e) {
-      setError(errorKey((e as Error).message));
-      setBusy(false);
-    }
+  async function exit() {
+    await cabinetApi("DELETE", "/api/callhelper/login").catch(() => undefined);
+    signedOut();
   }
 
   async function startPay(choice: { plan: string; operators: number; months: number }) {
     setBusy(true);
-    setError(null);
     try {
-      const r = (await api(key, "POST", "/billing", choice)) as { payment?: { url?: string } };
+      const r = (await cabinetApi("POST", "/billing", choice)) as { payment?: { url?: string } };
       const url = r.payment?.url ?? "";
       if (!/^https:\/\//.test(url)) throw new Error("pay_failed");
       window.location.assign(url);
     } catch (e) {
-      setError(errorKey((e as Error).message));
+      setNotice(T.errors[errorKey((e as Error).message)]);
       setBusy(false);
     }
   }
 
-  if (!me) {
-    return (
+  if (!checked) return <p className="text-white/60">…</p>;
+  if (!me) return <LoginForm productHref={productHref} notice={notice} onDone={loadAll} />;
+
+  const locked = me.via === "key" && !me.login;
+
+  return (
+    <div className="grid min-w-0 gap-6 [&>*]:min-w-0">
+      <header className={`${card} flex flex-wrap items-center justify-between gap-4`}>
+        <div className="flex items-center gap-4">
+          <span className="grid h-12 w-12 place-items-center rounded-2xl bg-green/15 font-display text-[1.3rem] font-extrabold text-green">{me.org.name.slice(0, 1).toUpperCase()}</span>
+          <div>
+            <h2 className={h2}>{me.org.name}</h2>
+            <p className="text-[0.88rem] text-white/60">
+              «{T.access.plan[me.org.plan] ?? me.org.plan}» · {me.login ?? T.key}
+            </p>
+          </div>
+        </div>
+        <button type="button" onClick={() => void exit()} className={ghost}>
+          {T.exit}
+        </button>
+      </header>
+
+      {notice ? (
+        <p role="status" className="rounded-2xl border border-green/40 bg-green/10 p-4 text-[0.95rem] text-white">
+          {notice}
+        </p>
+      ) : null}
+
+      {locked ? <SetPassword onDone={loadAll} /> : null}
+
+      <nav className="-mx-1 flex gap-1 overflow-x-auto pb-1" aria-label={T.title}>
+        {(Object.keys(T.tabs) as Tab[]).map((t) => (
+          <button
+            key={t}
+            type="button"
+            onClick={() => setTab(t)}
+            aria-current={tab === t ? "page" : undefined}
+            className={`shrink-0 rounded-full px-4 py-2 text-[0.9rem] font-semibold ${tab === t ? "bg-green text-ink" : "border border-line text-white/75 hover:text-white"}`}
+          >
+            {T.tabs[t]}
+          </button>
+        ))}
+      </nav>
+
+      {tab === "overview" ? stats ? <CabinetOverview data={stats} days={days} setDays={setDays} /> : <p className="text-white/60">…</p> : null}
+      {tab === "team" ? stats ? <CabinetTeam data={stats} /> : <p className="text-white/60">…</p> : null}
+      {tab === "calls" ? <CabinetCalls calls={calls} /> : null}
+      {tab === "scripts" ? <CabinetScripts scripts={scripts} limit={me.limits.scripts} niches={niches} reload={loadAll} /> : null}
+      {tab === "billing" ? billing ? <CabinetBilling billing={billing} payments={payments} pay={pay} onPay={startPay} busy={busy} /> : <p className="text-white/60">…</p> : null}
+      {tab === "settings" && account ? <CabinetSettings account={account} extensionHref={extensionHref} onSaved={loadAll} /> : null}
+    </div>
+  );
+}
+
+/** Вход: почта и пароль руководителя или ключ колл-центра, пока пароля нет. */
+function LoginForm({ productHref, notice, onDone }: { productHref: string; notice: string | null; onDone: () => Promise<void> }) {
+  const [mode, setMode] = useState<"password" | "key">("password");
+  const [error, setError] = useState<ErrorKey | null>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="grid max-w-xl gap-4">
+      {notice ? (
+        <p role="status" className="rounded-2xl border border-green/40 bg-green/10 p-4 text-[0.95rem] text-white">
+          {notice}
+        </p>
+      ) : null}
+      <div className="flex gap-1 rounded-full border border-line p-1" role="tablist">
+        {(["password", "key"] as const).map((m) => (
+          <button
+            key={m}
+            type="button"
+            role="tab"
+            aria-selected={mode === m}
+            onClick={() => setMode(m)}
+            className={`flex-1 rounded-full px-4 py-2 text-[0.88rem] font-semibold ${mode === m ? "bg-green/20 text-white" : "text-white/60"}`}
+          >
+            {m === "password" ? T.login.tabPassword : T.login.tabKey}
+          </button>
+        ))}
+      </div>
       <form
-        className="grid max-w-xl gap-3"
-        onSubmit={(event) => {
+        className={`${card} grid gap-3`}
+        onSubmit={async (event) => {
           event.preventDefault();
-          const k = String(new FormData(event.currentTarget).get("key") ?? "").trim();
-          if (k) void load(k);
+          const data = new FormData(event.currentTarget);
+          const body = mode === "key" ? { key: String(data.get("key") ?? "").trim() } : { login: String(data.get("login") ?? ""), password: String(data.get("password") ?? "") };
+          setBusy(true);
+          setError(null);
+          try {
+            await cabinetApi("POST", "/api/callhelper/login", body);
+            await onDone();
+          } catch (e) {
+            setError(errorKey((e as Error).message));
+          } finally {
+            setBusy(false);
+          }
         }}
       >
-        <input className={field} name="key" type="password" required autoComplete="off" placeholder={T.key} aria-label={T.key} />
-        <p className="text-[0.82rem] leading-relaxed text-white/50">{T.keyHint}</p>
+        {mode === "password" ? (
+          <>
+            <input className={field} name="login" type="email" required autoComplete="username" placeholder={T.login.email} aria-label={T.login.email} />
+            <input className={field} name="password" type="password" required autoComplete="current-password" placeholder={T.login.password} aria-label={T.login.password} />
+          </>
+        ) : (
+          <>
+            <input className={field} name="key" type="password" required autoComplete="off" placeholder={T.login.key} aria-label={T.login.key} />
+            <p className="text-[0.82rem] leading-relaxed text-white/50">{T.login.keyHint}</p>
+          </>
+        )}
         <div className="flex flex-wrap items-center gap-4">
           <button type="submit" disabled={busy} className={cta}>
-            {T.enter}
+            {T.login.enter}
           </button>
-          <Link href={`${productHref}#start`} className="text-[0.9rem] text-green underline-offset-4 hover:underline">
-            {T.noKey}
-          </Link>
+          {mode === "password" ? (
+            <a href={company.telegramUrl} className="text-[0.85rem] text-white/55 underline-offset-4 hover:underline">
+              {T.login.forgot}
+            </a>
+          ) : null}
         </div>
         {error ? (
           <p role="alert" className="text-[0.9rem] text-[#ff9b8a]">
@@ -214,354 +313,156 @@ export function CallHelperCabinet({ productHref }: { productHref: string }) {
           </p>
         ) : null}
       </form>
-    );
-  }
-
-  const done = calls.filter((c) => c.summary);
-  const byOperator = [...new Set(done.map((c) => c.operator || "без имени"))].map((name) => {
-    const own = done.filter((c) => (c.operator || "без имени") === name);
-    return {
-      name,
-      count: own.length,
-      minutes: Math.round(own.reduce((sum, c) => sum + (c.summary?.seconds ?? 0), 0) / 60),
-      stages: (own.reduce((sum, c) => sum + (c.summary?.stagesDone ?? 0), 0) / own.length).toFixed(1),
-    };
-  });
-  const over = me.access.ok ? null : (T.access.over as Record<string, string>)[me.access.reason] ?? T.errors.failed;
-
-  return (
-    <div className="grid gap-10">
-      <section className={card}>
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <h2 className={h2}>{me.org.name}</h2>
-            <p className="mt-1 text-[0.9rem] text-white/60">
-              {T.access.title}: {T.access.plan[me.org.plan] ?? me.org.plan}
-            </p>
-          </div>
-          <button type="button" onClick={exit} className={ghost}>
-            {T.exit}
-          </button>
-        </div>
-        {over ? (
-          <p role="alert" className="mt-4 text-[0.95rem] text-[#ff9b8a]">
-            {over}
-          </p>
-        ) : null}
-        <dl className="mt-5 grid grid-cols-2 gap-4 md:grid-cols-4">
-          {[
-            [T.access.seats, String(me.org.operators)],
-            [T.access.used, String(me.used_minutes)],
-            ...(me.access.ok && me.access.minutes_left !== null ? [[T.access.left, String(me.access.minutes_left)]] : []),
-            ...(me.access.ok && me.org.plan === "trial" && me.access.hours_left !== null ? [[T.access.hours, String(me.access.hours_left)]] : []),
-          ].map(([label, value]) => (
-            <div key={label}>
-              <dt className="text-[0.78rem] uppercase tracking-[0.14em] text-white/45">{label}</dt>
-              <dd className="mt-1 font-display text-[1.6rem] font-extrabold text-white">{value}</dd>
-            </div>
-          ))}
-        </dl>
-        {me.org.plan === "trial" && me.used_minutes === 0 && !calls.length ? <p className="mt-4 text-[0.88rem] text-white/55">{T.access.notStarted}</p> : null}
-        {billing?.paid_until && me.org.plan !== "trial" ? (
-          <p className="mt-4 text-[0.9rem] text-white/70">
-            {T.access.paidUntil}: <b className="text-white">{day(billing.paid_until)}</b>
-          </p>
-        ) : null}
-      </section>
-
-      {billing ? <PaySection billing={billing} pick={pick} setPick={setPick} pay={pay} busy={busy} onPay={startPay} /> : null}
-
-      <section>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className={h2}>{T.scripts.title}</h2>
-          {!edit && scripts.length < me.limits.scripts ? (
-            <button type="button" className={ghost} onClick={() => setEdit({ id: null, name: "", form: EMPTY })}>
-              {T.scripts.add}
-            </button>
-          ) : null}
-        </div>
-        {error ? (
-          <p role="alert" className="mt-3 text-[0.9rem] text-[#ff9b8a]">
-            {T.errors[error]}
-          </p>
-        ) : null}
-        {edit ? (
-          <form
-            className={`${card} mt-4 grid gap-3`}
-            onSubmit={(event) => {
-              event.preventDefault();
-              void act(() => api(key, "PUT", edit.id ? `/scripts/${edit.id}` : "/scripts", { name: edit.name, form: edit.form }));
-            }}
-          >
-            <input className={field} required minLength={2} maxLength={120} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} placeholder={T.scripts.name} aria-label={T.scripts.name} />
-            <div className="grid gap-1.5 text-[0.84rem] text-white/60">
-              {T.scripts.mode}
-              <div className="flex flex-wrap gap-2">
-                {(Object.keys(T.scripts.modes) as Mode[]).map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => setEdit({ ...edit, form: { ...edit.form, mode: m } })}
-                    className={`rounded-full border px-4 py-2 text-[0.86rem] font-semibold ${(edit.form.mode || "auto") === m ? "border-green bg-green/15 text-white" : "border-white/20 text-white/70 hover:border-white/50"}`}
-                  >
-                    {T.scripts.modes[m].name}
-                  </button>
-                ))}
-              </div>
-              <span className="text-[0.82rem] text-white/50">{T.scripts.modes[(edit.form.mode as Mode) in T.scripts.modes ? (edit.form.mode as Mode) : "auto"].about}</span>
-            </div>
-            {edit.form.mode !== "manual" ? (
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="grid gap-1.5 text-[0.84rem] text-white/60">
-                  {T.scripts.niche}
-                  <select className={field} value={edit.form.niche ?? ""} onChange={(e) => setEdit({ ...edit, form: { ...edit.form, niche: e.target.value } })}>
-                    <option value="">{T.scripts.nicheNone}</option>
-                    {Object.entries(niches.groups).map(([group, label]) => (
-                      <optgroup key={group} label={label}>
-                        {niches.templates
-                          .filter((n) => n.group === group)
-                          .map((n) => (
-                            <option key={n.key} value={n.key}>
-                              {n.name}
-                            </option>
-                          ))}
-                      </optgroup>
-                    ))}
-                  </select>
-                </label>
-                <label className="grid gap-1.5 text-[0.84rem] text-white/60">
-                  {T.scripts.company}
-                  <input className={field} maxLength={80} value={edit.form.company ?? ""} onChange={(e) => setEdit({ ...edit, form: { ...edit.form, company: e.target.value } })} />
-                </label>
-              </div>
-            ) : null}
-            {edit.form.niche && edit.form.mode !== "manual" ? (
-              <button
-                type="button"
-                disabled={busy}
-                className={`${ghost} justify-self-start`}
-                onClick={async () => {
-                  try {
-                    const got = (await api(key, "GET", `/templates/${edit.form.niche}`)) as { form?: Form; template?: { name: string } };
-                    if (got.form) setEdit({ ...edit, name: edit.name || got.template?.name || "Мой сценарий", form: { ...got.form, mode: edit.form.mode, company: edit.form.company } });
-                  } catch {
-                    setError("failed");
-                  }
-                }}
-              >
-                {T.scripts.takeNiche}
-              </button>
-            ) : null}
-            {edit.form.mode === "ours" ? <p className="text-[0.84rem] text-white/55">{T.scripts.oursNote}</p> : null}
-            {FIELDS.map((f) => (
-              <label key={f} className="grid gap-1.5 text-[0.84rem] text-white/60">
-                {T.scripts.fields[f]}
-                <textarea
-                  className={`${field} min-h-[5.5rem] font-mono text-[0.86rem]`}
-                  rows={f === "stages" || f === "objections" ? 6 : 2}
-                  value={edit.form[f]}
-                  onChange={(e) => setEdit({ ...edit, form: { ...edit.form, [f]: e.target.value } })}
-                />
-              </label>
-            ))}
-            <div className="flex flex-wrap gap-3">
-              <button type="submit" disabled={busy} className={cta}>
-                {T.scripts.save}
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                className={ghost}
-                onClick={async () => {
-                  try {
-                    const example = (await api(key, "GET", "/scripts/example")) as { form?: Form };
-                    if (example.form) setEdit({ ...edit, name: edit.name || "Мой сценарий", form: example.form });
-                  } catch {
-                    setError("failed");
-                  }
-                }}
-              >
-                {T.scripts.fromExample}
-              </button>
-              <button type="button" className={ghost} onClick={() => setEdit(null)}>
-                {T.scripts.cancel}
-              </button>
-            </div>
-          </form>
-        ) : scripts.length ? (
-          <ul className="mt-4 grid gap-3">
-            {scripts.map((s) => (
-              <li key={s.id} className={`${card} flex flex-wrap items-center justify-between gap-3`}>
-                <span>
-                  <b className="text-white">{s.name}</b>
-                  <span className="mt-1 block text-[0.88rem] text-white/60">{s.form.goal || s.form.product}</span>
-                </span>
-                <span className="flex gap-2">
-                  <button type="button" className={ghost} onClick={() => setEdit({ id: s.id, name: s.name, form: { ...EMPTY, ...s.form } })}>
-                    {T.scripts.edit}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    className={ghost}
-                    onClick={() => {
-                      if (window.confirm(T.scripts.removeAsk)) void act(() => api(key, "DELETE", `/scripts/${s.id}`));
-                    }}
-                  >
-                    {T.scripts.remove}
-                  </button>
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="mt-4 text-[0.95rem] text-white/65">{T.scripts.empty}</p>
-        )}
-      </section>
-
-      <section>
-        <h2 className={h2}>{T.calls.title}</h2>
-        {!calls.length ? (
-          <p className="mt-4 text-[0.95rem] text-white/65">{T.calls.empty}</p>
-        ) : (
-          <>
-            {byOperator.length ? (
-              <ul className="mt-4 grid gap-3 md:grid-cols-3" aria-label={T.calls.byOperator}>
-                {byOperator.map((o) => (
-                  <li key={o.name} className={card}>
-                    <b className="text-white">{o.name}</b>
-                    <p className="mt-1 text-[0.88rem] text-white/65">
-                      {o.count} {T.calls.callsCount} · {o.minutes} {T.calls.minutes} · {o.stages} {T.calls.avgStages}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            <ul className="mt-4 grid gap-2.5">
-              {calls.map((c) => {
-                const s = c.summary;
-                const flags = s ? [...(s.recordNotice ? [] : [T.calls.noNotice]), ...(s.banned.length ? [`${T.calls.banned}: ${s.banned.join(", ")}`] : [])] : [];
-                return (
-                  <li key={c.id} className={`${card} grid gap-1.5 text-[0.9rem] text-white/75 md:grid-cols-[9rem_1fr_5rem] md:items-start`}>
-                    <span className="text-white/55">{when(c.started_at)}</span>
-                    <span>
-                      <b className="text-white">{c.operator || "без имени"}</b>
-                      {c.summary_locked ? <span className="mt-1 block text-white/55">{T.calls.locked}</span> : null}
-                      {s ? (
-                        <>
-                          <span className="mt-1 block">
-                            {T.calls.stages}: {s.stagesDone} из {s.stages.length}
-                            {s.objections.length ? ` · ${T.calls.objections}: ${s.objections.join(", ")}` : ""}
-                          </span>
-                          {flags.length ? <span className="mt-1 block text-[#ffb59f]">{flags.join(" · ")}</span> : null}
-                        </>
-                      ) : null}
-                    </span>
-                    <span className="font-mono text-white/70 md:text-right">{s ? mmss(s.seconds) : c.ended_at ? mmss(c.seconds ?? 0) : T.calls.live}</span>
-                  </li>
-                );
-              })}
-            </ul>
-          </>
-        )}
-      </section>
+      <p className="text-[0.9rem] text-white/60">
+        {T.login.noAccount}{" "}
+        <Link href={`${productHref}#buy`} className="text-green underline-offset-4 hover:underline">
+          {T.login.buy}
+        </Link>{" "}
+        ·{" "}
+        <Link href={`${productHref}#start`} className="text-green underline-offset-4 hover:underline">
+          {T.login.trial}
+        </Link>
+      </p>
     </div>
   );
 }
 
-/** «Оплата тарифа»: выбор тарифа, мест и срока, сумма и переход на СБП Platega. */
-function PaySection({
-  billing,
-  pick,
-  setPick,
-  pay,
-  busy,
-  onPay,
-}: {
-  billing: Billing;
-  pick: { plan: string; operators: number; months: number } | null;
-  setPick: (p: { plan: string; operators: number; months: number }) => void;
-  pay: PayState | null;
-  busy: boolean;
-  onPay: (choice: { plan: string; operators: number; months: number }) => void;
-}) {
-  const chosen = pick ?? { plan: billing.plan === "work" ? "work" : "start", operators: Math.max(1, billing.operators), months: 1 };
-  const tariff = billing.tariffs.find((t) => t.key === chosen.plan) ?? billing.tariffs[0];
-  const total = tariff ? tariff.rub * chosen.operators * chosen.months : 0;
-  const stillPaid = billing.paid_until && Date.parse(billing.paid_until) > Date.now();
+/** Кабинет открыт ключом: предложить задать почту и пароль руководителя. */
+function SetPassword({ onDone }: { onDone: () => Promise<void> }) {
+  const [error, setError] = useState<ErrorKey | null>(null);
   return (
-    <section className={card}>
-      <h2 className={h2}>{T.pay.title}</h2>
-      {pay ? (
-        <p role="status" className={`mt-3 text-[0.95rem] ${pay.status === "paid" ? "text-green" : pay.status === "failed" ? "text-[#ff9b8a]" : "text-white/75"}`}>
-          {T.pay.status[pay.status]}
-        </p>
-      ) : null}
-      {!billing.on ? (
-        <p className="mt-3 text-[0.95rem] leading-relaxed text-white/70">
-          {T.pay.off}{" "}
-          <a href={company.telegramUrl} className="text-green underline-offset-4 hover:underline">
-            {T.pay.write}
-          </a>
-        </p>
-      ) : (
-        <form
-          className="mt-4 grid gap-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            onPay(chosen);
-          }}
-        >
-          <fieldset className="grid gap-3 md:grid-cols-2">
-            <legend className="mb-2 text-[0.84rem] text-white/60">{T.pay.plan}</legend>
-            {billing.tariffs.map((t) => (
-              <label key={t.key} className={`cursor-pointer rounded-xl border p-4 ${chosen.plan === t.key ? "border-green/70 bg-green/10" : "border-line"}`}>
-                <input type="radio" name="plan" value={t.key} className="sr-only" checked={chosen.plan === t.key} onChange={() => setPick({ ...chosen, plan: t.key })} />
-                <b className="text-white">«{t.name}»</b>
-                <span className="mt-1 block text-[0.88rem] text-white/65">
-                  {rubs(t.rub)} {T.pay.perSeat}, {t.minutes.toLocaleString("ru-RU")} {T.pay.minutes}
-                </span>
-              </label>
+    <form
+      className="grid gap-3 rounded-2xl border border-gold/40 bg-gold/10 p-5"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        setError(null);
+        try {
+          await cabinetApi("PUT", "/account", { login: data.get("login"), password: data.get("password") });
+          await cabinetApi("POST", "/api/callhelper/login", { login: data.get("login"), password: data.get("password") });
+          await onDone();
+        } catch (e) {
+          setError(errorKey((e as Error).message));
+        }
+      }}
+    >
+      <b className="text-white">{T.setPassword.title}</b>
+      <p className="text-[0.9rem] text-white/75">{T.setPassword.text}</p>
+      <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
+        <input className={field} name="login" type="email" required autoComplete="username" placeholder={T.login.email} aria-label={T.login.email} />
+        <input className={field} name="password" type="password" required minLength={8} autoComplete="new-password" placeholder={T.login.password} aria-label={T.login.password} />
+        <button type="submit" className={cta}>
+          {T.setPassword.button}
+        </button>
+      </div>
+      {error ? <p className="text-[0.9rem] text-[#ff9b8a]">{T.errors[error]}</p> : null}
+    </form>
+  );
+}
+
+/** «Настройки»: данные кабинета, почта и пароль, ключ для операторов. */
+function CabinetSettings({ account, extensionHref, onSaved }: { account: Account; extensionHref: string; onSaved: () => Promise<void> }) {
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [fresh, setFresh] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="grid gap-6 lg:grid-cols-2">
+      <section className={`${card} grid gap-4`}>
+        <h2 className={h2}>{T.settings.account}</h2>
+        <dl className="grid gap-2 text-[0.92rem]">
+          {[
+            [T.settings.company, account.company],
+            [T.settings.inn, account.inn],
+            [T.settings.phone, account.phone ? `+${account.phone}` : null],
+            [T.settings.email, account.login],
+          ]
+            .filter(([, v]) => v)
+            .map(([k, v]) => (
+              <div key={k} className="flex justify-between gap-3 border-b border-line pb-2">
+                <dt className="text-white/55">{k}</dt>
+                <dd className="text-right text-white">{v}</dd>
+              </div>
             ))}
-          </fieldset>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="grid gap-1.5 text-[0.84rem] text-white/60">
-              {T.pay.seats}
-              <input
-                className={field}
-                type="number"
-                min={1}
-                max={500}
-                required
-                value={chosen.operators}
-                onChange={(e) => setPick({ ...chosen, operators: Math.min(500, Math.max(1, Number.parseInt(e.target.value, 10) || 1)) })}
-              />
-            </label>
-            <label className="grid gap-1.5 text-[0.84rem] text-white/60">
-              {T.pay.months}
-              <select className={field} value={chosen.months} onChange={(e) => setPick({ ...chosen, months: Number(e.target.value) })}>
-                {billing.months.map((m) => (
-                  <option key={m} value={m}>
-                    {m} {T.pay.monthsShort}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <p className="text-[1.05rem] text-white">
-            {T.pay.total}: <b className="font-display text-[1.4rem]">{rubs(total)}</b>
-          </p>
-          <p className="text-[0.84rem] leading-relaxed text-white/55">
-            {stillPaid ? `${T.pay.extend} ` : ""}
-            {T.pay.over}: {rubs(billing.over_rub)}. {T.pay.note}
-          </p>
-          <div>
-            <button type="submit" disabled={busy} className={cta}>
-              {busy ? T.pay.going : T.pay.button}
+        </dl>
+        {account.login ? (
+          <form
+            className="grid gap-3"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              const form = event.currentTarget;
+              const data = new FormData(form);
+              setMsg(null);
+              try {
+                await cabinetApi("PUT", "/account", {
+                  login: String(data.get("login") ?? "") || undefined,
+                  password: String(data.get("password") ?? "") || undefined,
+                  current_password: data.get("current_password"),
+                });
+                form.reset();
+                setMsg({ ok: true, text: T.settings.saved });
+                await onSaved();
+              } catch (e) {
+                setMsg({ ok: false, text: T.errors[errorKey((e as Error).message)] });
+              }
+            }}
+          >
+            <input className={field} name="login" type="email" autoComplete="username" placeholder={T.settings.newEmail} aria-label={T.settings.newEmail} />
+            <input className={field} name="password" type="password" minLength={8} autoComplete="new-password" placeholder={T.settings.newPassword} aria-label={T.settings.newPassword} />
+            <input className={field} name="current_password" type="password" required autoComplete="current-password" placeholder={T.settings.currentPassword} aria-label={T.settings.currentPassword} />
+            <p className="text-[0.8rem] text-white/50">{T.settings.passwordHint}</p>
+            <div>
+              <button type="submit" className={cta}>
+                {T.settings.save}
+              </button>
+            </div>
+          </form>
+        ) : null}
+        {msg ? <p className={`text-[0.9rem] ${msg.ok ? "text-green" : "text-[#ff9b8a]"}`}>{msg.text}</p> : null}
+      </section>
+
+      <section className={`${card} grid content-start gap-4`}>
+        <h2 className={h2}>{T.settings.keyTitle}</h2>
+        <p className="text-[0.92rem] leading-relaxed text-white/75">
+          {T.settings.keyText} <b className="font-mono text-white">…{account.key_hint}</b>.
+        </p>
+        {fresh ? (
+          <div className="grid gap-2 rounded-xl border border-gold/40 bg-gold/10 p-4">
+            <p className={label}>{T.settings.keyShown}</p>
+            <code className="break-all font-mono text-[0.9rem] text-white">{fresh}</code>
+            <button
+              type="button"
+              className={`${ghost} justify-self-start`}
+              onClick={() => {
+                void navigator.clipboard?.writeText(fresh).then(() => setCopied(true));
+              }}
+            >
+              {copied ? T.settings.copied : T.settings.copy}
             </button>
           </div>
-        </form>
-      )}
-    </section>
+        ) : null}
+        <div className="flex flex-wrap gap-3">
+          <button
+            type="button"
+            className={ghost}
+            onClick={async () => {
+              if (!window.confirm(T.settings.keyAsk)) return;
+              try {
+                const r = (await cabinetApi("POST", "/key")) as { key?: string };
+                setFresh(r.key ?? null);
+                setCopied(false);
+                await onSaved();
+              } catch (e) {
+                setMsg({ ok: false, text: T.errors[errorKey((e as Error).message)] });
+              }
+            }}
+          >
+            {T.settings.keyNew}
+          </button>
+          <Link href={extensionHref} className="self-center text-[0.9rem] text-green underline-offset-4 hover:underline">
+            {T.settings.extension}
+          </Link>
+        </div>
+      </section>
+    </div>
   );
 }

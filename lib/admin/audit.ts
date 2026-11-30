@@ -65,6 +65,7 @@ export const AUDIT_ACTIONS = [
   // Колл-центры CallHelper: выдали ключ, перевыпустили, поменяли тариф (без самого ключа).
   "callhelper.org_created",
   "callhelper.org_key_reissued",
+  "callhelper.org_password_reset",
   "callhelper.org_updated",
   "callhelper.signup_switched",
   // Статьи на площадках (lib/outside/store.ts): опубликовал, пропустил, кто публикует.

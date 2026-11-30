@@ -2,7 +2,7 @@
 
 import { useActionState, useState } from "react";
 
-import { createOrgAction, reissueOrgKeyAction, updateOrgAction, type OrgKeyState } from "@/app/admin/callhelper/actions";
+import { createOrgAction, reissueOrgKeyAction, resetOrgPasswordAction, updateOrgAction, type OrgKeyState, type OrgPassState } from "@/app/admin/callhelper/actions";
 import { usePanelDict } from "@/components/admin/panel-locale";
 import { callhelperDict } from "@/content/admin-panel/callhelper";
 import type { OrgRowView } from "@/lib/callhelper/orgs-admin";
@@ -24,6 +24,7 @@ export function CallHelperOrgs({ rows, result, docsHref, extHref }: { rows: OrgR
   const t = usePanelDict(callhelperDict);
   const [made, create, creating] = useActionState<OrgKeyState, FormData>(createOrgAction, null);
   const [again, reissue, reissuing] = useActionState<OrgKeyState, FormData>(reissueOrgKeyAction, null);
+  const [passed, resetPass, resetting] = useActionState<OrgPassState, FormData>(resetOrgPasswordAction, null);
   const [copied, setCopied] = useState("");
   const shown = [again, made].find((s): s is Extract<OrgKeyState, { ok: true }> => !!s && s.ok);
   const error = [again, made].find((s): s is Extract<OrgKeyState, { ok: false }> => !!s && !s.ok);
@@ -51,6 +52,15 @@ export function CallHelperOrgs({ rows, result, docsHref, extHref }: { rows: OrgR
         </a>
       </p>
 
+      {passed && passed.ok ? (
+        <div className="mt-3 rounded-xl border border-gold/40 bg-gold/10 p-3 text-sm">
+          <p className="text-xs text-muted">{t.orgPassOnce(passed.name)}</p>
+          <code className="mt-1 block break-all font-mono text-text">{passed.password}</code>
+          <button type="button" onClick={() => void copy(passed.password)} className="mt-1 text-xs text-green hover:underline">
+            {copied === passed.password ? t.orgCopied : t.orgCopy}
+          </button>
+        </div>
+      ) : null}
       {result ? (
         <p data-result={result === "saved" ? "ok" : "warn"} className={`mt-3 text-sm ${result === "saved" ? "text-green" : "text-gold"}`}>
           {t.orgResult(result)}
@@ -120,6 +130,23 @@ export function CallHelperOrgs({ rows, result, docsHref, extHref }: { rows: OrgR
                   <td data-label={t.orgName} className="py-2 pr-3">
                     <span className="font-medium">{r.name}</span>
                     {r.contact ? <span className="block text-xs text-muted">{r.contact}</span> : null}
+                    <span className="block text-xs text-muted">
+                      {t.orgLogin}: {r.login ?? t.orgNoLogin}
+                    </span>
+                    {r.login ? (
+                      <form
+                        action={resetPass}
+                        onSubmit={(e) => {
+                          if (!window.confirm(t.orgResetSure)) e.preventDefault();
+                        }}
+                      >
+                        <input type="hidden" name="org" value={r.id} />
+                        <input type="hidden" name="name" value={r.name} />
+                        <button type="submit" disabled={resetting} className="text-xs text-muted underline-offset-2 hover:text-text hover:underline">
+                          {t.orgResetPass}
+                        </button>
+                      </form>
+                    ) : null}
                     <span className={`block text-xs ${r.access === "ok" ? "text-green" : "text-gold"}`}>{t.orgAccess(r.access)}</span>
                   </td>
                   <td data-label={t.orgKey} className="py-2 pr-3">

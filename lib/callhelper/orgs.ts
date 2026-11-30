@@ -51,6 +51,8 @@ export type Org = {
   trialStartedAt: string | null;
   paidUntil: string | null;
   active: boolean;
+  /** Почта входа в кабинет; нет — кабинет открывается ключом, пока её не задали. */
+  login?: string | null;
 };
 
 export type GateReason = "inactive" | "trial_over" | "unpaid";

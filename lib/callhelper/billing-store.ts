@@ -14,7 +14,8 @@ import {
   type InvoiceAsk,
   type PayStatus,
 } from "@/lib/callhelper/billing";
-import type { Org } from "@/lib/callhelper/orgs";
+import { hashPassword, newSessionToken, readSignup, sessionHash, SESSION_DAYS, type BuyForm } from "@/lib/callhelper/account";
+import { keyHash, keyHint, newOrgKey, type Org } from "@/lib/callhelper/orgs";
 import { PLATEGA_SBP, plategaCall } from "@/lib/platega";
 import { esc, sendMessage } from "@/lib/qualify/telegram";
 import { absoluteUrl, siteUrl } from "@/lib/seo";
@@ -39,8 +40,9 @@ type PayRow = {
   pay_url: string | null;
   created_at: string;
   paid_until: string | null;
+  signup?: unknown;
 };
-const COLS = "id, org_id, plan, operators, months, amount_rub, status, pay_url, created_at, paid_until";
+const COLS = "id, org_id, plan, operators, months, amount_rub, status, pay_url, created_at, paid_until, signup";
 
 export type InvoiceResult = { id: string; url: string; amountRub: number } | { error: "pay_off" | "pay_failed" };
 export type PaymentView = { id: string; status: PayStatus; amountRub: number; paidUntil: string | null };
@@ -71,8 +73,33 @@ export async function createInvoice(org: Org, ask: InvoiceAsk, now: Date = new D
   const id = randomUUID();
   const { error } = await db.from("callhelper_payments").insert({ id, org_id: org.id, plan: ask.plan, operators: ask.operators, months: ask.months, amount_rub: amountRub });
   if (error) return { error: "pay_failed" };
+  return askPlatega(id, ask, amountRub, `${siteUrl}/ru/${CALLHELPER_CABINET_PATH}?pay=${id}`);
+}
 
-  const back = `${siteUrl}/ru/${CALLHELPER_CABINET_PATH}?pay=${id}`;
+/**
+ * Покупка без кабинета (владелец, 29.11.2026: «оплата автоматически
+ * создавала им кабинет если до сих пор нет»): данные будущего кабинета — в
+ * счёте, пароль — отпечатком. Почта уже занята кабинетом — `login_taken`:
+ * такой человек входит и платит из кабинета.
+ */
+export async function createSignupInvoice(form: BuyForm): Promise<InvoiceResult | { error: "login_taken" }> {
+  if (!CALLHELPER_PAY_ON) return { error: "pay_off" };
+  const db = serviceClient();
+  if (!db) return { error: "pay_failed" };
+  const { data: taken } = await db.from("callhelper_orgs").select("id").eq("login", form.login).maybeSingle();
+  if (taken) return { error: "login_taken" };
+  const ask: InvoiceAsk = { plan: form.plan, operators: form.operators, months: form.months };
+  const amountRub = invoiceRub(ask);
+  const id = randomUUID();
+  const signup = { company: form.company, inn: form.inn, name: form.name, phone: form.phone, login: form.login, pass_hash: hashPassword(form.password) };
+  const { error } = await db.from("callhelper_payments").insert({ id, org_id: null, plan: ask.plan, operators: ask.operators, months: ask.months, amount_rub: amountRub, signup });
+  if (error) return { error: "pay_failed" };
+  return askPlatega(id, ask, amountRub, `${siteUrl}/ru/${CALLHELPER_CABINET_PATH}?buy=${id}`);
+}
+
+async function askPlatega(id: string, ask: InvoiceAsk, amountRub: number, back: string): Promise<InvoiceResult> {
+  const db = serviceClient();
+  if (!db) return { error: "pay_failed" };
   const data = await plategaCall(TAG, "/transaction/process", {
     method: "POST",
     body: JSON.stringify({
@@ -114,13 +141,86 @@ async function settle(row: PayRow, now: Date): Promise<string | null> {
     .eq("id", row.id)
     .eq("status", "pending")
     .select("id");
-  if (!won?.length || !row.org_id) return null;
-  const { data: org } = await db.from("callhelper_orgs").select("paid_until").eq("id", row.org_id).maybeSingle();
+  if (!won?.length) return null;
+  const orgId = row.org_id ?? (await orgFromSignup(row, now));
+  if (!orgId) return null;
+  const { data: org } = await db.from("callhelper_orgs").select("paid_until").eq("id", orgId).maybeSingle();
   const until = extendPaidUntil((org?.paid_until as string | null) ?? null, now, row.months);
-  await db.from("callhelper_orgs").update({ plan: row.plan, operators: row.operators, paid_until: until }).eq("id", row.org_id);
-  await db.from("callhelper_payments").update({ paid_until: until }).eq("id", row.id);
-  forgetOrg(row.org_id);
+  await db.from("callhelper_orgs").update({ plan: row.plan, operators: row.operators, paid_until: until, active: true }).eq("id", orgId);
+  await db.from("callhelper_payments").update({ paid_until: until, org_id: orgId }).eq("id", row.id);
+  forgetOrg(orgId);
   return until;
+}
+
+/**
+ * Оплата без кабинета подтверждена — завести кабинет по данным из счёта.
+ * Почту за это время занял другой кабинет — оплата идёт ему, пароль не
+ * меняется (чужой пароль не перезаписываем). Ключ операторам выпускается в
+ * кабинете («Новый ключ»): открытым видом он нигде не лежит.
+ */
+async function orgFromSignup(row: PayRow, now: Date): Promise<string | null> {
+  const db = serviceClient();
+  const s = readSignup(row.signup);
+  if (!db || !s) return null;
+  const { data: existing } = await db.from("callhelper_orgs").select("id").eq("login", s.login).maybeSingle();
+  if (existing) return existing.id as string;
+  const key = newOrgKey();
+  const { data, error } = await db
+    .from("callhelper_orgs")
+    .insert({
+      name: s.company,
+      contact: s.phone ? `+${s.phone}` : s.login,
+      key_hash: keyHash(key),
+      key_hint: keyHint(key),
+      plan: row.plan,
+      operators: row.operators,
+      login: s.login,
+      pass_hash: s.pass_hash,
+      inn: s.inn || null,
+      phone: s.phone || null,
+      owner_name: s.name || null,
+      created_at: now.toISOString(),
+    })
+    .select("id")
+    .single();
+  if (error || !data) {
+    console.error("callhelper: кабинет из оплаты не завёлся", error?.code);
+    return null;
+  }
+  return data.id as string;
+}
+
+export type BuyView = { status: PayStatus; paidUntil: string | null; amountRub: number; login: string | null; session: string | null };
+
+/**
+ * Возврат с оплаты без кабинета: спросить Platega и, если оплачено, войти в
+ * новый кабинет один раз (номер счёта знает только тот, кто платил: он в
+ * адресе возврата). Повторный заход по той же ссылке входа не даёт.
+ */
+export async function buyStatus(id: string, now: Date = new Date()): Promise<BuyView | null> {
+  const db = serviceClient();
+  if (!db) return null;
+  const { data } = await db.from("callhelper_payments").select(COLS).eq("id", id).maybeSingle();
+  const row = (data as PayRow | null) ?? null;
+  const signup = readSignup(row?.signup);
+  if (!row || !signup) return null;
+  const view = await check(row, now);
+  const none = { status: view.status, paidUntil: view.paidUntil, amountRub: row.amount_rub, login: signup.login, session: null };
+  if (view.status !== "paid") return none;
+  // Вход один раз: отметка в счёте условным обновлением, потом сессия.
+  const { data: mine } = await db
+    .from("callhelper_payments")
+    .update({ session_given_at: now.toISOString() })
+    .eq("id", id)
+    .is("session_given_at", null)
+    .not("org_id", "is", null)
+    .select("org_id");
+  const orgId = mine?.[0]?.org_id as string | undefined;
+  if (!orgId) return none;
+  const token = newSessionToken();
+  const { error } = await db.from("callhelper_sessions").insert({ token_hash: sessionHash(token), org_id: orgId, expires_at: new Date(now.getTime() + SESSION_DAYS * 86400_000).toISOString() });
+  if (error) return none;
+  return { status: "paid", paidUntil: view.paidUntil, amountRub: row.amount_rub, login: signup.login, session: token };
 }
 
 /** Счёт колл-центра: спросить Platega, если ещё не решено. Чужой счёт — null. */

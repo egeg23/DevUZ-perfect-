@@ -94,11 +94,12 @@ test("страница, кабинет и оферта: числа только 
   const page = readFileSync("app/[locale]/callhelper/page.tsx", "utf8");
   assert.match(page, /signupOpen\(\)/);
   assert.match(page, /CALLHELPER_TARIFFS\.map/);
-  // Кабинет ходит только в открытый API по ключу и в поиск не идёт.
-  const cabinet = readFileSync("components/callhelper/cabinet.tsx", "utf8");
-  assert.match(cabinet, /Authorization: `Bearer \$\{k\}`/);
-  assert.match(cabinet, /sessionStorage/);
-  assert.doesNotMatch(cabinet, /localStorage/);
+  // Кабинет ходит в тот же API с кукой сессии, ключа в памяти браузера нет, в поиск не идёт.
+  const kit = readFileSync("components/callhelper/cabinet-kit.ts", "utf8");
+  assert.match(kit, /credentials: "same-origin"/);
+  for (const f of ["cabinet.tsx", "cabinet-kit.ts", "cabinet-parts.tsx", "cabinet-overview.tsx", "cabinet-team.tsx"]) {
+    assert.doesNotMatch(readFileSync(`components/callhelper/${f}`, "utf8"), /localStorage|sessionStorage/, f);
+  }
   assert.match(readFileSync("app/[locale]/callhelper/cabinet/page.tsx", "utf8"), /index: false/);
 });
 

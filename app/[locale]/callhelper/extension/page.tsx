@@ -5,7 +5,7 @@ import { notFound, redirect } from "next/navigation";
 import { Container } from "@/components/ui/container";
 import { CALLHELPER_API_PATH } from "@/content/callhelper-api";
 import { CALLHELPER_PRIVACY_PATH } from "@/content/callhelper-privacy";
-import { CALLHELPER_EXT as E, CALLHELPER_EXT_PATH, CALLHELPER_EXT_ZIP } from "@/content/callhelper-extension";
+import { CALLHELPER_EXT as E, CALLHELPER_EXT_PATH, CALLHELPER_EXT_STORE, CALLHELPER_EXT_ZIP } from "@/content/callhelper-extension";
 import { isLocale } from "@/lib/i18n";
 import { buildMetadata } from "@/lib/seo";
 
@@ -13,7 +13,7 @@ import { buildMetadata } from "@/lib/seo";
  * Как поставить расширение DevUz CallHelper (extension/callhelper) и начать
  * звонок с суфлёром. Только по-русски, как сам продукт.
  */
-const DESCRIPTION = "Как установить расширение DevUz CallHelper в Chrome и начать звонок с ИИ-суфлёром: пять шагов установки и четыре шага работы.";
+const DESCRIPTION = "Как установить расширение DevUz CallHelper в Chrome: из Chrome Web Store или архивом, и начать звонок с ИИ-суфлёром.";
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   const { locale } = await params;
@@ -49,22 +49,49 @@ export default async function CallHelperExtensionPage({ params }: { params: Prom
           <p className="font-mono text-[0.68rem] uppercase tracking-[0.3em] text-green">{"// "}DevUz CallHelper</p>
           <h1 className="mt-4 font-display text-[clamp(1.9rem,4.4vw,3.1rem)] font-extrabold leading-[1.05] tracking-tight text-white">{E.title}</h1>
           <p className="mt-5 max-w-3xl text-[1.02rem] leading-relaxed text-white/80">{E.lead}</p>
-          <div className="mt-6 flex flex-wrap items-center gap-3">
-            <a href={CALLHELPER_EXT_ZIP} download className="box-cta inline-flex items-center rounded-full px-6 py-3 text-[0.95rem] font-semibold text-ink">
-              {E.download}
-            </a>
-            <a href="/ru/callhelper#start" className="inline-flex items-center rounded-full border border-white/20 px-6 py-3 text-[0.95rem] font-semibold text-white hover:border-white/50">
+          <div className="mt-8 grid gap-4 md:grid-cols-2">
+            <div id="store" className="rounded-2xl border border-green/40 bg-green/[0.06] p-5">
+              <h2 className="font-display text-[1.2rem] font-bold text-white">{E.ways.store.title}</h2>
+              <p className="mt-2 text-[0.92rem] leading-relaxed text-white/75">{E.ways.store.lead}</p>
+              {CALLHELPER_EXT_STORE ? (
+                <a href={CALLHELPER_EXT_STORE} target="_blank" rel="noopener noreferrer" className="box-cta mt-4 inline-flex items-center rounded-full px-6 py-3 text-[0.95rem] font-semibold text-ink">
+                  {E.ways.store.button}
+                </a>
+              ) : (
+                <p className="mt-4 rounded-xl border border-line px-4 py-3 text-[0.88rem] text-white/70">{E.ways.store.soon}</p>
+              )}
+            </div>
+            <div id="zip" className="rounded-2xl border border-line bg-surface/60 p-5">
+              <h2 className="font-display text-[1.2rem] font-bold text-white">{E.ways.zip.title}</h2>
+              <p className="mt-2 text-[0.92rem] leading-relaxed text-white/75">{E.ways.zip.lead}</p>
+              <a
+                href={CALLHELPER_EXT_ZIP}
+                download
+                className={`mt-4 inline-flex items-center rounded-full px-6 py-3 text-[0.95rem] font-semibold ${CALLHELPER_EXT_STORE ? "border border-white/20 text-white hover:border-white/50" : "box-cta text-ink"}`}
+              >
+                {E.download}
+              </a>
+            </div>
+          </div>
+          <p className="mt-4 text-[0.85rem] text-white/55">
+            {E.browsers}{" "}
+            <a href="/ru/callhelper#start" className="text-green underline-offset-4 hover:underline">
               Нет ключа: как получить
             </a>
-          </div>
-          <p className="mt-4 text-[0.85rem] text-white/55">{E.browsers}</p>
+          </p>
         </Container>
       </section>
 
       <Container className="py-12">
         <div className="grid gap-10 lg:grid-cols-2">
           <section>
-            <h2 className="font-display text-[1.5rem] font-bold text-white">Установка</h2>
+            {CALLHELPER_EXT_STORE ? (
+              <>
+                <h2 className="font-display text-[1.5rem] font-bold text-white">Установка из магазина</h2>
+                <Steps items={E.storeSteps} />
+              </>
+            ) : null}
+            <h2 className={`font-display text-[1.5rem] font-bold text-white ${CALLHELPER_EXT_STORE ? "mt-10" : ""}`}>Установка архивом</h2>
             <Steps items={E.install} />
           </section>
           <section>

@@ -1,0 +1,384 @@
+"use client";
+
+import { useState } from "react";
+
+import {
+  cabinetApi,
+  card,
+  cta,
+  day,
+  errorKey,
+  field,
+  ghost,
+  h2,
+  mmss,
+  rubs,
+  when,
+  type Billing,
+  type Call,
+  type ErrorKey,
+  type Form,
+  type Payment,
+  type Script,
+} from "@/components/callhelper/cabinet-kit";
+import { CALLHELPER_CABINET as T } from "@/content/callhelper-page";
+import { company } from "@/content/company";
+
+/** Части кабинета CallHelper: сценарии, звонки, оплата с историей. */
+
+type Niche = { key: string; name: string; group: string; why: string };
+type Mode = keyof typeof T.scripts.modes;
+type PayState = { id: string; status: keyof typeof T.pay.status };
+
+const EMPTY: Form = { product: "", goal: "", stages: "", objections: "", must: "", banned: "", mode: "auto", niche: "", company: "" };
+const FIELDS = ["product", "goal", "stages", "objections", "must", "banned"] as const;
+
+/** «Сценарии»: список, правка, готовые ниши и режимы. */
+export function CabinetScripts({
+  scripts,
+  limit,
+  niches,
+  reload,
+}: {
+  scripts: Script[];
+  limit: number;
+  niches: { groups: Record<string, string>; templates: Niche[] };
+  reload: () => Promise<void>;
+}) {
+  const [edit, setEdit] = useState<{ id: string | null; name: string; form: Form } | null>(null);
+  const [error, setError] = useState<ErrorKey | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function act(run: () => Promise<unknown>) {
+    setBusy(true);
+    setError(null);
+    try {
+      await run();
+      await reload();
+      setEdit(null);
+    } catch (e) {
+      setError(errorKey((e as Error).message));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+      <section>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className={h2}>{T.scripts.title}</h2>
+          {!edit && scripts.length < limit ? (
+            <button type="button" className={ghost} onClick={() => setEdit({ id: null, name: "", form: EMPTY })}>
+              {T.scripts.add}
+            </button>
+          ) : null}
+        </div>
+        {error ? (
+          <p role="alert" className="mt-3 text-[0.9rem] text-[#ff9b8a]">
+            {T.errors[error]}
+          </p>
+        ) : null}
+        {edit ? (
+          <form
+            className={`${card} mt-4 grid gap-3`}
+            onSubmit={(event) => {
+              event.preventDefault();
+              void act(() => cabinetApi("PUT", edit.id ? `/scripts/${edit.id}` : "/scripts", { name: edit.name, form: edit.form }));
+            }}
+          >
+            <input className={field} required minLength={2} maxLength={120} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} placeholder={T.scripts.name} aria-label={T.scripts.name} />
+            <div className="grid gap-1.5 text-[0.84rem] text-white/60">
+              {T.scripts.mode}
+              <div className="flex flex-wrap gap-2">
+                {(Object.keys(T.scripts.modes) as Mode[]).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setEdit({ ...edit, form: { ...edit.form, mode: m } })}
+                    className={`rounded-full border px-4 py-2 text-[0.86rem] font-semibold ${(edit.form.mode || "auto") === m ? "border-green bg-green/15 text-white" : "border-white/20 text-white/70 hover:border-white/50"}`}
+                  >
+                    {T.scripts.modes[m].name}
+                  </button>
+                ))}
+              </div>
+              <span className="text-[0.82rem] text-white/50">{T.scripts.modes[(edit.form.mode as Mode) in T.scripts.modes ? (edit.form.mode as Mode) : "auto"].about}</span>
+            </div>
+            {edit.form.mode !== "manual" ? (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="grid gap-1.5 text-[0.84rem] text-white/60">
+                  {T.scripts.niche}
+                  <select className={field} value={edit.form.niche ?? ""} onChange={(e) => setEdit({ ...edit, form: { ...edit.form, niche: e.target.value } })}>
+                    <option value="">{T.scripts.nicheNone}</option>
+                    {Object.entries(niches.groups).map(([group, label]) => (
+                      <optgroup key={group} label={label}>
+                        {niches.templates
+                          .filter((n) => n.group === group)
+                          .map((n) => (
+                            <option key={n.key} value={n.key}>
+                              {n.name}
+                            </option>
+                          ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                </label>
+                <label className="grid gap-1.5 text-[0.84rem] text-white/60">
+                  {T.scripts.company}
+                  <input className={field} maxLength={80} value={edit.form.company ?? ""} onChange={(e) => setEdit({ ...edit, form: { ...edit.form, company: e.target.value } })} />
+                </label>
+              </div>
+            ) : null}
+            {edit.form.niche && edit.form.mode !== "manual" ? (
+              <button
+                type="button"
+                disabled={busy}
+                className={`${ghost} justify-self-start`}
+                onClick={async () => {
+                  try {
+                    const got = (await cabinetApi("GET", `/templates/${edit.form.niche}`)) as { form?: Form; template?: { name: string } };
+                    if (got.form) setEdit({ ...edit, name: edit.name || got.template?.name || "Мой сценарий", form: { ...got.form, mode: edit.form.mode, company: edit.form.company } });
+                  } catch {
+                    setError("failed");
+                  }
+                }}
+              >
+                {T.scripts.takeNiche}
+              </button>
+            ) : null}
+            {edit.form.mode === "ours" ? <p className="text-[0.84rem] text-white/55">{T.scripts.oursNote}</p> : null}
+            {FIELDS.map((f) => (
+              <label key={f} className="grid gap-1.5 text-[0.84rem] text-white/60">
+                {T.scripts.fields[f]}
+                <textarea
+                  className={`${field} min-h-[5.5rem] font-mono text-[0.86rem]`}
+                  rows={f === "stages" || f === "objections" ? 6 : 2}
+                  value={edit.form[f]}
+                  onChange={(e) => setEdit({ ...edit, form: { ...edit.form, [f]: e.target.value } })}
+                />
+              </label>
+            ))}
+            <div className="flex flex-wrap gap-3">
+              <button type="submit" disabled={busy} className={cta}>
+                {T.scripts.save}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                className={ghost}
+                onClick={async () => {
+                  try {
+                    const example = (await cabinetApi("GET", "/scripts/example")) as { form?: Form };
+                    if (example.form) setEdit({ ...edit, name: edit.name || "Мой сценарий", form: example.form });
+                  } catch {
+                    setError("failed");
+                  }
+                }}
+              >
+                {T.scripts.fromExample}
+              </button>
+              <button type="button" className={ghost} onClick={() => setEdit(null)}>
+                {T.scripts.cancel}
+              </button>
+            </div>
+          </form>
+        ) : scripts.length ? (
+          <ul className="mt-4 grid gap-3">
+            {scripts.map((s) => (
+              <li key={s.id} className={`${card} flex flex-wrap items-center justify-between gap-3`}>
+                <span>
+                  <b className="text-white">{s.name}</b>
+                  <span className="mt-1 block text-[0.88rem] text-white/60">{s.form.goal || s.form.product}</span>
+                </span>
+                <span className="flex gap-2">
+                  <button type="button" className={ghost} onClick={() => setEdit({ id: s.id, name: s.name, form: { ...EMPTY, ...s.form } })}>
+                    {T.scripts.edit}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    className={ghost}
+                    onClick={() => {
+                      if (window.confirm(T.scripts.removeAsk)) void act(() => cabinetApi("DELETE", `/scripts/${s.id}`));
+                    }}
+                  >
+                    {T.scripts.remove}
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-4 text-[0.95rem] text-white/65">{T.scripts.empty}</p>
+        )}
+      </section>
+  );
+}
+
+/** «Звонки»: последние звонки с итогом. */
+export function CabinetCalls({ calls }: { calls: Call[] }) {
+  return (
+      <section>
+        <h2 className={h2}>{T.calls.title}</h2>
+        {!calls.length ? (
+          <p className="mt-4 text-[0.95rem] text-white/65">{T.calls.empty}</p>
+        ) : (
+          <>
+            <ul className="mt-4 grid gap-2.5">
+              {calls.map((c) => {
+                const s = c.summary;
+                const flags = s ? [...(s.recordNotice ? [] : [T.calls.noNotice]), ...(s.banned.length ? [`${T.calls.banned}: ${s.banned.join(", ")}`] : [])] : [];
+                return (
+                  <li key={c.id} className={`${card} grid gap-1.5 text-[0.9rem] text-white/75 md:grid-cols-[9rem_1fr_5rem] md:items-start`}>
+                    <span className="text-white/55">{when(c.started_at)}</span>
+                    <span>
+                      <b className="text-white">{c.operator || "без имени"}</b>
+                      {c.summary_locked ? <span className="mt-1 block text-white/55">{T.calls.locked}</span> : null}
+                      {s ? (
+                        <>
+                          <span className="mt-1 block">
+                            {T.calls.stages}: {s.stagesDone} из {s.stages.length}
+                            {s.objections.length ? ` · ${T.calls.objections}: ${s.objections.join(", ")}` : ""}
+                          </span>
+                          {flags.length ? <span className="mt-1 block text-[#ffb59f]">{flags.join(" · ")}</span> : null}
+                        </>
+                      ) : null}
+                    </span>
+                    <span className="font-mono text-white/70 md:text-right">{s ? mmss(s.seconds) : c.ended_at ? mmss(c.seconds ?? 0) : T.calls.live}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
+      </section>
+  );
+}
+
+/** «Оплата»: тариф, места и срок, история оплат. */
+export function CabinetBilling({ billing, payments, pay, onPay, busy }: { billing: Billing; payments: Payment[]; pay: PayState | null; onPay: (c: { plan: string; operators: number; months: number }) => void; busy: boolean }) {
+  const [pick, setPick] = useState<{ plan: string; operators: number; months: number } | null>(null);
+  return (
+    <div className="grid gap-6">
+      <PaySection billing={billing} pick={pick} setPick={setPick} pay={pay} busy={busy} onPay={onPay} />
+      <section className={card}>
+        <h2 className={h2}>{T.history.title}</h2>
+        {payments.length ? (
+          <ul className="mt-4 grid gap-2">
+            {payments.map((p) => (
+              <li key={p.id} className="grid gap-1 border-b border-line pb-2 text-[0.9rem] text-white/80 last:border-0 sm:grid-cols-[8rem_1fr_7rem_7rem] sm:items-center">
+                <span className="text-white/55">{day(p.created_at)}</span>
+                <span>
+                  «{(T.access.plan as Record<string, string>)[p.plan] ?? p.plan}», {p.operators} мест, {p.months} мес.
+                  {p.paid_until && p.status === "paid" ? <span className="text-white/55"> · {T.history.until} {day(p.paid_until)}</span> : null}
+                </span>
+                <b className="text-white sm:text-right">{rubs(p.amount_rub)}</b>
+                <span className={`sm:text-right ${p.status === "paid" ? "text-green" : p.status === "failed" ? "text-[#ff9b8a]" : "text-white/60"}`}>
+                  {(T.history.status as Record<string, string>)[p.status] ?? p.status}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-3 text-[0.95rem] text-white/60">{T.history.empty}</p>
+        )}
+      </section>
+    </div>
+  );
+}
+
+/** «Оплата тарифа»: выбор тарифа, мест и срока, сумма и переход на СБП Platega. */
+function PaySection({
+  billing,
+  pick,
+  setPick,
+  pay,
+  busy,
+  onPay,
+}: {
+  billing: Billing;
+  pick: { plan: string; operators: number; months: number } | null;
+  setPick: (p: { plan: string; operators: number; months: number }) => void;
+  pay: PayState | null;
+  busy: boolean;
+  onPay: (choice: { plan: string; operators: number; months: number }) => void;
+}) {
+  const chosen = pick ?? { plan: billing.plan === "work" ? "work" : "start", operators: Math.max(1, billing.operators), months: 1 };
+  const tariff = billing.tariffs.find((t) => t.key === chosen.plan) ?? billing.tariffs[0];
+  const total = tariff ? tariff.rub * chosen.operators * chosen.months : 0;
+  const stillPaid = billing.paid_until && Date.parse(billing.paid_until) > Date.now();
+  return (
+    <section className={card}>
+      <h2 className={h2}>{T.pay.title}</h2>
+      {pay ? (
+        <p role="status" className={`mt-3 text-[0.95rem] ${pay.status === "paid" ? "text-green" : pay.status === "failed" ? "text-[#ff9b8a]" : "text-white/75"}`}>
+          {T.pay.status[pay.status]}
+        </p>
+      ) : null}
+      {!billing.on ? (
+        <p className="mt-3 text-[0.95rem] leading-relaxed text-white/70">
+          {T.pay.off}{" "}
+          <a href={company.telegramUrl} className="text-green underline-offset-4 hover:underline">
+            {T.pay.write}
+          </a>
+        </p>
+      ) : (
+        <form
+          className="mt-4 grid gap-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            onPay(chosen);
+          }}
+        >
+          <fieldset className="grid gap-3 md:grid-cols-2">
+            <legend className="mb-2 text-[0.84rem] text-white/60">{T.pay.plan}</legend>
+            {billing.tariffs.map((t) => (
+              <label key={t.key} className={`cursor-pointer rounded-xl border p-4 ${chosen.plan === t.key ? "border-green/70 bg-green/10" : "border-line"}`}>
+                <input type="radio" name="plan" value={t.key} className="sr-only" checked={chosen.plan === t.key} onChange={() => setPick({ ...chosen, plan: t.key })} />
+                <b className="text-white">«{t.name}»</b>
+                <span className="mt-1 block text-[0.88rem] text-white/65">
+                  {rubs(t.rub)} {T.pay.perSeat}, {t.minutes.toLocaleString("ru-RU")} {T.pay.minutes}
+                </span>
+              </label>
+            ))}
+          </fieldset>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="grid gap-1.5 text-[0.84rem] text-white/60">
+              {T.pay.seats}
+              <input
+                className={field}
+                type="number"
+                min={1}
+                max={500}
+                required
+                value={chosen.operators}
+                onChange={(e) => setPick({ ...chosen, operators: Math.min(500, Math.max(1, Number.parseInt(e.target.value, 10) || 1)) })}
+              />
+            </label>
+            <label className="grid gap-1.5 text-[0.84rem] text-white/60">
+              {T.pay.months}
+              <select className={field} value={chosen.months} onChange={(e) => setPick({ ...chosen, months: Number(e.target.value) })}>
+                {billing.months.map((m) => (
+                  <option key={m} value={m}>
+                    {m} {T.pay.monthsShort}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <p className="text-[1.05rem] text-white">
+            {T.pay.total}: <b className="font-display text-[1.4rem]">{rubs(total)}</b>
+          </p>
+          <p className="text-[0.84rem] leading-relaxed text-white/55">
+            {stillPaid ? `${T.pay.extend} ` : ""}
+            {T.pay.over}: {rubs(billing.over_rub)}. {T.pay.note}
+          </p>
+          <div>
+            <button type="submit" disabled={busy} className={cta}>
+              {busy ? T.pay.going : T.pay.button}
+            </button>
+          </div>
+        </form>
+      )}
+    </section>
+  );
+}
