@@ -56,3 +56,25 @@ test("SEO русских страниц — под запросы Вордста
   assert.doesNotMatch(getDictionary("pl").seo.calculator.description, /sumach/);
   assert.doesNotMatch(getDictionary("uk").seo.calculator.description, /сумах/);
 });
+
+// Владелец, 30.11.2026, на «все тексты адаптированы под выдачу… На всех
+// языках?» — «Делай»: запрос из сверки стоит первым в заголовке и есть в
+// описании (docs/research/site-queries-langs.md).
+test("заголовки главной и разделов на en, pl, uk, uz — под запросы планировщика", async () => {
+  const { getDictionary } = await import("@/content/dictionaries");
+  const want: Record<string, Record<string, string>> = {
+    en: { home: "web design agency", cases: "website examples", calculator: "how much does a website cost", audit: "free website checker", contact: "hire a web developer" },
+    pl: { home: "tworzenie stron internetowych", cases: "realizacje stron internetowych", calculator: "ile kosztuje strona internetowa", audit: "darmowy audyt strony", contact: "strona internetowa na zamówienie" },
+    uk: { home: "розробка сайтів під ключ", cases: "приклади сайтів", calculator: "скільки коштує сайт", audit: "безкоштовна перевірка сайту", contact: "замовити сайт під ключ" },
+    uz: { home: "toshkentda sayt yaratish" },
+  };
+  for (const [locale, pages] of Object.entries(want)) {
+    const seo = getDictionary(locale as "en").seo as Record<string, { title: string; description: string }>;
+    for (const [page, query] of Object.entries(pages)) {
+      assert.ok(seo[page].title.toLowerCase().startsWith(query), `${locale} ${page}: заголовок не с запроса`);
+      assert.ok(seo[page].description.toLowerCase().includes(query), `${locale} ${page}: запроса нет в описании`);
+      assert.ok(seo[page].title.length <= 66, `${locale} ${page}: заголовок длинный`);
+      assert.ok(seo[page].description.length <= 180, `${locale} ${page}: описание длинное`);
+    }
+  }
+});
