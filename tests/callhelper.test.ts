@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { analyze, hasWord, objectionIn } from "@/lib/callhelper/engine";
 import { EXAMPLE_SCRIPT, cleanScript, formFromScript, scriptFromForm, scriptProblems } from "@/lib/callhelper/script";
-import { cleanLines, maskPersonal, phraseProblems, suggest } from "@/lib/callhelper/suggest";
+import { PHRASE_MAX, cleanLines, maskPersonal, phraseProblems, quickSuggest, suggest } from "@/lib/callhelper/suggest";
 import { SECTIONS } from "@/lib/admin/roles";
 
 /**
@@ -275,4 +275,14 @@ test("лист ожидания: только владельцу, не лид и
   assert.doesNotMatch(form, /\/api\/lead/);
   const block = readFileSync("components/home/callhelper-block.tsx", "utf8");
   assert.match(block, /<CallHelperWait /);
+});
+
+test("подсказка короткая: одна строка, которую успевают прочесть в разговоре", () => {
+  assert.ok(PHRASE_MAX <= 200);
+  const lines = [{ who: "client" as const, text: "это дорого" }];
+  const long = "Понимаю вас, вопрос цены действительно важный, и я хочу, чтобы вы получили точный ответ. " + "Скажите, пожалуйста, что для вас важнее всего при выборе? ".repeat(3);
+  assert.ok(phraseProblems(long, EXAMPLE_SCRIPT, lines).includes("длинно"));
+  const quick = quickSuggest(EXAMPLE_SCRIPT, lines);
+  assert.equal(quick.source, "code");
+  assert.equal(quick.phrase, quick.hint.objection?.answer);
 });

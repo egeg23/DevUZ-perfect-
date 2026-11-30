@@ -206,6 +206,16 @@ test("звонок от начала до итога: сценарий, звук
   assert.equal((hint.body as { phrase: string }).phrase, `этапов ${EXAMPLE_SCRIPT.stages.length}, реплик 2`);
   assert.ok(w.state.ticks >= 2, "живой звонок отмечается");
 
+  // «fast» — ответ сценария без модели: сразу, с найденным возражением, минуты не отмечает.
+  const ticks = w.state.ticks;
+  const quick = await w.ask("POST", `calls/${id}/hint`, { lines, fast: true });
+  assert.equal(quick.status, 200);
+  const q = quick.body as { phrase: string; source: string; hint: { objection: { name: string; answer: string } | null } };
+  assert.equal(q.source, "code");
+  assert.ok(q.hint.objection, "возражение «дорого» найдено кодом");
+  assert.equal(q.phrase, q.hint.objection!.answer, "фраза — ответ сценария на возражение");
+  assert.equal(w.state.ticks, ticks, "быстрая подсказка звонок не отмечает");
+
   const late = new Date(NOW.getTime() + 6 * 60_000);
   assert.equal((await w.ask("POST", `calls/${id}/hint`, { lines }, { now: late })).status, 402, "на пробном звонок до 5 минут");
 
