@@ -14,7 +14,16 @@ import type { CallObjection, CallScript } from "@/lib/callhelper/script";
  * ту же секунду), и на сервере (то же решение уходит модели как подсказка).
  */
 
-export type CallLine = { who: "client" | "operator"; text: string };
+export type CallLine = {
+  who: "client" | "operator";
+  text: string;
+  /**
+   * Название возражения, которое ИИ узнал в этой реплике по смыслу. Список
+   * слов ловит только дословное: замер 30.11.2026 — 3 из 42 живых формулировок
+   * («кусается сумма», «мне надо всё взвесить»). Имя сверяется со сценарием.
+   */
+  tag?: string;
+};
 
 /**
  * Общие возражения — когда в сценарии колл-центра своего ответа нет. Слова —
@@ -119,6 +128,21 @@ export function objectionIn(text: string, script: CallScript, base = true): Foun
   return null;
 }
 
+/** Возражение по названию: своё, ниши или общее. Нет такого — null. */
+export function objectionByName(name: string | undefined, script: CallScript, base = true): FoundObjection | null {
+  const want = norm(name ?? "");
+  if (!want) return null;
+  const own = script.objections.find((o) => norm(o.name) === want);
+  if (own) return { name: own.name, answer: own.answer, from: "script" };
+  const common = base ? BASE_OBJECTIONS.find((o) => norm(o.name) === want) : undefined;
+  return common ? { name: common.name, answer: common.answer, from: "base" } : null;
+}
+
+/** Возражение реплики: по словам сценария, а если слов нет — по метке ИИ. */
+export function objectionOfLine(line: CallLine, script: CallScript, base = true): FoundObjection | null {
+  return objectionIn(line.text, script, base) ?? objectionByName(line.tag, script, base);
+}
+
 /** Предупредили ли о записи: без этого звонок в России записывать нельзя (152-ФЗ). */
 const RECORD_WORDS = ["записывается", "запись разговора", "ведется запись", "записываем разговор", "разговор записыва"];
 
@@ -148,7 +172,7 @@ export function analyzeResolved(resolved: Resolved, lines: readonly CallLine[]):
   const said = lines.filter((l) => l.who === "operator").map((l) => l.text);
   const operator = said.join("\n");
   const last = lines[lines.length - 1];
-  const objection = last && last.who === "client" ? objectionIn(last.text, script, base) : null;
+  const objection = last && last.who === "client" ? objectionOfLine(last, script, base) : null;
 
   const stages = script.stages.map((s) => ({ name: s.name, done: s.words.some((w) => hasWord(operator, w)) }));
   const firstOpen = stages.findIndex((s) => !s.done);
