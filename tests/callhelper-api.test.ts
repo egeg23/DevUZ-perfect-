@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { CALLHELPER_API_DOCS, CALLHELPER_API_ERRORS } from "@/content/callhelper-api";
+import type { ReplyRow } from "@/lib/callhelper/learn";
 import { LIVE_AUDIO, LIVE_META, handleApi, type ApiRequest, type ApiStore, type StoredCall, type StoredScript } from "@/lib/callhelper/api";
 import { AUDIO_MAX_BYTES, callSummary, keyFromHeader, keyHash, keyLooksRight, newOperatorKey, newOrgKey, operatorKeyLooksRight, orgGate, usageMonth, type Org } from "@/lib/callhelper/orgs";
 import { parseOrgPatch } from "@/lib/callhelper/orgs-admin";
@@ -20,11 +21,13 @@ const NOW = new Date("2026-12-15T10:00:00Z");
 const KEY = newOrgKey();
 const SID = "11111111-1111-4111-8111-111111111111";
 const PAY = "33333333-3333-4333-8333-333333333333";
+const RID = "55555555-5555-4555-8555-555555555555";
 
 function world(over: Partial<Org> = {}) {
   const org: Org = { id: "org-1", name: "Тест", plan: "trial", operators: 1, trialStartedAt: null, paidUntil: null, active: true, ...over };
   const scripts: StoredScript[] = [];
   const calls: StoredCall[] = [];
+  const replies: (ReplyRow & { callId?: string })[] = [];
   const state = { used: 0, ticks: 0, limited: false, trialStarted: false, session: "", password: "", heard: 0, aborted: 0, liveText: "это дорого", words: ["Понимаю, ", "давайте ", "посчитаем ", "точно, ", "это ", "бесплатно?"] };
   let n = 0;
   const ops: { id: string; name: string; hash: string; active: boolean; operatorId?: string }[] = [];
@@ -118,6 +121,13 @@ function world(over: Partial<Org> = {}) {
       suggestStream(script, lines, async function* () {
         for (const word of state.words) yield word;
       }),
+    learn: {
+      save: async (_o, callId, meta, list) => {
+        for (const r of list) replies.push({ id: `${RID.slice(0, -1)}${replies.length}`, objection: r.objection, stage: r.stage, text: r.text, own: r.own, booked: meta.booked, operator: meta.operator, at: NOW.toISOString(), callId });
+      },
+      list: async () => replies,
+      byId: async (_o, id) => replies.find((r) => r.id === id) ?? null,
+    },
     account: {
       orgBySession: async (hash) => (hash === state.session ? org : null),
       get: async () => ({ login: org.login ?? null, company: org.name, inn: null, phone: null, ownerName: null, keyHint: "abcd" }),
@@ -156,7 +166,7 @@ function world(over: Partial<Org> = {}) {
     };
     return handleApi(req, store, opts.now ?? NOW);
   };
-  return { org, scripts, calls, state, ops, ask };
+  return { org, scripts, calls, replies, state, ops, ask };
 }
 
 test("ключ колл-центра: вид, отпечаток, заголовок", () => {
@@ -307,8 +317,9 @@ test("описание API: каждый адрес со страницы ест
   const callId = w.calls[0].id;
   await w.ask("POST", "operators", { name: "Для описания" });
   const opId = w.ops[0].id;
+  w.replies.push({ id: RID, objection: "Дорого", stage: null, text: "Понимаю вас, давайте я посчитаю под ваш размер.", own: true, booked: true, operator: "Анна", at: NOW.toISOString() });
   for (const doc of CALLHELPER_API_DOCS) {
-    const id = doc.path.startsWith("/scripts") ? SID : doc.path.startsWith("/billing") ? PAY : doc.path.startsWith("/operators") ? opId : callId;
+    const id = doc.path.startsWith("/findings") ? RID : doc.path.startsWith("/scripts") ? SID : doc.path.startsWith("/billing") ? PAY : doc.path.startsWith("/operators") ? opId : callId;
     const reply = await w.ask(doc.method, doc.path.replace("{id}", id).slice(1), { name: "x", script: EXAMPLE_SCRIPT, lines: [], plan: "start", operators: 1, months: 1 });
     assert.notEqual(reply.status, 404, `${doc.method} ${doc.path}`);
     assert.doesNotMatch(doc.title + doc.what, /[—–]/, "без длинных тире");
@@ -528,4 +539,60 @@ test("реплика потоком: звук идёт по мере речи, �
 
   // Запрос без потока тела (старый клиент) — такого адреса нет.
   assert.equal((await w.ask("POST", `calls/${id}/live?who=client`)).status, 400);
+});
+
+test("обучение: в конце звонка сохраняется ответ оператора на возражение, слова клиента не идут", async () => {
+  const w = world({ plan: "work", operators: 3 });
+  await w.ask("PUT", "scripts", { name: "Кухни", script: EXAMPLE_SCRIPT });
+  await w.ask("POST", "calls", { operator: "Анна" });
+  const id = w.calls[0].id;
+  const lines = [
+    { who: "operator", text: "Здравствуйте, разговор записывается." },
+    { who: "client", text: "Это дорого, у меня телефон +7 999 123-45-67" },
+    { who: "operator", text: "Слышу вас. У соседей такая же кухня стоит пятый год, давайте я приеду и покажу образцы. Мой номер +7 900 000-00-00." },
+    { who: "client", text: "ну давайте" },
+  ];
+  assert.equal((await w.ask("POST", `calls/${id}/end`, { lines })).status, 200);
+  assert.equal(w.replies.length, 1);
+  const saved = w.replies[0];
+  assert.equal(saved.objection, "Дорого");
+  assert.equal(saved.own, true, "ответ своими словами, не с экрана");
+  assert.match(saved.text, /образцы/);
+  assert.doesNotMatch(saved.text, /999|900 000|у меня телефон/, "ни слов клиента, ни номеров");
+  assert.equal(saved.operator, "Анна");
+
+  // Отключено (только WOW, по просьбе): ничего не сохраняется.
+  const off = world({ plan: "work", learnOff: true });
+  await off.ask("PUT", "scripts", { name: "Кухни", script: EXAMPLE_SCRIPT });
+  await off.ask("POST", "calls", {});
+  await off.ask("POST", `calls/${off.calls[0].id}/end`, { lines });
+  assert.equal(off.replies.length, 0);
+});
+
+test("находки: счёт по возражению, ответ в сценарий одним запросом, пробному закрыто", async () => {
+  const w = world({ plan: "work", operators: 3 });
+  await w.ask("PUT", "scripts", { name: "Кухни", script: EXAMPLE_SCRIPT });
+  const row = (over: Partial<ReplyRow>): ReplyRow => ({ id: RID, objection: "Дорого", stage: null, text: "Понимаю вас, давайте я посчитаю под ваш размер кухни.", own: true, booked: true, operator: "Анна", at: NOW.toISOString(), ...over });
+  w.replies.push(row({}), row({ id: RID.replace(/5$/, "6"), operator: "Олег", booked: false, text: "Ну это не дорого на самом деле, вы посмотрите." }), row({ id: RID.replace(/5$/, "7"), own: false, text: "с экрана" }));
+  const got = await w.ask("GET", "findings");
+  assert.equal(got.status, 200);
+  const f = (got.body as { findings: { objection: string; calls: number; booked: number; scriptAnswer: string | null; operators: { name: string; booked: number }[]; replies: { id: string; booked: boolean }[] }[] }).findings[0];
+  assert.equal(f.objection, "Дорого");
+  assert.equal(f.calls, 3);
+  assert.equal(f.booked, 2);
+  assert.ok(f.scriptAnswer, "видно, что отвечает сценарий");
+  assert.equal(f.operators[0].name, "Анна");
+  assert.deepEqual(f.replies.map((r) => r.booked), [true, false], "только свои слова, удачные первыми");
+
+  const applied = await w.ask("POST", `findings/${RID}/apply`, { script_id: SID });
+  assert.equal(applied.status, 200);
+  const mine = w.scripts[0].script.objections.find((o) => o.name === "Дорого")!;
+  assert.match(mine.answer, /посчитаю под ваш размер/);
+  assert.ok(mine.words.length, "слова возражения остались");
+  assert.equal((await w.ask("POST", `findings/${PAY}/apply`, { script_id: SID })).status, 404);
+
+  const trial = world();
+  const locked = await trial.ask("GET", "findings");
+  assert.equal((locked.body as { locked: boolean }).locked, true);
+  assert.equal((await trial.ask("POST", `findings/${RID}/apply`, {})).status, 402);
 });

@@ -65,6 +65,8 @@ export type Org = {
   active: boolean;
   /** Почта входа в кабинет; нет — кабинет открывается ключом, пока её не задали. */
   login?: string | null;
+  /** Реплики операторов не сохраняются: только тариф WOW и только по просьбе (оферта, раздел 6). */
+  learnOff?: boolean;
 };
 
 export type GateReason = "inactive" | "trial_over" | "unpaid";

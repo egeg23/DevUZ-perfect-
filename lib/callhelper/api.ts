@@ -16,6 +16,7 @@ import {
   type CallSummary,
   type Org,
 } from "@/lib/callhelper/orgs";
+import { LEARN, applyFinding, findingsOf, repliesOf, type LearnedReply, type ReplyRow } from "@/lib/callhelper/learn";
 import { nicheScript } from "@/lib/callhelper/modes";
 import { NICHE_GROUPS, NICHES, nicheByKey, nicheKnown } from "@/lib/callhelper/niches";
 import { EXAMPLE_SCRIPT, cleanScript, formFromScript, scriptFromForm, scriptProblems, type CallScript, type ScriptForm } from "@/lib/callhelper/script";
@@ -94,6 +95,12 @@ export type ApiStore = {
     rotateKey(orgId: string): Promise<string | null>;
     payments(orgId: string): Promise<{ id: string; createdAt: string; plan: string; operators: number; months: number; amountRub: number; status: string; paidUntil: string | null }[]>;
     statCalls(orgId: string, since: Date): Promise<StatCall[]>;
+  };
+  /** Реплики операторов на возражения (learn-store.ts). Нет — не сохраняются и находок нет. */
+  learn?: {
+    save(orgId: string, callId: string, meta: { operator: string | null; niche: string | null; booked: boolean }, replies: readonly LearnedReply[]): Promise<void>;
+    list(orgId: string, since: Date): Promise<ReplyRow[]>;
+    byId(orgId: string, id: string): Promise<ReplyRow | null>;
   };
   /** Оплата тарифа (billing-store.ts). Нет — оплаты нет, как при выключенной. */
   billing?: {
@@ -313,9 +320,43 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
     return ok({ who: req.query.get("who") === "operator" ? "operator" : "client", text: heard.text });
   }
 
-  if (head === "stats" || head === "account" || head === "key" || head === "payments" || head === "operators") {
-    if (!store.account || (head === "operators" && !store.operators)) return fail(404, "not_found");
+  if (head === "stats" || head === "account" || head === "key" || head === "payments" || head === "operators" || head === "findings") {
+    if (!store.account || (head === "operators" && !store.operators) || (head === "findings" && !store.learn)) return fail(404, "not_found");
     if (!leader) return fail(403, "use_password");
+  }
+
+  // Находки: что операторы отвечают на возражения своими словами и чем кончаются такие звонки.
+  if (head === "findings") {
+    const learn = store.learn!;
+    const all = await store.scripts(org.id);
+    if (route === "GET findings") {
+      // На пробном разбор открыт у первых пяти звонков; находки копятся неделями, поэтому они с подпиской.
+      if (org.plan === "trial") return ok({ locked: true, findings: [], days: LEARN.days });
+      const pick = req.query.get("script_id");
+      const script = (all.find((s) => s.id === pick) ?? all[0])?.script ?? null;
+      const rows = await learn.list(org.id, new Date(now.getTime() - LEARN.days * 86400_000));
+      return ok({ locked: false, days: LEARN.days, learning: !org.learnOff, findings: findingsOf(rows, script) });
+    }
+    if (route === "POST findings/:id/apply" && UUID.test(id)) {
+      if (org.plan === "trial") return fail(402, "unpaid");
+      let body: Record<string, unknown> = {};
+      try {
+        body = ((await req.json()) ?? {}) as Record<string, unknown>;
+      } catch {
+        return fail(400, "bad_json");
+      }
+      const target = all.find((s) => s.id === body.script_id) ?? (all.length === 1 ? all[0] : null);
+      if (!target) return fail(400, "script", { problems: ["script_id"] });
+      const row = await learn.byId(org.id, id);
+      if (!row) return fail(404, "not_found");
+      const next = applyFinding(target.script, row.objection, row.text);
+      if (!next) return fail(409, "objection_gone");
+      const problems = scriptProblems(next, nicheKnown);
+      if (problems.length) return fail(400, "script", { problems });
+      const saved = await store.saveScript(org.id, target.id, target.name, next);
+      return saved ? ok({ script: scriptOut(saved) }) : fail(502, "save_failed");
+    }
+    return fail(404, "not_found");
   }
 
   // Операторы с личными ключами: заводит, отключает и перевыпускает руководитель.
@@ -630,8 +671,15 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
         body = {};
       }
       const seconds = Math.min((now.getTime() - Date.parse(call.startedAt)) / 1000, callSecondsLimit(org));
-      const summary = callSummary(await scriptFor(store, org.id, call.scriptId), cleanLines(body.lines, 400), seconds);
+      const script = await scriptFor(store, org.id, call.scriptId);
+      const lines = cleanLines(body.lines, 400);
+      const summary = callSummary(script, lines, seconds);
       await store.endCall(org.id, call.id, summary, now);
+      // Обучение: только ответы оператора на возражения, без слов клиента. Сбой здесь звонок не роняет.
+      if (store.learn && !org.learnOff) {
+        const booked = summary.stages.length > 0 && summary.stagesDone === summary.stages.length;
+        await store.learn.save(org.id, call.id, { operator: call.operator, niche: script.niche ?? null, booked }, repliesOf(script, lines)).catch(() => {});
+      }
       const ended: StoredCall = { ...call, endedAt: now.toISOString(), seconds: summary.seconds, summary };
       return ok({ call: callOut(shownCall(ended, await trialSummaryOwner(store, org))) });
     }

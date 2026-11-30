@@ -1,4 +1,5 @@
 import type { ApiStore, StoredCall, StoredScript } from "@/lib/callhelper/api";
+import { repliesFor, replyById, saveReplies } from "@/lib/callhelper/learn-store";
 import { accountOf, checkPassword, orgBySession, paymentsOf, rotateKey, setCredentials, statCalls } from "@/lib/callhelper/account-store";
 import { CALLHELPER_PAY_ON } from "@/lib/callhelper/billing";
 import { createInvoice, paymentStatus } from "@/lib/callhelper/billing-store";
@@ -42,8 +43,8 @@ export function forgetOrg(orgId: string): void {
   scripts.delete(orgId);
 }
 
-type OrgRow = { id: string; name: string; plan: string; operators: number; trial_started_at: string | null; paid_until: string | null; active: boolean; login?: string | null };
-export const ORG_COLS = "id, name, plan, operators, trial_started_at, paid_until, active, login";
+type OrgRow = { id: string; name: string; plan: string; operators: number; trial_started_at: string | null; paid_until: string | null; active: boolean; login?: string | null; learn_off?: boolean | null };
+export const ORG_COLS = "id, name, plan, operators, trial_started_at, paid_until, active, login, learn_off";
 export const orgOf = (r: OrgRow): Org => ({
   id: r.id,
   name: r.name,
@@ -53,6 +54,7 @@ export const orgOf = (r: OrgRow): Org => ({
   paidUntil: r.paid_until,
   active: r.active,
   login: r.login ?? null,
+  learnOff: Boolean(r.learn_off),
 });
 
 type CallRow = {
@@ -142,6 +144,11 @@ export const apiStore: ApiStore = {
     rotateKey: (orgId) => rotateKey(orgId),
     payments: (orgId) => paymentsOf(orgId),
     statCalls: (orgId, since) => statCalls(orgId, since),
+  },
+  learn: {
+    save: (orgId, callId, meta, replies) => saveReplies(orgId, callId, meta, replies),
+    list: (orgId, since) => repliesFor(orgId, since),
+    byId: (orgId, id) => replyById(orgId, id),
   },
   // Лямбды: billing-store сам берёт forgetOrg отсюда.
   billing: { on: CALLHELPER_PAY_ON, invoice: (org, ask, now) => createInvoice(org, ask, now), payment: (orgId, id, now) => paymentStatus(orgId, id, now) },
