@@ -41,8 +41,8 @@ export function makeAudience({ db, note, tg, now, publicUrl = "", onLead = null 
           exists(select 1 from partner_list p where p.chat = b.chat and p.chat != '') listed
         from bot_users b left join accounts a on a.id = b.account_id where b.blocked_at is null and b.chat not in (select chat_id from tg_staff)`);
       const kindOf = (r) => {
-        if (r.listed || (r.akind === "partner" && r.astatus === "active")) return "partner";
         if (r.astatus === "blocked") return "";
+        if (r.listed || (r.akind === "partner" && r.astatus === "active")) return "partner";
         return r.akind || r.bkind ? "client" : "";
       };
       return rows.filter((r) => seg === "all" || kindOf(r) === seg).map((r) => r.chat);

@@ -1536,7 +1536,7 @@ async function skipAllowed(
   staff: Pick<Staff, "id" | "role">,
 ): Promise<boolean> {
   if (staff.role === "admin" || staff.role === "head") return true;
-  const [{ data: p }, { data: portion }] = await Promise.all([
+  const [{ data: p, error: pErr }, { data: portion, error: portionErr }] = await Promise.all([
     db.from("prospects").select("claimed_by, touched_by, handled_by").eq("id", id).maybeSingle(),
     db
       .from("touch_portions")
@@ -1545,7 +1545,8 @@ async function skipAllowed(
       .eq("prospect_id", id)
       .maybeSingle(),
   ]);
-  if (!p) return false;
+  // База не ответила — не знаем, чья порция: не пускаем.
+  if (pErr || portionErr || !p) return false;
   return maySkip(
     {
       claimed_by: (p.claimed_by as string | null) ?? null,

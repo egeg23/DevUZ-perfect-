@@ -48,11 +48,6 @@ export async function POST(request: Request) {
       { status: 429, headers: { "Retry-After": String(limit.retryAfter) } },
     );
   }
-  // Предел на всех: перебор адресов обходит лимит по адресу, но не этот.
-  if (!rateLimit("chat:all", { limit: CHAT_DAY_CAP, windowMs: 24 * 3600_000 }).ok) {
-    return Response.json({ error: "chat_disabled" }, { status: 503 });
-  }
-
   let body: {
     messages?: unknown;
     locale?: unknown;
@@ -120,6 +115,12 @@ export async function POST(request: Request) {
     history.push({ role: item.role, content: item.content.slice(0, MAX_MESSAGE_CHARS) });
   }
 
+  // Предел на всех: перебор адресов обходит лимит по адресу, но не этот.
+  // Считаем только запросы, которые дошли до модели: пустое тело его не ест.
+  if (!rateLimit("chat:all", { limit: CHAT_DAY_CAP, windowMs: 24 * 3600_000 }).ok) {
+    return Response.json({ error: "chat_disabled" }, { status: 503 });
+  }
+
   // Задержка назначается только на первой реплике разговора: обещание
   // касается скорости ответа, а не каждого сообщения подряд.
   const hold = history.length === 1 && !discount ? shouldMissPromise() : 0;
@@ -132,6 +133,8 @@ export async function POST(request: Request) {
     async start(controller) {
       let closed = false;
       let answered = false;
+      // Таймер гарантии выдал подпись — заявка этого хода тоже со скидкой.
+      let timerPromise = false;
       const push = (event: unknown) => {
         if (!closed) controller.enqueue(encoder.encode(sse(event)));
       };
@@ -143,7 +146,9 @@ export async function POST(request: Request) {
             if (answered) return;
             void promiseClaim()
               .then((token) => {
-                if (token) push({ type: "discount", reason: "promise", claim: token });
+                if (!token) return;
+                timerPromise = true;
+                push({ type: "discount", reason: "promise", claim: token });
               })
               .catch(() => undefined);
           }, PROMISE_SECONDS * 1000)
@@ -174,6 +179,7 @@ export async function POST(request: Request) {
           alreadyQualified,
           // Держали первую реплику сами — скидка по гарантии уже в этой заявке.
           discount: discount ?? (hold > 0 ? "promise" : null),
+          discountNow: () => discount ?? (hold > 0 || timerPromise ? "promise" : null),
           attribution: { code: ref, at: refAt },
           onText: (value) => {
             if (value.trim()) answered = true;

@@ -49,7 +49,10 @@ test("бот: просьба подождать есть на всех язык�
 test("бот: предел стоит после сотрудников и до первички, модели — обрезанная история", () => {
   const bot = read("app/api/telegram/webhook/route.ts");
   const staffAt = bot.indexOf("if (await handleStaffText(message, text)) return;");
-  const floodAt = bot.indexOf("if (!(await floodPassed(chat.id, locale))) return;");
+  const floodAt = bot.indexOf("if (!(await floodPassed(chat.id, locale))) return;", staffAt);
+  // Вход по ссылке с сайта (`/start <токен>`) тоже зовёт модель — свой предел до resumeFromSite.
+  const resumeAt = bot.indexOf("await resumeFromSite(chat.id, payload");
+  assert.ok(bot.lastIndexOf("floodPassed(chat.id, locale)", resumeAt) > resumeAt - 200);
   const respondAt = bot.indexOf("await respond(chat.id, session, message.from, clipClientText(text)");
   assert.ok(staffAt > 0 && floodAt > staffAt && respondAt > floodAt);
   assert.match(bot, /history: lastTurns\(history\)/);

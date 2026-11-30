@@ -125,8 +125,10 @@ export function ChatPanel({
     const tick = () => {
       const left = Math.ceil((PROMISE_SECONDS * 1000 - (Date.now() - waitStart)) / 1000);
       if (left <= 0) {
+        // Скидку здесь не показываем: её даёт только подпись сервера
+        // (событие `discount`/`promise`). Отсчёт браузера идёт от отправки,
+        // сервера — от прихода запроса, и они могут разойтись на секунды.
         setRemaining(0);
-        setDiscount(true);
         setWaitStart(null);
         return;
       }

@@ -61,8 +61,15 @@ export function limiter() {
     return true;
   };
   /* Счёт только неудач (вход): full — предел уже набран, hit — записать неудачу. */
-  allow.full = (key, max, ms) => { const t = Date.now(); return (seen.get(key) || []).filter((x) => t - x < ms).length >= max; };
-  allow.hit = (key) => { const t = Date.now(); seen.set(key, [...(seen.get(key) || []).filter((x) => t - x < 36e5), t]); tidy(t, 36e5); };
+  /* Неудачи входа — своя карта: чистка лимитов с минутным окном не должна
+     стирать счётчики, которые живут 15 минут и час. */
+  const fails = new Map();
+  allow.full = (key, max, ms) => { const t = Date.now(); return (fails.get(key) || []).filter((x) => t - x < ms).length >= max; };
+  allow.hit = (key) => {
+    const t = Date.now();
+    fails.set(key, [...(fails.get(key) || []).filter((x) => t - x < 36e5), t]);
+    if (fails.size > 5000) for (const [k, v] of fails) if (!v.length || t - v[v.length - 1] > 36e5) fails.delete(k);
+  };
   return allow;
 }
 
@@ -184,7 +191,9 @@ export function createApp({ core, siteDir, adminDir, dataDir = "", setupCode = "
      адреса и сам адрес; мягко — логин со всех адресов (подбор с многих адресов), предел
      высокий, чтобы чужой человек не запер вход владельцу. */
   const loginGate = (kind, ip, login) => {
-    const l = String(login || "").toLowerCase().slice(0, 200);
+    /* Ключ — так же, как вход ищет человека (`cut` в core.mjs и audience.mjs): иначе
+       «owner» и «owner » считались бы разными логинами. */
+    const l = String(login == null ? "" : login).replace(/[\u0000-\u0008\u000b-\u001f]/g, "").trim().slice(0, kind === "alogin" ? 160 : 40).toLowerCase();
     const keys = [[`${kind}:ip:${ip}`, 20, 15 * 6e4], [`${kind}:${l}|${ip}`, 10, 15 * 6e4], [`${kind}:${l}`, 50, 60 * 6e4]];
     return { blocked: keys.some(([k, m, ms]) => allow.full(k, m, ms)), fail: () => keys.forEach(([k]) => allow.hit(k)) };
   };

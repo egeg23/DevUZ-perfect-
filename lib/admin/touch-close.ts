@@ -78,7 +78,9 @@ export function mayClose(
  * «Не пишем» (убрать из очереди): ничью компанию из пула — любой; компанию,
  * которую кто-то уже ведёт или которая лежит в чужой сегодняшней порции, —
  * только её хозяин, руководитель и владелец. Иначе любой сотрудник снимал
- * компании из порции коллеги.
+ * компании из порции коллеги. Порция главнее: лежит в чужой порции — снять
+ * может только хозяин порции (и руководитель с владельцем), даже если
+ * компанию раньше вёл кто-то другой.
  */
 export function maySkip(
   p: { claimed_by: string | null; touched_by: string | null; handled_by?: string | null },
@@ -86,7 +88,10 @@ export function maySkip(
   staff: { id: string; role: Role },
 ): boolean {
   if (staff.role === "admin" || staff.role === "head") return true;
-  const owners = [p.claimed_by, p.touched_by, p.handled_by ?? null, portionOwner].filter(Boolean);
+  // Компания в чужой сегодняшней порции — только хозяину порции: claimed_by
+  // не чистится, и прежний хозяин иначе снимал бы её у коллеги.
+  if (portionOwner) return portionOwner === staff.id;
+  const owners = [p.claimed_by, p.touched_by, p.handled_by ?? null].filter(Boolean);
   return owners.length === 0 || owners.includes(staff.id);
 }
 

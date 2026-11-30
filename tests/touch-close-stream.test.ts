@@ -303,6 +303,7 @@ test("«не пишем»: ничью — любой, чужую и из чуж�
   assert.equal(maySkip(free, "a", m("a")), true, "своя порция");
   assert.equal(maySkip({ ...free, claimed_by: "a" }, null, m("x")), false, "ведёт другой");
   assert.equal(maySkip({ ...free, touched_by: "a" }, null, m("a")), true);
+  assert.equal(maySkip({ ...free, claimed_by: "a" }, "b", m("a")), false, "прежний хозяин не снимает из чужой порции");
   assert.equal(maySkip({ ...free, claimed_by: "a" }, "a", { id: "x", role: "head" }), true);
   assert.equal(maySkip({ ...free, claimed_by: "a" }, "a", { id: "x", role: "admin" }), true);
 

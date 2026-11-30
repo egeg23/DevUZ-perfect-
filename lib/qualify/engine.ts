@@ -174,6 +174,12 @@ export type TurnOptions = {
    * заставить клиента доказывать своё право на неё.
    */
   discount?: DiscountReason | null;
+  /**
+   * Скидка, которая может появиться посреди хода: таймер гарантии двадцати
+   * секунд выдал подпись, пока модель ещё думает. Читается в момент, когда
+   * заявка сохраняется; главнее `discount`.
+   */
+  discountNow?: () => DiscountReason | null;
   /** Добавка к системному промпту под конкретный канал. */
   channelNote?: string;
   /**
@@ -364,7 +370,7 @@ async function qualifyTurn(options: TurnOptions): Promise<TurnResult> {
   const requestNo = options.existing?.requestNo ?? brief?.requestNo ?? newRequestNo();
   const lead = scoreLead(
     withBrief(
-      withDiscount(withTalkContact(sanitizeToolInput(toolUse.input as QualifyToolInput, truncated), history), options.discount),
+      withDiscount(withTalkContact(sanitizeToolInput(toolUse.input as QualifyToolInput, truncated), history), options.discountNow?.() ?? options.discount),
       brief,
     ),
     locale,
@@ -387,7 +393,7 @@ async function qualifyTurn(options: TurnOptions): Promise<TurnResult> {
     } else if (!leadId) {
       leadId = await saveLead(lead, history, source, {
         requestNo,
-        discount: options.discount,
+        discount: options.discountNow?.() ?? options.discount,
         origin: options.origin,
       });
     }

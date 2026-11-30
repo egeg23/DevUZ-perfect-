@@ -1015,6 +1015,8 @@ async function handleClient(message: NonNullable<Update["message"]>) {
     }
 
     if (payload) {
+      // Вход по ссылке с сайта зовёт модель — тот же лимит, что у текста.
+      if (!(await floodPassed(chat.id, locale))) return;
       await resumeFromSite(chat.id, payload, message.from, locale);
       return;
     }
