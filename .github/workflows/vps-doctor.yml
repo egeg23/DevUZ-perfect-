@@ -59,7 +59,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Осмотреть сервер по SSH
-        uses: appleboy/ssh-action@v1
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
         # Каталог приходит переменной, а не подстановкой ${{ }} внутри
         # скрипта. Скрипт с подстановкой GitHub считает одним выражением, а
         # у выражения потолок 21 000 знаков со всеми экранированиями:
@@ -70,6 +70,7 @@ jobs:
           VPS_APP_DIR_IN: ${{ secrets.VPS_APP_DIR }}
         with:
           host: ${{ secrets.VPS_HOST }}
+          fingerprint: ${{ secrets.VPS_HOST_FP }}
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
           port: ${{ secrets.VPS_PORT || 22 }}
