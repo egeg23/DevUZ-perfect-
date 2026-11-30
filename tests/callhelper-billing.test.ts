@@ -9,7 +9,7 @@ import { handleApi, type ApiRequest, type ApiStore, type StoredCall } from "@/li
 import { CALLHELPER_PAY_ON, PAY_MONTHS, extendPaidUntil, invoiceRub, parseInvoiceAsk, payPurpose, payStatusOf } from "@/lib/callhelper/billing";
 import { keyHash, newOrgKey, type Org } from "@/lib/callhelper/orgs";
 import { EXAMPLE_SCRIPT } from "@/lib/callhelper/script";
-import { CALLHELPER_TARIFFS } from "@/lib/callhelper/tariffs";
+import { CALLHELPER_TARIFFS, CALLHELPER_WOW } from "@/lib/callhelper/tariffs";
 
 /**
  * Оплата тарифа CallHelper из кабинета через Platega — собрана, но выключена
@@ -170,7 +170,7 @@ test("оферта: правило итога на пробном, порядо�
   const all = CALLHELPER_OFFER.sections.flatMap((s) => s.items).join("\n");
   assert.match(all, /итог звонка и его разбор в кабинете показываются у первых 5 звонков/);
   if (CALLHELPER_PAY_ON) {
-    assert.notEqual(CALLHELPER_OFFER_DATE, "29.11.2026", "включили оплату — новая дата редакции оферты");
+    assert.notEqual(CALLHELPER_OFFER_DATE, "30.11.2026", "включили оплату — новая дата редакции оферты");
     assert.match(all, /Platega/);
   } else {
     assert.doesNotMatch(all, /Platega/);
@@ -194,4 +194,29 @@ test("политика конфиденциальности: что собира
     assert.match(read(file), /CALLHELPER_PRIVACY_PATH/, file);
   }
   assert.match(read("components/callhelper/signup.tsx"), /privacyHref/, "согласие при регистрации — со ссылкой на политику");
+});
+
+test("оферта: обучение на репликах операторов и тариф WOW — только в оферте", () => {
+  const offer = CALLHELPER_OFFER.sections.flatMap((s) => s.items).join("\n");
+  assert.match(offer, /Сохранение реплик включено по умолчанию/);
+  assert.match(offer, /реплики собеседника не сохраняются/i);
+  assert.match(offer, /тарифе «WOW»: 24 990 ₽ за одно место оператора в месяц, в пакете 3 000 минут/);
+  assert.match(offer, /набралось 5 000 минут/);
+  assert.match(offer, /по всем её операторам вместе/);
+  assert.match(offer, /на тарифах «Старт» и «Рабочий» и на пробном периоде и на них не отключается/);
+  assert.match(offer, /Отключить сохранение можно только на тарифе «WOW»/);
+  assert.equal(CALLHELPER_WOW.rub, 24_990);
+  assert.ok(!CALLHELPER_TARIFFS.some((t) => t.rub === CALLHELPER_WOW.rub), "WOW не в списке тарифов сайта");
+  // Владелец: «Больше никуда не выноси».
+  const elsewhere = [
+    "content/callhelper-page.ts",
+    "content/callhelper.ts",
+    "content/callhelper-api.ts",
+    "content/callhelper-extension.ts",
+    "lib/agent/markdown.ts",
+    "components/home/callhelper-block.tsx",
+    "components/callhelper/cabinet.tsx",
+    "extension/callhelper/panel.mjs",
+  ].map((f) => read(f)).join("\n") + JSON.stringify(CALLHELPER_PRIVACY);
+  assert.doesNotMatch(elsewhere, /WOW|24[\s ]?990/);
 });
