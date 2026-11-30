@@ -168,7 +168,9 @@ export function CaseCard({
           </span>
         </div>
 
-        <span className="absolute right-4 top-4 font-mono text-[0.62rem] text-faint">
+        {/* Дата — на подложке: поверх светлого кадра ролика серый текст
+            пропадал (владелец, 29.11.2026: «покажи дату когда делали»). */}
+        <span className="absolute right-4 top-4 rounded-md bg-ink/55 px-2 py-0.5 font-mono text-[0.62rem] text-muted backdrop-blur-sm">
           {caseDate(item, locale)}
         </span>
 
@@ -177,6 +179,15 @@ export function CaseCard({
         {item.compare ? (
           <span className="absolute left-4 top-4 rounded-md border border-line bg-ink/50 px-2 py-0.5 font-mono text-[0.6rem] uppercase tracking-[0.14em] text-text backdrop-blur-sm">
             ↔ {dict.cases.compareTitle}
+          </span>
+        ) : null}
+
+        {/* Премиум-клиент (владелец, 29.11.2026, про CZECHFARM: «Укажи что
+            это „премиум клиент“, короче обласкать надо»): золотом, как
+            главная кнопка «Самарканда». */}
+        {item.premium && !item.compare && !item.playable ? (
+          <span className="absolute left-4 top-4 rounded-md border border-[#e9c77f]/60 bg-ink/60 px-2 py-0.5 font-mono text-[0.6rem] uppercase tracking-[0.14em] text-[#e9c77f] backdrop-blur-sm">
+            ★ {dict.cases.premiumBadge}
           </span>
         ) : null}
 

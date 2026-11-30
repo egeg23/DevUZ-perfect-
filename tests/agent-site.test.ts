@@ -211,6 +211,16 @@ test("middleware: двойник раньше языкового разбора,
   assert.match(route, /text\/markdown; charset=utf-8/);
 });
 
+test("на /llms.txt ведут подвал, <head> и заголовок Link (llmstxt.org)", () => {
+  // Владелец, 30.11.2026: «добавьте на него неприметную ссылку в футер сайта
+  // или пропишите тег <link rel="describedby" type="text/markdown"
+  // href="/llms.txt"> в <head>». Сделано и то и другое.
+  assert.match(read("app/[locale]/layout.tsx"), /<link rel="describedby" type="text\/markdown" href="\/llms.txt" \/>/);
+  assert.match(read("middleware.ts"), /<\/llms.txt>; rel="describedby"; type="text\/markdown"/);
+  assert.match(read("components/layout/footer.tsx"), /href="\/llms.txt"[\s\S]*dict\.footer\.agents/);
+  assert.equal(read("content/dictionaries.ts").match(/    agents: "/g)?.length, 6, "подпись ссылки — на шести языках");
+});
+
 test("продукты студии — в версии для агентов: Box везде, лидогенерация и CallHelper по-русски", () => {
   // Владелец, 25.11.2026: «Не забудь добавлять каждую новую страницу или продукт в версию для Ии агентов».
   const ru = agentPage("ru", [])!.body;

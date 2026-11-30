@@ -149,6 +149,13 @@ export function Footer({ locale, dict }: { locale: Locale; dict: Dictionary }) {
           </p>
           <p className="font-mono">
             {dict.footer.madeIn} 🇺🇿 · {dict.footer.countries.replace("{n}", String(proof.countries))}
+            {/* Неприметная ссылка на указатель для ИИ-агентов (llmstxt.org):
+                по ней агент и поисковик находят /llms.txt, на который иначе
+                ни одна страница не ссылается (владелец, 30.11.2026). */}
+            {" · "}
+            <a href="/llms.txt" className="transition-colors hover:text-text">
+              {dict.footer.agents}
+            </a>
           </p>
         </div>
       </Container>
