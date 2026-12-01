@@ -23,6 +23,7 @@ import {
   type Script,
   type StatsReply,
 } from "@/components/callhelper/cabinet-kit";
+import { isDemo, isDemoLogin, setDemo } from "@/components/callhelper/cabinet-demo";
 import { UPGRADE_EVENT } from "@/components/callhelper/cabinet-locked";
 import { CabinetOverview } from "@/components/callhelper/cabinet-overview";
 import { CabinetBilling, CabinetCalls, CabinetScripts } from "@/components/callhelper/cabinet-parts";
@@ -212,6 +213,12 @@ export function CallHelperCabinet({ productHref, extensionHref }: { productHref:
         </button>
       </header>
 
+      {isDemo() ? (
+        <p role="note" className="rounded-2xl border border-gold/40 bg-gold/10 p-4 text-[0.95rem] text-white">
+          {T.demo}
+        </p>
+      ) : null}
+
       {notice ? (
         <p role="status" className="rounded-2xl border border-green/40 bg-green/10 p-4 text-[0.95rem] text-white">
           {notice}
@@ -285,7 +292,8 @@ function LoginForm({ productHref, notice, onDone }: { productHref: string; notic
           setBusy(true);
           setError(null);
           try {
-            await cabinetApi("POST", "/api/callhelper/login", body);
+            if (mode === "password" && isDemoLogin(String(data.get("login") ?? ""), String(data.get("password") ?? ""))) setDemo(true);
+            else await cabinetApi("POST", "/api/callhelper/login", body);
             await onDone();
           } catch (e) {
             setError(errorKey((e as Error).message));
@@ -296,7 +304,7 @@ function LoginForm({ productHref, notice, onDone }: { productHref: string; notic
       >
         {mode === "password" ? (
           <>
-            <input className={field} name="login" type="email" required autoComplete="username" placeholder={T.login.email} aria-label={T.login.email} />
+            <input className={field} name="login" type="text" inputMode="email" autoCapitalize="none" spellCheck={false} required autoComplete="username" placeholder={T.login.email} aria-label={T.login.email} />
             <input className={field} name="password" type="password" required autoComplete="current-password" placeholder={T.login.password} aria-label={T.login.password} />
           </>
         ) : (
