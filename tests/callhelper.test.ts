@@ -300,46 +300,66 @@ test("слова-вставки не прячут вопрос: «сколько
   assert.ok(hasWord("это дорого!", "дорого"));
 });
 
-test("возражение узнаёт ИИ по смыслу: «кусается сумма» это «Дорого», слов сценария в реплике нет", async () => {
+test("возражение узнаёт отдельный запрос по смыслу, фраза уже знает его и ответ сценария", async () => {
   const resolved = resolveScript(EXAMPLE_SCRIPT);
   const list = objectionList(resolved);
-  assert.ok(list.some((o) => o.name === "Дорого"));
+  const expensive = list.find((o) => o.name === "Дорого")!;
   const lines = [
     { who: "operator" as const, text: "Здравствуйте, разговор записывается." },
     { who: "client" as const, text: "ой, кусается конечно сумма" },
   ];
   assert.equal(analyze(EXAMPLE_SCRIPT, lines).objection, null, "по словам не узнаётся");
 
-  // Обычная подсказка: первая строка ответа модели — название возражения, не номер.
-  let prompt = "";
-  const got = await suggest(EXAMPLE_SCRIPT, lines, async (_s, p) => {
-    prompt = p;
-    return "#Дорого\nПонимаю вас, давайте посчитаем точно под ваш размер?";
-  });
+  let labelAsked = "";
+  let phraseAsked = "";
+  const got = await suggest(
+    EXAMPLE_SCRIPT,
+    lines,
+    async (_s, p) => {
+      phraseAsked = p;
+      return "Понимаю вас, давайте посчитаем точно под ваш размер?";
+    },
+    async (_s, p) => {
+      labelAsked = p;
+      return "Дорого";
+    },
+  );
   assert.equal(got.hint.objection?.name, "Дорого");
   assert.equal(got.source, "model");
-  assert.doesNotMatch(got.phrase, /#/);
-  assert.match(prompt, /- Дорого \(так говорят: [^)]+\)\. Ответ сценария/, "модель видит список возражений со словами и ответами, без номеров");
-  assert.doesNotMatch(prompt, /\n\d+\. /);
+  assert.match(labelAsked, /- Дорого \(например: [^)]+\)/, "запрос возражения видит список со словами");
+  assert.match(labelAsked, /Клиент: ой, кусается/);
+  assert.doesNotMatch(labelAsked, /Ответ сценария/, "ответы сценария в запрос возражения не идут: он короткий");
+  assert.match(phraseAsked, /Клиент возразил: «Дорого»\. Ответ сценария:/, "фраза знает узнанное возражение");
 
-  // Поток: сначала ответ кода без возражения, потом он же с возражением от ИИ, потом слова.
+  // Поток: ответ кода без возражения, потом с возражением от ИИ, потом слова.
   const events: HintEvent[] = [];
-  for await (const e of suggestStream(EXAMPLE_SCRIPT, lines, async function* () {
-    for (const piece of ["#", "Дор", "ого", "\nПонимаю ", "вас, давайте ", "посчитаем точно?"]) yield piece;
-  })) events.push(e);
+  for await (const e of suggestStream(
+    EXAMPLE_SCRIPT,
+    lines,
+    async function* () {
+      for (const piece of ["Понимаю ", "вас, давайте ", "посчитаем точно?"]) yield piece;
+    },
+    async () => "«Дорого».",
+  )) events.push(e);
   const hints = events.filter((e): e is Suggestion => "hint" in e);
   assert.equal(hints.length, 2);
   assert.equal(hints[0].hint.objection, null);
   assert.equal(hints[1].hint.objection?.name, "Дорого");
-  assert.equal(hints[1].phrase, list.find((o) => o.name === "Дорого")!.answer, "на экран встаёт ответ сценария на узнанное возражение");
-  const typed = events.filter((e): e is { delta: string } => "delta" in e).map((e) => e.delta).join("");
-  assert.equal(typed.trim(), "Понимаю вас, давайте посчитаем");
+  assert.equal(hints[1].phrase, expensive.answer, "на экран встаёт ответ сценария на узнанное возражение");
   assert.deepEqual(events[events.length - 1], { phrase: "Понимаю вас, давайте посчитаем точно?", source: "model" });
 
-  // #нет, чужое название и ответ после оператора возражения не дают.
-  assert.equal((await suggest(EXAMPLE_SCRIPT, lines, async () => "#нет\nПодскажите, какой у вас размер кухни?")).hint.objection, null);
-  assert.equal((await suggest(EXAMPLE_SCRIPT, lines, async () => "#Выдумано\nПодскажите, какой у вас размер кухни?")).hint.objection, null);
-  assert.equal((await suggest(EXAMPLE_SCRIPT, lines.slice(0, 1), async () => "#Дорого\nПодскажите, какой у вас размер кухни?")).hint.objection, null);
+  // «нет», выдумка, слова уже нашли, последним говорил оператор — второго запроса нет или он ничего не меняет.
+  const phrase = async () => "Подскажите, какой у вас размер кухни?";
+  assert.equal((await suggest(EXAMPLE_SCRIPT, lines, phrase, async () => "нет")).hint.objection, null);
+  assert.equal((await suggest(EXAMPLE_SCRIPT, lines, phrase, async () => "Выдумано")).hint.objection, null);
+  let asked = 0;
+  const count = async () => {
+    asked += 1;
+    return "Дорого";
+  };
+  await suggest(EXAMPLE_SCRIPT, lines.slice(0, 1), phrase, count);
+  await suggest(EXAMPLE_SCRIPT, [...lines.slice(0, 1), { who: "client" as const, text: "Это дорого" }], phrase, count);
+  assert.equal(asked, 0, "лишних запросов нет");
 });
 
 test("ответ модели: название возражения отделяется от фразы, как бы она его ни написала", () => {
@@ -398,4 +418,24 @@ test("«сам перезвоню», «наберу», «попозже» — э
     }
   }
   assert.equal(objectionIn("позвоните мне вечером", EXAMPLE_SCRIPT, true)?.name === "Подумаю", false, "«позвоните» — просьба клиента, не отказ");
+});
+
+test("общее возражение отдаёт ответ своего, если своё ловит те же слова", () => {
+  const implants = nicheScript(NICHES.find((n) => n.key === "implants")!, "Улыбка");
+  const found = objectionIn("почём у вас один зуб", implants, true);
+  assert.equal(found?.name, "Сколько стоит, скажите по телефону");
+});
+
+test("замер честный: примеры в подсказке модели не совпадают с фразами тестового набора", () => {
+  const file = readFileSync("lib/callhelper/suggest.ts", "utf8");
+  const src = file.slice(file.indexOf("const LABEL_SYSTEM"), file.indexOf("`;", file.indexOf("const LABEL_SYSTEM")));
+  assert.ok(src.length > 200);
+  const quoted = [...src.matchAll(/«([^»]{6,})»/g)].map((m) => m[1].toLowerCase());
+  for (const [text] of PARAPHRASES) {
+    const words = text.toLowerCase().split(/\s+/).filter((w) => w.length > 3);
+    for (const q of quoted) {
+      const shared = words.filter((w) => q.includes(w)).length;
+      assert.ok(shared < 2, `пример «${q}» почти повторяет «${text}»`);
+    }
+  }
 });
