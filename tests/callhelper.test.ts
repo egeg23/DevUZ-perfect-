@@ -389,3 +389,13 @@ test("замер: список слов узнаёт меньше четверт
   // Каждое название из замера есть в нише: по ним сверяется ответ модели.
   for (const [, want] of real) assert.ok(script.objections.some((o) => o.name === want), String(want));
 });
+
+test("«сам перезвоню», «наберу», «попозже» — это «Подумаю» в любом сценарии, даже без этих слов в нише", () => {
+  for (const text of ["давайте я сам перезвоню", "я тогда через час вас перенаберу", "чуть попозже наберу", "я вам завтра с утра позвоню"]) {
+    for (const niche of ["implants", "windows", "newbuild", "fitness"]) {
+      const found = objectionIn(text, nicheScript(NICHES.find((n) => n.key === niche)!, "Улыбка"), true);
+      assert.ok(found && /подума|перезвон|наберу/i.test(found.name + found.answer), `${niche}: «${text}» → ${found?.name}`);
+    }
+  }
+  assert.equal(objectionIn("позвоните мне вечером", EXAMPLE_SCRIPT, true)?.name === "Подумаю", false, "«позвоните» — просьба клиента, не отказ");
+});
