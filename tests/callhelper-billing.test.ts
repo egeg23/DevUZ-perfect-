@@ -196,7 +196,7 @@ test("политика конфиденциальности: что собира
   assert.match(read("components/callhelper/signup.tsx"), /privacyHref/, "согласие при регистрации — со ссылкой на политику");
 });
 
-test("оферта: обучение на репликах операторов и тариф WOW — только в оферте", () => {
+test("оферта: обучение на репликах операторов и тариф WOW — в оферте и на странице продукта", () => {
   const offer = CALLHELPER_OFFER.sections.flatMap((s) => s.items).join("\n");
   assert.match(offer, /Сохранение реплик включено по умолчанию/);
   assert.match(offer, /реплики собеседника не сохраняются/i);
@@ -207,13 +207,14 @@ test("оферта: обучение на репликах операторов 
   assert.match(offer, /Отключить сохранение можно только на тарифе «WOW»/);
   assert.equal(CALLHELPER_WOW.rub, 24_990);
   assert.ok(!CALLHELPER_TARIFFS.some((t) => t.rub === CALLHELPER_WOW.rub), "WOW не в списке тарифов сайта");
-  // Владелец: «Больше никуда не выноси».
+  // Владелец, 30.11.2026: «Больше никуда не выноси»; 01.12.2026: «добавь его
+  // на промо странице» — страница продукта и её двойник для агентов.
+  assert.match(read("app/[locale]/callhelper/page.tsx"), /CALLHELPER_WOW\.rub/);
+  assert.match(read("lib/agent/markdown.ts"), /CALLHELPER_WOW\.afterMinutes/);
   const elsewhere = [
-    "content/callhelper-page.ts",
     "content/callhelper.ts",
     "content/callhelper-api.ts",
     "content/callhelper-extension.ts",
-    "lib/agent/markdown.ts",
     "components/home/callhelper-block.tsx",
     "components/callhelper/cabinet.tsx",
     "extension/callhelper/panel.mjs",

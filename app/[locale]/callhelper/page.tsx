@@ -13,7 +13,7 @@ import { CALLHELPER_PRIVACY_PATH } from "@/content/callhelper-privacy";
 import { CALLHELPER_PAY_ON, PAY_MONTHS } from "@/lib/callhelper/billing";
 import { NICHE_GROUPS, NICHES } from "@/lib/callhelper/niches";
 import { signupOpen } from "@/lib/callhelper/signup-store";
-import { CALLHELPER_OVER_RUB, CALLHELPER_TARIFFS, CALLHELPER_TRIAL, launchText } from "@/lib/callhelper/tariffs";
+import { CALLHELPER_OVER_RUB, CALLHELPER_TARIFFS, CALLHELPER_TRIAL, CALLHELPER_WOW, launchText } from "@/lib/callhelper/tariffs";
 import { isLocale } from "@/lib/i18n";
 import { faqSchema, jsonLdGraph } from "@/lib/schema";
 import { buildMetadata } from "@/lib/seo";
@@ -83,6 +83,58 @@ export default async function CallHelperProductPage({ params }: { params: Promis
           </ol>
         </section>
 
+        <section id="steps" className="scroll-mt-28">
+          <h2 className={h2}>{P.shots.opTitle}</h2>
+          <p className="mt-3 text-[0.86rem] text-white/50">{P.shots.note}</p>
+          <ol className="mt-6 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+            {P.shots.op.map((s, i) => (
+              <li key={s.img} className="grid content-start gap-3">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={`/callhelper/how/${s.img}.webp`}
+                  alt={s.t}
+                  width={840}
+                  height={1440}
+                  loading="lazy"
+                  decoding="async"
+                  className="w-full rounded-2xl border border-line"
+                />
+                <p className="text-white">
+                  <span className="mr-2 font-mono text-green">{i + 1}.</span>
+                  <b>{s.t}</b>
+                </p>
+                <p className="text-[0.9rem] leading-relaxed text-white/70">{s.d}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        <section id="leader" className="scroll-mt-28">
+          <h2 className={h2}>{P.shots.leadTitle}</h2>
+          <p className="mt-4 max-w-3xl text-[1rem] leading-relaxed text-white/80">{P.shots.leadLead}</p>
+          <div className="mt-6 grid gap-6 lg:grid-cols-2">
+            {P.shots.lead.map((s) => (
+              <figure key={s.img} className="grid content-start gap-3">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={`/callhelper/how/${s.img}.webp`}
+                  alt={s.t}
+                  width={1600}
+                  height={1075}
+                  loading="lazy"
+                  decoding="async"
+                  className="w-full rounded-2xl border border-line"
+                />
+                <figcaption>
+                  <b className="text-white">{s.t}</b>
+                  <span className="mt-1 block text-[0.9rem] leading-relaxed text-white/70">{s.d}</span>
+                </figcaption>
+              </figure>
+            ))}
+          </div>
+          <p className="mt-4 text-[0.86rem] text-white/50">{P.shots.note}</p>
+        </section>
+
         <section className="grid gap-8 lg:grid-cols-2">
           <div>
             <h2 className={h2}>{P.rules.title}</h2>
@@ -139,7 +191,7 @@ export default async function CallHelperProductPage({ params }: { params: Promis
 
         <section>
           <h2 className={h2}>{P.tariffs.title}</h2>
-          <div className="mt-6 grid gap-4 md:grid-cols-3">
+          <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
             <div className={card}>
               <p className="text-[0.82rem] uppercase tracking-[0.18em] text-green">{P.tariffs.trial}</p>
               <p className="mt-3 font-display text-[1.9rem] font-extrabold text-white">0&nbsp;₽</p>
@@ -158,6 +210,15 @@ export default async function CallHelperProductPage({ params }: { params: Promis
                 </p>
               </div>
             ))}
+            <div className="rounded-2xl border border-gold/40 bg-surface/60 p-5">
+              <p className="text-[0.82rem] uppercase tracking-[0.18em] text-gold">{CALLHELPER_WOW.name}</p>
+              <p className="mt-3 font-display text-[1.9rem] font-extrabold text-white">{rub(CALLHELPER_WOW.rub)}</p>
+              <p className="mt-1 text-[0.92rem] text-white/75">{C.per}</p>
+              <p className="mt-3 text-[0.92rem] text-white/75">
+                {CALLHELPER_WOW.minutes.toLocaleString("ru-RU")} {C.minutes}
+              </p>
+              <p className="mt-3 text-[0.86rem] leading-relaxed text-white/55">{P.tariffs.wowNote(CALLHELPER_WOW.afterMinutes.toLocaleString("ru-RU"))}</p>
+            </div>
           </div>
           <p className="mt-4 text-[0.9rem] text-white/60">
             Сверх пакета {CALLHELPER_OVER_RUB}&nbsp;₽ за минуту. Подключение тарифов с {launchText()}.

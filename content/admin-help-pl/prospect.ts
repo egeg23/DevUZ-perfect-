@@ -138,6 +138,15 @@ export const prospectSections: Record<string, HelpEntry> = {
     what: "Suflerka do rozmów: pokazuje operatorowi, co powiedzieć dalej, rozpoznaje zastrzeżenia klienta i pilnuje zakazanych słów. Wkrótce stanie się osobnym produktem dla call center w subskrypcji, start 14 grudnia 2026. Na razie sekcja jest otwarta tylko dla właściciela.",
     items: [
       {
+        id: "stats",
+        title: "Statystyki CallHelper",
+        body: [
+          "Pierwszy blok sekcji, «Statystyki CallHelper», widzisz tylko ty. «Minuty rozmów» to minuty rozmów wszystkich call center w tym miesiącu (czas moskiewski) i od początku, ten sam licznik, z którego schodzą pakiety taryf. «Klienci» to ile call center ma opłaconą taryfę, ile jest na próbie i ile dzwoniło w 7 i 30 dni.",
+          "Kwoty w tabeli są w rublach, za miesiąc i od początku. «Zapłacili klienci» to potwierdzone płatności za taryfy. «Yandex: rozpoznawanie głosu» to 0,16 ₽ za każde rozpoczęte 15 sekund dźwięku wysłanego do rozpoznania: od 1 grudnia 2026 to prawdziwy licznik, wcześniej szacunek według minut rozmów (oba głosy w całości, to górna granica), wiersz pod kwotą mówi, ile jest szacunkiem. «Podpowiedzi AI» to koszt zapytań do modelu. «Na czysto» to płatności minus Yandex, model i 9% na prowizję płatniczą i podatek; udziału menedżera tu nie odejmujemy.",
+          "«Wspólne doświadczenie według branż» to odpowiedzi operatorów na zastrzeżenia, zapisywane po rozmowach, według branż: ile wszystkich, ile własnymi słowami i ile udanych (własnymi słowami i rozmowa doszła do celu). Pasek pokazuje, ile udanych zebrano do progu 50 na branżę. To doświadczenie jest potrzebne do taryfy WOW, do podpowiedzi nie jest jeszcze podłączone. Niżej minuty firm do 5 000: od tego progu firmie przysługuje WOW.",
+        ],
+      },
+      {
         id: "call",
         title: "Jak prowadzić rozmowę z suflerką",
         body: [

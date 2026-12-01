@@ -1018,6 +1018,15 @@ export const uz: HelpCopy = {
       what: "Qo‘ng‘iroqlar uchun suflyor: operatorga keyin nima deyishni ko‘rsatadi, mijoz e’tirozlarini taniydi va taqiqlangan so‘zlarni kuzatadi. Tez orada qo‘ng‘iroq markazlari uchun obunali alohida mahsulotga aylanadi, ishga tushirish 2026-yil 14-dekabr. Hozircha bo‘lim faqat egasiga ochiq.",
       items: [
         {
+          id: "stats",
+          title: "CallHelper statistikasi",
+          body: [
+            "Bo‘limning birinchi bloki, «CallHelper statistikasi», faqat sizga ko‘rinadi. «Suhbat daqiqalari» — barcha kol-markazlarning shu oy (Moskva vaqti bilan) va butun davr bo‘yicha qo‘ng‘iroq daqiqalari, tarif paketlari shu hisob bilan yechiladi. «Mijozlar» — nechta kol-markazda to‘lov amal qilmoqda, nechtasi sinovda va nechtasi 7 hamda 30 kunda qo‘ng‘iroq qilgan.",
+            "Jadvaldagi pul rublda, oy va butun davr uchun. «Mijozlar to‘lagan» — tariflarning tasdiqlangan to‘lovlari. «Yandex: ovozni tanish» — tanishga yuborilgan ovozning har boshlangan 15 soniyasi uchun 0,16 ₽: 2026-yil 1-dekabrdan bu haqiqiy hisob, undan oldin — qo‘ng‘iroq daqiqalari bo‘yicha taxmin (ikkala ovoz to‘liq, bu yuqori chegara), summa ostidagi qator qanchasi taxmin ekanini aytadi. «Sun’iy intellekt maslahatlari» — model so‘rovlari xarajati. «Sof» — to‘lovlardan Yandex, model va ekvayring hamda soliq uchun 9% ayirilgan; menejer ulushi bu yerda ayirilmaydi.",
+            "«Nishalar bo‘yicha umumiy tajriba» — qo‘ng‘iroqlardan keyin saqlanadigan operatorlarning e’tirozlarga javoblari, nishalar bo‘yicha: jami, o‘z so‘zlari bilan va muvaffaqiyatlisi (o‘z so‘zlari bilan va qo‘ng‘iroq maqsadga yetgan). Chiziq nisha uchun 50 chegarasigacha qancha muvaffaqiyatli javob yig‘ilganini ko‘rsatadi. Bu tajriba WOW tarifi uchun kerak, maslahatlarga hali ulanmagan. Pastda — kompaniyalarning 5 000 gacha daqiqalari: shu chegaradan kompaniyaga WOW ochiladi.",
+          ],
+        },
+        {
           id: "call",
           title: "Suflyor bilan qo‘ng‘iroqni qanday olib borish",
           body: [

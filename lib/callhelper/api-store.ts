@@ -12,6 +12,7 @@ import { suggest, suggestStream } from "@/lib/callhelper/suggest";
 import { sttFetch } from "@/lib/callhelper/stt-road";
 import { rateLimit } from "@/lib/qualify/limiter";
 import { appSecret } from "@/lib/secrets";
+import { noteStt, pcmSeconds } from "@/lib/callhelper/stt-meter";
 import { serviceClient } from "@/lib/supabase";
 
 /**
@@ -340,6 +341,7 @@ export const apiStore: ApiStore = {
         console.error("callhelper: распознавание ответило", res.status);
         return { error: "stt_down" };
       }
+      noteStt(pcmSeconds(pcm.byteLength));
       const body = (await res.json()) as { result?: unknown };
       return { text: String(body.result ?? "").trim().slice(0, 2000) };
     } catch {
@@ -353,10 +355,24 @@ export const apiStore: ApiStore = {
     const [key, folder] = await Promise.all([appSecret(STT_KEY), appSecret(STT_FOLDER)]);
     if (!key || !folder) return { error: "stt_off" };
     const stt = openStt(key, folder, { onPartial: opts.onPartial });
+    let bytes = 0;
+    let counted = false;
+    const count = () => {
+      if (counted) return;
+      counted = true;
+      noteStt(pcmSeconds(bytes));
+    };
     return {
-      write: stt.write,
-      abort: stt.abort,
+      write(chunk) {
+        bytes += chunk.byteLength;
+        return stt.write(chunk);
+      },
+      abort() {
+        count();
+        return stt.abort();
+      },
       async end() {
+        count();
         const heard = await stt.end();
         if ("error" in heard) noteSttTrouble(heard.detail);
         return heard;
