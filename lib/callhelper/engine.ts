@@ -123,7 +123,9 @@ export function objectionIn(text: string, script: CallScript, base = true): Foun
   for (const o of BASE_OBJECTIONS) {
     if (!o.words.some((w) => hasWord(text, w))) continue;
     // Колл-центр завёл возражение с тем же названием, но другими словами: ответ — его.
-    const own = script.objections.find((s) => norm(s.name) === norm(o.name));
+    // Своё возражение с тем же названием или с теми же словами главнее общего: «почём» у ниши — её «Сколько стоит, скажите по телефону».
+    const shared = new Set(o.words.map(norm));
+    const own = script.objections.find((s) => norm(s.name) === norm(o.name)) ?? script.objections.find((s) => s.words.some((w) => shared.has(norm(w))));
     return own ? { name: own.name, answer: own.answer, from: "script" } : { name: o.name, answer: o.answer, from: "base" };
   }
   return null;
