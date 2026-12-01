@@ -4,6 +4,8 @@ import {
   publisherOutsideAction,
   skipOutsideAction,
   tgChannelOutsideAction,
+  tenchatKeyOutsideAction,
+  tenchatPublishOutsideAction,
   vcruLoginOutsideAction,
   vcruPublishOutsideAction,
   vkKeyOutsideAction,
@@ -30,7 +32,7 @@ function when(iso: string | null): string {
   }).format(new Date(iso));
 }
 
-const RESULTS = ["ok", "bad", "missing", "failed", "forbidden", "keyok", "keybad", "tgok", "tgbad", "vkok", "vkbad", "vcruok", "vcrubad", "vcruloginok", "vcruloginbad"] as const;
+const RESULTS = ["ok", "bad", "missing", "failed", "forbidden", "keyok", "keybad", "tgok", "tgbad", "vkok", "vkbad", "vcruok", "vcrubad", "vcruloginok", "vcruloginbad", "tenchatok", "tenchatbad", "tenchatkeyok", "tenchatkeybad"] as const;
 type Result = (typeof RESULTS)[number];
 
 const STATE_TONE: Record<LinkState | "unchecked", string> = {
@@ -55,6 +57,7 @@ export function OutsideView({
   canChoose,
   auto,
   vcruOn = false,
+  tenchatOn = false,
   result,
   now,
 }: {
@@ -69,6 +72,7 @@ export function OutsideView({
   auto: AutoState | null;
   /** Вход vc.ru заведён — у черновика vc.ru кнопка «Опубликовать на vc.ru». */
   vcruOn?: boolean;
+  tenchatOn?: boolean;
   result: string | undefined;
   now: number;
 }) {
@@ -113,7 +117,7 @@ export function OutsideView({
 
       {shown ? (
         <p
-          data-result={shown === "ok" || shown === "keyok" || shown === "tgok" || shown === "vkok" || shown === "vcruok" || shown === "vcruloginok" ? "ok" : "warn"}
+          data-result={shown === "ok" || shown === "keyok" || shown === "tgok" || shown === "vkok" || shown === "vcruok" || shown === "vcruloginok" || shown === "tenchatok" || shown === "tenchatkeyok" ? "ok" : "warn"}
           className={`rounded-lg border px-3 py-2 text-sm ${shown === "ok" || shown === "keyok" ? "border-green/30 bg-green/10 text-green" : "border-gold/30 bg-gold/10 text-gold"}`}
         >
           {t[`r_${shown}`]}
@@ -150,6 +154,12 @@ export function OutsideView({
                 <form action={vcruPublishOutsideAction}>
                   <input type="hidden" name="post" value={post.id} />
                   <SubmitButton base="rounded-lg px-3 py-2 text-xs font-semibold">{t.vcruPublish}</SubmitButton>
+                </form>
+              ) : null}
+              {post.platform === "tenchat" && tenchatOn ? (
+                <form action={tenchatPublishOutsideAction}>
+                  <input type="hidden" name="post" value={post.id} />
+                  <SubmitButton base="rounded-lg px-3 py-2 text-xs font-semibold">{t.tenchatPublish}</SubmitButton>
                 </form>
               ) : null}
               <div className="flex flex-wrap gap-2">
@@ -305,6 +315,17 @@ export function OutsideView({
               </p>
             ) : null}
           </div>
+          <DirectForm
+            action={tenchatKeyOutsideAction}
+            name="key"
+            secret
+            title={t.tenchatTitle}
+            set={auto.tenchatKey}
+            placeholder={t.tenchatPlaceholder}
+            steps={t.tenchatSteps}
+            check={auto.tenchatCheck}
+            t={t}
+          />
           <p className="pt-2 text-xs text-muted">{t.postizSpare}</p>
           <form action={postizKeyOutsideAction} className="flex flex-wrap items-end gap-2">
             <label className="min-w-0 flex-1 text-xs text-muted">

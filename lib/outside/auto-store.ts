@@ -6,6 +6,7 @@ import { markAutoFailed, markAutoPublished, mayChoosePublisher, readyPost } from
 import { opens } from "@/lib/admin/roles";
 import { VCRU_LOGIN_KEY, VCRU_REFRESH_KEY, vcruMe, vcruPublish, vcruSignIn } from "@/lib/outside/vcru";
 import { TELEGRAPH_KEY } from "@/lib/outside/telegraph";
+import { TENCHAT_REFRESH_KEY, keepDue, sessionKeyOf, tenchatAccess, tenchatExchange, tenchatMe, tenchatPublish } from "@/lib/outside/tenchat";
 import { TG_CHANNEL_KEY, channelName, checkChannel } from "@/lib/outside/tgchannel";
 import { VK_KEY, checkVk } from "@/lib/outside/vk";
 import { appSecret, saveAppSecret } from "@/lib/secrets";
@@ -35,7 +36,7 @@ export type PostizCheck = {
 /** Итог проверки канала Telegram и сообщества ВКонтакте — без ключей, только что видно на экране. */
 export type DirectCheck = { at: string; ok: boolean; reason: string | null; name: string | null; url: string | null };
 
-export const DIRECT_CHECK_KEY = { tg: "outside-tg-check", vk: "outside-vk-check", vcru: "outside-vcru-check" } as const;
+export const DIRECT_CHECK_KEY = { tg: "outside-tg-check", vk: "outside-vk-check", vcru: "outside-vcru-check", tenchat: "outside-tenchat-check" } as const;
 
 export type AutoState = {
   postizKey: boolean;
@@ -47,6 +48,8 @@ export type AutoState = {
   vkCheck: DirectCheck | null;
   vcruLogin: boolean;
   vcruCheck: DirectCheck | null;
+  tenchatKey: boolean;
+  tenchatCheck: DirectCheck | null;
 };
 
 export function checkOf(channels: readonly PostizChannel[], now: Date): PostizCheck {
@@ -78,14 +81,15 @@ function asDirect(payload: unknown): DirectCheck | null {
 
 export async function readAuto(): Promise<AutoState> {
   const db = serviceClient();
-  const [postiz, telegraph, tg, vk, vcru, rows] = await Promise.all([
+  const [postiz, telegraph, tg, vk, vcru, tenchat, rows] = await Promise.all([
     appSecret(POSTIZ_KEY),
     appSecret(TELEGRAPH_KEY),
     appSecret(TG_CHANNEL_KEY),
     appSecret(VK_KEY),
     appSecret(VCRU_LOGIN_KEY),
+    appSecret(TENCHAT_REFRESH_KEY),
     db
-      ? db.from("stats_snapshots").select("key, payload").in("key", [POSTIZ_CHECK_KEY, DIRECT_CHECK_KEY.tg, DIRECT_CHECK_KEY.vk, DIRECT_CHECK_KEY.vcru])
+      ? db.from("stats_snapshots").select("key, payload").in("key", [POSTIZ_CHECK_KEY, DIRECT_CHECK_KEY.tg, DIRECT_CHECK_KEY.vk, DIRECT_CHECK_KEY.vcru, DIRECT_CHECK_KEY.tenchat])
       : Promise.resolve({ data: null }),
   ]);
   const byKey = new Map(((rows.data ?? []) as { key: string; payload: unknown }[]).map((r) => [r.key, r.payload]));
@@ -100,6 +104,8 @@ export async function readAuto(): Promise<AutoState> {
     vkCheck: asDirect(byKey.get(DIRECT_CHECK_KEY.vk)),
     vcruLogin: Boolean(vcru),
     vcruCheck: asDirect(byKey.get(DIRECT_CHECK_KEY.vcru)),
+    tenchatKey: Boolean(tenchat),
+    tenchatCheck: asDirect(byKey.get(DIRECT_CHECK_KEY.tenchat)),
   };
 }
 
@@ -222,4 +228,86 @@ export async function publishVcruNow(staff: Staff, id: string, ip: string, now =
   if (!(await markAutoPublished(id, post.platform, "vcru", res.url, now))) return "failed";
   await record("outside.published", { actorStaffId: staff.id, targetType: "outside_post", targetId: id, meta: { platform: post.platform, topic: post.topic_key, url: res.url, via: "vcru" }, ip });
   return "vcruok";
+}
+
+/**
+ * «Сохранить и проверить» ключ сессии Tenchat. Вставленный ключ сразу
+ * меняется на новый (так у Tenchat устроено обновление), и в хранилище
+ * пишется уже новый: вставленный после этого не действует, в браузере, откуда
+ * его взяли, вход слетит. Пустое поле — проверить сохранённый вход.
+ */
+export async function saveTenchatKey(staff: Staff, raw: string, ip: string, now = new Date()): Promise<SaveResult> {
+  if (!mayChoosePublisher(staff)) return "forbidden";
+  const typed = raw.trim() !== "";
+  const fail = async (reason: string): Promise<SaveResult> => {
+    await saveDirect(DIRECT_CHECK_KEY.tenchat, { at: now.toISOString(), ok: false, reason, name: null, url: null });
+    return "bad";
+  };
+  const key = typed ? sessionKeyOf(raw) : await appSecret(TENCHAT_REFRESH_KEY);
+  if (!key) return fail(typed ? "Это не похоже на ключ сессии: нужно значение куки TCRF целиком" : "Вход не задан");
+  const pair = await tenchatExchange(key);
+  if ("error" in pair) return fail(pair.error);
+  // Старый ключ уже не действует — новый пишем до любых других шагов.
+  if (!(await saveAppSecret(TENCHAT_REFRESH_KEY, pair.refreshToken))) return "failed";
+  const me = await tenchatMe(pair.accessToken);
+  const named = "error" in me ? { name: "вход принят, имя аккаунта Tenchat не назвал", url: null } : me;
+  await saveDirect(DIRECT_CHECK_KEY.tenchat, { at: now.toISOString(), ok: true, reason: null, name: named.name, url: named.url });
+  await record("outside.tenchat_saved", { actorStaffId: staff.id, targetType: "secret", targetId: TENCHAT_REFRESH_KEY, meta: { new_key: typed }, ip });
+  return "ok";
+}
+
+/**
+ * Свип: ключ сессии Tenchat не трогали несколько дней — обновить самим, иначе
+ * он истечёт (кука живёт 14 дней). Только пока прошлая проверка удачна:
+ * отвергнутый ключ заново не пробуем, ждём новый от человека. Строка — что
+ * сказать в отчёте, когда вход слетел.
+ */
+export async function tenchatKeepAlive(now = new Date()): Promise<string | null> {
+  const db = serviceClient();
+  if (!db) return null;
+  const { data } = await db.from("stats_snapshots").select("payload").eq("key", DIRECT_CHECK_KEY.tenchat).maybeSingle();
+  const check = asDirect(data?.payload);
+  if (!check?.ok || !keepDue(check.at, now)) return null;
+  if (!(await appSecret(TENCHAT_REFRESH_KEY))) return null;
+  const access = await tenchatAccess();
+  if (typeof access === "string") {
+    await saveDirect(DIRECT_CHECK_KEY.tenchat, { ...check, at: now.toISOString() });
+    return null;
+  }
+  await saveDirect(DIRECT_CHECK_KEY.tenchat, { at: now.toISOString(), ok: false, reason: access.error, name: check.name, url: check.url });
+  return `Tenchat: вход слетел, статьи снова ждут человека. ${access.error}`;
+}
+
+/**
+ * «Опубликовать в Tenchat» у черновика Tenchat в «Ждут публикации»: любой,
+ * кому открыт раздел. Не вышло — причина у черновика, он остаётся ждать.
+ */
+export async function publishTenchatNow(staff: Staff, id: string, ip: string, now = new Date()): Promise<"tenchatok" | "tenchatbad" | "missing" | "failed"> {
+  if (!opens(staff, "/admin/outside")) return "failed";
+  const post = await readyPost(id);
+  if (!post || post.platform !== "tenchat") return "missing";
+  const res = await tenchatPublish(post.title, post.body, post.platform, post.topic_key);
+  await touchTenchatCheck("error" in res ? res.error : null, now);
+  if ("error" in res) {
+    await markAutoFailed(id, res.error);
+    return "tenchatbad";
+  }
+  if (!(await markAutoPublished(id, post.platform, "tenchat", res.url, now))) return "failed";
+  await record("outside.published", { actorStaffId: staff.id, targetType: "outside_post", targetId: id, meta: { platform: post.platform, topic: post.topic_key, url: res.url, via: "tenchat" }, ip });
+  return "tenchatok";
+}
+
+/**
+ * После публикации: ключ сессии только что обновился — сдвинуть отметку,
+ * чтобы свип не обновлял его зря; вход отвергнут — показать это в разделе.
+ */
+export async function touchTenchatCheck(error: string | null, now = new Date()): Promise<void> {
+  const db = serviceClient();
+  if (!db) return;
+  const { data } = await db.from("stats_snapshots").select("payload").eq("key", DIRECT_CHECK_KEY.tenchat).maybeSingle();
+  const check = asDirect(data?.payload);
+  if (!check) return;
+  const rejected = error !== null && /не принял|не задан|не сохранился/.test(error);
+  if (rejected) await saveDirect(DIRECT_CHECK_KEY.tenchat, { ...check, at: now.toISOString(), ok: false, reason: error });
+  else if (check.ok) await saveDirect(DIRECT_CHECK_KEY.tenchat, { ...check, at: now.toISOString() });
 }

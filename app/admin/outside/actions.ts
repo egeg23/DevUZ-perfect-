@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { requestIp, requireSection } from "@/lib/admin/guard";
-import { publishVcruNow, savePostizKey, saveTgChannel, saveVcruLogin, saveVkKey } from "@/lib/outside/auto-store";
+import { publishTenchatNow, publishVcruNow, savePostizKey, saveTenchatKey, saveTgChannel, saveVcruLogin, saveVkKey } from "@/lib/outside/auto-store";
 import { markPublished, setPublisher, skipPost } from "@/lib/outside/store";
 
 /** Результат — `?r=` на странице раздела; экран остаётся на месте (KeepPlace). */
@@ -64,4 +64,17 @@ export async function vcruLoginOutsideAction(formData: FormData) {
 export async function vcruPublishOutsideAction(formData: FormData) {
   const staff = await requireSection("/admin/outside");
   back(await publishVcruNow(staff, String(formData.get("post") ?? ""), await requestIp()));
+}
+
+/** «Сохранить и проверить» ключ сессии Tenchat — руководитель и владелец (проверка в saveTenchatKey). */
+export async function tenchatKeyOutsideAction(formData: FormData) {
+  const staff = await requireSection("/admin/outside");
+  const result = await saveTenchatKey(staff, String(formData.get("key") ?? ""), await requestIp());
+  back(result === "ok" ? "tenchatkeyok" : result === "bad" ? "tenchatkeybad" : result);
+}
+
+/** «Опубликовать в Tenchat» у черновика — любой, кому открыт раздел (проверка в publishTenchatNow). */
+export async function tenchatPublishOutsideAction(formData: FormData) {
+  const staff = await requireSection("/admin/outside");
+  back(await publishTenchatNow(staff, String(formData.get("post") ?? ""), await requestIp()));
 }

@@ -61,7 +61,7 @@ function asPost(row: Record<string, unknown>): OutsidePost | null {
     link_checked_at: typeof row.link_checked_at === "string" ? row.link_checked_at : null,
     link_state: state,
     link_rel: typeof row.link_rel === "string" ? row.link_rel : null,
-    via: row.via === "telegraph" || row.via === "postiz" || row.via === "tgbot" || row.via === "vk" || row.via === "vcru" ? row.via : null,
+    via: row.via === "telegraph" || row.via === "postiz" || row.via === "tgbot" || row.via === "vk" || row.via === "vcru" || row.via === "tenchat" ? row.via : null,
     external_id: typeof row.external_id === "string" ? row.external_id : null,
     sent_at: typeof row.sent_at === "string" ? row.sent_at : null,
     publish_error: typeof row.publish_error === "string" ? row.publish_error : null,
