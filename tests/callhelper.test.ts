@@ -9,7 +9,7 @@ import { NICHES } from "@/lib/callhelper/niches";
 import { callSummary } from "@/lib/callhelper/orgs";
 import { LIVE_PARAPHRASES, PARAPHRASES } from "@/tests/fixtures/callhelper-paraphrases";
 import { EXAMPLE_SCRIPT, cleanScript, formFromScript, scriptFromForm, scriptProblems } from "@/lib/callhelper/script";
-import { PHRASE_MAX, cleanLines, maskPersonal, objectionList, phraseProblems, pickedObjection, quickSuggest, splitReply, suggest, suggestStream, type HintEvent, type Suggestion } from "@/lib/callhelper/suggest";
+import { PHRASE_MAX, cleanLines, fitPhrase, maskPersonal, objectionList, phraseProblems, pickedObjection, quickSuggest, splitReply, suggest, suggestStream, type HintEvent, type Suggestion } from "@/lib/callhelper/suggest";
 import { SECTIONS } from "@/lib/admin/roles";
 
 /**
@@ -449,4 +449,26 @@ test("замер честный: примеры в подсказке модел
       assert.ok(shared < 2, `пример «${q}» почти повторяет «${text}»`);
     }
   }
+});
+
+test("длинная фраза ИИ: остаются целые предложения, которые оператор успеет прочесть", async () => {
+  const short = "Понимаю, сумма серьёзная. Давайте посчитаем на консультации?";
+  assert.equal(fitPhrase(short), short);
+  const long = `${short} ${"И ещё одно длинное предложение про то, что врач всё подробно расскажет. ".repeat(3)}`.trim();
+  assert.ok(long.length > PHRASE_MAX);
+  const fit = fitPhrase(long);
+  assert.ok(fit.length <= PHRASE_MAX && fit.startsWith(short) && /[.?!]$/.test(fit), fit);
+  // Одно предложение длиннее предела не режется посередине: такая фраза не показывается.
+  const one = "слово ".repeat(60).trim() + ".";
+  assert.equal(fitPhrase(one), one);
+
+  // По словам: дальше предела слова не идут, в конце фраза из целых предложений.
+  const pieces = long.split(/(?<= )/);
+  const got: HintEvent[] = [];
+  for await (const e of suggestStream(EXAMPLE_SCRIPT, [{ who: "client", text: "это дорого" }], async function* () { yield* pieces; }, async () => null)) got.push(e);
+  const typed = got.filter((e): e is { delta: string } => "delta" in e).map((e) => e.delta).join("");
+  assert.ok(typed.trim().length <= PHRASE_MAX, `показано ${typed.length}`);
+  const last = got.at(-1) as { phrase: string; source: string };
+  assert.equal(last.source, "model");
+  assert.ok(last.phrase.length <= PHRASE_MAX && last.phrase.startsWith(short));
 });

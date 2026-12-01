@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { CALLHELPER_API_DOCS, CALLHELPER_API_ERRORS } from "@/content/callhelper-api";
 import type { ReplyRow } from "@/lib/callhelper/learn";
-import { LIVE_AUDIO, LIVE_META, handleApi, type ApiRequest, type ApiStore, type StoredCall, type StoredScript } from "@/lib/callhelper/api";
+import { LIVE_AUDIO, LIVE_META, handleApi, specKey, type ApiRequest, type ApiStore, type StoredCall, type StoredScript } from "@/lib/callhelper/api";
 import { AUDIO_MAX_BYTES, callSummary, keyFromHeader, keyHash, keyLooksRight, newOperatorKey, newOrgKey, operatorKeyLooksRight, orgGate, usageMonth, type Org } from "@/lib/callhelper/orgs";
 import { parseOrgPatch } from "@/lib/callhelper/orgs-admin";
 import { EXAMPLE_SCRIPT } from "@/lib/callhelper/script";
@@ -28,7 +28,7 @@ function world(over: Partial<Org> = {}) {
   const scripts: StoredScript[] = [];
   const calls: StoredCall[] = [];
   const replies: (ReplyRow & { callId?: string })[] = [];
-  const state = { used: 0, ticks: 0, limited: false, trialStarted: false, session: "", password: "", heard: 0, aborted: 0, liveText: "это дорого", words: ["Понимаю, ", "давайте ", "посчитаем ", "точно, ", "это ", "бесплатно?"] };
+  const state = { used: 0, ticks: 0, limited: false, trialStarted: false, session: "", password: "", heard: 0, aborted: 0, liveText: "это дорого", asked: 0, onPartial: null as ((text: string) => void) | null, gaps: [] as (() => void | Promise<void>)[], words: ["Понимаю, ", "давайте ", "посчитаем ", "точно, ", "это ", "бесплатно?"] };
   let n = 0;
   const ops: { id: string; name: string; hash: string; active: boolean; operatorId?: string }[] = [];
   const store: ApiStore = {
@@ -107,7 +107,8 @@ function world(over: Partial<Org> = {}) {
     recognize: async () => ({ text: "а сколько это стоит" }),
     suggest: async (script, lines) => ({ hint: {} as never, phrase: `этапов ${script.stages.length}, реплик ${lines.length}`, source: "code" }),
     limit: () => !state.limited,
-    live: async () => ({
+    live: async (opts) => ({
+      ...((state.onPartial = opts?.onPartial ?? null), {}),
       write: (pcm) => {
         assert.equal(pcm.length % 2, 0, "звук уходит целыми отсчётами");
         state.heard += pcm.length;
@@ -118,7 +119,7 @@ function world(over: Partial<Org> = {}) {
       end: async () => ({ text: state.liveText }),
     }),
     suggestStream: (script, lines) =>
-      suggestStream(script, lines, async function* () {
+      suggestStream(script, (state.asked++, lines), async function* () {
         for (const word of state.words) yield word;
       }),
     learn: {
@@ -160,7 +161,11 @@ function world(over: Partial<Org> = {}) {
       bytes: async () => opts.bytes ?? new Uint8Array(32_000),
       stream: opts.stream
         ? async function* () {
-            for (const chunk of opts.stream!) yield chunk;
+            for (const chunk of opts.stream!) {
+              // Пустой кусок — место, где тест вмешивается между кадрами (слова на лету, пауза).
+              if (!chunk.length) await state.gaps.shift()?.();
+              else yield chunk;
+            }
           }
         : undefined,
     };
@@ -539,6 +544,52 @@ test("реплика потоком: звук идёт по мере речи, �
 
   // Запрос без потока тела (старый клиент) — такого адреса нет.
   assert.equal((await w.ask("POST", `calls/${id}/live?who=client`)).status, 400);
+});
+
+test("подсказка готовится на паузе: слова на лету совпали с итогом — второго запроса нет, не совпали — заново", async () => {
+  const w = world({ plan: "work", operators: 2, paidUntil: new Date(NOW.getTime() + 86_400_000).toISOString() });
+  await w.ask("PUT", "scripts", { name: "С", script: EXAMPLE_SCRIPT });
+  const id = ((await w.ask("POST", "calls", { script_id: w.scripts[0].id })).body as { call: { id: string } }).call.id;
+  const lines = [{ who: "operator", text: EXAMPLE_SCRIPT.stages[0].say }];
+  const framed = (meta: unknown) => {
+    const data = new TextEncoder().encode(JSON.stringify(meta));
+    const out = new Uint8Array(5 + data.length);
+    out[0] = LIVE_META;
+    new DataView(out.buffer).setUint32(1, data.length);
+    out.set(data, 5);
+    return out;
+  };
+  const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+  const turn = async (heard: string) => {
+    const audio = liveBody(null, 32_000);
+    const gap = new Uint8Array(0);
+    // Звук, слова на лету устоялись, расширение заметило паузу, сервер успел начать, конец реплики.
+    w.state.gaps = [async () => (w.state.onPartial?.(heard), wait(140)), () => wait(60)];
+    return events(await w.ask("POST", `calls/${id}/live?who=client`, undefined, { stream: [...audio, gap, framed({ lines, soon: true }), gap, framed({ lines })] }));
+  };
+
+  // Яндекс на лету пишет без заглавной и точки, итог — с ними: это те же слова.
+  w.state.liveText = "Это дорого.";
+  const same = await turn("это дорого");
+  assert.equal(w.state.asked, 1, "подсказка писалась один раз, заранее");
+  assert.deepEqual(same[0], { who: "client", text: "Это дорого." });
+  assert.equal((same[1].hint as { objection: { name: string } }).objection.name, "Дорого");
+  assert.deepEqual(same.at(-1), { phrase: "Понимаю, давайте посчитаем точно, это бесплатно?", source: "model" });
+
+  // Клиент договорил иначе: заготовка выброшена, подсказка по итоговым словам.
+  w.state.asked = 0;
+  w.state.liveText = "это дорого";
+  const other = await turn("это очень");
+  assert.equal(w.state.asked, 2);
+  assert.equal(other.filter((e) => e.source === "code").length, 1, "от заготовки на экран ничего не попало");
+  assert.equal((other[1].hint as { objection: { name: string } }).objection.name, "Дорого");
+
+  // Старое расширение паузу не сообщает: всё как раньше, одним запросом после конца реплики.
+  w.state.asked = 0;
+  w.state.gaps = [];
+  await events(await w.ask("POST", `calls/${id}/live?who=client`, undefined, { stream: liveBody({ lines }, 32_000) }));
+  assert.equal(w.state.asked, 1);
+  assert.equal(specKey("Да, Ёлки-палки… 5 000?"), "да елки палки 5 000");
 });
 
 test("обучение: в конце звонка сохраняется ответ оператора на возражение, слова клиента не идут", async () => {

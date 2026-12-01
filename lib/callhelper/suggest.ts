@@ -48,9 +48,9 @@ const SYSTEM = `Ты лучший оператор колл-центра в св
 Твой ответ: одна фраза, которую оператор скажет следующей.
 
 Как отвечать, так говорит сильный оператор:
-- Одно предложение до 20 слов, в крайнем случае два коротких. Оператор читает с экрана во время разговора, длинное он прочесть не успеет.
+- Коротко: одно или два предложения, вместе не длиннее 25 слов. Оператор читает с экрана во время разговора, длинное он прочесть не успеет, и длинная фраза ему не покажется вовсе.
 - Разговорный русский, как вежливый живой человек: без канцелярита, без «данный», «является», «осуществляем», без восторгов и давления.
-- На возражение: сначала коротко согласись с чувством клиента его же словом, без «но» и «однако». Потом один довод из ответа сценария своими словами. В конце один вопрос, который ведёт к следующему шагу; лучше выбор из двух вариантов («завтра или в субботу?»), чем «когда вам удобно?».
+- На возражение: сначала в двух-четырёх словах согласись с чувством клиента его же словом, без «но» и «однако». Потом один короткий довод из ответа сценария своими словами. В конце один вопрос, который ведёт к следующему шагу; лучше выбор из двух вариантов («завтра или в субботу?»), чем «когда вам удобно?».
 - На прямой вопрос отвечай прямо тем, что есть в сценарии. Если точного ответа в сценарии нет, честно скажи, кто и когда ответит точно, и веди к следующему шагу. Не уходи от вопроса.
 - Не спорь, не оправдывайся, не повторяй довод, который оператор уже говорил в этом разговоре: возьми другой.
 - Клиент согласился: не продавай дальше, закрепи шаг (день, время) и иди к следующему этапу.
@@ -176,6 +176,22 @@ export function operatorNames(lines: readonly CallLine[]): string[] {
   return [...new Set(said)].filter((name) => !hasWord(client, name));
 }
 
+/**
+ * Фраза длиннее, чем оператор успеет прочесть: оставляем целые предложения,
+ * которые помещаются. 01.12.2026 на боевом сервере 7 фраз из 18 были
+ * длиннее предела и выбрасывались целиком, хотя первые два предложения годились.
+ */
+export function fitPhrase(phrase: string, max = PHRASE_MAX): string {
+  if (phrase.length <= max) return phrase;
+  const parts = phrase.match(/[^.!?…]+[.!?…]+["»”]?\s*/g) ?? [];
+  let out = "";
+  for (const part of parts) {
+    if ((out + part).trimEnd().length > max) break;
+    out += part;
+  }
+  return out.trim() || phrase;
+}
+
 /** Что не так с фразой модели. Пустой список — показываем оператору. */
 export function phraseProblems(phrase: string, script: CallScript, lines: readonly CallLine[], facts: readonly string[] = []): string[] {
   const out: string[] = [];
@@ -230,7 +246,7 @@ export async function suggest(script: CallScript, lines: readonly CallLine[], as
   const resolved = resolveScript(script);
   const hint = await withLabel(analyzeResolved(resolved, lines), resolved, lines, label);
   const raw = await ask(SYSTEM, promptOf(resolved, lines, hint)).catch(() => null);
-  const phrase = cleanPhrase(splitReply(raw ?? "").body);
+  const phrase = fitPhrase(cleanPhrase(splitReply(raw ?? "").body));
   if (phrase && !phraseProblems(phrase, resolved.script, lines, resolved.facts).length) return { hint, phrase, source: "model" };
   return { hint, phrase: hint.next, source: "code" };
 }
@@ -323,7 +339,8 @@ const askModelStream: AskStream = async function* (system, prompt) {
 export type HintEvent = Suggestion | { delta: string } | { phrase: string; source: "model" } | { cut: true };
 
 /** Проверки, которые имеют смысл на недописанной фразе. */
-const LIVE_SKIP = new Set(["пусто", "не по-русски"]);
+/** «Длинно» на лету не обрывает: в конце останутся предложения, которые помещаются. */
+const LIVE_SKIP = new Set(["пусто", "не по-русски", "длинно"]);
 
 /**
  * Подсказка потоком (владелец, 30.11.2026: «можем ли мы чтобы текст
@@ -355,13 +372,15 @@ export async function* suggestStream(script: CallScript, lines: readonly CallLin
         yield { cut: true };
         return;
       }
+      // Дальше предела оператор читать не будет: лишние слова не показываем и модель не ждём.
+      if (ready.trim().length > PHRASE_MAX) break;
       yield { delta: ready.slice(shown.length) };
       shown = ready;
     }
   } catch (error) {
     console.error("CallHelper: модель не ответила —", modelTroubleSays(error));
   }
-  const phrase = cleanPhrase(splitReply(raw).body);
+  const phrase = fitPhrase(cleanPhrase(splitReply(raw).body));
   if (phrase && !problems(phrase).length) yield { phrase, source: "model" };
   else yield { cut: true };
 }

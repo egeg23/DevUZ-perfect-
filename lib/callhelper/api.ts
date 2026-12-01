@@ -79,7 +79,7 @@ export type ApiStore = {
   recognize(pcm: Uint8Array): Promise<{ text: string } | { error: "stt_off" | "stt_down" }>;
   suggest(script: CallScript, lines: CallLine[]): Promise<Suggestion>;
   /** Открыть потоковое распознавание одной реплики. Нет — работает только `stt` целым куском. */
-  live?(): Promise<LiveStt | { error: string }>;
+  live?(opts?: { onPartial?: (text: string) => void }): Promise<LiveStt | { error: string }>;
   /** Подсказка потоком: ответ сценария, потом фраза ИИ по словам. */
   suggestStream?(script: CallScript, lines: CallLine[]): AsyncIterable<HintEvent>;
   limit(key: string, max: number): boolean;
@@ -145,7 +145,74 @@ const LIVE_AUDIO_MAX = 64_000;
  * по словам, всё одним ответом. Тело запроса — кадры: звук по мере речи и в
  * конце один кадр с репликами разговора (к концу фразы клиента в них уже
  * есть последние слова оператора). Сервер разговор не хранит.
+ *
+ * Подсказка готовится заранее (владелец, 01.12.2026: «найти вариант как
+ * сократить время отклика на всей этой схеме»): расширение замечает паузу и
+ * присылает кадр с репликами и `soon`, сервер берёт слова, которые
+ * распознавание уже отдало на лету, и начинает узнавать возражение и писать
+ * фразу, не дожидаясь конца реплики. Итоговый текст совпал — подсказка уже в
+ * пути; клиент договорил иначе — заготовка выбрасывается, всё идёт заново.
  */
+export type LivePartial = { text: string; at: number };
+
+/** Сколько заготовок на одну реплику: клиент делает паузы, а запрос к модели платный. */
+const SPEC_MAX = 2;
+/** Слова на лету не менялись столько мс: гипотеза устоялась. */
+const SPEC_SETTLE_MS = 120;
+const SPEC_WAIT_MS = 700;
+
+/** Текст для сверки заготовки с итогом: без регистра, знаков и «ё». */
+export const specKey = (text: string): string =>
+  text
+    .toLowerCase()
+    .replace(/ё/g, "е")
+    .replace(/[^a-zа-я0-9]+/g, " ")
+    .trim();
+
+type Spec = { key: string; lines: string; events: HintEvent[]; done: boolean; wake: (() => void) | null; stop: () => void };
+
+function startSpec(script: CallScript, lines: CallLine[], key: string, suggestStream: (script: CallScript, lines: CallLine[]) => AsyncIterable<HintEvent>): Spec {
+  const it = suggestStream(script, lines)[Symbol.asyncIterator]();
+  let stopped = false;
+  const spec: Spec = {
+    key,
+    lines: JSON.stringify(lines.slice(0, -1)),
+    events: [],
+    done: false,
+    wake: null,
+    stop() {
+      stopped = true;
+      void it.return?.().catch(() => undefined);
+    },
+  };
+  void (async () => {
+    try {
+      for (;;) {
+        const step = await it.next();
+        if (step.done || stopped) break;
+        spec.events.push(step.value);
+        spec.wake?.();
+      }
+    } catch {
+      // модель не ответила: заготовка просто кончилась
+    } finally {
+      spec.done = true;
+      spec.wake?.();
+    }
+  })();
+  return spec;
+}
+
+async function* drainSpec(spec: Spec): AsyncGenerator<HintEvent> {
+  for (let at = 0; ; ) {
+    while (at < spec.events.length) yield spec.events[at++];
+    if (spec.done) return;
+    await new Promise<void>((resolve) => {
+      spec.wake = resolve;
+    });
+  }
+}
+
 async function* liveTurn(
   body: AsyncIterable<Uint8Array>,
   stt: LiveStt,
@@ -153,7 +220,33 @@ async function* liveTurn(
   script: CallScript | null,
   suggestStream: (script: CallScript, lines: CallLine[]) => AsyncIterable<HintEvent>,
   hintAllowed: () => boolean,
+  partial: LivePartial = { text: "", at: 0 },
+  clock: () => number = Date.now,
 ): AsyncGenerator<unknown> {
+  let spec: Spec | null = null;
+  let specs = 0;
+  let allowed: boolean | null = null;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const prepare = (early: unknown, since: number) => {
+    if (timer) clearTimeout(timer);
+    timer = null;
+    if (who !== "client" || !script || specs >= SPEC_MAX || allowed === false) return;
+    const quiet = clock() - partial.at;
+    // Слов ещё нет или они только что менялись: подождём, но недолго.
+    if (!partial.text || quiet < SPEC_SETTLE_MS) {
+      if (clock() - since < SPEC_WAIT_MS) timer = setTimeout(() => prepare(early, since), partial.text ? Math.max(20, SPEC_SETTLE_MS - quiet) : 60);
+      return;
+    }
+    const key = specKey(partial.text);
+    if (key.split(" ").length < 2) return;
+    const lines = cleanLines([...(Array.isArray(early) ? early : []), { who: "client", text: partial.text }]);
+    if (spec && spec.key === key && spec.lines === JSON.stringify(lines.slice(0, -1))) return;
+    allowed ??= hintAllowed();
+    if (!allowed) return;
+    spec?.stop();
+    specs++;
+    spec = startSpec(script, lines, key, suggestStream);
+  };
   let rest: Uint8Array = new Uint8Array(0);
   let meta: Record<string, unknown> = {};
   let total = 0;
@@ -185,6 +278,7 @@ async function* liveTurn(
             bad = "bad_json";
             break read;
           }
+          if (meta?.soon === true) prepare(meta.lines, clock());
           continue;
         }
         total += data.length;
@@ -204,23 +298,36 @@ async function* liveTurn(
   }
   if (!bad && rest.length) bad = "bad_frame";
   if (!bad && total < AUDIO_MIN_BYTES) bad = "audio";
+  if (timer) clearTimeout(timer);
+  const ready = spec as Spec | null;
   if (bad) {
+    ready?.stop();
     stt.abort();
     yield { error: bad };
     return;
   }
   const heard = await stt.end();
   if ("error" in heard) {
+    ready?.stop();
     yield { error: heard.error };
     return;
   }
   yield { who, text: heard.text };
-  if (who !== "client" || !script || !heard.text) return;
-  if (!hintAllowed()) {
+  if (who !== "client" || !script || !heard.text) {
+    ready?.stop();
+    return;
+  }
+  if (!(allowed ?? hintAllowed())) {
     yield { error: "rate" };
     return;
   }
   const lines = cleanLines([...(Array.isArray(meta?.lines) ? meta.lines : []), { who: "client", text: heard.text }]);
+  // Заготовка писалась по тем же словам и тому же разговору: она и есть подсказка.
+  if (ready && ready.key === specKey(heard.text) && ready.lines === JSON.stringify(lines.slice(0, -1))) {
+    yield* drainSpec(ready);
+    return;
+  }
+  ready?.stop();
   yield* suggestStream(script, lines);
 }
 
@@ -638,11 +745,17 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
       if (!store.limit(`stt:${org.id}`, 240 * seatsOf(org))) return fail(429, "rate");
       const who = req.query.get("who") === "operator" ? "operator" : "client";
       const script = who === "client" ? await scriptFor(store, org.id, call.scriptId) : null;
-      const stt = await store.live();
+      const partial: LivePartial = { text: "", at: 0 };
+      const stt = await store.live({
+        onPartial: (text) => {
+          partial.text = text;
+          partial.at = Date.now();
+        },
+      });
       if ("error" in stt) return fail(503, stt.error);
       await store.tick(org.id, call.id, now);
       const hintAllowed = () => store.limit(`hint:${org.id}`, 60 * seatsOf(org));
-      return { status: 200, body: null, stream: liveTurn(req.stream(), stt, who, script, store.suggestStream, hintAllowed) };
+      return { status: 200, body: null, stream: liveTurn(req.stream(), stt, who, script, store.suggestStream, hintAllowed, partial) };
     }
 
     if (route === "POST calls/:id/hint") {
