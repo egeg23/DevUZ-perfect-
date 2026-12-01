@@ -7,7 +7,7 @@ import { repliesOf } from "@/lib/callhelper/learn";
 import { nicheScript, resolveScript } from "@/lib/callhelper/modes";
 import { NICHES } from "@/lib/callhelper/niches";
 import { callSummary } from "@/lib/callhelper/orgs";
-import { PARAPHRASES } from "@/tests/fixtures/callhelper-paraphrases";
+import { LIVE_PARAPHRASES, PARAPHRASES } from "@/tests/fixtures/callhelper-paraphrases";
 import { EXAMPLE_SCRIPT, cleanScript, formFromScript, scriptFromForm, scriptProblems } from "@/lib/callhelper/script";
 import { PHRASE_MAX, cleanLines, maskPersonal, objectionList, phraseProblems, pickedObjection, quickSuggest, splitReply, suggest, suggestStream, type HintEvent, type Suggestion } from "@/lib/callhelper/suggest";
 import { SECTIONS } from "@/lib/admin/roles";
@@ -408,6 +408,17 @@ test("замер: список слов узнаёт меньше четверт
   for (const [text, want] of PARAPHRASES) if (!want) assert.equal(objectionIn(text, script, true), null, text);
   // Каждое название из замера есть в нише: по ним сверяется ответ модели.
   for (const [, want] of real) assert.ok(script.objections.some((o) => o.name === want), String(want));
+});
+
+test("фразы из настоящих звонков: возражение есть в своей нише, ясные слова ловит сценарий", () => {
+  let caught = 0;
+  for (const [key, text, want] of LIVE_PARAPHRASES) {
+    const script = nicheScript(NICHES.find((n) => n.key === key)!, "Улыбка");
+    assert.ok(script.objections.some((o) => o.name === want), `${key}: нет «${want}»`);
+    if (objectionIn(text, script, true)?.name === want) caught++;
+  }
+  // Остальное узнаёт ИИ по смыслу; падение ниже — слова сценария сломались.
+  assert.ok(caught >= LIVE_PARAPHRASES.length - 2, `по словам: ${caught} из ${LIVE_PARAPHRASES.length}`);
 });
 
 test("«сам перезвоню», «наберу», «попозже» — это «Подумаю» в любом сценарии, даже без этих слов в нише", () => {
