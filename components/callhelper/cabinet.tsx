@@ -241,7 +241,7 @@ export function CallHelperCabinet({ productHref, extensionHref }: { productHref:
         ))}
       </nav>
 
-      {tab === "overview" ? stats ? <CabinetOverview data={stats} days={days} setDays={setDays} /> : <p className="text-white/60">…</p> : null}
+      {tab === "overview" ? stats ? <CabinetOverview data={stats} days={days} setDays={setDays} onTeam={() => { setTab("team"); window.scrollTo({ top: 0 }); }} /> : <p className="text-white/60">…</p> : null}
       {tab === "team" ? (
         <div className="grid min-w-0 gap-6 [&>*]:min-w-0">
           <CabinetOperators />
