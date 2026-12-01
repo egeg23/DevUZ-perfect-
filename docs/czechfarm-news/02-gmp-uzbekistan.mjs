@@ -6,9 +6,9 @@ export default {
   day: 2,
   keywords: ["GMP", "gmp сертификат", "фармацевтика", "лекарства"],
   ru: {
-    title: "GMP в Узбекистане: что это за стандарт и что меняется с 2027 года",
-    desc: "GMP в Узбекистане: что такое надлежащая производственная практика, почему с 2027 года сертификат GMP обязателен и что это значит для владельца фарм-бренда.",
-    body: `GMP в Узбекистане из технической темы для заводов становится вопросом для каждого, кто выводит препарат на рынок. По указу о регулировании обращения лекарственных средств с 2027 года стандарт GMP обязателен для фармацевтической продукции. Разберём, что это за стандарт, что именно меняется и как подготовиться владельцу бренда.
+    title: "GMP сертификат в Узбекистане: что это за стандарт и что меняется с 2027 года",
+    desc: "GMP сертификат в Узбекистане: что такое надлежащая производственная практика, почему с 2027 года он обязателен и что это значит для владельца фарм-бренда.",
+    body: `GMP сертификат в Узбекистане из технической темы для заводов становится вопросом для каждого, кто выводит препарат на рынок. По указу о регулировании обращения лекарственных средств с 2027 года стандарт GMP обязателен для фармацевтической продукции. Разберём, что это за стандарт, что именно меняется и как подготовиться владельцу бренда.
 
 ## Что такое GMP простыми словами
 
@@ -60,7 +60,7 @@ Czechfarm Alliance с 2011 года работает с международны
 Источники: [указ о регулировании обращения лекарственных средств](https://www.uzdaily.uz/ru/v-uzbekistane-vvodiatsia-mezhdunarodnye-standarty-registratsii-lekarstv-i-medizdelii/), [указ № УП-35 от 05.03.2026](https://www.norma.uz/ru/publish/doc/text213995_farmacevticheskaya_otrasl_novye_mery_podderjki_lgoty_i_sozdanie_biofarmacevticheskogo_centra), [порядок регистрации лекарств в Узбекистане](https://registrarius.org/drug-registration/uzbekistan/ru).`,
   },
   uz: {
-    title: "GMP O‘zbekistonda: bu qanday standart va 2027-yildan nima o‘zgaradi",
+    title: "GMP sertifikati O‘zbekistonda: bu qanday standart va 2027-yildan nima o‘zgaradi",
     desc: "GMP O‘zbekistonda: tegishli ishlab chiqarish amaliyoti nima, nega 2027-yildan GMP sertifikati majburiy va bu farm brendi egasi uchun nimani anglatadi.",
     body: `GMP O‘zbekistonda zavodlar uchun texnik mavzudan dorini bozorga olib chiqayotgan har bir kishi uchun savolga aylanmoqda. Dori vositalari muomalasini tartibga solish to‘g‘risidagi Farmonga ko‘ra, 2027-yildan GMP standarti farmatsevtika mahsulotlari uchun majburiy. Bu qanday standart, aynan nima o‘zgaradi va brend egasi qanday tayyorlanishi kerakligini ko‘rib chiqamiz.
 
@@ -114,8 +114,8 @@ Dorini O‘zbekistonga olib chiqishni rejalashtiryapsizmi? [Hamkorlarga](/uz/par
 Manbalar: [dori vositalari muomalasini tartibga solish to‘g‘risidagi Farmon](https://www.uzdaily.uz/ru/v-uzbekistane-vvodiatsia-mezhdunarodnye-standarty-registratsii-lekarstv-i-medizdelii/), [2026-yil 5-martdagi PF-35-son Farmon](https://www.norma.uz/uz/qonunchilikda_yangi/farmacevtika_tarmogi_yangi_qullab-quvvatlash_choralari_imtiezlar_va_biofarmacevtika_markazini_tashkil_etish), [O‘zbekistonda dori vositalarini ro‘yxatdan o‘tkazish tartibi](https://registrarius.org/drug-registration/uzbekistan/ru).`,
   },
   en: {
-    title: "GMP in Uzbekistan: what the standard is and what changes in 2027",
-    desc: "GMP in Uzbekistan: what Good Manufacturing Practice is, why a GMP certificate becomes mandatory in 2027 and what it means for a pharmaceutical brand owner.",
+    title: "GMP certification in Uzbekistan: what the standard is and what changes in 2027",
+    desc: "GMP certification in Uzbekistan: what Good Manufacturing Practice is, why it becomes mandatory in 2027 and what it means for a pharmaceutical brand owner.",
     body: `GMP in Uzbekistan is turning from a technical topic for factories into a question for anyone bringing a medicine to the market. Under the decree on regulating the circulation of medicines, the GMP standard becomes mandatory for pharmaceutical products from 2027. Here is what the standard is, what exactly changes and how a brand owner can prepare.
 
 ## GMP in plain words
