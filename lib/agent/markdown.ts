@@ -164,8 +164,9 @@ function factsLine(locale: Locale): string {
  * другим языкам — ссылка на русскую версию.
  */
 export function productsBlock(locale: Locale): string {
-  const box = getDictionary(locale).box.hero;
-  const lines = [`- ${BOX_NAME}: ${named(box.tagline)} ${named(box.badge)}. ${htmlUrl(locale, [BOX_PATH])}`];
+  const boxDict = getDictionary(locale).box;
+  const box = boxDict.hero;
+  const lines = [`- ${BOX_NAME}: ${named(box.tagline)} ${named(box.badge)}. ${named(boxDict.os.summary)} ${htmlUrl(locale, [BOX_PATH])}`];
   if (locale === "ru") {
     const test = LEADGEN_TARIFFS[0];
     lines.push(
