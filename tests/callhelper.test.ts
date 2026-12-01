@@ -9,7 +9,7 @@ import { NICHES } from "@/lib/callhelper/niches";
 import { callSummary } from "@/lib/callhelper/orgs";
 import { PARAPHRASES } from "@/tests/fixtures/callhelper-paraphrases";
 import { EXAMPLE_SCRIPT, cleanScript, formFromScript, scriptFromForm, scriptProblems } from "@/lib/callhelper/script";
-import { PHRASE_MAX, cleanLines, maskPersonal, objectionList, phraseProblems, quickSuggest, splitReply, suggest, suggestStream, type HintEvent, type Suggestion } from "@/lib/callhelper/suggest";
+import { PHRASE_MAX, cleanLines, maskPersonal, objectionList, phraseProblems, pickedObjection, quickSuggest, splitReply, suggest, suggestStream, type HintEvent, type Suggestion } from "@/lib/callhelper/suggest";
 import { SECTIONS } from "@/lib/admin/roles";
 
 /**
@@ -303,54 +303,65 @@ test("слова-вставки не прячут вопрос: «сколько
 test("возражение узнаёт ИИ по смыслу: «кусается сумма» это «Дорого», слов сценария в реплике нет", async () => {
   const resolved = resolveScript(EXAMPLE_SCRIPT);
   const list = objectionList(resolved);
-  const n = list.findIndex((o) => o.name === "Дорого") + 1;
-  assert.ok(n > 0);
+  assert.ok(list.some((o) => o.name === "Дорого"));
   const lines = [
     { who: "operator" as const, text: "Здравствуйте, разговор записывается." },
     { who: "client" as const, text: "ой, кусается конечно сумма" },
   ];
   assert.equal(analyze(EXAMPLE_SCRIPT, lines).objection, null, "по словам не узнаётся");
 
-  // Обычная подсказка: первая строка ответа модели — номер возражения.
+  // Обычная подсказка: первая строка ответа модели — название возражения, не номер.
   let prompt = "";
   const got = await suggest(EXAMPLE_SCRIPT, lines, async (_s, p) => {
     prompt = p;
-    return `#${n}\nПонимаю вас, давайте посчитаем точно под ваш размер?`;
+    return "#Дорого\nПонимаю вас, давайте посчитаем точно под ваш размер?";
   });
   assert.equal(got.hint.objection?.name, "Дорого");
   assert.equal(got.source, "model");
   assert.doesNotMatch(got.phrase, /#/);
-  assert.match(prompt, new RegExp(`${n}\\. Дорого\\. Ответ сценария`), "модель видит список возражений с ответами");
+  assert.match(prompt, /- Дорого \(так говорят: [^)]+\)\. Ответ сценария/, "модель видит список возражений со словами и ответами, без номеров");
+  assert.doesNotMatch(prompt, /\n\d+\. /);
 
   // Поток: сначала ответ кода без возражения, потом он же с возражением от ИИ, потом слова.
   const events: HintEvent[] = [];
   for await (const e of suggestStream(EXAMPLE_SCRIPT, lines, async function* () {
-    for (const piece of ["#", String(n), "\nПонимаю ", "вас, давайте ", "посчитаем точно?"]) yield piece;
+    for (const piece of ["#", "Дор", "ого", "\nПонимаю ", "вас, давайте ", "посчитаем точно?"]) yield piece;
   })) events.push(e);
   const hints = events.filter((e): e is Suggestion => "hint" in e);
   assert.equal(hints.length, 2);
   assert.equal(hints[0].hint.objection, null);
   assert.equal(hints[1].hint.objection?.name, "Дорого");
-  assert.equal(hints[1].phrase, list[n - 1].answer, "на экран встаёт ответ сценария на узнанное возражение");
+  assert.equal(hints[1].phrase, list.find((o) => o.name === "Дорого")!.answer, "на экран встаёт ответ сценария на узнанное возражение");
   const typed = events.filter((e): e is { delta: string } => "delta" in e).map((e) => e.delta).join("");
   assert.equal(typed.trim(), "Понимаю вас, давайте посчитаем");
   assert.deepEqual(events[events.length - 1], { phrase: "Понимаю вас, давайте посчитаем точно?", source: "model" });
 
-  // #0, чужой номер и ответ после оператора возражения не дают.
-  assert.equal((await suggest(EXAMPLE_SCRIPT, lines, async () => "#0\nПодскажите, какой у вас размер кухни?")).hint.objection, null);
-  assert.equal((await suggest(EXAMPLE_SCRIPT, lines, async () => "#77\nПодскажите, какой у вас размер кухни?")).hint.objection, null);
-  assert.equal((await suggest(EXAMPLE_SCRIPT, lines.slice(0, 1), async () => `#${n}\nПодскажите, какой у вас размер кухни?`)).hint.objection, null);
+  // #нет, чужое название и ответ после оператора возражения не дают.
+  assert.equal((await suggest(EXAMPLE_SCRIPT, lines, async () => "#нет\nПодскажите, какой у вас размер кухни?")).hint.objection, null);
+  assert.equal((await suggest(EXAMPLE_SCRIPT, lines, async () => "#Выдумано\nПодскажите, какой у вас размер кухни?")).hint.objection, null);
+  assert.equal((await suggest(EXAMPLE_SCRIPT, lines.slice(0, 1), async () => "#Дорого\nПодскажите, какой у вас размер кухни?")).hint.objection, null);
 });
 
-test("ответ модели: номер возражения отделяется от фразы, как бы она его ни написала", () => {
+test("ответ модели: название возражения отделяется от фразы, как бы она его ни написала", () => {
+  const names = ["Дорого", "Подумаю", "Посоветуюсь с мужем или женой"];
   assert.deepEqual(splitReply(""), { pick: null, body: "", ready: false });
-  assert.deepEqual(splitReply("#"), { pick: null, body: "", ready: false });
-  assert.deepEqual(splitReply("#1"), { pick: null, body: "", ready: false }, "«#1» может быть началом «#12»");
-  assert.deepEqual(splitReply("#12\n"), { pick: 12, body: "", ready: true });
-  assert.deepEqual(splitReply("#3\nПонимаю вас."), { pick: 3, body: "Понимаю вас.", ready: true });
-  assert.deepEqual(splitReply("  #3. Понимаю вас."), { pick: 3, body: "Понимаю вас.", ready: true }, "в одну строку");
+  assert.deepEqual(splitReply("#Дор", names), { pick: null, body: "", ready: false }, "название ещё пишется");
+  assert.deepEqual(splitReply("#Дорого\n", names), { pick: "Дорого", body: "", ready: true });
+  assert.deepEqual(splitReply("#Дорого\nПонимаю вас."), { pick: "Дорого", body: "Понимаю вас.", ready: true });
+  assert.deepEqual(splitReply("  #«Дорого».\nПонимаю вас."), { pick: "Дорого", body: "Понимаю вас.", ready: true });
+  assert.deepEqual(splitReply("#Посоветуюсь с мужем или женой. Давайте вдвоём?", names), { pick: "Посоветуюсь с мужем или женой", body: "Давайте вдвоём?", ready: true }, "в одну строку");
+  assert.deepEqual(splitReply("#нет\nПодскажите, сколько зубов?"), { pick: null, body: "Подскажите, сколько зубов?", ready: true });
+  assert.deepEqual(splitReply("#0\nПодскажите."), { pick: null, body: "Подскажите.", ready: true });
   assert.deepEqual(splitReply("Понимаю вас."), { pick: null, body: "Понимаю вас.", ready: true }, "первую строку забыла");
-  assert.deepEqual(splitReply("#нет Понимаю"), { pick: null, body: "нет Понимаю", ready: true });
+  const list = objectionList(resolveScript(EXAMPLE_SCRIPT));
+  assert.equal(pickedObjection(list, "дорого")?.name, "Дорого");
+  assert.equal(pickedObjection(list, "Выдумано"), null);
+  assert.equal(pickedObjection(list, "До"), null, "обрывок не узнаётся");
+  // Общее возражение не стоит рядом со своим, которое ловит те же слова.
+  const own = resolveScript(cleanScript({ product: "x", goal: "y", objections: [{ name: "Пришлите прайс", words: "пришлите, скиньте", answer: "Пришлю, а пока один вопрос." }] }));
+  const listed = objectionList(own).map((o) => o.name);
+  assert.ok(listed.includes("Пришлите прайс"));
+  assert.ok(!listed.some((n) => /информаци/i.test(n)), listed.join(", "));
 });
 
 test("метка ИИ на реплике: возражение попадает в итог звонка и в находки, чужое имя не проходит", () => {

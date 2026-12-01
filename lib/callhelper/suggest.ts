@@ -1,4 +1,4 @@
-import { BASE_OBJECTIONS, analyzeResolved, hasWord, type CallHint, type CallLine, type FoundObjection } from "@/lib/callhelper/engine";
+import { BASE_OBJECTIONS, analyzeResolved, hasWord, norm, type CallHint, type CallLine, type FoundObjection } from "@/lib/callhelper/engine";
 import { resolveScript, type Resolved } from "@/lib/callhelper/modes";
 import type { CallScript } from "@/lib/callhelper/script";
 import { modelTroubleSays } from "@/lib/model-trouble";
@@ -46,14 +46,14 @@ export function maskPersonal(text: string): string {
 const SYSTEM = `Ты лучший оператор колл-центра в своей нише и сейчас подсказываешь коллеге, который говорит с клиентом по телефону. Ты видишь сценарий звонка и последние реплики.
 
 Твой ответ всегда из двух строк.
-Строка 1: решётка и номер возражения из списка <objections>, которое клиент высказал в ПОСЛЕДНЕЙ реплике, например #3. Если возражения или вопроса из списка нет, пиши #0.
+Строка 1: решётка и точное название возражения из списка <objections>, которое клиент высказал в ПОСЛЕДНЕЙ реплике, слово в слово, например #Дорого. Если возражения или вопроса из списка нет, пиши #нет.
 Строка 2: одна фраза, которую оператор скажет следующей.
 
 Как узнавать возражение (строка 1):
 - Суди по смыслу, а не по словам. Клиенты редко говорят как в сценарии: «кусается сумма», «не по карману», «я столько не найду» это «Дорого»; «мне надо всё взвесить», «я сама наберу», «пока не готова» это «Подумаю»; «во сколько обойдётся», «что по деньгам» это вопрос о цене.
-- Смотри только на последнюю реплику клиента. Согласие, ответ на вопрос оператора, приветствие и рассказ о себе не возражение: #0.
+- Смотри только на последнюю реплику клиента. Согласие, ответ на вопрос оператора, приветствие и рассказ о себе не возражение: #нет.
 - Подходят два пункта: бери тот, что мешает следующему шагу сильнее.
-- Последним говорил оператор: #0.
+- Последним говорил оператор: #нет.
 
 Как отвечать (строка 2), так говорит сильный оператор:
 - Одно предложение до 20 слов, в крайнем случае два коротких. Оператор читает с экрана во время разговора, длинное он прочесть не успеет.
@@ -91,7 +91,7 @@ function promptOf(resolved: Resolved, lines: readonly CallLine[], hint: CallHint
     script.banned.length ? `Запрещённые слова: ${script.banned.join(", ")}` : "",
     "</script>",
     "<objections>",
-    ...objectionList(resolved).map((o, i) => `${i + 1}. ${o.name}. Ответ сценария: ${o.answer}`),
+    ...objectionList(resolved).map((o) => `- ${o.name} (так говорят: ${o.words.slice(0, 4).join(", ")}). Ответ сценария: ${o.answer}`),
     "</objections>",
     "<call>",
     talk || "(разговор ещё не начался)",
@@ -106,38 +106,66 @@ function promptOf(resolved: Resolved, lines: readonly CallLine[], hint: CallHint
     .join("\n");
 }
 
-/** Возражения, из которых выбирает модель: свои и ниши, потом общие, без повторов по названию. */
-export function objectionList(resolved: Resolved): FoundObjection[] {
-  const out: FoundObjection[] = resolved.script.objections.map((o) => ({ name: o.name, answer: o.answer, from: "script" as const }));
+/**
+ * Возражения, из которых выбирает модель: свои и ниши, потом общие. Общее
+ * не идёт, если своё уже ловит те же слова («Пришлите информацию» рядом с
+ * «Пришлите прайс» модель путала).
+ */
+export function objectionList(resolved: Resolved): (FoundObjection & { words: string[] })[] {
+  const out: (FoundObjection & { words: string[] })[] = resolved.script.objections.map((o) => ({ name: o.name, answer: o.answer, from: "script", words: o.words }));
   if (resolved.base) {
+    const taken = new Set(out.flatMap((o) => o.words.map(norm)));
     for (const o of BASE_OBJECTIONS) {
-      if (!out.some((x) => x.name.trim().toLowerCase() === o.name.toLowerCase())) out.push({ name: o.name, answer: o.answer, from: "base" });
+      if (out.some((x) => norm(x.name) === norm(o.name)) || o.words.some((w) => taken.has(norm(w)))) continue;
+      out.push({ name: o.name, answer: o.answer, from: "base", words: [...o.words] });
     }
   }
   return out;
 }
 
 /**
- * Ответ модели: первая строка «#N» (номер возражения, 0 — нет), дальше фраза.
- * `ready` — первая строка дочитана, фразу можно показывать. Модель забыла
- * первую строку — весь ответ считается фразой.
+ * Ответ модели: первая строка «#Название» (возражение из списка, «#нет» — его
+ * нет), дальше фраза. Названием, а не номером: замер 01.12.2026 на боевом
+ * сервере — в списке из двадцати с лишним возражений модель путала номера и
+ * в 19 случаях из 48 называла чужое («дочка скажет» → «Далеко ехать»).
+ * `ready` — название дочитано, фразу можно показывать. Модель написала
+ * название и фразу в одну строку — название узнаётся по списку `names`.
+ * Забыла первую строку — весь ответ считается фразой.
  */
-export function splitReply(raw: string): { pick: number | null; body: string; ready: boolean } {
+export function splitReply(raw: string, names: readonly string[] = []): { pick: string | null; body: string; ready: boolean } {
   const text = raw.replace(/^\s+/, "");
   if (!text) return { pick: null, body: "", ready: false };
   if (!text.startsWith("#")) return { pick: null, body: text, ready: true };
-  // Номер дочитан, когда за ним пришёл другой знак: «#1» может оказаться началом «#12».
-  const head = text.match(/^#\s*(\d{1,2})(?=\D)/);
-  if (head) return { pick: Number(head[1]), body: text.slice(head[0].length).replace(/^[ \t.:)]*\s*/, ""), ready: true };
-  if (/^#\s*\d{0,2}$/.test(text)) return { pick: null, body: "", ready: false };
-  return { pick: null, body: text.replace(/^#+\s*/, ""), ready: true };
+  const label = (s: string) => {
+    const clean = s.replace(/^#+/, "").replace(/[«»"“”]/g, "").replace(/[\s.:;,!)]+$/, "").trim();
+    return !clean || /^(нет|0|-)$/i.test(clean) ? null : clean;
+  };
+  const nl = text.indexOf("\n");
+  if (nl >= 0) return { pick: label(text.slice(0, nl)), body: text.slice(nl + 1).replace(/^\s+/, ""), ready: true };
+  const rest = text.replace(/^#+\s*/, "");
+  const low = norm(rest).replace(/[«»"]/g, "");
+  for (const name of [...names, "нет"].sort((a, b) => b.length - a.length)) {
+    const n = norm(name);
+    if (low.startsWith(n) && /^[\s.:;,!)»"]/.test(low.slice(n.length))) {
+      return { pick: label(name), body: rest.slice(name.length).replace(/^[\s.:;,!)»"]+/, ""), ready: true };
+    }
+  }
+  if (rest.length > 120) return { pick: null, body: rest, ready: true };
+  return { pick: null, body: "", ready: false };
+}
+
+/** Возражение по названию от модели: точное совпадение, иначе одно начинается с другого. */
+export function pickedObjection(list: readonly FoundObjection[], pick: string | null): FoundObjection | null {
+  const want = norm(pick ?? "").replace(/[«»"]/g, "");
+  if (want.length < 3) return null;
+  return list.find((o) => norm(o.name) === want) ?? list.find((o) => norm(o.name).startsWith(want) || want.startsWith(norm(o.name))) ?? null;
 }
 
 /** Подсказка с возражением, которое узнала модель: слова клиента его не выдали. */
-function withPick(hint: CallHint, resolved: Resolved, lines: readonly CallLine[], pick: number | null): CallHint | null {
+function withPick(hint: CallHint, resolved: Resolved, lines: readonly CallLine[], pick: string | null): CallHint | null {
   if (hint.objection || !pick || lines[lines.length - 1]?.who !== "client") return null;
-  const found = objectionList(resolved)[pick - 1];
-  return found ? { ...hint, objection: found, next: found.answer } : null;
+  const found = pickedObjection(objectionList(resolved), pick);
+  return found ? { ...hint, objection: { name: found.name, answer: found.answer, from: found.from }, next: found.answer } : null;
 }
 
 export function cleanPhrase(raw: string): string {
@@ -210,7 +238,7 @@ export async function suggest(script: CallScript, lines: readonly CallLine[], as
   const resolved = resolveScript(script);
   const hint = analyzeResolved(resolved, lines);
   const raw = await ask(SYSTEM, promptOf(resolved, lines, hint)).catch(() => null);
-  const reply = splitReply(raw ?? "");
+  const reply = splitReply(raw ?? "", objectionList(resolved).map((o) => o.name));
   const seen = withPick(hint, resolved, lines, reply.pick) ?? hint;
   const phrase = cleanPhrase(reply.body);
   if (phrase && !phraseProblems(phrase, resolved.script, lines, resolved.facts).length) return { hint: seen, phrase, source: "model" };
@@ -257,10 +285,11 @@ export async function* suggestStream(script: CallScript, lines: readonly CallLin
   let raw = "";
   let shown = "";
   let picked = false;
+  const names = objectionList(resolved).map((o) => o.name);
   try {
     for await (const piece of ask(SYSTEM, promptOf(resolved, lines, hint))) {
       raw += piece;
-      const reply = splitReply(raw);
+      const reply = splitReply(raw, names);
       if (!reply.ready) continue;
       if (!picked) {
         picked = true;
@@ -282,7 +311,7 @@ export async function* suggestStream(script: CallScript, lines: readonly CallLin
   } catch (error) {
     console.error("CallHelper: модель не ответила —", modelTroubleSays(error));
   }
-  const phrase = cleanPhrase(splitReply(raw).body);
+  const phrase = cleanPhrase(splitReply(raw, names).body);
   if (phrase && !problems(phrase).length) yield { phrase, source: "model" };
   else yield { cut: true };
 }
