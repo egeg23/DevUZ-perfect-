@@ -7,7 +7,7 @@ import { BoxWaitlist } from "@/components/box/waitlist";
 import { Container } from "@/components/ui/container";
 import { Reveal } from "@/components/ui/reveal";
 import { SectionHeading } from "@/components/ui/section-heading";
-import { BOX_IMG, BOX_NAME, BOX_OS, BOX_OS_SCREENS, BOX_PATH, BOX_SHOTS, named } from "@/content/box";
+import { BOX_IMG, BOX_NAME, BOX_OS, BOX_OS_DAYS, BOX_OS_SCREENS, BOX_OS_TEAM, BOX_PATH, BOX_SHOTS, named } from "@/content/box";
 import { getDictionary } from "@/content/dictionaries";
 import { isLocale, type Locale } from "@/lib/i18n";
 import { faqSchema, jsonLdGraph } from "@/lib/schema";
@@ -120,7 +120,22 @@ export default async function BoxPage({ params }: { params: Promise<{ locale: st
       <section id="how" aria-labelledby="box-os-title" className="border-b border-line py-20 md:py-28">
         <Container>
           <SectionHeading kicker={named(copy.os.kicker)} title={copy.os.title} description={named(copy.os.lead)} />
-          <div className="mt-12 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {/* Числа о системе: срок по плану, команда, направления (их число считается из словаря). */}
+          <div id="os-facts" className="mt-10 grid gap-4 sm:grid-cols-3">
+            {[
+              { n: BOX_OS_DAYS, t: copy.os.facts.days },
+              { n: BOX_OS_TEAM, t: copy.os.facts.team },
+              { n: copy.scenarios.items.length, t: copy.os.facts.directions },
+            ].map((fact, i) => (
+              <Reveal key={fact.t} delay={i * 80}>
+                <div className="box-glass h-full rounded-2xl p-6">
+                  <p className="font-display text-[2.6rem] font-semibold leading-none text-white md:text-[3.2rem]">{fact.n}</p>
+                  <p className="mt-3 text-[0.92rem] leading-snug text-muted">{fact.t}</p>
+                </div>
+              </Reveal>
+            ))}
+          </div>
+          <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {copy.os.pillars.map((item, i) => (
               <Reveal key={item.t} delay={i * 80}>
                 <article className="box-glass box-card h-full rounded-2xl p-6">
@@ -163,6 +178,21 @@ export default async function BoxPage({ params }: { params: Promise<{ locale: st
                 </Reveal>
               );
             })}
+          </div>
+
+          {/* Что система делает сама: обновления, загрузка, шифрование, сторож, копии, поддержка. */}
+          <div id="os-own" className="mt-14">
+            <h3 className="text-[1.35rem] font-semibold leading-snug text-white md:text-[1.6rem]">{copy.os.own.title}</h3>
+            <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {copy.os.own.items.map((item, i) => (
+                <Reveal key={item.t} delay={i * 60}>
+                  <li className="box-glass h-full rounded-2xl p-5">
+                    <span className="block text-[1rem] font-semibold leading-snug text-white">{item.t}</span>
+                    <span className="mt-2 block text-[0.9rem] leading-relaxed text-muted">{item.d}</span>
+                  </li>
+                </Reveal>
+              ))}
+            </ul>
           </div>
 
           <Reveal delay={200}>

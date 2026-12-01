@@ -17,7 +17,7 @@ import { test } from "node:test";
 
 import sitemap from "@/app/sitemap";
 import { leadChannelDict } from "@/content/admin-panel/lead-origin";
-import { BOX_CUTS, BOX_NAME, BOX_OS, BOX_OS_SCREENS, BOX_PATH, BOX_SHOTS, boxLayerCount, named } from "@/content/box";
+import { BOX_CUTS, BOX_NAME, BOX_OS, BOX_OS_DAYS, BOX_OS_SCREENS, BOX_OS_TEAM, BOX_PATH, BOX_SHOTS, boxLayerCount, named } from "@/content/box";
 import { boxCopy } from "@/content/box-copy";
 import { getDictionary } from "@/content/dictionaries";
 import { INBOUND_SOURCES } from "@/lib/admin/sales-stages";
@@ -222,4 +222,27 @@ test("DevUz Box: заявка с листа ожидания идёт тем ж�
   assert.match(route, /origin: \{ \.\.\.origin, source \}/);
   assert.ok(leadChannelDict.box.ru.includes("DevUz Box") && leadChannelDict.box.uz && leadChannelDict.box.pl, "канал box в карточке лида");
   assert.ok(INBOUND_SOURCES.includes("box"), "лист ожидания: это ответ и интерес, как форма");
+});
+
+test("DevUz Box: числа о системе — срок подписан планом, команда, направления; шесть дел, которые система делает сама", () => {
+  assert.equal(BOX_OS_DAYS, 278);
+  assert.equal(BOX_OS_TEAM, 24);
+  // Первой версии ещё нет: срок на каждом языке назван планом.
+  const PLAN: Record<string, RegExp> = { ru: /по плану/i, en: /by plan/i, uz: /reja bo‘yicha/i, zh: /计划/, uk: /за планом/i, pl: /według planu/i };
+  for (const [locale, copy] of Object.entries(boxCopy)) {
+    assert.match(copy.os.facts.days, PLAN[locale], `${locale}: срок — план`);
+    assert.ok(copy.os.facts.team && copy.os.facts.directions, `${locale}: подписи чисел`);
+    assert.match(copy.os.summary, /\{osDays\}/, `${locale}: срок числом из одного места`);
+    assert.match(copy.os.summary, /\{osTeam\}/, `${locale}: команда числом из одного места`);
+    assert.match(copy.os.summary, PLAN[locale], `${locale}: в строке для агентов срок тоже план`);
+    assert.equal(copy.os.own.items.length, 6, `${locale}: что система делает сама`);
+    // Чисел в подписях нет: их ставит страница, чтобы они не разошлись.
+    for (const s of [copy.os.facts.days, copy.os.facts.team, copy.os.facts.directions]) assert.doesNotMatch(s, /\d/, `${locale}: «${s}»`);
+  }
+  assert.equal(named("{osDays} / {osTeam}"), "278 / 24");
+  const page = readFileSync("app/[locale]/box/page.tsx", "utf8");
+  assert.match(page, /n: BOX_OS_DAYS, t: copy\.os\.facts\.days/);
+  assert.match(page, /n: BOX_OS_TEAM, t: copy\.os\.facts\.team/);
+  assert.match(page, /n: copy\.scenarios\.items\.length, t: copy\.os\.facts\.directions/, "направлений — сколько в словаре");
+  assert.match(readFileSync("lib/agent/markdown.ts", "utf8"), /named\(boxDict\.os\.summary\)/, "то же — в версии для ИИ-агентов");
 });

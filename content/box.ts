@@ -60,7 +60,20 @@ export const BOX_SHOTS: Record<"lite" | "pro" | "jarvis", { w: number; h: number
  */
 export const BOX_OS_SCREENS = ["desktop", "studio", "inbox", "code"] as const;
 
-/** Подставить имена коробки и системы в строку словаря. */
+/**
+ * Два числа о системе, в текстах через {osDays} и {osTeam} (владелец,
+ * 01.12.2026): от идеи до первой версии системы по плану 278 дней, над
+ * системой каждый день работают 24 человека из его чата разработчиков. Срок на
+ * странице подписан как план: первой версии ещё нет. Меняются только здесь.
+ */
+export const BOX_OS_DAYS = 278;
+export const BOX_OS_TEAM = 24;
+
+/** Подставить имена коробки и системы и два числа о системе в строку словаря. */
 export function named(text: string): string {
-  return text.replaceAll("{name}", BOX_NAME).replaceAll("{os}", BOX_OS);
+  return text
+    .replaceAll("{name}", BOX_NAME)
+    .replaceAll("{os}", BOX_OS)
+    .replaceAll("{osDays}", String(BOX_OS_DAYS))
+    .replaceAll("{osTeam}", String(BOX_OS_TEAM));
 }
