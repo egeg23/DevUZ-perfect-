@@ -1,4 +1,5 @@
 import { CALLHELPER_CABINET as T } from "@/content/callhelper-page";
+import { demoReply, isDemo } from "@/components/callhelper/cabinet-demo";
 import type { OrgStats } from "@/lib/callhelper/stats";
 
 /**
@@ -19,6 +20,12 @@ export class ApiError extends Error {
 
 /** Запрос кабинета: кука сессии уходит сама, ключа в браузере нет. */
 export async function cabinetApi(method: string, path: string, body?: unknown): Promise<Record<string, unknown>> {
+  // Демо для презентаций: ответы из браузера, на сервер ничего не уходит.
+  if (isDemo()) {
+    const reply = demoReply(method, path);
+    if (!reply) throw new ApiError("demo", 403);
+    return reply;
+  }
   const response = await fetch(path.startsWith("/api/") ? path : API + path, {
     method,
     credentials: "same-origin",
