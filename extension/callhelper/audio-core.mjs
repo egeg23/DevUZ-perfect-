@@ -50,7 +50,7 @@ export function toPcm16(float) {
  */
 export class Segmenter {
   constructor(opts = {}) {
-    const o = { frameMs: 30, startMs: 90, endMs: 550, maxMs: 12000, preMs: 240, minMs: 350, tailMs: 200, floor: 0.008, ...opts };
+    const o = { frameMs: 30, startMs: 90, endMs: 550, maxMs: 12000, preMs: 240, minMs: 350, tailMs: 200, soonMs: 210, floor: 0.008, ...opts };
     this.o = o;
     this.frame = Math.round((RATE * o.frameMs) / 1000);
     this.rest = new Float32Array(0);
@@ -116,6 +116,8 @@ export class Segmenter {
       this.voiced++;
       this.quiet = 0;
     } else this.quiet++;
+    // Пауза только началась: сервер может готовить подсказку, не дожидаясь конца реплики.
+    if (this.live && this.quiet === Math.ceil(o.soonMs / o.frameMs)) this.live.soon?.();
 
     // Речи набралось на реплику, а не на щелчок: звук идёт на сервер, пока человек говорит.
     if (this.live) this.live.push(frame);

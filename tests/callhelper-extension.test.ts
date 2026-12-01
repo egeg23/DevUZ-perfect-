@@ -232,6 +232,17 @@ test("живой поток: реплика уходит по мере речи,
   assert.equal(opened[0].cancelled, false);
   assert.ok(opened[0].frames * 20 >= 1400, `кадры с начала речи, не с открытия: ${opened[0].frames}`);
 
+  // Пауза началась: поток узнаёт о ней раньше конца реплики, один раз на паузу.
+  let soon = 0;
+  let pushedAtSoon = 0;
+  let pushed = 0;
+  const early = new Segmenter();
+  early.sink = { open: () => ({ push() { pushed++; }, soon() { soon++; pushedAtSoon = pushed; }, cancel() {} }) };
+  feedAll(early, join(tone(1500, 0.2), tone(300, 0), tone(900, 0.2), tone(1500, 0)));
+  assert.equal(soon, 2, "пауза посреди речи и пауза в конце");
+  assert.ok(new Segmenter().o.soonMs < new Segmenter().o.endMs / 2, "сигнал паузы заметно раньше конца реплики");
+  assert.ok(pushedAtSoon < pushed, "после сигнала звук ещё шёл");
+
   // Приёмник отказал (нет звонка, поток выключен): реплика идёт обычным куском.
   const plain = new Segmenter();
   plain.sink = { open: () => null };

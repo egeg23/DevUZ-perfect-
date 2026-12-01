@@ -88,7 +88,7 @@ test("поток распознавания: звук уходит кускам�
   live.write(new Uint8Array(40_000));
   live.write(new Uint8Array(1_000));
   assert.deepEqual(await live.end(), { text: "Это дорого" });
-  assert.deepEqual(partials, ["это"]);
+  assert.deepEqual(partials, ["это", "это дорого"], "слова на лету: гипотеза и дописанный кусок");
   const got = seen as unknown as { bytes: number; headers: http2.IncomingHttpHeaders };
   assert.ok(got.bytes >= 41_000, "весь звук дошёл");
   assert.equal(got.headers[":path"], "/speechkit.stt.v3.Recognizer/RecognizeStreaming");

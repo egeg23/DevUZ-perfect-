@@ -203,8 +203,8 @@ export function joinFinals(finals: readonly string[], refined: ReadonlyMap<numbe
 }
 
 /**
- * Открыть распознавание одной реплики. `host` и `onPartial` — для тестов и
- * будущего показа слов клиента на лету.
+ * Открыть распознавание одной реплики. `onPartial` — слова на лету: по ним подсказка
+ * начинает готовиться до конца реплики. `host` — для тестов.
  */
 export function openStt(key: string, folder: string, opts: { host?: string; onPartial?: (text: string) => void; finishMs?: number } = {}): LiveStt {
   const finals: string[] = [];
@@ -250,9 +250,12 @@ export function openStt(key: string, folder: string, opts: { host?: string; onPa
     "data",
     frameReader((message) => {
       const event = readResponse(message);
-      if (event.kind === "final") finals.push(event.text);
-      else if (event.kind === "refined") refined.set(event.index, event.text);
-      else if (event.kind === "partial" && event.text) opts.onPartial?.(event.text);
+      if (event.kind === "final") {
+        finals.push(event.text);
+        opts.onPartial?.(finals.join(" "));
+      } else if (event.kind === "refined") refined.set(event.index, event.text);
+      // Слова на лету: всё, что уже дописано в этой реплике, и текущая гипотеза.
+      else if (event.kind === "partial" && event.text) opts.onPartial?.([...finals, event.text].join(" "));
     }),
   );
   stream.on("error", (error) => settle({ error: "stt_down", detail: error.message.slice(0, 200) }));

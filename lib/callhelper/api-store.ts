@@ -349,10 +349,10 @@ export const apiStore: ApiStore = {
 
   suggest: (script, lines) => suggest(script, lines),
 
-  async live() {
+  async live(opts = {}) {
     const [key, folder] = await Promise.all([appSecret(STT_KEY), appSecret(STT_FOLDER)]);
     if (!key || !folder) return { error: "stt_off" };
-    const stt = openStt(key, folder);
+    const stt = openStt(key, folder, { onPartial: opts.onPartial });
     return {
       write: stt.write,
       abort: stt.abort,

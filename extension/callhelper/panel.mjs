@@ -401,6 +401,10 @@ function openLive(who, startMs) {
   const done = readLive(mine, who, startMs, body);
   return {
     push: (frame) => put(LIVE_AUDIO, new Uint8Array(toPcm16(frame).buffer)),
+    // Клиент замолчал на миг: реплики разговора уходят заранее, подсказка готовится до конца реплики.
+    soon() {
+      if (who === "client") put(LIVE_META, new TextEncoder().encode(JSON.stringify({ lines: mine.lines.slice(-60).map(wire), soon: true })));
+    },
     end() {
       const lines = who === "client" ? mine.lines.slice(-60).map(wire) : [];
       put(LIVE_META, new TextEncoder().encode(JSON.stringify({ lines })));
