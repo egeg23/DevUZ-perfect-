@@ -1,20 +1,54 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 
+import { DrillPanel, KpiTile } from "@/components/callhelper/cabinet-drill";
 import { CabinetDay } from "@/components/callhelper/cabinet-day";
 import { card, day, h2, label, minutes, mmss, num, rubs, scoreTone, type StatsReply } from "@/components/callhelper/cabinet-kit";
 import { TrialUpsell } from "@/components/callhelper/cabinet-locked";
 import { CALLHELPER_CABINET as T } from "@/content/callhelper-page";
+import { RECORD_LOW, type DrillKey } from "@/lib/callhelper/drill";
 
 /**
  * «Обзор» кабинета: тариф и минуты, главные числа периода к прошлому,
  * звонки по дням, возражения, где звонки останавливаются и главные ошибки.
  * Только `transform` и `opacity` в движении нет вовсе: экран рабочий.
  */
-export function CabinetOverview({ data, days, setDays }: { data: StatsReply; days: number; setDays: (d: number) => void }) {
+export function CabinetOverview({ data, days, setDays, onTeam }: { data: StatsReply; days: number; setDays: (d: number) => void; onTeam?: () => void }) {
   const { stats: s, balance: b } = data;
   const [open, setOpen] = useState<string | null>(null);
+  const [drill, setDrill] = useState<DrillKey | null>(null);
+  const toggle = useCallback((id: DrillKey) => setDrill((cur) => (cur === id ? null : id)), []);
+  const close = useCallback(() => {
+    setDrill((cur) => {
+      if (cur) requestAnimationFrame(() => document.getElementById(`kpi-${cur}`)?.focus());
+      return null;
+    });
+  }, []);
+  const titles: Record<DrillKey, string> = {
+    calls: T.overview.calls,
+    talk: T.overview.talk,
+    avg: T.overview.avg,
+    score: T.overview.score,
+    stages: T.overview.stages,
+    record: T.overview.record,
+    banned: T.overview.bannedCalls,
+    must: T.overview.mustCalls,
+  };
+  const panel = (row: readonly DrillKey[]) =>
+    drill && row.includes(drill) ? (
+      <DrillPanel
+        id={drill}
+        title={titles[drill]}
+        stats={s}
+        onClose={close}
+        onTeam={() => onTeam?.()}
+        onDay={(d) => {
+          setOpen(d);
+          requestAnimationFrame(() => document.getElementById("cabinet-day")?.scrollIntoView({ block: "start" }));
+        }}
+      />
+    ) : null;
   const plan = (T.access.plan as Record<string, string>)[b.plan] ?? b.plan;
   const share = b.minutes_included ? Math.min(1, b.minutes_used / b.minutes_included) : 0;
   const access = b.access === "ok" ? null : (T.overview.access as Record<string, string>)[b.access];
@@ -95,29 +129,33 @@ export function CabinetOverview({ data, days, setDays }: { data: StatsReply; day
         <p className={`${card} text-[0.95rem] text-white/70`}>{T.overview.empty}</p>
       ) : (
         <>
+          <p className="-mb-3 text-[0.82rem] text-white/50">{T.overview.tilesHint}</p>
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            <Kpi title={T.overview.calls} value={num(s.calls)} delta={delta(s.calls, s.prev.calls)} />
-            <Kpi title={T.overview.talk} value={num(minutes(s.seconds))} delta={delta(s.seconds, s.prev.seconds)} />
-            <Kpi title={T.overview.avg} value={mmss(s.avgSeconds)} />
-            <Kpi
-              title={T.overview.score}
+            <KpiTile id="calls" title={titles.calls} value={num(s.calls)} delta={delta(s.calls, s.prev.calls)} deltaUnit="%" open={drill === "calls"} onToggle={toggle} />
+            <KpiTile id="talk" title={titles.talk} value={num(minutes(s.seconds))} delta={delta(s.seconds, s.prev.seconds)} deltaUnit="%" open={drill === "talk"} onToggle={toggle} />
+            <KpiTile id="avg" title={titles.avg} value={mmss(s.avgSeconds)} deltaUnit="%" open={drill === "avg"} onToggle={toggle} />
+            <KpiTile
+              id="score"
+              title={titles.score}
               value={s.score === null ? "·" : `${s.score}`}
               tone={scoreTone(s.score)}
               delta={s.score !== null && s.prev.score !== null ? s.score - s.prev.score : null}
-              hint={T.overview.scoreHint}
+              deltaUnit=""
+              open={drill === "score"}
+              onToggle={toggle}
             />
           </div>
+          {panel(ROW_TOP)}
 
           {data.trial ? <TrialUpsell open={data.trial.open} shown={data.trial.shown} hidden={data.trial.hidden} /> : null}
 
-          {(
-            <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-              <Kpi title={T.overview.stages} value={pct(s.stagesRate)} small />
-              <Kpi title={T.overview.record} value={pct(s.recordRate)} tone={s.recordRate !== null && s.recordRate < 90 ? "text-[#ff9b8a]" : undefined} small />
-              <Kpi title={T.overview.bannedCalls} value={num(s.bannedCalls)} tone={s.bannedCalls ? "text-gold" : undefined} small />
-              <Kpi title={T.overview.mustCalls} value={num(s.mustMissedCalls)} tone={s.mustMissedCalls ? "text-gold" : undefined} small />
-            </div>
-          )}
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+            <KpiTile id="stages" title={titles.stages} value={pct(s.stagesRate)} deltaUnit="%" small open={drill === "stages"} onToggle={toggle} />
+            <KpiTile id="record" title={titles.record} value={pct(s.recordRate)} tone={s.recordRate !== null && s.recordRate < RECORD_LOW ? "text-[#ff9b8a]" : undefined} deltaUnit="%" small open={drill === "record"} onToggle={toggle} />
+            <KpiTile id="banned" title={titles.banned} value={num(s.bannedCalls)} tone={s.bannedCalls ? "text-gold" : undefined} deltaUnit="%" small open={drill === "banned"} onToggle={toggle} />
+            <KpiTile id="must" title={titles.must} value={num(s.mustMissedCalls)} tone={s.mustMissedCalls ? "text-gold" : undefined} deltaUnit="%" small open={drill === "must"} onToggle={toggle} />
+          </div>
+          {panel(ROW_LOW)}
 
           <section className={card}>
             <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -127,7 +165,11 @@ export function CabinetOverview({ data, days, setDays }: { data: StatsReply; day
             <Bars data={s.byDay} picked={open} onPick={(d) => setOpen(open === d ? null : d)} />
           </section>
 
-          {open ? <CabinetDay day={open} onClose={() => setOpen(null)} /> : null}
+          {open ? (
+            <div id="cabinet-day" className="scroll-mt-24">
+              <CabinetDay day={open} onClose={() => setOpen(null)} />
+            </div>
+          ) : null}
 
           {(
             <div className="grid gap-4 lg:grid-cols-3">
@@ -142,25 +184,13 @@ export function CabinetOverview({ data, days, setDays }: { data: StatsReply; day
   );
 }
 
+const ROW_TOP: readonly DrillKey[] = ["calls", "talk", "avg", "score"];
+const ROW_LOW: readonly DrillKey[] = ["stages", "record", "banned", "must"];
+
 const pct = (v: number | null) => (v === null ? "·" : `${v}%`);
 function delta(now: number, before: number): number | null {
   if (!before) return null;
   return Math.round(((now - before) / before) * 100);
-}
-
-function Kpi({ title, value, delta: d, tone, hint, small }: { title: string; value: string; delta?: number | null; tone?: string; hint?: string; small?: boolean }) {
-  return (
-    <div className={card} title={hint}>
-      <p className={label}>{title}</p>
-      <p className={`mt-1.5 font-display font-extrabold ${small ? "text-[1.6rem]" : "text-[2rem]"} ${tone ?? "text-white"}`}>{value}</p>
-      {d !== undefined && d !== null ? (
-        <p className={`mt-0.5 text-[0.8rem] ${d >= 0 ? "text-green" : "text-[#ff9b8a]"}`}>
-          {d >= 0 ? "▲" : "▼"} {Math.abs(d)}
-          {title === T.overview.score ? "" : "%"} {T.overview.vsPrev}
-        </p>
-      ) : null}
-    </div>
-  );
 }
 
 /** Кольцо потраченных минут: зелёное, к концу пакета — золотое. */
