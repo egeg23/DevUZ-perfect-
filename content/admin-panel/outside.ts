@@ -128,6 +128,18 @@ export const outsideDict = defineDict({
     pl: "Załóż konto studia na vc.ru e-mailem i hasłem (nie przez Yandex ani VK: wtedy konto ma hasło).\nUzupełnij profil: nazwa DevUz Studio, awatar, opis i link do strony.\nWklej tu e-mail i hasło i kliknij „Zapisz i sprawdź”: panel zaloguje się i pokaże nazwę konta. Hasło trafia do sejfu sekretów, na ekranie go już nie ma.\nPotem artykuł na vc.ru wychodzi sam raz w tygodniu, a przy szkicu vc.ru w „Czekają na publikację” pojawi się przycisk „Opublikuj na vc.ru”.",
   },
   vcruPublish: { ru: "Опубликовать на vc.ru", uz: "vc.ru’da e’lon qilish", pl: "Opublikuj na vc.ru" },
+  tenchatTitle: { ru: "Вход Tenchat (ключ сессии)", uz: "Tenchat kirishi (sessiya kaliti)", pl: "Logowanie Tenchat (klucz sesji)" },
+  tenchatPlaceholder: {
+    ru: "Значение куки TCRF. Пусто — проверить сохранённый вход",
+    uz: "TCRF cookie qiymati. Bo‘sh — saqlangan kirishni tekshirish",
+    pl: "Wartość cookie TCRF. Puste — sprawdzić zapisane logowanie",
+  },
+  tenchatSteps: {
+    ru: "Нужен компьютер с браузером Chrome: с телефона ключ не достать. Откройте окно «Инкогнито», зайдите на tenchat.ru и войдите в аккаунт студии по номеру и коду из SMS.\nНажмите F12. Вверху открывшейся панели выберите «Application» (не видно — нажмите на стрелки »). Слева раскройте «Cookies» и нажмите на https://tenchat.ru.\nВ таблице найдите строку TCRF, дважды нажмите на её значение в столбце Value и скопируйте его целиком.\nВставьте значение сюда и нажмите «Сохранить и проверить». Ключ уходит в хранилище секретов, на экране его больше нет.\nЗакройте окно «Инкогнито». «Выйти» в Tenchat не нажимайте: выход отменит ключ. Дальше панель продлевает вход сама, пост для Tenchat выходит раз в неделю, а у черновика Tenchat появится кнопка «Опубликовать в Tenchat».",
+    uz: "Chrome brauzeri bor kompyuter kerak: telefondan kalitni olib bo‘lmaydi. «Inkognito» oynasini oching, tenchat.ru saytiga kiring va studiya akkauntiga raqam va SMS kodi bilan kiring.\nF12 ni bosing. Ochilgan panel tepasida «Application»ni tanlang (ko‘rinmasa, » strelkalarini bosing). Chapda «Cookies»ni oching va https://tenchat.ru ni bosing.\nJadvalda TCRF qatorini toping, Value ustunidagi qiymatni ikki marta bosing va to‘liq nusxalang.\nQiymatni shu yerga qo‘ying va «Saqlash va tekshirish»ni bosing. Kalit sirlar omboriga ketadi, ekranda boshqa ko‘rinmaydi.\n«Inkognito» oynasini yoping. Tenchatda «Chiqish»ni bosmang: chiqish kalitni bekor qiladi. Keyin panel kirishni o‘zi uzaytiradi, Tenchat uchun post haftada bir marta chiqadi, Tenchat qoralamasida «Tenchatda e’lon qilish» tugmasi paydo bo‘ladi.",
+    pl: "Potrzebny jest komputer z przeglądarką Chrome: z telefonu klucza nie da się wyjąć. Otwórz okno „Incognito”, wejdź na tenchat.ru i zaloguj się na konto studia numerem i kodem z SMS.\nNaciśnij F12. U góry otwartego panelu wybierz „Application” (nie widać — kliknij strzałki »). Po lewej rozwiń „Cookies” i kliknij https://tenchat.ru.\nW tabeli znajdź wiersz TCRF, kliknij dwukrotnie jego wartość w kolumnie Value i skopiuj ją w całości.\nWklej wartość tutaj i kliknij „Zapisz i sprawdź”. Klucz trafia do sejfu sekretów, na ekranie go już nie ma.\nZamknij okno „Incognito”. Nie klikaj „Wyloguj” w Tenchat: wylogowanie unieważni klucz. Potem panel sam przedłuża logowanie, post na Tenchat wychodzi raz w tygodniu, a przy szkicu Tenchat pojawi się przycisk „Opublikuj w Tenchat”.",
+  },
+  tenchatPublish: { ru: "Опубликовать в Tenchat", uz: "Tenchatda e’lon qilish", pl: "Opublikuj w Tenchat" },
   vkTitle: { ru: "Ключ сообщества ВКонтакте", uz: "VKontakte hamjamiyat kaliti", pl: "Klucz społeczności VKontakte" },
   vkSteps: {
     ru: "ВКонтакте: «Сообщества» → «Создать сообщество», тип — «Бизнес» или «Тематическое», название — «DevUz Studio».\nВ сообществе: «Управление» → «Работа с API» → «Ключи доступа» → «Создать ключ».\nОтметьте право «Доступ к стене сообщества» (стена) и создайте ключ, ВКонтакте попросит подтвердить кодом.\nСкопируйте ключ, вставьте сюда и нажмите «Сохранить и проверить». Ключ уходит в хранилище секретов, на экране его больше нет.",
@@ -211,6 +223,18 @@ export const outsideDict = defineDict({
     ru: "vc.ru не опубликовал: причина — у черновика. Его можно опубликовать руками, как раньше.",
     uz: "vc.ru e’lon qilmadi: sababi qoralamada. Uni avvalgidek qo‘lda e’lon qilish mumkin.",
     pl: "vc.ru nie opublikował: powód jest przy szkicu. Można go opublikować ręcznie, jak wcześniej.",
+  },
+  r_tenchatok: { ru: "Пост вышел в Tenchat: он уже в «Опубликованных».", uz: "Post Tenchatda chiqdi: u allaqachon «E’lon qilinganlar»da.", pl: "Post wyszedł w Tenchat: jest już w „Opublikowane”." },
+  r_tenchatbad: {
+    ru: "Tenchat не опубликовал: причина — у черновика. Его можно опубликовать руками, как раньше.",
+    uz: "Tenchat e’lon qilmadi: sababi qoralamada. Uni avvalgidek qo‘lda e’lon qilish mumkin.",
+    pl: "Tenchat nie opublikował: powód jest przy szkicu. Można go opublikować ręcznie, jak wcześniej.",
+  },
+  r_tenchatkeyok: { ru: "Вход Tenchat проверен: посты пойдут туда сами.", uz: "Tenchat kirishi tekshirildi: postlar u yerga o‘zi boradi.", pl: "Logowanie Tenchat sprawdzone: posty będą tam trafiać same." },
+  r_tenchatkeybad: {
+    ru: "Tenchat не принял ключ: ниже написано почему.",
+    uz: "Tenchat kalitni qabul qilmadi: sababi pastda yozilgan.",
+    pl: "Tenchat nie przyjął klucza: niżej jest napisane dlaczego.",
   },
   r_vcruloginok: { ru: "Вход vc.ru проверен: статьи пойдут туда сами.", uz: "vc.ru kirishi tekshirildi: maqolalar u yerga o‘zi boradi.", pl: "Logowanie vc.ru sprawdzone: artykuły będą tam trafiać same." },
   r_vcruloginbad: {

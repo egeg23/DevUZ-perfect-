@@ -183,3 +183,75 @@ test("vc.ru: черновик — блоками их редактора, вхо
   assert.match(save, /if \(!mayChoosePublisher\(staff\)\) return "forbidden";/);
   assert.match(read("lib/outside/run.ts"), /platform === "vcru" && vcruOn/);
 });
+
+test("Tenchat: ключ сессии из браузера, запись полями их редактора, вход слетел — человеку", async () => {
+  const t = await import("@/lib/outside/tenchat");
+  // Что вставил человек: значение, «TCRF=…», строка из таблицы кук, вся строка кук.
+  const key = "eyJhbGciOiJIUzI1NiJ9.abc-DEF_123.sig~xyz";
+  assert.equal(t.sessionKeyOf(` ${key} `), key);
+  assert.equal(t.sessionKeyOf(`TCAF=aaa; TCRF=${key}; other=1`), key);
+  assert.equal(t.sessionKeyOf(`TCRF\t${key}`), key);
+  assert.equal(t.sessionKeyOf(`"${encodeURIComponent("ab+cd/ef==0123456789abcdef")}"`), "ab+cd/ef==0123456789abcdef");
+  for (const bad of ["", "коротко", "два слова тут и ещё несколько слов", "a=b; c=d", `${key}<script>`]) assert.equal(t.sessionKeyOf(bad), null, bad);
+
+  // Запрос за ключом доступа — как у их сайта: POST, ключ в адресе.
+  const token = t.tenchatTokenRequest("R+1/2=");
+  assert.equal(token.init.method, "POST");
+  const tokenUrl = new URL(token.url);
+  assert.equal(`${tokenUrl.origin}${tokenUrl.pathname}`, "https://tenchat.ru/tenchat-oauth2/oauth/token");
+  assert.equal(tokenUrl.searchParams.get("refresh_token"), "R+1/2=");
+  assert.equal(tokenUrl.searchParams.get("grant_type"), "refresh_token");
+  assert.deepEqual(t.pairOf({ access_token: "A", refresh_token: "R" }), { accessToken: "A", refreshToken: "R" });
+  assert.equal(t.pairOf({ access_token: "A" }), null);
+
+  // Запись: простой текст, ссылка адресом с меткой, заголовок до 80 знаков.
+  const body = `Первый абзац с **жирным**.\n\nСмотрите [работы DevUz](${siteUrl}/ru/cases).`;
+  const post = t.tenchatPost("Заголовок", body, "tenchat", "art:x", [7]);
+  assert.deepEqual(Object.keys(post).sort(), ["adminTagTechNames", "attachments", "metadata", "pictures", "picturesDto", "tagCodes", "text", "title", "videos", "videosDto"]);
+  assert.match(post.text, /^Первый абзац с жирным\.\n\nСмотрите работы DevUz \(https:\/\/[^)]+utm_source=tenchat[^)]*\)\.$/);
+  assert.deepEqual(post.tagCodes, [7]);
+  const long = "Сайт для стоматологии: что должно быть на первом экране, чтобы пациент записался сразу, а не ушёл";
+  assert.ok(long.length > t.TENCHAT_TITLE_MAX);
+  const cut = t.tenchatTitle(long);
+  assert.ok(cut.length <= t.TENCHAT_TITLE_MAX && long.startsWith(cut) && !/[\s,:]$/.test(cut), cut);
+  assert.equal(t.tenchatTitle("  Короткий   заголовок "), "Короткий заголовок");
+
+  // Запросы API: ключ доступа в заголовке, тело — JSON.
+  const req = t.tenchatRequest("POST", "user/post/draft", "ACCESS", post);
+  assert.equal(req.url, "https://tenchat.ru/gostinder/api/web/auth/user/post/draft");
+  assert.equal((req.init.headers as Record<string, string>).Authorization, "Bearer ACCESS");
+  assert.equal(JSON.parse(String(req.init.body)).title, "Заголовок");
+  assert.equal(t.tenchatRequest("PUT", "user/post/draft/publish/id/5", "A").init.body, undefined);
+  assert.equal(t.draftIdOf(42), 42);
+  assert.equal(t.draftIdOf({ id: "43" }), 43);
+  assert.equal(t.draftIdOf({}), null);
+  assert.deepEqual(t.tagCodesOf({ tagCodes: [3, "biz", null] }), [3, "biz"]);
+  assert.deepEqual(t.tagCodesOf(null), []);
+  assert.equal(t.tenchatUrl(42), "https://tenchat.ru/media/42");
+  assert.match(t.tenchatError(401, null), /новый ключ сессии/);
+  assert.match(t.tenchatError(500, { message: "boom" }), /^Tenchat ответил 500: boom$/);
+  assert.deepEqual(t.meOf({ name: "DevUz", surname: "Studio", username: "devuz" }), { name: "DevUz Studio", url: "https://tenchat.ru/devuz" });
+  assert.equal(t.meOf({}).url, null);
+
+  // Ключ сессии обновляем сами раз в несколько дней.
+  const now = new Date("2026-12-10T10:00:00Z");
+  assert.equal(t.keepDue("2026-12-09T10:00:00Z", now), false);
+  assert.equal(t.keepDue("2026-12-07T09:00:00Z", now), true);
+  assert.equal(t.keepDue(null, now), true);
+
+  const src = read("lib/outside/tenchat.ts");
+  assert.doesNotMatch(src, /console\./, "ключ не печатается");
+  assert.doesNotMatch(src, /code\/send|X-Captcha-Token/, "вход по SMS закрыт капчей, её не обходим");
+  const store = read("lib/outside/auto-store.ts");
+  const save = store.slice(store.indexOf("export async function saveTenchatKey"), store.indexOf("export async function tenchatKeepAlive"));
+  assert.match(save, /if \(!mayChoosePublisher\(staff\)\) return "forbidden";/);
+  assert.ok(save.indexOf("tenchatExchange(key)") < save.indexOf("saveAppSecret(TENCHAT_REFRESH_KEY"), "ключ пишется только после того, как Tenchat его принял");
+  assert.ok(save.indexOf("saveAppSecret(TENCHAT_REFRESH_KEY") < save.indexOf("tenchatMe("), "новый ключ — в хранилище до остальных шагов: старый уже не действует");
+  assert.doesNotMatch(save, /meta: \{[^}]*(pair\.|raw|: key\b)/, "в журнал — без значения");
+  const keep = store.slice(store.indexOf("export async function tenchatKeepAlive"), store.indexOf("export async function publishTenchatNow"));
+  assert.match(keep, /if \(!check\?\.ok \|\| !keepDue\(check\.at, now\)\) return null;/, "отвергнутый ключ заново не пробуем");
+  const run = read("lib/outside/run.ts");
+  assert.match(run, /platform === "tenchat" && tenchatOn \? "tenchat"/);
+  assert.match(run, /await tenchatKeepAlive\(now\)/);
+  assert.match(read("components/admin/outside-view.tsx"), /post\.platform === "tenchat" && tenchatOn/);
+});

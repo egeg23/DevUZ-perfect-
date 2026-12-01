@@ -514,7 +514,7 @@ export const workSections: Record<string, HelpEntry> = {
           "vc.ru, Dzen i Tenchat dostają szkic raz w tygodniu, w poniedziałek w dzień czasu Taszkentu. Telegraph, kanał Telegram i VKontakte dostają artykuł w poniedziałek, środę i piątek. Temat dobiera się według tego, czego szukają w Rosji. Fakty pochodzą z naszych case studies na stronie.",
           "Tematy się nie kończą. Najpierw idą gotowe tematy studia, potem nasze artykuły ze strony: artykuły o marketingu i analizy, najnowsze najpierw. Platforma dostaje to samo pytanie, ale własnymi słowami i z innej strony, z linkiem do artykułu na naszej stronie. Jednego dnia różne platformy mają różne tematy.",
           "Zanim szkic tu trafi, przechodzi kontrolę. Nie ma w nim cen, procentów ani zmyślonych liczb, a linki prowadzą tylko na naszą stronę. Nie przeszedł w czterech próbach? Szkicu nie będzie, a właściciel i kierownik dostaną linijkę w raporcie.",
-          "Nowy szkic platforma dostaje, gdy poprzedni jest opublikowany albo pominięty. Na vc.ru, Dzen i Tenchat publikuje człowiek: robot, który sam loguje się na konto, łamie zasady platform, a konto dostaje bana. Szkic czeka dłużej niż 7 dni? Właściciel i kierownik zobaczą linijkę w «Wymaga uwagi» na [Pulpicie](/admin/hq).",
+          "Nowy szkic platforma dostaje, gdy poprzedni jest opublikowany albo pominięty. Na Dzen publikuje człowiek. Na vc.ru i w Tenchat też człowiek, dopóki właściciel albo kierownik nie podłączy logowania w bloku «Publikuje się samo»: z nim artykuł wychodzi sam. Szkic czeka dłużej niż 7 dni? Właściciel i kierownik zobaczą linijkę w «Wymaga uwagi» na [Pulpicie](/admin/hq).",
         ],
       },
       {
@@ -524,7 +524,7 @@ export const workSections: Record<string, HelpEntry> = {
           "W bloku «Czekają na publikację» przy szkicu są przyciski. «Kopiuj tytuł» i «Kopiuj» wkładają tekst do schowka. Wkleił się krzywo? Kliknij «Kopiuj bez formatowania».",
           "Przycisk «Otwórz vc.ru» (albo innej platformy) otwiera ją w nowej karcie. Zaloguj się na konto studia, wklej tytuł i tekst, dodaj obrazek i opublikuj. Szkic przeczytasz wcześniej przyciskiem «Pokaż tekst».",
           "Skopiuj adres opublikowanego artykułu, wklej go w «Link do opublikowanego artykułu» i kliknij «Opublikowałem». Szkic się nie nadaje? Kliknij «Pomiń», za tydzień przyjdzie nowy.",
-          "Przy szkicu vc.ru, gdy logowanie vc.ru jest podłączone, jest przycisk «Opublikuj na vc.ru»: artykuł wychodzi sam i od razu pojawia się w «Opublikowane». Nie wyszło? Przy szkicu pojawi się powód i można go opublikować ręcznie, jak zwykle.",
+          "Przy szkicu vc.ru, gdy logowanie vc.ru jest podłączone, jest przycisk «Opublikuj na vc.ru»: artykuł wychodzi sam i od razu pojawia się w «Opublikowane». Nie wyszło? Przy szkicu pojawi się powód i można go opublikować ręcznie, jak zwykle. Przy szkicu Tenchat, gdy logowanie Tenchat jest podłączone, tak samo działa przycisk «Opublikuj w Tenchat».",
         ],
       },
       {
@@ -546,6 +546,7 @@ export const workSections: Record<string, HelpEntry> = {
           "«Klucz społeczności VKontakte». Załóż społeczność studia, w niej «Zarządzanie» → «Praca z API» → «Klucze dostępu» → «Utwórz klucz» z prawem do ściany. Wklej klucz i kliknij «Zapisz i sprawdź»: klucz zapisze się tylko, gdy VKontakte go przyjął. Klucz leży w sejfie sekretów, na ekranie tylko «ustawiony» albo «pusty».",
           "Postiz to zapasowa droga: potrzebny tylko, jeśli kanał albo społeczność wyżej nie są podłączone. W nim kanały podłącza się przyciskiem «Add Channel», klucz jest w Settings → Developers → Public API i wkleja się go w «Klucz API Postiz».",
           "«Logowanie vc.ru». Załóż konto studia na vc.ru e-mailem i hasłem, wklej je i kliknij «Zapisz i sprawdź»: panel zaloguje się i pokaże nazwę konta, hasło trafia do sejfu sekretów. Potem artykuł na vc.ru raz w tygodniu wychodzi sam, tą samą drogą, którą publikuje ich strona. vc.ru nie ma oficjalnej drogi: jeśli ją zmienią, szkic wróci do «Czekają na publikację» z powodem.",
+          "«Logowanie Tenchat (klucz sesji)». Do Tenchat wchodzi się tylko numerem i kodem z SMS, a kod jest zamknięty sprawdzeniem «nie jestem robotem», dlatego panel sam się nie zaloguje. Logujesz się w swojej przeglądarce i raz dajesz panelowi klucz sesji: to ciąg znaków, po którym Tenchat rozpoznaje zalogowanego. Potrzebny jest komputer z Chrome. Otwórz okno «Incognito», zaloguj się na tenchat.ru, naciśnij F12, wybierz «Application», po lewej «Cookies» i https://tenchat.ru, skopiuj wartość wiersza TCRF i wklej ją w pole. Po «Zapisz i sprawdź» panel pokaże nazwę konta. Okno «Incognito» zamknij, nie klikaj «Wyloguj» w Tenchat: wylogowanie unieważnia klucz. Potem panel sam przedłuża logowanie raz na kilka dni, a post na Tenchat wychodzi raz w tygodniu. Logowanie przepadło (kliknięto «Wyloguj» albo Tenchat zresetował sesje)? W raporcie zmian pojawi się wiersz, posty znów czekają na człowieka, dopóki nie wkleisz nowego klucza.",
         ],
       },
       {

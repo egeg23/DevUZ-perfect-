@@ -42,7 +42,7 @@ export type Platform = (typeof PLATFORMS)[number];
  */
 export type Via = "hand" | "telegraph" | "tgbot" | "vk";
 /** Чем статья на деле ушла: пишется в `outside_posts.via`. */
-export type SentVia = "telegraph" | "postiz" | "tgbot" | "vk" | "vcru";
+export type SentVia = "telegraph" | "postiz" | "tgbot" | "vk" | "vcru" | "tenchat";
 
 export type PlatformSpec = {
   name: string;
@@ -111,7 +111,8 @@ export const PLATFORM: Record<Platform, PlatformSpec> = {
     min: 700,
     max: 2200,
     target: [900, 1600],
-    titleMax: 90,
+    // Редактор Tenchat не публикует запись с заголовком длиннее 80 знаков.
+    titleMax: 80,
     headings: [0, 0],
     links: 1,
     utm: "tenchat",

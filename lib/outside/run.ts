@@ -35,6 +35,8 @@ import {
 import { channelPublish, savedChannel } from "@/lib/outside/tgchannel";
 import { VK_KEY, vkPublish } from "@/lib/outside/vk";
 import { vcruPublish, vcruReady } from "@/lib/outside/vcru";
+import { tenchatPublish, tenchatReady } from "@/lib/outside/tenchat";
+import { tenchatKeepAlive, touchTenchatCheck } from "@/lib/outside/auto-store";
 import { telegraphPublish } from "@/lib/outside/telegraph";
 import { appSecret } from "@/lib/secrets";
 import { OUTSIDE_MODEL, writeDraft } from "@/lib/outside/write";
@@ -111,6 +113,10 @@ export async function runOutsidePosts(now = new Date()): Promise<OutsideRun> {
   run.checked = await checkPublished(now);
   if (!generationHour(now)) return run;
 
+  // Ключ сессии Tenchat живёт 14 дней: обновляем сами (днём, в часы черновиков), слетел — говорим один раз.
+  const lost = await tenchatKeepAlive(now).catch(() => null);
+  if (lost) await report(lost);
+
   // Таблицы нет — неделю не забираем: заработает сразу, как применят миграцию.
   const posts = await listPosts(1000);
   if (!posts) return run;
@@ -144,6 +150,7 @@ export async function runOutsidePosts(now = new Date()): Promise<OutsideRun> {
   const active = PLATFORMS.filter((p) => ready(p) && (isAuto(p) ? autoOn : hand));
   const site = await siteSources();
   const vcruOn = await vcruReady();
+  const tenchatOn = await tenchatReady();
   // Одна тема в один проход разным площадкам — разная (pickTopics).
   const topics = pickTopics(
     posts.map((p) => ({ platform: p.platform, topic_key: p.topic_key })),
@@ -176,15 +183,17 @@ export async function runOutsidePosts(now = new Date()): Promise<OutsideRun> {
         run.errors.push(`${platform}: не сохранилась: ${saved.error}`);
         continue;
       }
-      // vc.ru — сам, если заведён вход (их редакторский API, lib/outside/vcru.ts); нет или не вышло — человеку.
-      if (platform === "vcru" && vcruOn) {
-        const post = await vcruPublish(draft.title, draft.body, platform, topic.key);
-        if ("url" in post && (await markAutoPublished(saved.id, platform, "vcru", post.url, now))) {
+      // vc.ru и Tenchat — сами, если заведён вход (API их редакторов: lib/outside/vcru.ts, tenchat.ts); нет или не вышло — человеку.
+      const self = platform === "vcru" && vcruOn ? "vcru" : platform === "tenchat" && tenchatOn ? "tenchat" : null;
+      if (self) {
+        const post = self === "vcru" ? await vcruPublish(draft.title, draft.body, platform, topic.key) : await tenchatPublish(draft.title, draft.body, platform, topic.key);
+        if (self === "tenchat") await touchTenchatCheck("error" in post ? post.error : null, now);
+        if ("url" in post && (await markAutoPublished(saved.id, platform, self, post.url, now))) {
           run.auto.push(platform);
           auto.push({ platform, title: draft.title });
           continue;
         }
-        const reason = "error" in post ? post.error : `адрес не vc.ru: ${post.url.slice(0, 80)}`;
+        const reason = "error" in post ? post.error : `адрес не ${PLATFORM[platform].name}: ${post.url.slice(0, 80)}`;
         await markAutoFailed(saved.id, reason);
         run.errors.push(`${platform}: сама не вышла: ${reason}`);
       }
