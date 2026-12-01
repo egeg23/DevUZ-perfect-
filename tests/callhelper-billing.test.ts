@@ -178,13 +178,18 @@ test("оферта: правило итога на пробном, порядо�
   }
 });
 
-test("политика конфиденциальности: что собирает расширение, кому уходит, без длинных тире и без имени поставщика ИИ", () => {
+test("политика конфиденциальности: что собирает расширение, кому уходит, без длинных тире и без имён поставщиков", () => {
   const text = [CALLHELPER_PRIVACY.title, CALLHELPER_PRIVACY.lead, ...CALLHELPER_PRIVACY.sections.flatMap((s) => [s.title, ...s.items])].join("\n");
-  for (const must of ["Звук вкладки", "микрофона", "chrome.storage", "Яндекс SpeechKit", "в России", "поставщику технологии ИИ (США)", "Limited Use", "не хранится", "152-ФЗ"]) {
+  for (const must of ["Звук вкладки", "микрофона", "chrome.storage", "распознавание речи в сервис, расположенный в России", "в России", "поставщику технологии ИИ (США)", "Limited Use", "не хранится", "152-ФЗ"]) {
     assert.ok(text.includes(must), must);
   }
   assert.doesNotMatch(text, /[—–]/, "длинных тире нет");
   assert.doesNotMatch(text, /anthropic|claude|антропик|клод/i, "поставщик ИИ по имени не называется");
+  assert.doesNotMatch(text, /speechkit|яндекс|yandex/i, "сервис распознавания по имени не называется");
+  // То, что видят клиенты и поисковики: страницы продукта, оферта, описание API, расширение.
+  for (const file of ["content/callhelper.ts", "content/callhelper-page.ts", "content/callhelper-offer.ts", "content/callhelper-api.ts", "content/callhelper-extension.ts", "content/callhelper-privacy.ts", "extension/callhelper/panel.html", "extension/callhelper/panel.mjs", "extension/callhelper/manifest.json"]) {
+    assert.doesNotMatch(readFileSync(file, "utf8"), /speechkit|яндекс(?! браузер)|yandex(?! browser)/i, `${file}: сервис распознавания по имени не называется`);
+  }
   assert.equal(CALLHELPER_PAY_ON ? /Platega/.test(text) : !/Platega/.test(text), true, "раздел об оплате — вместе с оплатой");
   const titles = CALLHELPER_PRIVACY.sections.map((s) => Number.parseInt(s.title, 10));
   assert.deepEqual(titles, titles.map((_, i) => i + 1), "разделы по порядку");
