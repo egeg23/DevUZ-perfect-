@@ -30,7 +30,7 @@ type Niche = { key: string; name: string; group: string; why: string };
 type Mode = keyof typeof T.scripts.modes;
 type PayState = { id: string; status: keyof typeof T.pay.status };
 
-const EMPTY: Form = { product: "", goal: "", stages: "", objections: "", must: "", banned: "", mode: "auto", niche: "", company: "" };
+const EMPTY: Form = { product: "", goal: "", stages: "", objections: "", must: "", banned: "", mode: "auto", niche: "", company: "", site: "", about: "" };
 const FIELDS = ["product", "goal", "stages", "objections", "must", "banned"] as const;
 
 /** «Сценарии»: список, правка, готовые ниши и режимы. */
@@ -48,6 +48,26 @@ export function CabinetScripts({
   const [edit, setEdit] = useState<{ id: string | null; name: string; form: Form } | null>(null);
   const [error, setError] = useState<ErrorKey | null>(null);
   const [busy, setBusy] = useState(false);
+  const [reading, setReading] = useState(false);
+  const [readCount, setReadCount] = useState<number | null>(null);
+
+  /** Прочитать сайт компании: факты встают в поле «О компании», сохраняются вместе со сценарием. */
+  async function readSite() {
+    if (!edit) return;
+    setReading(true);
+    setError(null);
+    setReadCount(null);
+    try {
+      const got = (await cabinetApi("POST", "/scripts/site", { url: edit.form.site ?? "" })) as { site?: string; about?: string[] };
+      const about = got.about ?? [];
+      setEdit((cur) => (cur ? { ...cur, form: { ...cur.form, site: got.site || cur.form.site, about: about.join("\n") } } : cur));
+      setReadCount(about.length);
+    } catch (e) {
+      setError(errorKey((e as Error).message));
+    } finally {
+      setReading(false);
+    }
+  }
 
   async function act(run: () => Promise<unknown>) {
     setBusy(true);
@@ -68,7 +88,7 @@ export function CabinetScripts({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className={h2}>{T.scripts.title}</h2>
           {!edit && scripts.length < limit ? (
-            <button type="button" className={ghost} onClick={() => setEdit({ id: null, name: "", form: EMPTY })}>
+            <button type="button" className={ghost} onClick={() => { setReadCount(null); setEdit({ id: null, name: "", form: EMPTY }); }}>
               {T.scripts.add}
             </button>
           ) : null}
@@ -136,7 +156,7 @@ export function CabinetScripts({
                 onClick={async () => {
                   try {
                     const got = (await cabinetApi("GET", `/templates/${edit.form.niche}`)) as { form?: Form; template?: { name: string } };
-                    if (got.form) setEdit({ ...edit, name: edit.name || got.template?.name || "Мой сценарий", form: { ...got.form, mode: edit.form.mode, company: edit.form.company } });
+                    if (got.form) setEdit({ ...edit, name: edit.name || got.template?.name || "Мой сценарий", form: { ...got.form, mode: edit.form.mode, company: edit.form.company, site: edit.form.site, about: edit.form.about } });
                   } catch {
                     setError("failed");
                   }
@@ -146,6 +166,39 @@ export function CabinetScripts({
               </button>
             ) : null}
             {edit.form.mode === "ours" ? <p className="text-[0.84rem] text-white/55">{T.scripts.oursNote}</p> : null}
+            <div className="grid gap-1.5 text-[0.84rem] text-white/60">
+              <label htmlFor="ch-site">{T.scripts.site}</label>
+              <div className="flex flex-wrap gap-2">
+                <input
+                  id="ch-site"
+                  className={`${field} min-w-0 flex-1`}
+                  type="url"
+                  inputMode="url"
+                  maxLength={200}
+                  value={edit.form.site ?? ""}
+                  placeholder={T.scripts.sitePlaceholder}
+                  onChange={(e) => setEdit({ ...edit, form: { ...edit.form, site: e.target.value } })}
+                />
+                <button type="button" className={ghost} disabled={busy || reading || !(edit.form.site ?? "").trim()} onClick={() => void readSite()}>
+                  {reading ? T.scripts.siteReading : T.scripts.siteRead}
+                </button>
+              </div>
+            </div>
+            <label className="grid gap-1.5 text-[0.84rem] text-white/60">
+              {T.scripts.about}
+              <span className="text-[0.82rem] text-white/50">{T.scripts.aboutHint}</span>
+              <textarea
+                className={`${field} min-h-[7rem] text-[0.88rem]`}
+                rows={6}
+                value={edit.form.about ?? ""}
+                onChange={(e) => setEdit({ ...edit, form: { ...edit.form, about: e.target.value } })}
+              />
+              {readCount !== null ? (
+                <span role="status" className="text-[0.82rem] text-green">
+                  {T.scripts.aboutRead(readCount)}
+                </span>
+              ) : null}
+            </label>
             {FIELDS.map((f) => (
               <label key={f} className="grid gap-1.5 text-[0.84rem] text-white/60">
                 {T.scripts.fields[f]}
