@@ -122,6 +122,12 @@ export function articlePage(newsHtml, n, l, site = "") {
   if (langs.includes("ru")) alt.push(`<link rel="alternate" hreflang="x-default" href="${esc(site + articlePath("ru", slug))}">`);
   html = html.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/, `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, "\\u003c")}</script>`);
   html = html.replace("</head>", `${alt.join("\n")}${alt.length ? "\n" : ""}</head>`);
+  /* Обложка — превью ссылки в Telegram, WhatsApp и соцсетях. */
+  if (img) {
+    const abs = esc(img.startsWith("/") ? site + img : img);
+    html = html.replace(/\n?<meta (property|name)="(og:image|twitter:image|twitter:card)[^"]*" content="[^"]*">/g, "");
+    html = html.replace("</head>", `<meta property="og:image" content="${abs}">\n<meta name="twitter:card" content="summary_large_image">\n<meta name="twitter:image" content="${abs}">\n</head>`);
+  }
   /* Переключатель языка в шапке — на эту же статью; языка нет — на «Новости» того языка. */
   html = html.replace(/<a href="([^"]*)" hreflang="(ru|uz|en|ar)"/g, (m, h, x) => `<a href="${langs.includes(x) ? articlePath(x, slug) : h}" hreflang="${x}"`);
   html = html.replace(/<main id="main">[\s\S]*<\/main>/, `<main id="main">\n${main}\n</main>`);

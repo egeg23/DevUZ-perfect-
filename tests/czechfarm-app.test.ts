@@ -1323,7 +1323,7 @@ test("czechfarm: статья новостей — своя страница н�
     await owner(a);
     assert.equal((await a.adminPost("/news", { slug: "плохой адрес", ru: { title: "X", body: "Y" } })).status, 400);
     const L = (t: string) => ({ title: t, body: `Абзац ${t}.\n\n## Подзаголовок\n- пункт`, desc: `Описание ${t}` });
-    const nid = (await a.adminPost("/news", { slug: "pharma-brand-uz", ru: L("Запуск фарм-бренда"), uz: L("Farm brend"), en: L("Pharma brand launch"), ar: L("إطلاق علامة") })).json.id;
+    const nid = (await a.adminPost("/news", { slug: "pharma-brand-uz", img: "/uploads/cover.webp", ru: L("Запуск фарм-бренда"), uz: L("Farm brend"), en: L("Pharma brand launch"), ar: L("إطلاق علامة") })).json.id;
     assert.equal((await a.call("/news/pharma-brand-uz")).status, 404, "черновик не виден");
     await a.adminPost(`/news/${nid}/pub`, {});
     assert.equal((await a.adminPost("/news", { slug: "pharma-brand-uz", ru: { title: "Другая", body: "Т" } })).status, 400, "адрес занят");
@@ -1334,6 +1334,7 @@ test("czechfarm: статья новостей — своя страница н�
     assert.ok(ru.text.includes('hreflang="en" href="https://czechfarm.test/en/news/pharma-brand-uz"') && ru.text.includes('hreflang="x-default" href="https://czechfarm.test/news/pharma-brand-uz"'));
     assert.ok(ru.text.includes("<h1 class=\"rise\">Запуск фарм-бренда</h1>") && ru.text.includes("<h2>Подзаголовок</h2>") && ru.text.includes('"@type":"Article"'));
     assert.ok(!ru.text.includes('id="news-l"'), "в статье нет списка новостей");
+    assert.ok(ru.text.includes('<meta property="og:image" content="https://czechfarm.test/uploads/cover.webp">') && ru.text.includes('<meta name="twitter:card" content="summary_large_image">'), "обложка — превью ссылки");
     const ar = await a.call("/ar/news/pharma-brand-uz");
     assert.ok(ar.status === 200 && ar.text.includes('dir="rtl"') && ar.text.includes("إطلاق علامة"));
     assert.equal((await a.call("/en/news/pharma-brand-uz/")).status, 301);
