@@ -6,6 +6,7 @@ import { createInvoice, paymentStatus } from "@/lib/callhelper/billing-store";
 import { activeOperators, createOperator, listOperators, operatorByKeyHash, rotateOperatorKey, setOperatorActive } from "@/lib/callhelper/operators-store";
 import { AUDIO_RATE, usageMonth, type CallSummary, type Org, type OrgPlan } from "@/lib/callhelper/orgs";
 import { cleanScript } from "@/lib/callhelper/script";
+import { readCompanySite } from "@/lib/callhelper/site-facts-store";
 import { STT_FOLDER, STT_KEY } from "@/lib/callhelper/stt-keys";
 import { openStt } from "@/lib/callhelper/stt-stream";
 import { suggest, suggestStream } from "@/lib/callhelper/suggest";
@@ -31,6 +32,7 @@ const TICK_MAX_S = 90;
 type Cached<T> = { at: number; value: T };
 const orgs = new Map<string, Cached<Org | null>>();
 const usage = new Map<string, Cached<number>>();
+const totals = new Map<string, Cached<number>>();
 const scripts = new Map<string, Cached<StoredScript[]>>();
 const calls = new Map<string, StoredCall & { orgId: string }>();
 const ticks = new Map<string, number>();
@@ -44,8 +46,8 @@ export function forgetOrg(orgId: string): void {
   scripts.delete(orgId);
 }
 
-type OrgRow = { id: string; name: string; plan: string; operators: number; trial_started_at: string | null; paid_until: string | null; active: boolean; login?: string | null; learn_off?: boolean | null };
-export const ORG_COLS = "id, name, plan, operators, trial_started_at, paid_until, active, login, learn_off";
+type OrgRow = { id: string; name: string; plan: string; operators: number; trial_started_at: string | null; paid_until: string | null; active: boolean; login?: string | null; learn_off?: boolean | null; minutes_cap?: number | null };
+export const ORG_COLS = "id, name, plan, operators, trial_started_at, paid_until, active, login, learn_off, minutes_cap";
 export const orgOf = (r: OrgRow): Org => ({
   id: r.id,
   name: r.name,
@@ -53,6 +55,7 @@ export const orgOf = (r: OrgRow): Org => ({
   operators: r.operators,
   trialStartedAt: r.trial_started_at,
   paidUntil: r.paid_until,
+  minutesCap: r.minutes_cap ?? null,
   active: r.active,
   login: r.login ?? null,
   learnOff: Boolean(r.learn_off),
@@ -182,6 +185,17 @@ export const apiStore: ApiStore = {
     const { data } = await (org.plan === "trial" ? query : query.eq("month", usageMonth(now)));
     const total = (data ?? []).reduce((sum, r) => sum + (Number(r.seconds) || 0), 0);
     usage.set(org.id, { at: now.getTime(), value: total });
+    return total;
+  },
+
+  async totalSeconds(orgId, now) {
+    const hit = totals.get(orgId);
+    if (fresh(hit, now.getTime())) return hit.value;
+    const db = serviceClient();
+    if (!db) return 0;
+    const { data } = await db.from("callhelper_usage").select("seconds").eq("org_id", orgId);
+    const total = (data ?? []).reduce((sum, r) => sum + (Number(r.seconds) || 0), 0);
+    totals.set(orgId, { at: now.getTime(), value: total });
     return total;
   },
 
@@ -382,5 +396,7 @@ export const apiStore: ApiStore = {
 
   suggestStream: (script, lines) => suggestStream(script, lines),
 
-  limit: (key, max) => rateLimit(`callhelper-api:${key}`, { limit: max, windowMs: MINUTE }).ok,
+  siteFacts: (url) => readCompanySite(url),
+
+  limit: (key, max, windowMs = MINUTE) => rateLimit(`callhelper-api:${key}`, { limit: max, windowMs }).ok,
 };

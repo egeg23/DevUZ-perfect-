@@ -241,7 +241,7 @@ export function CallHelperCabinet({ productHref, extensionHref }: { productHref:
         ))}
       </nav>
 
-      {tab === "overview" ? stats ? <CabinetOverview data={stats} days={days} setDays={setDays} /> : <p className="text-white/60">…</p> : null}
+      {tab === "overview" ? stats ? <CabinetOverview data={stats} days={days} setDays={setDays} onTeam={() => { setTab("team"); window.scrollTo({ top: 0 }); }} /> : <p className="text-white/60">…</p> : null}
       {tab === "team" ? (
         <div className="grid min-w-0 gap-6 [&>*]:min-w-0">
           <CabinetOperators />
@@ -257,11 +257,74 @@ export function CallHelperCabinet({ productHref, extensionHref }: { productHref:
   );
 }
 
+/** «Забыли пароль?»: почта → ссылка в бота студии, где номер телефона подтверждает хозяина кабинета (lib/callhelper/reset.ts). */
+function ForgotForm({ onBack }: { onBack: () => void }) {
+  const [error, setError] = useState<ErrorKey | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [bot, setBot] = useState<string | null>(null);
+  return (
+    <div className="grid max-w-xl gap-4">
+      <form
+        className={`${card} grid gap-3`}
+        onSubmit={async (event) => {
+          event.preventDefault();
+          const login = String(new FormData(event.currentTarget).get("login") ?? "");
+          setBusy(true);
+          setError(null);
+          try {
+            const reply = await cabinetApi("POST", "/api/callhelper/reset", { login });
+            setBot(typeof reply.bot === "string" && reply.bot.startsWith("https://t.me/") ? reply.bot : null);
+          } catch (e) {
+            setError(errorKey((e as Error).message));
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <h2 className="font-display text-[1.2rem] font-bold text-white">{T.login.forgotTitle}</h2>
+        <p className="text-[0.9rem] leading-relaxed text-white/65">{T.login.forgotText}</p>
+        {bot ? (
+          <>
+            <a href={bot} target="_blank" rel="noopener noreferrer" className={`${cta} justify-self-start`}>
+              {T.login.forgotOpen}
+            </a>
+            <p role="status" className="text-[0.86rem] leading-relaxed text-white/60">
+              {T.login.forgotNext}
+            </p>
+          </>
+        ) : (
+          <>
+            <input className={field} name="login" type="text" inputMode="email" autoCapitalize="none" spellCheck={false} required autoComplete="username" placeholder={T.login.email} aria-label={T.login.email} />
+            <button type="submit" disabled={busy} className={`${cta} justify-self-start`}>
+              {T.login.forgotButton}
+            </button>
+          </>
+        )}
+        {error ? (
+          <p role="alert" className="text-[0.9rem] text-[#ff9b8a]">
+            {T.errors[error]}
+          </p>
+        ) : null}
+      </form>
+      <p className="flex flex-wrap gap-x-5 gap-y-1 text-[0.86rem] text-white/55">
+        <button type="button" onClick={onBack} className="underline-offset-4 hover:text-white hover:underline">
+          ← {T.login.forgotBack}
+        </button>
+        <a href={company.telegramUrl} className="underline-offset-4 hover:text-white hover:underline">
+          {T.login.forgotHelp}
+        </a>
+      </p>
+    </div>
+  );
+}
+
 /** Вход: почта и пароль руководителя или ключ колл-центра, пока пароля нет. */
 function LoginForm({ productHref, notice, onDone }: { productHref: string; notice: string | null; onDone: () => Promise<void> }) {
   const [mode, setMode] = useState<"password" | "key">("password");
   const [error, setError] = useState<ErrorKey | null>(null);
   const [busy, setBusy] = useState(false);
+  const [forgot, setForgot] = useState(false);
+  if (forgot) return <ForgotForm onBack={() => setForgot(false)} />;
   return (
     <div className="grid max-w-xl gap-4">
       {notice ? (
@@ -318,9 +381,9 @@ function LoginForm({ productHref, notice, onDone }: { productHref: string; notic
             {T.login.enter}
           </button>
           {mode === "password" ? (
-            <a href={company.telegramUrl} className="text-[0.85rem] text-white/55 underline-offset-4 hover:underline">
+            <button type="button" onClick={() => setForgot(true)} className="text-[0.85rem] text-white/55 underline-offset-4 hover:text-white hover:underline">
               {T.login.forgot}
-            </a>
+            </button>
           ) : null}
         </div>
         {error ? (

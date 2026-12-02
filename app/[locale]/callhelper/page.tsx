@@ -2,15 +2,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
-import { CallHelperBuy } from "@/components/callhelper/buy";
 import { CallHelperSignup } from "@/components/callhelper/signup";
 import { Container } from "@/components/ui/container";
+import { company } from "@/content/company";
 import { CALLHELPER_ANCHOR, CALLHELPER_COPY as C } from "@/content/callhelper";
 import { CALLHELPER_API_PATH } from "@/content/callhelper-api";
 import { CALLHELPER_EXT_PATH } from "@/content/callhelper-extension";
 import { CALLHELPER_CABINET_PATH, CALLHELPER_OFFER_PATH, CALLHELPER_PAGE as P, CALLHELPER_PAGE_PATH } from "@/content/callhelper-page";
 import { CALLHELPER_PRIVACY_PATH } from "@/content/callhelper-privacy";
-import { CALLHELPER_PAY_ON, PAY_MONTHS } from "@/lib/callhelper/billing";
+import { CALLHELPER_PAY_ON, CALLHELPER_SHOP_PATH } from "@/lib/callhelper/billing";
 import { NICHE_GROUPS, NICHES } from "@/lib/callhelper/niches";
 import { signupOpen } from "@/lib/callhelper/signup-store";
 import { CALLHELPER_OVER_RUB, CALLHELPER_TARIFFS, CALLHELPER_TRIAL, CALLHELPER_WOW, launchText } from "@/lib/callhelper/tariffs";
@@ -211,7 +211,10 @@ export default async function CallHelperProductPage({ params }: { params: Promis
               </div>
             ))}
             <div className="rounded-2xl border border-gold/40 bg-surface/60 p-5">
-              <p className="text-[0.82rem] uppercase tracking-[0.18em] text-gold">{CALLHELPER_WOW.name}</p>
+              <p className="flex items-center gap-2 text-[0.82rem] uppercase tracking-[0.18em] text-gold">
+                {CALLHELPER_WOW.name}
+                <span className="rounded-full border border-gold/50 px-2 py-0.5 text-[0.68rem] tracking-[0.1em]">{P.tariffs.wowSoon}</span>
+              </p>
               <p className="mt-3 font-display text-[1.9rem] font-extrabold text-white">{rub(CALLHELPER_WOW.rub)}</p>
               <p className="mt-1 text-[0.92rem] text-white/75">{C.per}</p>
               <p className="mt-3 text-[0.92rem] text-white/75">
@@ -228,14 +231,18 @@ export default async function CallHelperProductPage({ params }: { params: Promis
         <section id="buy" className="scroll-mt-28">
           <h2 className={h2}>{P.buy.title}</h2>
           {CALLHELPER_PAY_ON ? <p className="mb-6 mt-4 max-w-2xl text-[1rem] leading-relaxed text-white/80">{P.buy.lead}</p> : <div className="mt-4" />}
-          <CallHelperBuy
-            on={CALLHELPER_PAY_ON}
-            tariffs={CALLHELPER_TARIFFS.map((t) => ({ key: t.key, name: t.name, rub: t.rub, minutes: t.minutes }))}
-            months={PAY_MONTHS}
-            offerHref={`/ru/${CALLHELPER_OFFER_PATH}`}
-            privacyHref={`/ru/${CALLHELPER_PRIVACY_PATH}`}
-            cabinetHref={`/ru/${CALLHELPER_CABINET_PATH}`}
-          />
+          {CALLHELPER_PAY_ON ? (
+            <a href={CALLHELPER_SHOP_PATH} className="box-cta inline-flex rounded-full px-6 py-3 text-[0.95rem] font-semibold text-ink">
+              {P.buy.toShop} →
+            </a>
+          ) : (
+            <p className="max-w-2xl text-[1rem] leading-relaxed text-white/75">
+              {P.buy.off}{" "}
+              <a href={company.telegramUrl} className="text-green underline-offset-4 hover:underline">
+                {P.buy.write}
+              </a>
+            </p>
+          )}
         </section>
 
         <section>

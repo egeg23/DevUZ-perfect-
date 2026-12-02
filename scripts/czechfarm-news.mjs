@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { readFileSync } from "node:fs";
 /* Статьи «Новостей» czechfarm.org: проверка текста, сверка Google Trends и
    публикация через панель сайта (вход техподдержки DevUz).
 
@@ -93,8 +94,22 @@ async function publish(a) {
   await api("/login", { login, pass });
   const list = (await api("/news")).news || [];
   const prev = list.find((n) => n.slug === a.slug);
-  const body = { slug: a.slug, img: prev?.img || a.img || "", ts: prev?.ts || Date.now() };
+  /* CF_COVER — файл обложки (webp, png, jpg): грузится в /uploads и становится картинкой статьи и превью ссылки. */
+  let img = prev?.img || a.img || "";
+  if (process.env.CF_COVER) {
+    const buf = readFileSync(process.env.CF_COVER), ext = process.env.CF_COVER.split(".").pop().toLowerCase();
+    img = (await api("/upload", { data: `data:image/${ext === "jpg" ? "jpeg" : ext};base64,${buf.toString("base64")}` })).url;
+    console.log(`обложка: ${img}`);
+  }
+  const body = { slug: a.slug, img, ts: prev?.ts || Date.now() };
   for (const l of LANGS) body[l] = { title: a[l].title, body: a[l].body, desc: a[l].desc || "" };
+  /* CF_COVERS=1 — обложки с заголовком на языке статьи (scripts/czechfarm-news-covers.mjs);
+     сайт отдаёт их из сборки, поэтому сначала выкатка с файлами, потом publish. */
+  if (process.env.CF_COVERS) for (const l of LANGS) {
+    const p = `/protos/chechfarm/news/${a.slug}-${l}.webp`, r = await fetch(base + p, { method: "HEAD" });
+    if (!r.ok) throw new Error(`обложки ${p} нет на сайте (${r.status}): сначала выкатка`);
+    body[l].img = p;
+  }
   const saved = await api("/news" + (prev ? "/" + prev.id : ""), body);
   const id = saved.id || prev?.id;
   if (!prev?.pub) await api(`/news/${id}/pub`, {});

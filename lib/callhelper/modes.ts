@@ -27,6 +27,11 @@ export type Resolved = {
   base: boolean;
   /** Что знает опытный оператор ниши: только модели, в «Ручном» — пусто. */
   facts: string[];
+  /**
+   * Факты о компании колл-центра (сценарий `about`, с её сайта или руками):
+   * во всех режимах, «Ручном» тоже — это слова самого колл-центра.
+   */
+  about: string[];
   niche: NicheTemplate | null;
 };
 
@@ -61,17 +66,19 @@ export function resolveScript(script: CallScript): Resolved {
   const niche = mode === "manual" ? null : nicheByKey(script.niche);
   const company = script.company;
   const own: CallScript = { ...script, niche: undefined };
+  const about = [...(script.about ?? [])];
 
-  if (mode === "manual") return { script: own, mode, base: false, facts: [], niche: null };
-  if (!niche) return { script: own, mode, base: true, facts: [], niche: null };
+  if (mode === "manual") return { script: own, mode, base: false, facts: [], about, niche: null };
+  if (!niche) return { script: own, mode, base: true, facts: [], about, niche: null };
 
   const ready = nicheScript(niche, company);
   if (mode === "ours") {
     return {
-      script: { ...ready, product: script.product || ready.product, mode, company },
+      script: { ...ready, product: script.product || ready.product, mode, company, site: script.site, about: script.about },
       mode,
       base: true,
       facts: [...niche.facts],
+      about,
       niche,
     };
   }
@@ -91,6 +98,7 @@ export function resolveScript(script: CallScript): Resolved {
     mode,
     base: true,
     facts: [...niche.facts],
+    about,
     niche,
   };
 }

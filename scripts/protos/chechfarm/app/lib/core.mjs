@@ -12,7 +12,7 @@ import { CATALOG, AREAS, CATALOG_FIXES } from "./catalog.mjs";
 import { CATALOG_TR, packImg } from "./catalog-tr.mjs";
 import { HERO_SLOTS } from "./hero.mjs";
 import { CERT_OF } from "./certs.mjs";
-import { SLUG, slugOf, articlePath, hasLang } from "./articles.mjs";
+import { SLUG, IMG, imgOf, slugOf, articlePath, hasLang } from "./articles.mjs";
 import { cleanBlocks, titleOf } from "./custom-blocks.mjs";
 import { cleanTr } from "./translate.mjs";
 import { makeCards } from "./cards.mjs";
@@ -726,11 +726,16 @@ export function makeCore({ db, secret, publicUrl = "", fetchImpl = fetch, now = 
     /* Свой адрес статьи (/news/<адрес>) и описание для поисковика — lib/articles.mjs. */
     const slug = cut(d?.slug, 80).toLowerCase();
     if (slug) { if (!SLUG.test(slug)) throw new Error("Адрес статьи — латиница, цифры и дефисы, например launch-pharma-brand"); o.slug = slug; }
-    for (const l of LANGS) { o[l] = { title: cut(d?.[l]?.title, 200), body: cut(d?.[l]?.body, 20000) }; const ds = cut(d?.[l]?.desc, 300); if (ds) o[l].desc = ds; }
+    for (const l of LANGS) {
+      o[l] = { title: cut(d?.[l]?.title, 200), body: cut(d?.[l]?.body, 20000) }; const ds = cut(d?.[l]?.desc, 300); if (ds) o[l].desc = ds;
+      /* Обложка с заголовком на этом языке (Google Картинки по запросам языка). */
+      const im = cut(d?.[l]?.img, 300);
+      if (im) { if (!IMG.test(im)) throw new Error("Картинка — загрузкой или ссылкой https://"); o[l].img = im; }
+    }
     const auto = Object.fromEntries(LANGS.filter((l) => typeof d?.auto?.[l] === "boolean").map((l) => [l, d.auto[l]]));
     if (Object.keys(auto).length) o.auto = auto;
     if (!o.ru.title) throw new Error("Заголовок на русском обязателен");
-    if (o.img && !/^(https:\/\/|\/uploads\/)/.test(o.img)) throw new Error("Картинка — загрузкой или ссылкой https://");
+    if (o.img && !IMG.test(o.img)) throw new Error("Картинка — загрузкой или ссылкой https://");
     return o;
   };
   const news = {
@@ -738,7 +743,12 @@ export function makeCore({ db, secret, publicUrl = "", fetchImpl = fetch, now = 
     save(id, d, by) {
       const o = cleanNews(d), ts = Number(d?.ts) > 0 ? Number(d.ts) : now();
       /* Адрес статьи не теряется, если правка пришла без него: на него уже ведут ссылки. */
-      if (!o.slug && id) { const prev = json(db.get("select data from news where id = ?", id)?.data, {}); if (prev.slug) o.slug = prev.slug; }
+      if (id) {
+        const prev = json(db.get("select data from news where id = ?", id)?.data, {});
+        if (!o.slug && prev.slug) o.slug = prev.slug;
+        /* Обложки языков панель не присылает: правка текста их не теряет. Новая общая картинка из панели — главнее. */
+        for (const l of LANGS) if (prev[l]?.img && !("img" in (d?.[l] || {})) && (!o.img || o.img === prev.img)) o[l].img = prev[l].img;
+      }
       if (o.slug && db.all("select id, data from news").some((r) => r.id !== Number(id) && json(r.data, {}).slug === o.slug)) throw new Error("Такой адрес уже у другой статьи");
       if (id) db.run("update news set data = ?, ts = ?, at = ? where id = ?", JSON.stringify(o), ts, now(), id);
       else id = Number(db.run("insert into news(data, pub, ts, at) values(?, 0, ?, ?)", JSON.stringify(o), ts, now()).lastInsertRowid);
@@ -795,7 +805,7 @@ export function makeCore({ db, secret, publicUrl = "", fetchImpl = fetch, now = 
     return {
       prod: products.list().filter((p) => p.pub).map(({ sort, dose, key, ...p }) => { const o = localProduct(p, key, lang); return CERT_OF[key] ? { ...o, rc: CERT_OF[key] } : o; }),
       /* Статья открывается своей страницей (url), текст в страницу не кладём. */
-      news: news.list().filter((n) => n.pub).map((n) => { const l = hasLang(n, lang) ? lang : "ru"; return { id: n.id, pub: true, ts: n.ts, img: n.img, title: n[l]?.title || n.ru.title, url: articlePath(l, slugOf(n)) }; }),
+      news: news.list().filter((n) => n.pub).map((n) => { const l = hasLang(n, lang) ? lang : "ru"; return { id: n.id, pub: true, ts: n.ts, img: imgOf(n, l), title: n[l]?.title || n.ru.title, url: articlePath(l, slugOf(n)) }; }),
       contacts: contacts.get(),
     };
   }

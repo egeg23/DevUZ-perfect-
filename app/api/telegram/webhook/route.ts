@@ -120,6 +120,8 @@ import { seesTrash, trashedLabel } from "@/lib/admin/lead-trash";
 import { trashLead } from "@/lib/admin/lead-trash-store";
 import { takeOverFromBot } from "@/lib/admin/outreach-talk-store";
 import { contactAsk, contactReply, seesContacts } from "@/lib/admin/contact-find";
+import { RESET_BOT, resetTokenOf } from "@/lib/callhelper/reset";
+import { bindResetChat, finishReset, resetWaits } from "@/lib/callhelper/reset-store";
 import { SIGNUP_BOT, signupTokenOf } from "@/lib/callhelper/signup";
 import { bindSignupChat, doneText, finishSignup, signupWaits, tellOwnerSignup } from "@/lib/callhelper/signup-store";
 import { findContacts } from "@/lib/admin/contact-find-store";
@@ -338,6 +340,13 @@ async function route(update: Update): Promise<void> {
         if (appCodeCommand(update.message.text) && (await handleAppCodeButton(update.message))) return;
         // Регистрация колл-центра в CallHelper: /start ch<токен> со страницы продукта и
         // свой номер кнопкой. Раньше чата продаж: владелец проверяет её из своей лички.
+        // Восстановление пароля кабинета CallHelper: /start chp<токен> со страницы входа.
+        const reset = resetTokenOf(start);
+        if (reset) {
+          if (await bindResetChat(reset, chat.id)) await sendContactRequest(chat.id, RESET_BOT.ask, RESET_BOT.button);
+          else await sendMessage(chat.id, RESET_BOT.stale, { mirror: false });
+          return;
+        }
         const signup = signupTokenOf(start);
         if (signup) {
           await handleCallhelperStart(chat.id, signup);
@@ -469,6 +478,17 @@ async function handleCallhelperStart(chatId: number, token: string) {
 
 /** Номер пришёл: только если чат ждёт регистрацию CallHelper, иначе контакт идёт дальше, как шёл. */
 async function handleCallhelperContact(chatId: number, fromId: number | undefined, contact: { phone_number: string; user_id?: number }): Promise<boolean> {
+  if (await resetWaits(chatId)) {
+    // Чужой контакт номер не подтверждает; заявка остаётся, можно нажать кнопку ещё раз.
+    if (!fromId || contact.user_id !== fromId) {
+      await sendMessage(chatId, RESET_BOT.foreign, { mirror: false });
+      return true;
+    }
+    const done = await finishReset(chatId, contact.phone_number);
+    // Пароль — секрет: без пуша и колокольчика.
+    await sendMessage(chatId, done.ok ? done.text : RESET_BOT[done.reason], { mirror: false });
+    return true;
+  }
   if (!(await signupWaits(chatId))) return false;
   // Чужой контакт из списка номер не подтверждает.
   if (!fromId || contact.user_id !== fromId) {

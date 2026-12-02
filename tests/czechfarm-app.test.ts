@@ -1323,7 +1323,7 @@ test("czechfarm: статья новостей — своя страница н�
     await owner(a);
     assert.equal((await a.adminPost("/news", { slug: "плохой адрес", ru: { title: "X", body: "Y" } })).status, 400);
     const L = (t: string) => ({ title: t, body: `Абзац ${t}.\n\n## Подзаголовок\n- пункт`, desc: `Описание ${t}` });
-    const nid = (await a.adminPost("/news", { slug: "pharma-brand-uz", ru: L("Запуск фарм-бренда"), uz: L("Farm brend"), en: L("Pharma brand launch"), ar: L("إطلاق علامة") })).json.id;
+    const nid = (await a.adminPost("/news", { slug: "pharma-brand-uz", img: "/uploads/cover.webp", ru: L("Запуск фарм-бренда"), uz: L("Farm brend"), en: L("Pharma brand launch"), ar: L("إطلاق علامة") })).json.id;
     assert.equal((await a.call("/news/pharma-brand-uz")).status, 404, "черновик не виден");
     await a.adminPost(`/news/${nid}/pub`, {});
     assert.equal((await a.adminPost("/news", { slug: "pharma-brand-uz", ru: { title: "Другая", body: "Т" } })).status, 400, "адрес занят");
@@ -1334,6 +1334,7 @@ test("czechfarm: статья новостей — своя страница н�
     assert.ok(ru.text.includes('hreflang="en" href="https://czechfarm.test/en/news/pharma-brand-uz"') && ru.text.includes('hreflang="x-default" href="https://czechfarm.test/news/pharma-brand-uz"'));
     assert.ok(ru.text.includes("<h1 class=\"rise\">Запуск фарм-бренда</h1>") && ru.text.includes("<h2>Подзаголовок</h2>") && ru.text.includes('"@type":"Article"'));
     assert.ok(!ru.text.includes('id="news-l"'), "в статье нет списка новостей");
+    assert.ok(ru.text.includes('<meta property="og:image" content="https://czechfarm.test/uploads/cover.webp">') && ru.text.includes('<meta name="twitter:card" content="summary_large_image">'), "обложка — превью ссылки");
     const ar = await a.call("/ar/news/pharma-brand-uz");
     assert.ok(ar.status === 200 && ar.text.includes('dir="rtl"') && ar.text.includes("إطلاق علامة"));
     assert.equal((await a.call("/en/news/pharma-brand-uz/")).status, 301);
@@ -1346,6 +1347,20 @@ test("czechfarm: статья новостей — своя страница н�
     /* Правка из старой панели без адреса — адрес остаётся: на него ведут ссылки. */
     await a.adminPost(`/news/${nid}`, { ru: L("Запуск фарм-бренда 2"), uz: L("Farm brend"), en: L("Pharma brand launch"), ar: L("إطلاق علامة") });
     assert.equal((await a.call("/news/pharma-brand-uz")).status, 200);
+    /* Обложка с заголовком на языке статьи: своя у языка, в og, разметке, списке и карте картинок. */
+    const cov = (l: string) => `/protos/chechfarm/news/pharma-brand-uz-${l}.webp`;
+    assert.equal((await a.adminPost(`/news/${nid}`, { img: "/uploads/cover.webp", ru: { ...L("Запуск фарм-бренда"), img: "/protos/x.png" } })).status, 400, "чужая картинка не принимается");
+    await a.adminPost(`/news/${nid}`, { img: "/uploads/cover.webp", ru: { ...L("Запуск фарм-бренда"), img: cov("ru") }, uz: { ...L("Farm brend"), img: cov("uz") }, en: { ...L("Pharma brand launch"), img: cov("en") }, ar: { ...L("إطلاق علامة"), img: cov("ar") } });
+    const enA = (await a.call("/en/news/pharma-brand-uz")).text;
+    assert.ok(enA.includes(`<meta property="og:image" content="https://czechfarm.test${cov("en")}">`) && enA.includes('<meta property="og:image:width" content="1600">'), "og:image своего языка");
+    assert.ok(enA.includes(`src="${cov("en")}" alt="Pharma brand launch" width="1600" height="900"`), "обложка с alt и размером");
+    assert.ok(enA.includes('"@type":"ImageObject"') && enA.includes('"caption":"Pharma brand launch"'));
+    assert.ok((await a.call("/uz/news")).text.includes(`src="${cov("uz")}"`), "в списке «Новостей» — своя обложка");
+    const map2 = (await a.call("/sitemap.xml")).text;
+    assert.ok(map2.includes('xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"') && map2.includes(`<image:loc>https://czechfarm.test${cov("ar")}</image:loc>`), "карта картинок");
+    /* Правка текста из панели без картинок языков их не теряет. */
+    await a.adminPost(`/news/${nid}`, { img: "/uploads/cover.webp", ru: L("Запуск фарм-бренда"), uz: L("Farm brend"), en: L("Pharma brand launch"), ar: L("إطلاق علامة") });
+    assert.ok((await a.call("/ar/news/pharma-brand-uz")).text.includes(`src="${cov("ar")}"`), "обложка языка осталась");
     /* Языка нет — на русскую версию. */
     const only = (await a.adminPost("/news", { slug: "ru-only", ru: { title: "Только русский", body: "Текст." } })).json.id;
     await a.adminPost(`/news/${only}/pub`, {});
@@ -1397,4 +1412,20 @@ test("заголовки и описания страниц боевого са�
   assert.match(SEO.partners.t[2], /^Pharmaceutical distributor in Uzbekistan/);
   const bundle = readFileSync(new URL("../content/proto-bundles/chechfarm.json", import.meta.url), "utf8");
   assert.ok(!bundle.includes("Фармацевтическая компания в Узбекистане · CZECHFARM"), "макет получил боевой заголовок");
+});
+
+test("обложки статей видны и в списке «Новостей»: скрипт сайта их пропускает", () => {
+  const js = readFileSync(new URL("site.js", ROOT), "utf8");
+  const src = js.match(/function safeUrl\(u\)\{[^}]*\}/)?.[0];
+  assert.ok(src, "safeUrl в site.js");
+  const safeUrl = new Function(`${src};return safeUrl`)();
+  assert.equal(safeUrl("/protos/chechfarm/news/gmp-uzbekistan-2027-ru.webp"), "/protos/chechfarm/news/gmp-uzbekistan-2027-ru.webp");
+  assert.equal(safeUrl("/protos/chechfarm/products/x.webp"), "/protos/chechfarm/products/x.webp");
+  assert.equal(safeUrl("/protos/chechfarm/news/../x.webp"), "");
+  assert.equal(safeUrl("javascript:alert(1)"), "");
+});
+
+test("«Пока пусто» в «Новостях» прячется, когда статьи есть: [hidden] сильнее display:grid", () => {
+  const css = readFileSync(new URL("site.css", ROOT), "utf8");
+  assert.match(css, /\.empty\[hidden\]\{display:none\}/);
 });

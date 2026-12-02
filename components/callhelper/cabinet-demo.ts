@@ -113,7 +113,7 @@ function stats(days: number) {
       ],
     },
     locked: false,
-    balance: { plan: "work", operators: 5, paid_until: new Date(Date.now() + 40 * DAY).toISOString(), access: "ok", minutes_included: 12500, minutes_used: 9870, minutes_left: 2630, hours_left: null, over_minutes: 0, over_rub: 0, price_rub: 49500 },
+    balance: { plan: "work", operators: 5, paid_until: new Date(Date.now() + 40 * DAY).toISOString(), access: "ok", minutes_included: 12500, minutes_used: 9870, minutes_left: 2630, hours_left: null, over_minutes: 0, over_rub: 0, price_rub: 49500, wow: { name: "WOW", after: 5000, used: 3720, left: 1280, open: false } },
   };
 }
 
@@ -198,6 +198,15 @@ function dayStats(day: string) {
   };
 }
 
+/** Факты о вымышленной клинике: «Прочитать с сайта» в демо отдаёт их, на сервер не ходит. */
+export const DEMO_ABOUT = [
+  "Консультация хирурга и снимок бесплатно",
+  "Имплант под ключ от 45 000 ₽, рассрочка без переплаты",
+  "Адрес: ул. Садовая, 12, вход со двора",
+  "Работаем ежедневно с 9 до 21",
+  "Хирург-имплантолог Ольга Петрова, стаж 15 лет",
+];
+
 const FORM = {
   product: "Имплантация зубов",
   goal: "Записать на консультацию хирурга",
@@ -208,6 +217,8 @@ const FORM = {
   mode: "ours",
   niche: "implants",
   company: "Клиника «Улыбка»",
+  site: "https://ulybka-demo.example",
+  about: DEMO_ABOUT.join("\n"),
 };
 
 const findings = {
@@ -253,6 +264,8 @@ export function demoReply(method: string, rawPath: string): Record<string, unkno
     setDemo(false);
     return {};
   }
+  // Чтение сайта ничего не сохраняет: в демо — факты вымышленной клиники, без сервера.
+  if (method === "POST" && path === "/scripts/site") return { site: "https://ulybka-demo.example/", about: [...DEMO_ABOUT] };
   if (method !== "GET") return null;
   const paidUntil = new Date(Date.now() + 40 * DAY).toISOString();
   switch (path) {

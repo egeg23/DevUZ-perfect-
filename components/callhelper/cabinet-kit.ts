@@ -37,7 +37,7 @@ export async function cabinetApi(method: string, path: string, body?: unknown): 
   return json;
 }
 
-export type Form = { product: string; goal: string; stages: string; objections: string; must: string; banned: string; mode?: string; niche?: string; company?: string };
+export type Form = { product: string; goal: string; stages: string; objections: string; must: string; banned: string; mode?: string; niche?: string; company?: string; site?: string; about?: string };
 export type Script = { id: string; name: string; form: Form };
 export type Summary = { seconds: number; stages: { name: string; done: boolean }[]; stagesDone: number; objections: string[]; banned: string[]; missingMust?: string[]; recordNotice: boolean };
 export type Call = { id: string; operator: string | null; started_at: string; ended_at: string | null; seconds: number | null; summary: Summary | null; summary_locked?: boolean };
@@ -54,6 +54,8 @@ export type Balance = {
   over_minutes: number;
   over_rub: number;
   price_rub: number | null;
+  /** До старшего тарифа: минуты компании за всё время. */
+  wow?: { name: string; after: number; used: number; left: number; open: boolean } | null;
 };
 export type StatsReply = { stats: OrgStats; locked: boolean; balance: Balance; trial?: { open: number; shown: number; hidden: number } };
 export type Account = { login: string | null; company: string; inn: string | null; phone: string | null; owner_name: string | null; key_hint: string; via: "key" | "session" };
