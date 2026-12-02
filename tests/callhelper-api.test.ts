@@ -107,6 +107,7 @@ function world(over: Partial<Org> = {}) {
     recognize: async () => ({ text: "а сколько это стоит" }),
     suggest: async (script, lines) => ({ hint: {} as never, phrase: `этапов ${script.stages.length}, реплик ${lines.length}`, source: "code" }),
     limit: () => !state.limited,
+    siteFacts: async (url) => ({ site: url, about: ["Замер бесплатно"] }),
     live: async (opts) => ({
       ...((state.onPartial = opts?.onPartial ?? null), {}),
       write: (pcm) => {

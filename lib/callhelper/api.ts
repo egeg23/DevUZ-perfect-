@@ -19,7 +19,7 @@ import {
 import { LEARN, applyFinding, findingsOf, repliesOf, type LearnedReply, type ReplyRow } from "@/lib/callhelper/learn";
 import { nicheScript } from "@/lib/callhelper/modes";
 import { NICHE_GROUPS, NICHES, nicheByKey, nicheKnown } from "@/lib/callhelper/niches";
-import { EXAMPLE_SCRIPT, cleanScript, formFromScript, scriptFromForm, scriptProblems, type CallScript, type ScriptForm } from "@/lib/callhelper/script";
+import { EXAMPLE_SCRIPT, cleanScript, formFromScript, scriptFromForm, scriptProblems, siteOf, type CallScript, type ScriptForm } from "@/lib/callhelper/script";
 import type { LiveStt } from "@/lib/callhelper/stt-stream";
 import { cleanLines, quickSuggest, type HintEvent, type Suggestion } from "@/lib/callhelper/suggest";
 import { STAT_DAYS, dayStats, orgStats, trialOpen, type StatCall } from "@/lib/callhelper/stats";
@@ -82,7 +82,14 @@ export type ApiStore = {
   live?(opts?: { onPartial?: (text: string) => void }): Promise<LiveStt | { error: string }>;
   /** Подсказка потоком: ответ сценария, потом фраза ИИ по словам. */
   suggestStream?(script: CallScript, lines: CallLine[]): AsyncIterable<HintEvent>;
-  limit(key: string, max: number): boolean;
+  /** Окно лимита — минута, если не сказано иное. */
+  limit(key: string, max: number, windowMs?: number): boolean;
+  /**
+   * Факты о компании с её сайта (site-facts-store.ts). Нет — адреса
+   * `scripts/site` нет. Ничего не сохраняет: факты сохраняет руководитель со
+   * сценарием.
+   */
+  siteFacts?(url: string): Promise<{ site: string; about: string[] } | { error: "site_unreachable" | "site_empty" }>;
   /**
    * Личный кабинет (account-store.ts): сессия по паролю, данные кабинета,
    * новый ключ, оплаты, звонки для статистики. Нет — кабинетных адресов нет.
@@ -126,6 +133,10 @@ export type ApiRequest = {
 
 /** `stream` — ответ строками JSON по мере готовности (`calls/{id}/live`). */
 export type ApiReply = { status: number; body: unknown; stream?: AsyncIterable<unknown> };
+
+/** Чтений сайта компании на колл-центр за окно: каждое — обход чужого сайта и вызов модели. */
+export const SITE_READS = 5;
+export const SITE_READS_WINDOW_MS = 10 * 60_000;
 
 /** Сколько операторов с личными ключами может завести колл-центр. */
 export const OPERATORS_MAX = 200;
@@ -623,6 +634,23 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
     return ok({ template: { key: niche.key, name: niche.name, group: niche.group, call: niche.call, why: niche.why, facts: niche.facts }, script, form: formFromScript(script) });
   }
 
+  // Прочитать сайт компании: факты для суфлёра. Не сохраняет — руководитель правит их и сохраняет сценарий.
+  if (route === "POST scripts/:id" && id === "site") {
+    if (!store.siteFacts) return fail(404, "not_found");
+    let body: Record<string, unknown>;
+    try {
+      body = ((await req.json()) ?? {}) as Record<string, unknown>;
+    } catch {
+      return fail(400, "bad_json");
+    }
+    const url = siteOf(body.url);
+    if (!url) return fail(400, "bad_url");
+    if (!store.limit(`site:${org.id}`, SITE_READS, SITE_READS_WINDOW_MS)) return fail(429, "rate");
+    const read = await store.siteFacts(url);
+    if ("error" in read) return fail(read.error === "site_empty" ? 422 : 502, read.error);
+    return ok({ site: read.site, about: read.about });
+  }
+
   if (route === "PUT scripts" || route === "PUT scripts/:id") {
     if (id && !UUID.test(id)) return fail(404, "not_found");
     let body: Record<string, unknown>;
@@ -633,7 +661,19 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
     }
     const name = text(body?.name, 120) || "Сценарий";
     // Сценарий — готовой структурой или простыми текстовыми полями, как в панели (`form`).
-    const script = body?.form && typeof body.form === "object" ? scriptFromForm(body.form as Partial<ScriptForm>) : cleanScript(body?.script);
+    const form = body?.form && typeof body.form === "object" ? (body.form as Partial<ScriptForm>) : null;
+    let script = form ? scriptFromForm(form) : cleanScript(body?.script);
+    // Форма без полей сайта (расширение их не показывает) не стирает факты о компании.
+    if (id && form && (form.site === undefined || form.about === undefined)) {
+      const before = (await store.scripts(org.id)).find((s) => s.id === id)?.script;
+      if (before) {
+        script = {
+          ...script,
+          ...(form.site === undefined && before.site ? { site: before.site } : {}),
+          ...(form.about === undefined && before.about?.length ? { about: before.about } : {}),
+        };
+      }
+    }
     const problems = scriptProblems(script, nicheKnown);
     if (problems.length) return fail(400, "script", { problems });
     if (!id && (await store.scripts(org.id)).length >= scriptsLimitOf(org)) return fail(402, "scripts_limit", { limit: scriptsLimitOf(org) });

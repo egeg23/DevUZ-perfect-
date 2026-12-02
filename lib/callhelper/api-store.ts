@@ -6,6 +6,7 @@ import { createInvoice, paymentStatus } from "@/lib/callhelper/billing-store";
 import { activeOperators, createOperator, listOperators, operatorByKeyHash, rotateOperatorKey, setOperatorActive } from "@/lib/callhelper/operators-store";
 import { AUDIO_RATE, usageMonth, type CallSummary, type Org, type OrgPlan } from "@/lib/callhelper/orgs";
 import { cleanScript } from "@/lib/callhelper/script";
+import { readCompanySite } from "@/lib/callhelper/site-facts-store";
 import { STT_FOLDER, STT_KEY } from "@/lib/callhelper/stt-keys";
 import { openStt } from "@/lib/callhelper/stt-stream";
 import { suggest, suggestStream } from "@/lib/callhelper/suggest";
@@ -383,5 +384,7 @@ export const apiStore: ApiStore = {
 
   suggestStream: (script, lines) => suggestStream(script, lines),
 
-  limit: (key, max) => rateLimit(`callhelper-api:${key}`, { limit: max, windowMs: MINUTE }).ok,
+  siteFacts: (url) => readCompanySite(url),
+
+  limit: (key, max, windowMs = MINUTE) => rateLimit(`callhelper-api:${key}`, { limit: max, windowMs }).ok,
 };

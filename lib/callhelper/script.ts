@@ -53,6 +53,18 @@ export type CallScript = {
   niche?: string;
   /** Название компании колл-центра: подставляется в готовый сценарий. */
   company?: string;
+  /**
+   * Сайт компании колл-центра (только http/https). С него кабинет читает
+   * факты о компании (site-facts.ts) и кладёт их в `about`.
+   */
+  site?: string;
+  /**
+   * Факты о компании: что знает суфлёр (цены, адрес, часы, врачи, условия).
+   * Слова самого колл-центра: модель называет их, если клиент спросил, и в
+   * любом режиме, «Ручном» тоже. Владелец, 02.12.2026: «Всю информацию для
+   * разговора можно добавить с сайта клиента».
+   */
+  about?: string[];
 };
 
 export type ScriptMode = "ours" | "auto" | "manual";
@@ -72,7 +84,41 @@ export const LIMITS = {
   must: 8,
   banned: 40,
   word: 40,
+  site: 200,
+  about: 40,
+  fact: 200,
 } as const;
+
+/** Адрес сайта компании: только http/https, без логина в адресе, не длиннее LIMITS.site. Иначе пусто. */
+export function siteOf(raw: unknown): string {
+  let text = String(raw ?? "").trim();
+  if (!text || text.length > LIMITS.site) return "";
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) text = `https://${text}`;
+  try {
+    const url = new URL(text);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return "";
+    if (url.username || url.password || !url.hostname.includes(".")) return "";
+    return url.href.slice(0, LIMITS.site);
+  } catch {
+    return "";
+  }
+}
+
+/** Факты о компании: строки без пустых и повторов, каждая не длиннее LIMITS.fact. */
+export function aboutOf(raw: unknown): string[] {
+  const list = Array.isArray(raw) ? raw : String(raw ?? "").split(/\r?\n/);
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const item of list) {
+    const fact = clip(String(item ?? "").replace(/^\s*[-*•]\s*/, ""), LIMITS.fact);
+    const key = fact.toLowerCase().replace(/ё/g, "е");
+    if (fact.length < 3 || seen.has(key)) continue;
+    seen.add(key);
+    out.push(fact);
+    if (out.length >= LIMITS.about) break;
+  }
+  return out;
+}
 
 const clip = (value: unknown, max: number): string =>
   String(value ?? "")
@@ -114,6 +160,8 @@ export function cleanScript(raw: unknown): CallScript {
     ...(modeOf(src.mode) ? { mode: modeOf(src.mode) } : {}),
     ...(nicheKeyOf(src.niche) ? { niche: nicheKeyOf(src.niche) } : {}),
     ...(clip(src.company, 80) ? { company: clip(src.company, 80) } : {}),
+    ...(siteOf(src.site) ? { site: siteOf(src.site) } : {}),
+    ...(aboutOf(src.about).length ? { about: aboutOf(src.about) } : {}),
   };
 }
 
@@ -122,6 +170,8 @@ export function scriptProblems(script: CallScript, nicheKnown: (key: string) => 
   const out: string[] = [];
   const niche = !!script.niche && nicheKnown(script.niche);
   if (script.niche && !niche) out.push("niche");
+  if (script.site !== undefined && !siteOf(script.site)) out.push("site");
+  if ((script.about?.length ?? 0) > LIMITS.about || script.about?.some((f) => f.length > LIMITS.fact)) out.push("about");
   // «Наш скрипт» — весь сценарий из ниши; «Автоматический» с нишей добирает из неё пустое.
   if (script.mode === "ours") {
     if (!niche) out.push("niche");
@@ -154,13 +204,20 @@ export type ScriptForm = {
   mode?: string;
   niche?: string;
   company?: string;
+  /** Адрес сайта компании. */
+  site?: string;
+  /** Факты о компании — по строке на факт. */
+  about?: string;
 };
 
 const parts = (line: string): string[] => line.split("|").map((p) => p.trim());
 
 export function scriptFromForm(form: Partial<ScriptForm>): CallScript {
   const lines = (text: unknown) => String(text ?? "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  return cleanScript({
+  // Неверный адрес сайта не теряем молча: scriptProblems покажет «site».
+  const rawSite = String(form.site ?? "").trim();
+  const badSite = rawSite && !siteOf(rawSite) ? { site: rawSite.slice(0, LIMITS.site) } : {};
+  return { ...cleanScript({
     product: form.product,
     goal: form.goal,
     stages: lines(form.stages).map((line) => {
@@ -176,7 +233,9 @@ export function scriptFromForm(form: Partial<ScriptForm>): CallScript {
     mode: form.mode,
     niche: form.niche,
     company: form.company,
-  });
+    site: form.site,
+    about: form.about,
+  }), ...badSite };
 }
 
 export function formFromScript(script: CallScript): ScriptForm {
@@ -190,6 +249,8 @@ export function formFromScript(script: CallScript): ScriptForm {
     mode: script.mode ?? "auto",
     niche: script.niche ?? "",
     company: script.company ?? "",
+    site: script.site ?? "",
+    about: (script.about ?? []).join("\n"),
   };
 }
 
