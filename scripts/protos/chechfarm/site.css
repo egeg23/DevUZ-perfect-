@@ -241,6 +241,7 @@ h1,h2,h3,h4,p{margin:0}
 .prod.sk:hover{transform:none;box-shadow:var(--sh1)}
 .sk-l{height:12px;border-radius:6px;background:linear-gradient(90deg,var(--paper2),#f8f6f1,var(--paper2));background-size:200% 100%;animation:sk 1.8s linear infinite}
 .empty{padding:28px;border-radius:var(--r);border:1px dashed rgb(14 29 27 / .22);display:grid;gap:10px;justify-items:start}
+.empty[hidden]{display:none}
 
 /* Окно (продукт, новость) */
 .dlg{position:fixed;inset:0;z-index:70;display:grid;place-items:end center;background:rgb(7 26 24 / .5);padding:0}
