@@ -1424,3 +1424,8 @@ test("обложки статей видны и в списке «Новосте
   assert.equal(safeUrl("/protos/chechfarm/news/../x.webp"), "");
   assert.equal(safeUrl("javascript:alert(1)"), "");
 });
+
+test("«Пока пусто» в «Новостях» прячется, когда статьи есть: [hidden] сильнее display:grid", () => {
+  const css = readFileSync(new URL("site.css", ROOT), "utf8");
+  assert.match(css, /\.empty\[hidden\]\{display:none\}/);
+});
