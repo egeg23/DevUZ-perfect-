@@ -8,6 +8,7 @@ import { CALLHELPER_OVER_RUB, CALLHELPER_TARIFFS, CALLHELPER_TRIAL, CALLHELPER_W
 import { Footer, SHOP_PATH, sellerData } from "../docs";
 import css from "../shop.module.css";
 import { ShopBuy } from "./buy";
+import { WowLeft } from "./wow-left";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "DevUz CallHelper: подписка для колл-центров · Claudery" };
@@ -116,6 +117,7 @@ export default async function CallHelperShop() {
               <span className={css.buy} aria-disabled="true">
                 🔒 Откроется после {CALLHELPER_WOW.afterMinutes.toLocaleString("ru-RU")} минут у компании
               </span>
+              <WowLeft />
               <p className={css.lockNote}>
                 Минуты считаются по всем операторам компании. Набрали — напишите в поддержку, подключим тариф.
               </p>

@@ -85,6 +85,17 @@ export function CabinetOverview({ data, days, setDays, onTeam }: { data: StatsRe
               <b className="text-white">{b.hours_left}</b> {T.overview.hoursLeft}
             </p>
           ) : null}
+          {b.wow ? (
+            <div className="grid gap-1.5 border-t border-line pt-3">
+              <p className="text-[0.95rem] text-gold">
+                🔒 {b.wow.open ? T.overview.wowOpen(b.wow.name) : T.overview.wowLeft(b.wow.name, num(b.wow.left))}
+              </p>
+              <div className="h-1.5 overflow-hidden rounded-full bg-white/10" aria-hidden>
+                <div className="h-full origin-left rounded-full bg-gold" style={{ transform: `scaleX(${Math.min(1, b.wow.used / b.wow.after)})` }} />
+              </div>
+              <p className="text-[0.82rem] text-white/55">{T.overview.wowUsed(num(b.wow.used), num(b.wow.after))}</p>
+            </div>
+          ) : null}
         </section>
 
         <section className={`${card} flex items-center gap-5`}>

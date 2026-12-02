@@ -28,7 +28,7 @@ function world(over: Partial<Org> = {}) {
   const scripts: StoredScript[] = [];
   const calls: StoredCall[] = [];
   const replies: (ReplyRow & { callId?: string })[] = [];
-  const state = { used: 0, ticks: 0, limited: false, trialStarted: false, session: "", password: "", heard: 0, aborted: 0, liveText: "это дорого", asked: 0, onPartial: null as ((text: string) => void) | null, gaps: [] as (() => void | Promise<void>)[], words: ["Понимаю, ", "давайте ", "посчитаем ", "точно, ", "это ", "бесплатно?"] };
+  const state = { used: 0, total: 0, ticks: 0, limited: false, trialStarted: false, session: "", password: "", heard: 0, aborted: 0, liveText: "это дорого", asked: 0, onPartial: null as ((text: string) => void) | null, gaps: [] as (() => void | Promise<void>)[], words: ["Понимаю, ", "давайте ", "посчитаем ", "точно, ", "это ", "бесплатно?"] };
   let n = 0;
   const ops: { id: string; name: string; hash: string; active: boolean; operatorId?: string }[] = [];
   const store: ApiStore = {
@@ -61,6 +61,7 @@ function world(over: Partial<Org> = {}) {
       },
     },
     usedSeconds: async () => state.used,
+    totalSeconds: async () => state.total,
     startTrial: async () => {
       state.trialStarted = true;
     },
@@ -647,4 +648,15 @@ test("находки: счёт по возражению, ответ в сцен
   const locked = await trial.ask("GET", "findings");
   assert.equal((locked.body as { locked: boolean }).locked, true);
   assert.equal((await trial.ask("POST", `findings/${RID}/apply`, {})).status, 402);
+});
+
+test("до тарифа WOW: минуты компании за всё время в me и в статистике", async () => {
+  const w = world();
+  w.state.total = 3720 * 60 + 59;
+  const me = (await w.ask("GET", "me")).body as { wow: { name: string; after: number; used: number; left: number; open: boolean } };
+  assert.deepEqual(me.wow, { name: "WOW", after: 5000, used: 3720, left: 1280, open: false });
+  w.state.total = 5000 * 60;
+  const again = (await w.ask("GET", "me")).body as { wow: { left: number; open: boolean } };
+  assert.equal(again.wow.left, 0);
+  assert.equal(again.wow.open, true);
 });

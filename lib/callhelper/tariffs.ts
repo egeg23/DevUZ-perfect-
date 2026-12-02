@@ -29,6 +29,13 @@ export const CALLHELPER_TARIFFS: readonly CallTariff[] = [
  */
 export const CALLHELPER_WOW = { name: "WOW", rub: 24_990, minutes: 3_000, afterMinutes: 5_000 } as const;
 
+/** До тарифа WOW: сколько минут компания набрала за всё время и сколько осталось. */
+export function wowProgress(seconds: number): { name: string; after: number; used: number; left: number; open: boolean } {
+  const after = CALLHELPER_WOW.afterMinutes;
+  const used = Math.max(0, Math.floor(seconds / 60));
+  return { name: CALLHELPER_WOW.name, after, used, left: Math.max(0, after - used), open: used >= after };
+}
+
 /** Минута сверх пакета. */
 export const CALLHELPER_OVER_RUB = 3;
 

@@ -113,7 +113,7 @@ function stats(days: number) {
       ],
     },
     locked: false,
-    balance: { plan: "work", operators: 5, paid_until: new Date(Date.now() + 40 * DAY).toISOString(), access: "ok", minutes_included: 12500, minutes_used: 9870, minutes_left: 2630, hours_left: null, over_minutes: 0, over_rub: 0, price_rub: 49500 },
+    balance: { plan: "work", operators: 5, paid_until: new Date(Date.now() + 40 * DAY).toISOString(), access: "ok", minutes_included: 12500, minutes_used: 9870, minutes_left: 2630, hours_left: null, over_minutes: 0, over_rub: 0, price_rub: 49500, wow: { name: "WOW", after: 5000, used: 3720, left: 1280, open: false } },
   };
 }
 
