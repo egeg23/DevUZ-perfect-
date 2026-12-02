@@ -67,9 +67,14 @@ export type Org = {
   login?: string | null;
   /** Реплики операторов не сохраняются: только тариф WOW и только по просьбе (оферта, раздел 6). */
   learnOff?: boolean;
+  /**
+   * Свой пакет минут на месяц (тестовый доступ): вместо пакета тарифа, и
+   * сверх него подсказки встают (`minutes_over`). Нет — пакет тарифа × места.
+   */
+  minutesCap?: number | null;
 };
 
-export type GateReason = "inactive" | "trial_over" | "unpaid";
+export type GateReason = "inactive" | "trial_over" | "unpaid" | "minutes_over";
 export type Gate =
   | { ok: true; minutesLeft: number | null; hoursLeft: number | null; minutesIncluded: number | null }
   | { ok: false; reason: GateReason };
@@ -90,6 +95,10 @@ export function orgGate(org: Org, usedSeconds: number, now: number): Gate {
     return { ok: true, minutesLeft: left.minutes, hoursLeft: left.hours, minutesIncluded: null };
   }
   if (org.paidUntil && Date.parse(org.paidUntil) < now) return { ok: false, reason: "unpaid" };
+  if (org.minutesCap && org.minutesCap > 0) {
+    if (usedMinutes >= org.minutesCap) return { ok: false, reason: "minutes_over" };
+    return { ok: true, minutesLeft: org.minutesCap - usedMinutes, hoursLeft: null, minutesIncluded: org.minutesCap };
+  }
   const included = (CALLHELPER_TARIFFS.find((t) => t.key === org.plan)?.minutes ?? 0) * org.operators;
   return { ok: true, minutesLeft: Math.max(0, included - usedMinutes), hoursLeft: null, minutesIncluded: included };
 }

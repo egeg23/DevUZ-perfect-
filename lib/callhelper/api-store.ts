@@ -44,8 +44,8 @@ export function forgetOrg(orgId: string): void {
   scripts.delete(orgId);
 }
 
-type OrgRow = { id: string; name: string; plan: string; operators: number; trial_started_at: string | null; paid_until: string | null; active: boolean; login?: string | null; learn_off?: boolean | null };
-export const ORG_COLS = "id, name, plan, operators, trial_started_at, paid_until, active, login, learn_off";
+type OrgRow = { id: string; name: string; plan: string; operators: number; trial_started_at: string | null; paid_until: string | null; active: boolean; login?: string | null; learn_off?: boolean | null; minutes_cap?: number | null };
+export const ORG_COLS = "id, name, plan, operators, trial_started_at, paid_until, active, login, learn_off, minutes_cap";
 export const orgOf = (r: OrgRow): Org => ({
   id: r.id,
   name: r.name,
@@ -53,6 +53,7 @@ export const orgOf = (r: OrgRow): Org => ({
   operators: r.operators,
   trialStartedAt: r.trial_started_at,
   paidUntil: r.paid_until,
+  minutesCap: r.minutes_cap ?? null,
   active: r.active,
   login: r.login ?? null,
   learnOff: Boolean(r.learn_off),

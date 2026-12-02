@@ -271,11 +271,11 @@ export const callhelperDict = defineDict({
   },
   orgAccess: {
     ru: (code: string = "ok") =>
-      ({ ok: "работает", inactive: "выключен", trial_over: "пробный кончился", unpaid: "оплата кончилась" } as Record<string, string>)[code] ?? String(code),
+      ({ ok: "работает", inactive: "выключен", trial_over: "пробный кончился", unpaid: "оплата кончилась", minutes_over: "минуты кончились" } as Record<string, string>)[code] ?? String(code),
     uz: (code: string = "ok") =>
-      ({ ok: "ishlayapti", inactive: "o‘chirilgan", trial_over: "sinov tugadi", unpaid: "to‘lov tugadi" } as Record<string, string>)[code] ?? String(code),
+      ({ ok: "ishlayapti", inactive: "o‘chirilgan", trial_over: "sinov tugadi", unpaid: "to‘lov tugadi", minutes_over: "daqiqalar tugadi" } as Record<string, string>)[code] ?? String(code),
     pl: (code: string = "ok") =>
-      ({ ok: "działa", inactive: "wyłączone", trial_over: "okres próbny minął", unpaid: "opłata wygasła" } as Record<string, string>)[code] ?? String(code),
+      ({ ok: "działa", inactive: "wyłączone", trial_over: "okres próbny minął", unpaid: "opłata wygasła", minutes_over: "minuty się skończyły" } as Record<string, string>)[code] ?? String(code),
   },
   orgError: {
     ru: (code: string = "failed") =>

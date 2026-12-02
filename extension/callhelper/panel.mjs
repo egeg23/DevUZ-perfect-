@@ -12,6 +12,7 @@ const ERRORS = {
   trial_over: "Пробный период кончился. Напишите нам, подключим тариф.",
   unpaid: "Оплаченный срок кончился. Продлите подписку, и суфлёр заработает снова.",
   inactive: "Доступ колл-центра выключен. Напишите нам.",
+  minutes_over: "Тестовые минуты на этот месяц кончились. Напишите нам, добавим.",
   call_limit: "На пробном периоде звонок до 5 минут. Звонок завершён.",
   seats: "Все оплаченные места заняты другими звонками. Завершите один из них или добавьте операторов.",
   scripts_limit: "На пробном периоде один сценарий. Измените существующий.",
@@ -217,7 +218,7 @@ async function systemStream() {
   return stream;
 }
 
-const FATAL = ["trial_over", "unpaid", "inactive", "unauthorized"];
+const FATAL = ["trial_over", "unpaid", "minutes_over", "inactive", "unauthorized"];
 const newCall = () => api("POST", "/calls", { script_id: rig.scriptId, operator: cfg.operator, source: "extension" });
 
 async function start() {
