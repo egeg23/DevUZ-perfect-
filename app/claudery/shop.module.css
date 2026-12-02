@@ -398,3 +398,132 @@
 .docs a {
   color: var(--ink);
 }
+
+/* ---------- Покупка подписки CallHelper ---------- */
+.form {
+  display: grid;
+  gap: 18px;
+  max-width: 760px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  padding: 24px;
+  box-shadow: 0 24px 50px -28px rgba(30, 16, 50, 0.35);
+}
+.plans {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+.plans legend {
+  font-size: 14px;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+.plan,
+.planOn {
+  display: grid;
+  gap: 4px;
+  padding: 16px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+.planOn {
+  border-color: #6e56cf;
+  background: #f3f0fb;
+}
+.plan input,
+.planOn input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.plan span,
+.planOn span {
+  font-size: 14px;
+  color: var(--muted);
+}
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+.fields label {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.fields input,
+.fields select {
+  font: inherit;
+  color: var(--ink);
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid #d9d2e0;
+  background: #fff;
+  min-width: 0;
+}
+.fields input:focus,
+.fields select:focus {
+  outline: 2px solid #6e56cf;
+  outline-offset: 1px;
+}
+.hint {
+  margin: -6px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.hint a,
+.consent a {
+  color: var(--ink);
+}
+.consent {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: 15px;
+}
+.consent input {
+  margin-top: 4px;
+}
+.total {
+  margin: 0;
+  font-size: 17px;
+}
+.total b {
+  font-size: 28px;
+  margin-left: 6px;
+}
+.form .buy {
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+}
+.form .buy:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.err {
+  margin: 0;
+  color: #b3261e;
+  font-size: 15px;
+}
+.chCard {
+  --acc: #1f9d7a;
+}
+.chRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  align-items: center;
+  justify-content: space-between;
+}
+.chRow .buy {
+  display: inline-flex;
+}

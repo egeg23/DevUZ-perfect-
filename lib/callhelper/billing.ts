@@ -10,11 +10,31 @@ import { CALLHELPER_TARIFFS, type CallTariff } from "@/lib/callhelper/tariffs";
  * решает только ответ Platega на GET `/transaction/{id}` — при возврате в
  * кабинет и свипом. Слова клиента и адрес возврата оплатой не считаются.
  *
- * Пока Platega не одобрила, `CALLHELPER_PAY_ON = false`: кабинет пишет
- * «оплата скоро», API отвечает `pay_off`, счёт не выставляется. Включить —
- * только по слову владельца, вместе с новой редакцией оферты.
+ * Включена 02.12.2026 (владелец: «Подключаем оплату тарифов. Нам платежа
+ * одобрила, но оплата должна идти через Claude станицу нашу»): Platega
+ * одобрила магазин devuz.studio/claudery, поэтому тариф покупают на его
+ * странице `CALLHELPER_SHOP_PATH`, а возврат с оплаты идёт через неё же
+ * (`CALLHELPER_BACK_PATH`). `false` — кабинет снова пишет «оплата скоро»,
+ * API отвечает `pay_off`, счёт не выставляется.
  */
-export const CALLHELPER_PAY_ON = false;
+export const CALLHELPER_PAY_ON = true;
+
+/** Страница тарифов CallHelper в магазине Claudery: её одобрила Platega. */
+export const CALLHELPER_SHOP_PATH = "/claudery/callhelper";
+/** Возврат с оплаты: через магазин, дальше — в кабинет. */
+export const CALLHELPER_BACK_PATH = "/claudery/callhelper/back";
+
+/**
+ * Номер покупателя для Platega (`metadata.user_email`, обязателен по их
+ * памятке): постоянный для одного покупателя. Почта кабинета, если это
+ * почта; иначе номер кабинета в формате, который Platega просит для
+ * покупателя без почты.
+ */
+export function buyerEmail(login: string | null | undefined, orgId: string): string {
+  const l = String(login ?? "").trim().toLowerCase();
+  if (/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/.test(l) && l.length <= 120) return l;
+  return `callhelper-${orgId}@mail.ru`;
+}
 
 /** На сколько месяцев можно оплатить вперёд. Скидок за срок нет. */
 export const PAY_MONTHS = [1, 3, 6, 12] as const;

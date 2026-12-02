@@ -73,8 +73,8 @@ function world(over: Partial<Org> = {}, billingOn = true) {
   return { org, calls, asked, ask };
 }
 
-test("оплата выключена до одобрения Platega", () => {
-  assert.equal(CALLHELPER_PAY_ON, false, "включать — только по слову владельца, что Platega одобрила");
+test("оплата включена по слову владельца (Platega одобрила магазин Claudery, 02.12.2026), выключатель на месте", () => {
+  assert.equal(CALLHELPER_PAY_ON, true, "владелец, 02.12.2026: «Подключаем оплату тарифов»");
   const api = read("lib/callhelper/api-store.ts");
   assert.match(api, /billing: \{ on: CALLHELPER_PAY_ON/);
   const store = read("lib/callhelper/billing-store.ts");
