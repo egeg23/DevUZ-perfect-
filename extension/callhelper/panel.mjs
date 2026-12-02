@@ -33,7 +33,7 @@ const SCRIPT_PROBLEMS = {
 };
 const FORM_KEYS = ["mode", "niche", "company", "product", "goal", "stages", "objections", "must", "banned"];
 
-let cfg = { key: "", operator: "", scriptId: "", shift: false, server: CLOUD_ORIGIN };
+let cfg = { key: "", operator: "", scriptId: "", shift: false, server: CLOUD_ORIGIN, source: "tab" };
 let box = false;
 let scripts = [];
 let editing = null;
@@ -194,6 +194,29 @@ async function tabStream() {
   return navigator.mediaDevices.getUserMedia({ audio: { mandatory: { chromeMediaSource: "tab", chromeMediaSourceId: id } }, video: false });
 }
 
+/**
+ * Звонок идёт не во вкладке, а в программе на компьютере (Zoiper, MicroSIP,
+ * приложение АТС): берём звук компьютера. Chrome отдаёт его только вместе с
+ * показом экрана, поэтому просим экран с самой маленькой картинкой и не
+ * читаем её: наружу уходит только звук. Картинку держим, пока идёт звук:
+ * часть версий Chrome гасит звук вместе с ней.
+ */
+async function systemStream() {
+  const stream = await navigator.mediaDevices.getDisplayMedia({
+    video: { frameRate: 1, width: 320, height: 180 },
+    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+    systemAudio: "include",
+    selfBrowserSurface: "exclude",
+    monitorTypeSurfaces: "include",
+  });
+  if (!stream.getAudioTracks().length) {
+    stream.getTracks().forEach((t) => t.stop());
+    throw new Error("no_system_audio");
+  }
+  for (const track of stream.getVideoTracks()) track.enabled = false;
+  return stream;
+}
+
 const FATAL = ["trial_over", "unpaid", "inactive", "unauthorized"];
 const newCall = () => api("POST", "/calls", { script_id: rig.scriptId, operator: cfg.operator, source: "extension" });
 
@@ -203,10 +226,18 @@ async function start() {
   let tab = null;
   let mic = null;
   try {
+    const fromSystem = $("source").value === "system";
     try {
-      tab = await tabStream();
-    } catch {
-      alertText("Не слышу вкладку со звонком. Откройте её, нажмите на значок CallHelper на этой вкладке и снова нажмите кнопку.");
+      // Первым делом, пока нажатие ещё «свежее»: окно выбора экрана Chrome открывает только по нажатию.
+      tab = fromSystem ? await systemStream() : await tabStream();
+    } catch (error) {
+      alertText(
+        !fromSystem
+          ? "Не слышу вкладку со звонком. Откройте её, нажмите на значок CallHelper на этой вкладке и снова нажмите кнопку."
+          : error?.message === "no_system_audio"
+            ? "Звук компьютера не включён. Нажмите кнопку ещё раз, выберите «Весь экран» и отметьте внизу окна «Также поделиться системным звуком»."
+            : "Звук компьютера не открылся. Нажмите кнопку ещё раз и в окне Chrome выберите «Весь экран» с системным звуком.",
+      );
       return;
     }
     try {
@@ -219,8 +250,9 @@ async function start() {
     const scriptId = $("script").value || null;
     cfg.scriptId = scriptId || "";
     cfg.shift = $("shift").checked;
-    chrome.storage.local.set({ scriptId: cfg.scriptId, shift: cfg.shift });
-    await openRig(tab, mic, scriptId, cfg.shift);
+    cfg.source = fromSystem ? "system" : "tab";
+    chrome.storage.local.set({ scriptId: cfg.scriptId, shift: cfg.shift, source: cfg.source });
+    await openRig(tab, mic, scriptId, cfg.shift, !fromSystem);
     tab = null;
     mic = null;
     if (rig.shift) showIdle();
@@ -235,12 +267,13 @@ async function start() {
   }
 }
 
-async function openRig(tab, mic, scriptId, shift) {
+async function openRig(tab, mic, scriptId, shift, playback = true) {
   const ctx = new AudioContext();
   await ctx.audioWorklet.addModule(chrome.runtime.getURL("tap.js"));
   rig = { ctx, ears: [], scriptId, shift, closing: false, held: [], probeQ: Promise.resolve() };
   // Вкладку играем обратно в наушники: захваченный звук иначе пропадает у оператора.
-  rig.ears.push(listen(tab, "client", true), listen(mic, "operator", false));
+  // Звук компьютера оператор и так слышит: второй раз играть его нельзя, будет эхо.
+  rig.ears.push(listen(tab, "client", playback), listen(mic, "operator", false));
   tab.getAudioTracks()[0]?.addEventListener("ended", () => stopAll());
   $("stop-shift").hidden = !shift;
   $("last-box").hidden = true;
@@ -853,6 +886,12 @@ $("stop").addEventListener("click", endCall);
 $("stop-shift").addEventListener("click", stopAll);
 const startLabel = () => ($("start").textContent = $("shift").checked ? "Начать смену" : "Начать звонок");
 $("shift").addEventListener("change", startLabel);
+const sourceSteps = () => {
+  const system = $("source").value === "system";
+  $("steps-tab").hidden = system;
+  $("steps-system").hidden = !system;
+};
+$("source").addEventListener("change", sourceSteps);
 $("again").addEventListener("click", async () => {
   try {
     await enter();
@@ -863,11 +902,13 @@ $("again").addEventListener("click", async () => {
 });
 
 (async () => {
-  const saved = await chrome.storage.local.get(["key", "operator", "scriptId", "shift", "server"]);
+  const saved = await chrome.storage.local.get(["key", "operator", "scriptId", "shift", "server", "source"]);
   // Сохранённый адрес проверяем заново: в память могли положить что угодно.
   const server = checkServer(saved.server || CLOUD_ORIGIN);
-  cfg = { key: saved.key || "", operator: saved.operator || "", scriptId: saved.scriptId || "", shift: !!saved.shift, server: server.ok ? server.origin : CLOUD_ORIGIN };
+  cfg = { key: saved.key || "", operator: saved.operator || "", scriptId: saved.scriptId || "", shift: !!saved.shift, server: server.ok ? server.origin : CLOUD_ORIGIN, source: saved.source === "system" ? "system" : "tab" };
   $("server").value = cfg.server;
+  $("source").value = cfg.source;
+  sourceSteps();
   $("shift").checked = cfg.shift;
   startLabel();
   if (!cfg.key || !server.ok) {

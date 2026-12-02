@@ -43,15 +43,28 @@
         <button id="edit" class="btn ghost" type="button">Изменить</button>
         <button id="new" class="btn ghost" type="button">Новый сценарий</button>
       </div>
+      <label class="field">
+        Где идёт звонок
+        <select id="source">
+          <option value="tab">Во вкладке браузера</option>
+          <option value="system">В программе на компьютере (Zoiper, MicroSIP и другие)</option>
+        </select>
+      </label>
       <label class="check">
         <input id="shift" type="checkbox" />
         <span>Смена: звонки идут подряд. Суфлёр сам начнёт звонок, когда услышит клиента, и сам завершит после тишины.</span>
       </label>
       <button id="start" class="btn primary big" type="button">Начать звонок</button>
-      <ol class="steps">
+      <ol id="steps-tab" class="steps">
         <li>Откройте вкладку, где идёт звонок.</li>
         <li>Нажмите на значок CallHelper на этой вкладке.</li>
         <li>Нажмите «Начать звонок». Лучше в наушниках: так суфлёр не путает голоса.</li>
+      </ol>
+      <ol id="steps-system" class="steps" hidden>
+        <li>Нажмите «Начать звонок». Chrome спросит, чем поделиться.</li>
+        <li>Выберите «Весь экран» и отметьте внизу «Также поделиться системным звуком».</li>
+        <li>Картинку экрана суфлёр не читает и никуда не отправляет: ему нужен только звук.</li>
+        <li>Обязательно в наушниках, иначе голос клиента попадёт в микрофон.</li>
       </ol>
     </section>
 

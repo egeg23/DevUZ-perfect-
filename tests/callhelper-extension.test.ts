@@ -94,6 +94,14 @@ test("расширение: третья версия манифеста, пра
   assert.match(panel, /checkServer\(saved\.server/, "сохранённый адрес проверяется заново");
   assert.doesNotMatch(panel, /innerHTML|insertAdjacentHTML|eval\(|new Function/, "текст разговора на экран только как текст");
   assert.match(panel, /source\.connect\(ctx\.destination\)/, "звук вкладки возвращается оператору");
+  // Звонок в программе на компьютере (Zoiper, MicroSIP): звук компьютера без нового разрешения.
+  assert.match(panel, /getDisplayMedia\(\{[\s\S]{0,200}systemAudio: "include"/, "звук компьютера");
+  assert.match(panel, /track\.enabled = false/, "картинка экрана выключена сразу");
+  assert.match(panel, /openRig\(tab, mic, scriptId, cfg\.shift, !fromSystem\)/, "звук компьютера второй раз не играем: эхо");
+  assert.match(panel, /no_system_audio/);
+  const html = readFileSync("extension/callhelper/panel.html", "utf8");
+  assert.match(html, /id="source"[\s\S]{0,200}value="system"/);
+  assert.match(html, /Картинку экрана суфлёр не читает/);
   assert.doesNotMatch(panel, /localStorage|indexedDB/, "разговор не хранится");
   for (const path of ["/me", "/scripts", "/calls", "/stt?who=", "/hint", "/end"]) assert.ok(panel.includes(path), path);
   for (const file of ["panel.html", "mic.html"]) {
