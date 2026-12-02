@@ -13,7 +13,8 @@ import { CALLHELPER_PRIVACY_PATH } from "@/content/callhelper-privacy";
 import { CALLHELPER_PAY_ON, CALLHELPER_SHOP_PATH } from "@/lib/callhelper/billing";
 import { NICHE_GROUPS, NICHES } from "@/lib/callhelper/niches";
 import { signupOpen } from "@/lib/callhelper/signup-store";
-import { CALLHELPER_OVER_RUB, CALLHELPER_TARIFFS, CALLHELPER_TRIAL, CALLHELPER_WOW, launchText } from "@/lib/callhelper/tariffs";
+import { CALLHELPER_OVER_RUB, CALLHELPER_TARIFFS, CALLHELPER_TRIAL, CALLHELPER_LAUNCH_AT, CALLHELPER_LAUNCH_HOUR, CALLHELPER_WOW, launchText } from "@/lib/callhelper/tariffs";
+import { LaunchCountdown } from "@/components/callhelper/launch-countdown";
 import { isLocale } from "@/lib/i18n";
 import { faqSchema, jsonLdGraph } from "@/lib/schema";
 import { buildMetadata } from "@/lib/seo";
@@ -271,7 +272,11 @@ export default async function CallHelperProductPage({ params }: { params: Promis
               <h2 className={h2}>
                 {P.signup.closedTitle} {launchText()}
               </h2>
-              <p className="mt-4 max-w-2xl text-[1rem] leading-relaxed text-white/80">Оставьте контакт в листе ожидания: напишем первыми и дадим попробовать до запуска.</p>
+              <p className="mt-3 text-[0.95rem] text-white/70">В {CALLHELPER_LAUNCH_HOUR}. Регистрация и пробный период откроются на этой странице сами.</p>
+              <div className="mt-5">
+                <LaunchCountdown at={CALLHELPER_LAUNCH_AT} refresh />
+              </div>
+              <p className="mt-6 max-w-2xl text-[1rem] leading-relaxed text-white/80">Оставьте контакт в листе ожидания: напишем первыми и дадим попробовать до запуска.</p>
               <a href={`/ru#${CALLHELPER_ANCHOR}`} className="box-cta mt-6 inline-flex items-center rounded-full px-6 py-3 text-[0.95rem] font-semibold text-ink">
                 В лист ожидания
               </a>

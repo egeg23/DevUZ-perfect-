@@ -63,6 +63,32 @@ export function studioNet(rub: number, minutes: number, minuteCost: number): num
  */
 export const CALLHELPER_LAUNCH = "2026-12-14";
 
+/**
+ * Минута запуска (владелец, 02.12.2026: «Регистрацию открываем по плану,
+ * сделай таймер обратного отчета а и после таймера все должно заработал.
+ * Само»): 14 декабря в 10:00 по Москве. До неё на сайте обратный отсчёт, с
+ * неё регистрация открыта сама (signupOpenAt), нажимать ничего не нужно.
+ */
+export const CALLHELPER_LAUNCH_AT = `${CALLHELPER_LAUNCH}T10:00:00+03:00`;
+export const CALLHELPER_LAUNCH_HOUR = "10:00 по Москве";
+
+export const launchMs = (): number => Date.parse(CALLHELPER_LAUNCH_AT);
+
+/**
+ * Открыта ли регистрация в эту минуту. Выключатель владельца главнее даты:
+ * «открыть» открывает и до запуска; «закрыть», нажатое после запуска, держит
+ * закрытой. Без нажатий решает дата: с минуты запуска открыта сама.
+ */
+export function signupOpenAt(now: number, owner: { open?: unknown; at?: string | null } | null): boolean {
+  if (owner?.open === true) return true;
+  const launched = now >= launchMs();
+  if (owner?.open === false) {
+    const at = Date.parse(String(owner.at ?? ""));
+    if (Number.isFinite(at) && at >= launchMs()) return false;
+  }
+  return launched;
+}
+
 /** «14 декабря 2026» из CALLHELPER_LAUNCH, с неразрывным пробелом после числа. */
 export function launchText(iso = CALLHELPER_LAUNCH): string {
   const [y, m, d] = iso.split("-").map(Number);

@@ -1,7 +1,9 @@
 import { CALLHELPER_ANCHOR, CALLHELPER_COPY as C } from "@/content/callhelper";
+import { CALLHELPER_PAGE_PATH } from "@/content/callhelper-page";
 import { company } from "@/content/company";
 import { cn } from "@/lib/cn";
-import { CALLHELPER_OVER_RUB, CALLHELPER_TARIFFS, CALLHELPER_TRIAL, launchText } from "@/lib/callhelper/tariffs";
+import { CALLHELPER_OVER_RUB, CALLHELPER_TARIFFS, CALLHELPER_LAUNCH_AT, CALLHELPER_TRIAL, launchText } from "@/lib/callhelper/tariffs";
+import { LaunchCountdown } from "@/components/callhelper/launch-countdown";
 import { localeHref } from "@/lib/i18n";
 
 import { CallHelperWait } from "./callhelper-wait";
@@ -28,6 +30,9 @@ export function CallHelperBlock() {
                 <i aria-hidden="true" />
                 Запуск {launchText()}
               </span>
+              <div className={s.timer}>
+                <LaunchCountdown at={CALLHELPER_LAUNCH_AT} compact after={{ href: `/ru/${CALLHELPER_PAGE_PATH}#start`, label: "Уже работает: попробовать бесплатно" }} />
+              </div>
               <h2 id="callhelper-home-title" className={cn(g.serif, g.h2, s.title)}>
                 {C.title}
               </h2>
