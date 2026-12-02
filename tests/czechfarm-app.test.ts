@@ -1413,3 +1413,14 @@ test("заголовки и описания страниц боевого са�
   const bundle = readFileSync(new URL("../content/proto-bundles/chechfarm.json", import.meta.url), "utf8");
   assert.ok(!bundle.includes("Фармацевтическая компания в Узбекистане · CZECHFARM"), "макет получил боевой заголовок");
 });
+
+test("обложки статей видны и в списке «Новостей»: скрипт сайта их пропускает", () => {
+  const js = readFileSync(new URL("site.js", ROOT), "utf8");
+  const src = js.match(/function safeUrl\(u\)\{[^}]*\}/)?.[0];
+  assert.ok(src, "safeUrl в site.js");
+  const safeUrl = new Function(`${src};return safeUrl`)();
+  assert.equal(safeUrl("/protos/chechfarm/news/gmp-uzbekistan-2027-ru.webp"), "/protos/chechfarm/news/gmp-uzbekistan-2027-ru.webp");
+  assert.equal(safeUrl("/protos/chechfarm/products/x.webp"), "/protos/chechfarm/products/x.webp");
+  assert.equal(safeUrl("/protos/chechfarm/news/../x.webp"), "");
+  assert.equal(safeUrl("javascript:alert(1)"), "");
+});
