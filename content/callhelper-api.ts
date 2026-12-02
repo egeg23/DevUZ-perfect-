@@ -249,6 +249,7 @@ export const CALLHELPER_API_ERRORS: readonly { code: string; status: number; wha
   { code: "trial_over", status: 402, what: "Пробный период кончился: дни или минуты." },
   { code: "unpaid", status: 402, what: "Оплаченный срок кончился." },
   { code: "inactive", status: 402, what: "Доступ колл-центра выключен." },
+  { code: "minutes_over", status: 402, what: "Кончились минуты тестового доступа на этот месяц." },
   { code: "call_limit", status: 402, what: "Звонок длиннее, чем разрешает тариф (на пробном 5 минут)." },
   { code: "scripts_limit", status: 402, what: "Сценариев больше, чем разрешает тариф (на пробном один)." },
   { code: "seats", status: 409, what: "Одновременных звонков больше, чем оплачено операторов." },
