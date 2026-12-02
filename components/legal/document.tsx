@@ -54,7 +54,9 @@ export function LegalDocument({ doc, locale }: { doc: LegalDoc; locale: Locale }
 
       <div className="mt-14 space-y-11">
         {doc.sections.map((section) => (
-          <section key={section.heading}>
+          // Якорь по номеру раздела («6. Возврат» → #s6): на него ведут
+          // страница товара и разметка условий возврата (lib/schema.ts).
+          <section key={section.heading} id={sectionAnchor(section.heading)} className="scroll-mt-28">
             <h2 className="text-[1.28rem] font-semibold">{section.heading}</h2>
             <div className="mt-4 space-y-3">
               {section.body.map((paragraph) => (
@@ -68,6 +70,12 @@ export function LegalDocument({ doc, locale }: { doc: LegalDoc; locale: Locale }
       </div>
     </Container>
   );
+}
+
+/** «6. Возврат» → «s6»; заголовок без номера якоря не получает. */
+function sectionAnchor(heading: string): string | undefined {
+  const n = /^\s*(\d{1,2})\./.exec(heading)?.[1];
+  return n ? `s${n}` : undefined;
 }
 
 function Requisite({
