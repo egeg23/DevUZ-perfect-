@@ -23,7 +23,7 @@ import { EXAMPLE_SCRIPT, cleanScript, formFromScript, scriptFromForm, scriptProb
 import type { LiveStt } from "@/lib/callhelper/stt-stream";
 import { cleanLines, quickSuggest, type HintEvent, type Suggestion } from "@/lib/callhelper/suggest";
 import { STAT_DAYS, dayStats, orgStats, trialOpen, type StatCall } from "@/lib/callhelper/stats";
-import { CALLHELPER_OVER_RUB, CALLHELPER_TARIFFS } from "@/lib/callhelper/tariffs";
+import { CALLHELPER_OVER_RUB, CALLHELPER_TARIFFS, wowProgress } from "@/lib/callhelper/tariffs";
 import { TRIAL, TRIAL_LIMITS } from "@/lib/callhelper/trial";
 
 /**
@@ -65,6 +65,8 @@ export type ApiStore = {
     setActive(orgId: string, id: string, active: boolean, now: Date): Promise<boolean>;
   };
   usedSeconds(org: Org, now: Date): Promise<number>;
+  /** Секунды разговора компании за всё время, по всем операторам: счёт до тарифа WOW. */
+  totalSeconds?(orgId: string, now: Date): Promise<number>;
   startTrial(orgId: string, now: Date): Promise<void>;
   scripts(orgId: string): Promise<StoredScript[]>;
   saveScript(orgId: string, id: string | null, name: string, script: CallScript): Promise<StoredScript | null>;
@@ -409,6 +411,8 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
   const gate = orgGate(org, used, now.getTime());
   const [head, id, action] = req.path;
   const route = `${req.method} ${head ?? ""}${id ? "/:id" : ""}${action ? `/${action}` : ""}`;
+  // Сколько минут до тарифа WOW (владелец, 02.12.2026: «покажи сколько минут осталось до открытия тарифа»).
+  const wowOf = async () => (store.totalSeconds ? wowProgress(await store.totalSeconds(org!.id, now)) : null);
 
   if (route === "GET me") {
     return ok({
@@ -420,6 +424,7 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
         ? { ok: true, minutes_left: gate.minutesLeft, hours_left: gate.hoursLeft, minutes_included: gate.minutesIncluded }
         : { ok: false, reason: gate.reason },
       used_minutes: Math.floor(used / 60),
+      wow: await wowOf(),
       limits: { scripts: scriptsLimitOf(org), call_seconds: callSecondsLimit(org) },
     });
   }
@@ -542,6 +547,7 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
         over_minutes: over,
         over_rub: over * CALLHELPER_OVER_RUB,
         price_rub: tariff ? tariff.rub * seatsOf(org) : null,
+        wow: await wowOf(),
       },
     });
   }

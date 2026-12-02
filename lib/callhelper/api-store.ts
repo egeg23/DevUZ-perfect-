@@ -32,6 +32,7 @@ const TICK_MAX_S = 90;
 type Cached<T> = { at: number; value: T };
 const orgs = new Map<string, Cached<Org | null>>();
 const usage = new Map<string, Cached<number>>();
+const totals = new Map<string, Cached<number>>();
 const scripts = new Map<string, Cached<StoredScript[]>>();
 const calls = new Map<string, StoredCall & { orgId: string }>();
 const ticks = new Map<string, number>();
@@ -184,6 +185,17 @@ export const apiStore: ApiStore = {
     const { data } = await (org.plan === "trial" ? query : query.eq("month", usageMonth(now)));
     const total = (data ?? []).reduce((sum, r) => sum + (Number(r.seconds) || 0), 0);
     usage.set(org.id, { at: now.getTime(), value: total });
+    return total;
+  },
+
+  async totalSeconds(orgId, now) {
+    const hit = totals.get(orgId);
+    if (fresh(hit, now.getTime())) return hit.value;
+    const db = serviceClient();
+    if (!db) return 0;
+    const { data } = await db.from("callhelper_usage").select("seconds").eq("org_id", orgId);
+    const total = (data ?? []).reduce((sum, r) => sum + (Number(r.seconds) || 0), 0);
+    totals.set(orgId, { at: now.getTime(), value: total });
     return total;
   },
 
