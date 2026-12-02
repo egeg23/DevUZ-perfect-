@@ -103,6 +103,13 @@ async function publish(a) {
   }
   const body = { slug: a.slug, img, ts: prev?.ts || Date.now() };
   for (const l of LANGS) body[l] = { title: a[l].title, body: a[l].body, desc: a[l].desc || "" };
+  /* CF_COVERS=1 — обложки с заголовком на языке статьи (scripts/czechfarm-news-covers.mjs);
+     сайт отдаёт их из сборки, поэтому сначала выкатка с файлами, потом publish. */
+  if (process.env.CF_COVERS) for (const l of LANGS) {
+    const p = `/protos/chechfarm/news/${a.slug}-${l}.webp`, r = await fetch(base + p, { method: "HEAD" });
+    if (!r.ok) throw new Error(`обложки ${p} нет на сайте (${r.status}): сначала выкатка`);
+    body[l].img = p;
+  }
   const saved = await api("/news" + (prev ? "/" + prev.id : ""), body);
   const id = saved.id || prev?.id;
   if (!prev?.pub) await api(`/news/${id}/pub`, {});

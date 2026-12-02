@@ -102,3 +102,8 @@ IndexNow (`seoPing`). Скрипт сверяет, что все четыре я
   `covers/`, на сайте — `/uploads/` через `CF_COVER=<файл>` у `publish`. Видна
   в списке «Новостей», в статье, в разметке Article и превью ссылки
   (`og:image`, `twitter:card` — `lib/articles.mjs`).
+- **02.12.2026, обложки на языке статьи.** Заголовок поверх фона на каждом
+  языке, 12 файлов `public/protos/chechfarm/news/<адрес>-<язык>.webp`
+  (`node scripts/czechfarm-news-covers.mjs`), статьям поставлены через
+  `publish` с `CF_COVERS=1` после выкатки. Для Google Картинок: `alt`,
+  `ImageObject`, `og:image`, `image:image` в карте сайта.
