@@ -52,7 +52,8 @@ test("текст отдаётся только тому, кто просит т�
 
 test("у каждой страницы каждого языка есть двойник без неподставленных значков", () => {
   const segments = agentSegments();
-  assert.equal(segments.length, 4 + agentServiceSlugs().length + casesOnSite.length);
+  // Главная, услуги, кейсы, контакты и «Работа у нас».
+  assert.equal(segments.length, 5 + agentServiceSlugs().length + casesOnSite.length);
   for (const locale of locales) {
     for (const path of segments) {
       const doc = agentPage(locale, path);

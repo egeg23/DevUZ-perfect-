@@ -7,6 +7,7 @@ import { CALLHELPER_EXT_PATH } from "@/content/callhelper-extension";
 import { CALLHELPER_OFFER_PATH, CALLHELPER_PAGE_PATH } from "@/content/callhelper-page";
 import { CALLHELPER_PRIVACY_PATH } from "@/content/callhelper-privacy";
 import { LEADGEN_PATH } from "@/content/leadgen";
+import { CAREERS_PATH } from "@/content/careers";
 import { FRIEND_PATH } from "@/content/friend-site";
 import { MOCKUP_TERMS_PATH } from "@/content/mockup-terms";
 import { LANDING_LOCALES, LANDING_PATH } from "@/content/ai-staff/landing";
@@ -85,6 +86,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     // их по названию студии.
     { path: MOCKUP_TERMS_PATH, priority: 0.3, changeFrequency: "yearly" as const },
     { path: FRIEND_PATH, priority: 0.5, changeFrequency: "monthly" as const },
+    // «Работа у нас»: анкета для тех, кто хочет работать в студии.
+    { path: CAREERS_PATH, priority: 0.4, changeFrequency: "monthly" as const },
     ...services.map((s) => ({
       path: `services/${s.slug}`,
       priority: (LANDING_SLUGS as readonly string[]).includes(s.slug) ? 0.95 : 0.8,

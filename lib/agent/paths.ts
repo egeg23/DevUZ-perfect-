@@ -17,7 +17,7 @@ import { isLocale, locales, type Locale } from "@/lib/i18n";
 
 /** Разделы с двойником. Ключ — первая часть пути после языка. */
 const WITH_CHILDREN = new Set(["services", "cases"]);
-const LEAF = new Set(["contact"]);
+const LEAF = new Set(["contact", "careers"]);
 
 /** Весь язык одним файлом: `/ru/full.md`. Только как `.md`. */
 export const FULL_SEGMENT = "full";

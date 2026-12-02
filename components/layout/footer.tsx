@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Logo } from "@/components/brand/logo";
 import { Container } from "@/components/ui/container";
 import { PhoneLinesCompact } from "@/components/ui/phone-links";
+import { CAREERS_PATH, careers } from "@/content/careers";
 import { company, proof } from "@/content/company";
 import type { Dictionary } from "@/content/dictionaries";
 import { MOCKUP_TERMS_PATH } from "@/content/mockup-terms";
@@ -78,6 +79,12 @@ export function Footer({ locale, dict }: { locale: Locale; dict: Dictionary }) {
               <li>
                 <Link href={localeHref(locale, "partners")} className="text-[0.9rem] text-muted transition-colors hover:text-text">
                   {dict.nav.partners}
+                </Link>
+              </li>
+              {/* «Работа у нас»: анкета уходит владельцу и руководителю (lib/careers). */}
+              <li>
+                <Link href={localeHref(locale, CAREERS_PATH)} className="text-[0.9rem] text-muted transition-colors hover:text-text">
+                  {careers[locale].footer}
                 </Link>
               </li>
               <li>

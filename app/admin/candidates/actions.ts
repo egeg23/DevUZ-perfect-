@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 
 import { requestIp, requireStaff } from "@/lib/admin/guard";
 import { canSee } from "@/lib/admin/roles";
+import { dropJob } from "@/lib/careers/store";
 import { dropCandidate, reviewResume } from "@/lib/hiring/store";
 
 /**
@@ -65,4 +66,12 @@ export async function dropCandidateAction(formData: FormData) {
   await dropCandidate(String(formData.get("candidate") ?? ""), staff, await requestIp());
   revalidatePath("/admin/candidates");
   redirect("/admin/candidates");
+}
+
+/** Убрать отклик «Работа у нас» из списка (lib/careers/store.ts). */
+export async function dropJobAction(formData: FormData) {
+  const staff = await requireHiring();
+  await dropJob(String(formData.get("job") ?? ""), staff, await requestIp());
+  revalidatePath("/admin/candidates");
+  redirect("/admin/candidates#jobs");
 }

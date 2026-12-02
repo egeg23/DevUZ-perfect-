@@ -16,6 +16,8 @@ import {
 } from "@/lib/qualify/handoff";
 import { loginCommand } from "@/lib/qualify/commands";
 import { handlePartnerCommand, partnerCommand } from "@/lib/partners/bot";
+import { CAREERS_PATH, careers } from "@/content/careers";
+import { handleJobText, leaveJobMode } from "@/lib/careers/store";
 import { FRIEND_START, friendCommand } from "@/lib/partners/friend";
 import { handleFriend } from "@/lib/partners/friend-bot";
 import { codeFromStart } from "@/lib/partners/rules";
@@ -80,7 +82,7 @@ import {
   startPayloadOf,
 } from "@/lib/admin/app-login";
 import { issueAppCode, issueLatestAppCode } from "@/lib/admin/app-login-store";
-import { siteUrl } from "@/lib/seo";
+import { absoluteUrl, siteUrl } from "@/lib/seo";
 import { linkSignalsToLead, signalsByAuthor } from "@/lib/scout/store";
 import { helloTexts } from "@/lib/admin/hello-text-store";
 import { closeRows, deliverReplacement, itemButtons, itemText, portionSource, topUpPortion } from "@/lib/admin/portion-store";
@@ -1073,6 +1075,7 @@ async function handleClient(message: NonNullable<Update["message"]>) {
     // Сбрасывается переписка, а не язык: «начать заново» — про содержание
     // разговора, а не про то, на каком языке его вести.
     forgetSession(chat.id);
+    leaveJobMode(chat.id);
     startSession(chat.id, locale);
     await sendMessage(chat.id, copy.reset);
     return;
@@ -1112,6 +1115,32 @@ async function handleClient(message: NonNullable<Update["message"]>) {
   // Предел потока: дальше — модель первички и «📩 Обращение в бота»
   // владельцу и руководителю на каждое сообщение (lib/qualify/bot-flood.ts).
   if (!(await floodPassed(chat.id, locale))) return;
+
+  // Человек хочет работать в студии, а не заказывает: отклик — владельцу и
+  // руководителю, первичке его не отдаём (она расспросит его как клиента и
+  // запишет отказом). Следующие его сообщения дописываются к отклику
+  // (lib/careers/store.ts).
+  if (
+    await handleJobText(
+      {
+        chat: chat.id,
+        username: message.from?.username ?? null,
+        name: [message.from?.first_name, message.from?.last_name].filter(Boolean).join(" "),
+        text: clipClientText(text),
+        locale,
+        cold: !existing,
+      },
+      {
+        reply: (words) => sendMessage(chat.id, words),
+        texts: { first: careers[locale].bot.first(absoluteUrl(`${locale}/${CAREERS_PATH}`)), more: careers[locale].bot.more },
+        humanHolds: async () => (await humanOf(chat.id)) !== null,
+      },
+    ).catch((error) => {
+      console.error("careers: отклик из бота", error);
+      return false;
+    })
+  )
+    return;
 
   const session = sessionFor(chat.id) ?? startSession(chat.id, locale);
 

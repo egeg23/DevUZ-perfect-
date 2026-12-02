@@ -1844,6 +1844,14 @@ export const uz: HelpCopy = {
       what: "Bu yerda suhbatdan oldin rezyume tahlil qilinadi. Siz PDF yuklaysiz, panel odamni olish kerakmi va undan nima so‘rash kerakligini yozadi. Bo‘limni faqat rahbar va egasi ko‘radi, chunki unda boshqalarning shaxsiy ma’lumotlari bor.",
       items: [
         {
+          id: "jobs",
+          title: "Ishga arizalar",
+          body: [
+            "Bo‘lim tepasida «Ishga arizalar» bloki bor. Bu yerga saytdagi «Bizda ishlash» sahifasidan kelgan anketalar va bizda ishlamoqchi ekanini studiya botiga yozgan odamlarning xabarlari tushadi. Bular lid emas: lidlar ro‘yxatida, navbatda va rad etishlar hisobida ular yo‘q.",
+            "Har bir arizani bot darhol egasi va rahbarga «💼 Хочет работать у нас» xabari bilan yuboradi. Tunda, 21:00 dan 08:00 gacha, bot jim turadi: bunday arizalar ertalab keladi, ro‘yxatda esa ularda «botga ertalab ketadi» belgisi turadi. Odam botga yozgan bo‘lsa, bot xabariga javob bering, javob unga studiya botidan ketadi. «Arizani olib tashlash» tugmasi arizani ro‘yxatdan o‘chiradi, bu jurnalga yoziladi.",
+          ],
+        },
+        {
           id: "upload",
           title: "Rezyume yuklash",
           body: [
