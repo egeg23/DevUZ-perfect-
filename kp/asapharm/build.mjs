@@ -86,8 +86,12 @@ const MONTHS = 12;
 const DEV_SUB = Math.ceil((DEV_SUM * 1.15) / MONTHS);
 const DEV_SAVE = DEV_SUB * MONTHS - DEV_SUM;
 
-const n = (x) => x.toLocaleString("ru-RU").replace(/ /g, " ");
-const $ = (x) => `${n(x)} $`;
+const n = (x) => x.toLocaleString("ru-RU").replace(/[\s\u00a0\u202f]/g, "\u00a0");
+const $ = (x) => `${n(x)}\u00a0$`;
+// Сумы рядом с долларами (владелец, 02.12.2026): по курсу RATE, в счёте — курс ЦБ на дату счёта.
+const S = (x) => `${n(Math.round(x * RATE))}\u00a0сум`;
+const $s = (x) => `${$(x)} (${S(x)})`;
+const C = (x, tail = "") => `${$(x)}${tail}<span class="uzs">${S(x)}${tail}</span>`;
 
 const HEAD = (title) => `<!doctype html>
 <html lang="ru">
@@ -100,6 +104,7 @@ const HEAD = (title) => `<!doctype html>
 <!-- Собрано kp/asapharm/build.mjs: правка цифр — там, не здесь. -->
 <style>
   td.grp { background: #f6f7f8; font-weight: 600; }
+  .uzs { display: block; font-size: 7.5pt; font-weight: 400; color: rgba(0,0,0,.6); white-space: nowrap; }
   td small { display: block; color: rgba(0,0,0,.7); font-size: 8.5pt; }
   .who { display: grid; grid-template-columns: 1fr 1fr; gap: 3mm; margin: 2mm 0 3mm; }
   .who div { border: 1px solid rgba(0,0,0,.25); border-radius: 2mm; padding: 2.5mm 3mm; font-size: 9pt; }
@@ -150,7 +155,7 @@ const INTRO = (title, sub) => `<section class="sheet">
   <table>
     <tr><th>Что</th><th class="num" style="width:22mm">Цена</th></tr>
     ${DEV.map((x) => `<tr><td><b>${x.t}</b><small>${x.d}</small></td><td class="num">входит</td></tr>`).join("\n    ")}
-    <tr><td><b>Вся разработка одной суммой</b>, 7-8 недель. Со скидкой, вместо ${$(DEV_FULL)}</td><td class="num"><s>${$(DEV_FULL)}</s><br><b>${$(DEV_SUM)}</b></td></tr>
+    <tr><td><b>Вся разработка одной суммой</b>, 7-8 недель. Со скидкой, вместо ${$s(DEV_FULL)}</td><td class="num"><s>${$(DEV_FULL)}</s><br><b>${C(DEV_SUM)}</b></td></tr>
   </table>
 </section>
 `;
@@ -160,13 +165,13 @@ ${PROT_HTML}
   <h2>Техническая часть: каждый месяц</h2>
   <table>
     <tr><th>Что</th><th class="num" style="width:22mm">В месяц</th></tr>
-    ${TECH.map((x) => `<tr><td><b>${x.t}</b><small>${x.d}</small></td><td class="num">${$(x.p)}</td></tr>`).join("\n    ")}
-    <tr><td><b>Итого</b></td><td class="num"><b>${$(TECH_SUM)}</b></td></tr>
+    ${TECH.map((x) => `<tr><td><b>${x.t}</b><small>${x.d}</small></td><td class="num">${C(x.p)}</td></tr>`).join("\n    ")}
+    <tr><td><b>Итого</b></td><td class="num"><b>${C(TECH_SUM)}</b></td></tr>
   </table>
 
   <h2>Ваши расходы, в цену не входят</h2>
   <table>
-    <tr><td>Сервер платформы</td><td class="num">от 30 $ в месяц</td></tr>
+    <tr><td>Сервер платформы</td><td class="num">от ${C(30, " в месяц").replace("<span class=\"uzs\">", "<span class=\"uzs\">от ")}</td></tr>
     <tr><td>Видеосервис с защитой и трансляциями</td><td class="num">по тарифу сервиса, зависит от часов видео и числа зрителей</td></tr>
     <tr><td>Домен asapharmacademy.uz</td><td class="num">у вас уже есть</td></tr>
     <tr><td>Payme, Click, Uzum</td><td class="num">комиссия по договору</td></tr>
@@ -178,15 +183,15 @@ ${PROT_HTML}
   <p>Первый месяц дороже: в него входят контент-стратегия, оформление страниц, медиаплан и настройка рекламных кабинетов.</p>
   <table>
     <tr><th>Что</th><th class="num" style="width:22mm">1-й месяц</th><th class="num" style="width:22mm">Дальше</th></tr>
-    ${MKT.map((x) => `<tr><td><b>${x.t}</b><small>${x.d}</small></td><td class="num">${$(x.f)}</td><td class="num">${$(x.m)}</td></tr>`).join("\n    ")}
-    <tr><td><b>Итого маркетинг</b></td><td class="num"><b>${$(MKT_F)}</b></td><td class="num"><b>${$(MKT_M)}</b></td></tr>
+    ${MKT.map((x) => `<tr><td><b>${x.t}</b><small>${x.d}</small></td><td class="num">${C(x.f)}</td><td class="num">${C(x.m)}</td></tr>`).join("\n    ")}
+    <tr><td><b>Итого маркетинг</b></td><td class="num"><b>${C(MKT_F)}</b></td><td class="num"><b>${C(MKT_M)}</b></td></tr>
   </table>
 
   <h2>Рекламный бюджет: отдельно, платите площадкам</h2>
   <table>
-    <tr><td>Советуем на старт: ${n(AD_START)} $ на каждый рекламный канал (${AD_CH} канала)</td><td class="num">${$(AD_BUDGET)}</td></tr>
-    <tr><td>НДС 12%, который начисляют рекламные системы</td><td class="num">${$(AD_VAT)}</td></tr>
-    <tr><td>Наша комиссия 10% от бюджета</td><td class="num">${$(AD_FEE)}</td></tr>
+    <tr><td>Советуем на старт: ${$s(AD_START)} на каждый рекламный канал (${AD_CH} канала)</td><td class="num">${C(AD_BUDGET)}</td></tr>
+    <tr><td>НДС 12%, который начисляют рекламные системы</td><td class="num">${C(AD_VAT)}</td></tr>
+    <tr><td>Наша комиссия 10% от бюджета</td><td class="num">${C(AD_FEE)}</td></tr>
   </table>
   <p>Бюджет можно менять каждый месяц: увеличиваем там, где заявка дешевле.</p>
 
@@ -214,26 +219,26 @@ const ONE_SHEET = `<section class="sheet">
   <div class="parts">
     <div>
       <h3>Разработка · Егор</h3>
-      <span class="sum">${$(DEV_SUM)}</span>
-      <p>Одним платежом, со скидкой вместо ${$(DEV_FULL)}: сайт школы, платные курсы с защитой, кабинет курсанта, онлайн-трансляции, админка со статистикой, оплаты, ИИ-ассистент, интеграции. Срок 7-8 недель.</p>
-      <p>После запуска — <b>${$(TECH_SUM)} в месяц</b>: ИИ-ассистент ${$(TECH[0].p)} и техподдержка ${$(TECH[1].p)}.</p>
-      <p>Без рассрочки дешевле подписки на ${$(DEV_SAVE)}.</p>
+      <span class="sum">${C(DEV_SUM)}</span>
+      <p>Одним платежом, со скидкой вместо ${$s(DEV_FULL)}: сайт школы, платные курсы с защитой, кабинет курсанта, онлайн-трансляции, админка со статистикой, оплаты, ИИ-ассистент, интеграции. Срок 7-8 недель.</p>
+      <p>После запуска — <b>${$s(TECH_SUM)} в месяц</b>: ИИ-ассистент ${$s(TECH[0].p)} и техподдержка ${$s(TECH[1].p)}.</p>
+      <p>Без рассрочки дешевле подписки на ${$s(DEV_SAVE)}.</p>
     </div>
     <div>
       <h3>Маркетинг · Александр</h3>
-      <span class="sum">${$(MKT_ONE)}</span>
+      <span class="sum">${C(MKT_ONE)}</span>
       <table>
-        <tr><td>Первый месяц</td><td class="num">${$(MKT_F)}</td></tr>
-        <tr><td>Второй и третий</td><td class="num">${$(MKT_M * 2)}</td></tr>
-        <tr><td>Скидка 5% за три месяца вперёд</td><td class="num">−${$(MKT_DISC)}</td></tr>
+        <tr><td>Первый месяц</td><td class="num">${C(MKT_F)}</td></tr>
+        <tr><td>Второй и третий</td><td class="num">${C(MKT_M * 2)}</td></tr>
+        <tr><td>Скидка 5% за три месяца вперёд</td><td class="num">−${C(MKT_DISC)}</td></tr>
       </table>
-      <p>С четвёртого месяца — <b>${$(MKT_M)} в месяц</b>. Рекламный бюджет площадкам — отдельно.</p>
+      <p>С четвёртого месяца — <b>${$s(MKT_M)} в месяц</b>. Рекламный бюджет площадкам — отдельно.</p>
     </div>
   </div>
 
   <h2>Оплата и гарантия</h2>
   <ul>
-    <li>Разработка — одним платежом до начала работ, маркетинг — за три месяца вперёд. Счёт в сумах по курсу ЦБ, по оферте <b>devuz.studio/ru/offer</b>. Исполнитель: ИП MAKSIMOV EGOR ANDREEVICH (DevUz Studio).</li>
+    <li>Разработка — одним платежом до начала работ, маркетинг — за три месяца вперёд. Счёт в сумах по курсу ЦБ на дату счёта (суммы в сумах в КП — по курсу ${n(RATE)} сум за 1 $), по оферте <b>devuz.studio/ru/offer</b>. Исполнитель: ИП MAKSIMOV EGOR ANDREEVICH (DevUz Studio).</li>
     <li>30 дней после запуска ошибки исправляем бесплатно, дальше — в рамках техподдержки. Платформа и код ваши с первого дня запуска.</li>
     <li>Рекламные кабинеты, страницы в соцсетях и данные курсантов оформлены на вас.</li>
   </ul>
@@ -249,21 +254,21 @@ const SUB_SHEET = `<section class="sheet">
   <div class="parts">
     <div>
       <h3>Разработка · Егор</h3>
-      <span class="sum">${$(DEV_SUB)} в месяц</span>
-      <p>12 месяцев: ${$(DEV_SUM)} (со скидкой вместо ${$(DEV_FULL)}) + 15% за рассрочку. Сайт школы, платные курсы с защитой, кабинет курсанта, онлайн-трансляции, админка со статистикой, оплаты, ИИ-ассистент, интеграции. Срок 7-8 недель.</p>
-      <p>С запуска платформы добавляется <b>${$(TECH_SUM)} в месяц</b>: ИИ-ассистент ${$(TECH[0].p)} и техподдержка ${$(TECH[1].p)}.</p>
+      <span class="sum">${C(DEV_SUB, " в месяц")}</span>
+      <p>12 месяцев: ${$s(DEV_SUM)} (со скидкой вместо ${$s(DEV_FULL)}) + 15% за рассрочку. Сайт школы, платные курсы с защитой, кабинет курсанта, онлайн-трансляции, админка со статистикой, оплаты, ИИ-ассистент, интеграции. Срок 7-8 недель.</p>
+      <p>С запуска платформы добавляется <b>${$s(TECH_SUM)} в месяц</b>: ИИ-ассистент ${$s(TECH[0].p)} и техподдержка ${$s(TECH[1].p)}.</p>
     </div>
     <div>
       <h3>Маркетинг · Александр</h3>
-      <span class="sum">${$(MKT_M)} в месяц</span>
-      <p>Первый месяц — ${$(MKT_F)}: в нём стратегия, оформление и настройка рекламы. Платёж в начале каждого месяца, договор от трёх месяцев.</p>
+      <span class="sum">${C(MKT_M, " в месяц")}</span>
+      <p>Первый месяц — ${$s(MKT_F)}: в нём стратегия, оформление и настройка рекламы. Платёж в начале каждого месяца, договор от трёх месяцев.</p>
       <p>Рекламный бюджет площадкам — отдельно.</p>
     </div>
   </div>
 
   <h2>Условия подписки</h2>
   <ul>
-    <li>Счёт в сумах по курсу ЦБ, по оферте <b>devuz.studio/ru/offer</b>. Исполнитель: ИП MAKSIMOV EGOR ANDREEVICH (DevUz Studio).</li>
+    <li>Счёт в сумах по курсу ЦБ на дату счёта (суммы в сумах в КП — по курсу ${n(RATE)} сум за 1 $), по оферте <b>devuz.studio/ru/offer</b>. Исполнитель: ИП MAKSIMOV EGOR ANDREEVICH (DevUz Studio).</li>
     <li>Разработка: договор на 12 месяцев. Платформа и код переходят вам, когда оплачена вся разработка. Захотите закончить раньше — доплачиваете остаток, и платформа ваша.</li>
     <li>Маркетинг: каналы можно менять раз в месяц, убрать или добавить, сумма пересчитывается.</li>
     <li>Пока идёт подписка, ошибки платформы исправляем бесплатно. Рекламные кабинеты, страницы в соцсетях и данные курсантов оформлены на вас.</li>
@@ -283,27 +288,26 @@ const SITE_KP = `<section class="sheet">
   <table>
     <tr><th>Что</th><th class="num" style="width:22mm">Цена</th></tr>
     ${DEV.map((x) => `<tr><td><b>${x.t}</b><small>${x.d}</small></td><td class="num">входит</td></tr>`).join("\n    ")}
-    <tr><td><b>Всё вместе</b>, 7-8 недель, со скидкой вместо <s>${$(DEV_FULL)}</s></td><td class="num"><b>${$(DEV_SUM)}</b></td></tr>
+    <tr><td><b>Всё вместе</b>, 7-8 недель, со скидкой вместо <s>${$(DEV_FULL)}</s>. В сумах: <b>${S(DEV_SUM)}</b></td><td class="num"><b>${$(DEV_SUM)}</b></td></tr>
   </table>
 </section>
 
 <section class="sheet">
-  <div class="big" style="margin-top:6mm">
+  <div class="big" style="margin-top:4mm">
     <p>Стоимость со скидкой</p>
-    <p class="sum">${$(DEV_SUM)} <span style="font-size:11pt;font-weight:400">вместо <s>${$(DEV_FULL)}</s></span></p>
-    <p>Одна сумма за весь сервис, без доплат за разделы.</p>
+    <p class="sum">${$(DEV_SUM)} <span style="font-size:11pt;font-weight:400">вместо <s>${$(DEV_FULL)}</s></span><span class="uzs" style="font-size:10pt;margin-top:-1mm">${S(DEV_SUM)} вместо <s>${S(DEV_FULL)}</s></span></p>
   </div>
 ${PROT_HTML.replace(' style="margin-top:6mm"', "")}
   <h2>После запуска, каждый месяц</h2>
   <table>
     <tr><th>Что</th><th class="num" style="width:22mm">В месяц</th></tr>
-    ${TECH.map((x) => `<tr><td><b>${x.t}</b><small>${x.d}</small></td><td class="num">${$(x.p)}</td></tr>`).join("\n    ")}
-    <tr><td><b>Итого</b></td><td class="num"><b>${$(TECH_SUM)}</b></td></tr>
+    ${TECH.map((x) => `<tr><td><b>${x.t}</b><small>${x.d}</small></td><td class="num">${C(x.p)}</td></tr>`).join("\n    ")}
+    <tr><td><b>Итого</b></td><td class="num"><b>${C(TECH_SUM)}</b></td></tr>
   </table>
 
   <h2>Ваши расходы, в цену не входят</h2>
   <table>
-    <tr><td>Сервер платформы</td><td class="num">от 30 $ в месяц</td></tr>
+    <tr><td>Сервер платформы</td><td class="num">от ${C(30, " в месяц").replace("<span class=\"uzs\">", "<span class=\"uzs\">от ")}</td></tr>
     <tr><td>Видеосервис с защитой и трансляциями</td><td class="num">по тарифу сервиса, зависит от часов видео и числа зрителей</td></tr>
     <tr><td>Домен asapharmacademy.uz</td><td class="num">у вас уже есть</td></tr>
     <tr><td>Payme, Click, Uzum</td><td class="num">комиссия по договору</td></tr>
@@ -321,7 +325,7 @@ ${PROT_HTML.replace(' style="margin-top:6mm"', "")}
 
   <h2>Оплата и гарантия</h2>
   <ul>
-    <li>50% в начале, 50% перед запуском. Счёт в сумах по курсу ЦБ, по оферте <b>devuz.studio/ru/offer</b>. Исполнитель: ИП MAKSIMOV EGOR ANDREEVICH (DevUz Studio).</li>
+    <li>50% в начале, 50% перед запуском. Счёт в сумах по курсу ЦБ на дату счёта (суммы в сумах в КП — по курсу ${n(RATE)} сум за 1 $), по оферте <b>devuz.studio/ru/offer</b>. Исполнитель: ИП MAKSIMOV EGOR ANDREEVICH (DevUz Studio).</li>
     <li>30 дней после запуска ошибки исправляем бесплатно. Сервис и код ваши после полной оплаты.</li>
     <li>Данные курсантов и видео хранятся на ваших аккаунтах.</li>
   </ul>

@@ -28,6 +28,12 @@ const HALF = "1&nbsp;499,50&nbsp;$";
 const DAYS = 40; // рабочих дней, 8 недель
 const AI = 210;
 const SUPPORT = 250;
+// Сумы рядом с долларами (владелец, 02.12.2026): справочно по курсу RATE
+// (= USD_RATE в content/company.ts), к оплате — курс ЦБ на дату счёта (п. 2.2).
+const RATE = 11_850;
+const nb = (x) => x.toLocaleString("ru-RU").replace(/[\s\u00a0\u202f]/g, "&nbsp;");
+const SUM = (x) => `${nb(Math.round(x * RATE))}&nbsp;сум`;
+const SOM = (x) => `${nb(Math.round(x * RATE))}&nbsp;so‘m`;
 
 const B = '<span class="blank"></span>';
 const BS = '<span class="blank s"></span>';
@@ -54,20 +60,20 @@ const T = [
 
   { h: ["2. Стоимость и оплата", "2. Narx va to‘lov tartibi"] },
   [
-    `<b class="n">2.1.</b> Стоимость Работ составляет сумму, эквивалентную <b>2&nbsp;999 (двум тысячам девятистам девяноста девяти) долларам США</b>, с учётом скидки от полной стоимости ${FULL.toLocaleString("ru-RU").replace(/\s/g, "&nbsp;")}&nbsp;$. Стоимость фиксирована и меняется только дополнительным соглашением.`,
-    `<b class="n">2.1.</b> Ishlar narxi <b>2&nbsp;999 (ikki ming to‘qqiz yuz to‘qson to‘qqiz) AQSh dollari</b> ekvivalentidagi summani tashkil etadi, to‘liq narx 3&nbsp;600&nbsp;$ dan chegirma hisobga olingan. Narx qat’iy belgilangan va faqat qo‘shimcha kelishuv bilan o‘zgaradi.`,
+    `<b class="n">2.1.</b> Стоимость Работ составляет сумму, эквивалентную <b>2&nbsp;999 (двум тысячам девятистам девяноста девяти) долларам США</b>, с учётом скидки от полной стоимости ${FULL.toLocaleString("ru-RU").replace(/\s/g, "&nbsp;")}&nbsp;$. Справочно: по курсу ${nb(RATE)} сум за 1&nbsp;$ это ${SUM(PRICE)}, к оплате сумма считается по п.&nbsp;2.2. Стоимость в долларах фиксирована и меняется только дополнительным соглашением.`,
+    `<b class="n">2.1.</b> Ishlar narxi <b>2&nbsp;999 (ikki ming to‘qqiz yuz to‘qson to‘qqiz) AQSh dollari</b> ekvivalentidagi summani tashkil etadi, to‘liq narx 3&nbsp;600&nbsp;$ dan chegirma hisobga olingan. Ma’lumot uchun: 1&nbsp;$ uchun ${nb(RATE)} so‘m kursida bu ${SOM(PRICE)}, to‘lanadigan summa 2.2-band bo‘yicha hisoblanadi. Dollardagi narx qat’iy belgilangan va faqat qo‘shimcha kelishuv bilan o‘zgaradi.`,
   ],
   [
     `<b class="n">2.2.</b> Оплата производится в сумах по курсу Центрального банка Республики Узбекистан на дату выставления счёта, безналичным переводом на счёт Исполнителя.`,
     `<b class="n">2.2.</b> To‘lov hisobvaraq taqdim etilgan sanadagi O‘zbekiston Respublikasi Markaziy banki kursi bo‘yicha so‘mda, Ijrochining hisob raqamiga naqd pulsiz o‘tkazma orqali amalga oshiriladi.`,
   ],
   [
-    `<b class="n">2.3.</b> <b>Аванс 50%</b>, эквивалент ${HALF}, Заказчик оплачивает в течение 5 (пяти) рабочих дней с даты подписания Договора по счёту Исполнителя.`,
-    `<b class="n">2.3.</b> <b>50% avans</b>, 1&nbsp;499,50&nbsp;$ ekvivalenti, Shartnoma imzolangan sanadan boshlab 5 (besh) ish kuni ichida Ijrochining hisobvarag‘i asosida to‘lanadi.`,
+    `<b class="n">2.3.</b> <b>Аванс 50%</b>, эквивалент ${HALF} (справочно ${SUM(PRICE / 2)}), Заказчик оплачивает в течение 5 (пяти) рабочих дней с даты подписания Договора по счёту Исполнителя.`,
+    `<b class="n">2.3.</b> <b>50% avans</b>, 1&nbsp;499,50&nbsp;$ ekvivalenti (ma’lumot uchun ${SOM(PRICE / 2)}), Shartnoma imzolangan sanadan boshlab 5 (besh) ish kuni ichida Ijrochining hisobvarag‘i asosida to‘lanadi.`,
   ],
   [
-    `<b class="n">2.4.</b> <b>Остаток 50%</b>, эквивалент ${HALF}, Заказчик оплачивает в течение 5 (пяти) рабочих дней после подписания Акта сдачи-приёмки или после того, как Работы считаются принятыми по п.&nbsp;4.2, до публикации Платформы на домене Заказчика.`,
-    `<b class="n">2.4.</b> <b>Qolgan 50%</b>, 1&nbsp;499,50&nbsp;$ ekvivalenti, topshirish-qabul qilish dalolatnomasi imzolangandan yoki Ishlar 4.2-bandga muvofiq qabul qilingan hisoblangandan keyin 5 (besh) ish kuni ichida, Platforma Buyurtmachining domenida e’lon qilinishidan oldin to‘lanadi.`,
+    `<b class="n">2.4.</b> <b>Остаток 50%</b>, эквивалент ${HALF} (справочно ${SUM(PRICE / 2)}), Заказчик оплачивает в течение 5 (пяти) рабочих дней после подписания Акта сдачи-приёмки или после того, как Работы считаются принятыми по п.&nbsp;4.2, до публикации Платформы на домене Заказчика.`,
+    `<b class="n">2.4.</b> <b>Qolgan 50%</b>, 1&nbsp;499,50&nbsp;$ ekvivalenti (ma’lumot uchun ${SOM(PRICE / 2)}), topshirish-qabul qilish dalolatnomasi imzolangandan yoki Ishlar 4.2-bandga muvofiq qabul qilingan hisoblangandan keyin 5 (besh) ish kuni ichida, Platforma Buyurtmachining domenida e’lon qilinishidan oldin to‘lanadi.`,
   ],
   [
     `<b class="n">2.5.</b> В стоимость Работ не входят и оплачиваются Заказчиком их поставщикам напрямую: сервер Платформы, видеосервис с защитой и трансляциями, SMS, домен, комиссии платёжных систем. Ориентир расходов дан в Приложении №&nbsp;2.`,
@@ -202,8 +208,8 @@ const T = [
 
   { h: ["10. Ежемесячные услуги после запуска", "10. Ishga tushirilgandan keyingi oylik xizmatlar"] },
   [
-    `<b class="n">10.1.</b> По желанию Заказчика после публикации Исполнитель оказывает ежемесячные услуги по Приложению №&nbsp;2: работа ИИ-ассистента продаж (${AI}&nbsp;$ в месяц) и техподдержка Платформы (${SUPPORT}&nbsp;$ в месяц). Заказчик выбирает их письменно в рабочем чате, каждую отдельно.`,
-    `<b class="n">10.1.</b> Buyurtmachining xohishiga ko‘ra e’lon qilingandan keyin Ijrochi 2-ilovaga muvofiq oylik xizmatlarni ko‘rsatadi: sotuv bo‘yicha sun’iy intellekt yordamchisining ishi (oyiga 210&nbsp;$) va Platformaga texnik yordam (oyiga 250&nbsp;$). Buyurtmachi ularni ishchi chatda yozma ravishda, har birini alohida tanlaydi.`,
+    `<b class="n">10.1.</b> По желанию Заказчика после публикации Исполнитель оказывает ежемесячные услуги по Приложению №&nbsp;2: работа ИИ-ассистента продаж (${AI}&nbsp;$ в месяц, справочно ${SUM(AI)}) и техподдержка Платформы (${SUPPORT}&nbsp;$ в месяц, справочно ${SUM(SUPPORT)}). Заказчик выбирает их письменно в рабочем чате, каждую отдельно.`,
+    `<b class="n">10.1.</b> Buyurtmachining xohishiga ko‘ra e’lon qilingandan keyin Ijrochi 2-ilovaga muvofiq oylik xizmatlarni ko‘rsatadi: sotuv bo‘yicha sun’iy intellekt yordamchisining ishi (oyiga 210&nbsp;$, ma’lumot uchun ${SOM(AI)}) va Platformaga texnik yordam (oyiga 250&nbsp;$, ma’lumot uchun ${SOM(SUPPORT)}). Buyurtmachi ularni ishchi chatda yozma ravishda, har birini alohida tanlaydi.`,
   ],
   [
     `<b class="n">10.2.</b> Услуги оплачиваются вперёд за месяц в сумах по курсу ЦБ на дату счёта, в течение 5 (пяти) рабочих дней. Заказчик может отказаться от услуги, письменно предупредив за 15 (пятнадцать) календарных дней; минимального срока нет.`,
@@ -355,19 +361,19 @@ const APP2 = [
   ANN(2),
   `<div class="atitle"><h2>Стоимость, оплата и ежемесячные услуги</h2><h2 lang="uz">Narx, to‘lov va oylik xizmatlar</h2></div>`,
   `<table class="t3"><tr><th>№</th><th>Платёж<i>To‘lov</i></th><th class="num">Сумма<i>Summa</i></th><th>Когда<i>Qachon</i></th></tr>
-<tr><td>1</td><td>Аванс 50%<i>50% avans</i></td><td class="num">1&nbsp;499,50&nbsp;$</td><td>5 рабочих дней после подписания<i>imzolangandan keyin 5 ish kuni</i></td></tr>
-<tr><td>2</td><td>Остаток 50%<i>Qolgan 50%</i></td><td class="num">1&nbsp;499,50&nbsp;$</td><td>5 рабочих дней после Акта, до публикации<i>dalolatnomadan keyin 5 ish kuni, e’lon qilishdan oldin</i></td></tr>
-<tr class="tot"><td></td><td>Итого, со скидкой от 3&nbsp;600&nbsp;$<i>Jami, 3&nbsp;600&nbsp;$ dan chegirma bilan</i></td><td class="num">2&nbsp;999&nbsp;$</td><td></td></tr></table>`,
+<tr><td>1</td><td>Аванс 50%<i>50% avans</i></td><td class="num">1&nbsp;499,50&nbsp;$<i>${SUM(PRICE / 2)}</i></td><td>5 рабочих дней после подписания<i>imzolangandan keyin 5 ish kuni</i></td></tr>
+<tr><td>2</td><td>Остаток 50%<i>Qolgan 50%</i></td><td class="num">1&nbsp;499,50&nbsp;$<i>${SUM(PRICE / 2)}</i></td><td>5 рабочих дней после Акта, до публикации<i>dalolatnomadan keyin 5 ish kuni, e’lon qilishdan oldin</i></td></tr>
+<tr class="tot"><td></td><td>Итого, со скидкой от 3&nbsp;600&nbsp;$<i>Jami, 3&nbsp;600&nbsp;$ dan chegirma bilan</i></td><td class="num">2&nbsp;999&nbsp;$<i>${SUM(PRICE)}</i></td><td></td></tr></table>`,
   `<div class="r h3"><div class="ru" lang="ru"><h3>Ежемесячные услуги по выбору Заказчика (раздел 10)</h3></div><div class="uz" lang="uz"><h3>Buyurtmachi tanlovi bo‘yicha oylik xizmatlar (10-bo‘lim)</h3></div></div>` +
   `<table class="t3"><tr><th>№</th><th>Услуга</th><th>Xizmat</th><th class="num">В месяц<i>Oyiga</i></th></tr>
-<tr><td>1</td><td>Работа ИИ-ассистента продаж: до 1&nbsp;500 диалогов в месяц, три канала</td><td>Sotuv bo‘yicha SI yordamchisi ishi: oyiga 1&nbsp;500 tagacha dialog, uchta kanal</td><td class="num">${AI}&nbsp;$</td></tr>
-<tr><td>2</td><td>Техподдержка Платформы: сервер, резервные копии, обновления, правки до 12 часов в месяц, исправление ошибок по п.&nbsp;9.2</td><td>Platformaga texnik yordam: server, zaxira nusxalar, yangilanishlar, oyiga 12 soatgacha tuzatishlar, 9.2-band bo‘yicha xatolarni tuzatish</td><td class="num">${SUPPORT}&nbsp;$</td></tr></table>`,
+<tr><td>1</td><td>Работа ИИ-ассистента продаж: до 1&nbsp;500 диалогов в месяц, три канала</td><td>Sotuv bo‘yicha SI yordamchisi ishi: oyiga 1&nbsp;500 tagacha dialog, uchta kanal</td><td class="num">${AI}&nbsp;$<i>${SUM(AI)}</i></td></tr>
+<tr><td>2</td><td>Техподдержка Платформы: сервер, резервные копии, обновления, правки до 12 часов в месяц, исправление ошибок по п.&nbsp;9.2</td><td>Platformaga texnik yordam: server, zaxira nusxalar, yangilanishlar, oyiga 12 soatgacha tuzatishlar, 9.2-band bo‘yicha xatolarni tuzatish</td><td class="num">${SUPPORT}&nbsp;$<i>${SUM(SUPPORT)}</i></td></tr></table>`,
   `<div class="r h3"><div class="ru" lang="ru"><h3>Расходы Заказчика поставщикам (п.&nbsp;2.5), ориентир</h3></div><div class="uz" lang="uz"><h3>Buyurtmachining yetkazib beruvchilarga xarajatlari (2.5-band), taxminan</h3></div></div>` +
   `<table class="t3"><tr><th>№</th><th>Что</th><th>Nima</th><th class="num">В месяц<i>Oyiga</i></th></tr>
-<tr><td>1</td><td>Сервер Платформы в Республике Узбекистан</td><td>O‘zbekiston Respublikasidagi Platforma serveri</td><td class="num">от 30&nbsp;$</td></tr>
-<tr><td>2</td><td>Видеосервис с защитой и трансляциями, точная сумма после проверки на этапе 1</td><td>Himoya va translyatsiyalarga ega videoservis, aniq summa 1-bosqichdagi tekshiruvdan keyin</td><td class="num">≈110-270&nbsp;$</td></tr>
+<tr><td>1</td><td>Сервер Платформы в Республике Узбекистан</td><td>O‘zbekiston Respublikasidagi Platforma serveri</td><td class="num">от 30&nbsp;$<i>от ${SUM(30)}</i></td></tr>
+<tr><td>2</td><td>Видеосервис с защитой и трансляциями, точная сумма после проверки на этапе 1</td><td>Himoya va translyatsiyalarga ega videoservis, aniq summa 1-bosqichdagi tekshiruvdan keyin</td><td class="num">≈110-270&nbsp;$<i>≈${nb(110 * RATE)}-${SUM(270)}</i></td></tr>
 <tr><td>3</td><td>SMS с кодом входа, если вход не через Telegram; комиссии Payme, Click, Uzum</td><td>Kirish kodi bilan SMS, agar kirish Telegram orqali bo‘lmasa; Payme, Click, Uzum komissiyalari</td><td class="num">по тарифу<i>tarif bo‘yicha</i></td></tr></table>`,
-  `<div class="r fn"><div class="ru" lang="ru">Суммы в долларах США; счёт в сумах по курсу ЦБ Республики Узбекистан на дату счёта. Цены без НДС. Расходы поставщикам Заказчик платит им напрямую, через Исполнителя они не проходят.</div><div class="uz" lang="uz">Summalar AQSh dollarida; hisobvaraq hisobvaraq sanasidagi O‘zbekiston Respublikasi MB kursi bo‘yicha so‘mda. Narxlar QQSsiz. Yetkazib beruvchilarga xarajatlarni Buyurtmachi ularga to‘g‘ridan-to‘g‘ri to‘laydi, ular Ijrochi orqali o‘tmaydi.</div></div>`,
+  `<div class="r fn"><div class="ru" lang="ru">Суммы в долларах США, в сумах — справочно по курсу ${nb(RATE)} сум за 1&nbsp;$; счёт в сумах по курсу ЦБ Республики Узбекистан на дату счёта. Цены без НДС. Расходы поставщикам Заказчик платит им напрямую, через Исполнителя они не проходят.</div><div class="uz" lang="uz">Summalar AQSh dollarida, so‘mda — 1&nbsp;$ uchun ${nb(RATE)} so‘m kursida ma’lumot uchun; hisobvaraq hisobvaraq sanasidagi O‘zbekiston Respublikasi MB kursi bo‘yicha so‘mda. Narxlar QQSsiz. Yetkazib beruvchilarga xarajatlarni Buyurtmachi ularga to‘g‘ridan-to‘g‘ri to‘laydi, ular Ijrochi orqali o‘tmaydi.</div></div>`,
   SIGN_MINI,
 ];
 
