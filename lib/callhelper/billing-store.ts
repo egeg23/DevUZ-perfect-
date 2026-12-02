@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 
-import { CALLHELPER_CABINET_PATH } from "@/content/callhelper-page";
 import { messageWindow } from "@/lib/admin/tasks";
 import { forgetOrg } from "@/lib/callhelper/api-store";
 import {
+  CALLHELPER_BACK_PATH,
   CALLHELPER_PAY_ON,
+  buyerEmail,
   PAY_CHECK_MS,
   PAY_FRESH_MS,
   extendPaidUntil,
@@ -73,7 +74,7 @@ export async function createInvoice(org: Org, ask: InvoiceAsk, now: Date = new D
   const id = randomUUID();
   const { error } = await db.from("callhelper_payments").insert({ id, org_id: org.id, plan: ask.plan, operators: ask.operators, months: ask.months, amount_rub: amountRub });
   if (error) return { error: "pay_failed" };
-  return askPlatega(id, ask, amountRub, `${siteUrl}/ru/${CALLHELPER_CABINET_PATH}?pay=${id}`);
+  return askPlatega(id, ask, amountRub, `${siteUrl}${CALLHELPER_BACK_PATH}?pay=${id}`, buyerEmail(org.login, org.id));
 }
 
 /**
@@ -94,10 +95,10 @@ export async function createSignupInvoice(form: BuyForm): Promise<InvoiceResult 
   const signup = { company: form.company, inn: form.inn, name: form.name, phone: form.phone, login: form.login, pass_hash: hashPassword(form.password) };
   const { error } = await db.from("callhelper_payments").insert({ id, org_id: null, plan: ask.plan, operators: ask.operators, months: ask.months, amount_rub: amountRub, signup });
   if (error) return { error: "pay_failed" };
-  return askPlatega(id, ask, amountRub, `${siteUrl}/ru/${CALLHELPER_CABINET_PATH}?buy=${id}`);
+  return askPlatega(id, ask, amountRub, `${siteUrl}${CALLHELPER_BACK_PATH}?buy=${id}`, buyerEmail(form.login, id));
 }
 
-async function askPlatega(id: string, ask: InvoiceAsk, amountRub: number, back: string): Promise<InvoiceResult> {
+async function askPlatega(id: string, ask: InvoiceAsk, amountRub: number, back: string, email: string): Promise<InvoiceResult> {
   const db = serviceClient();
   if (!db) return { error: "pay_failed" };
   const data = await plategaCall(TAG, "/transaction/process", {
@@ -110,6 +111,7 @@ async function askPlatega(id: string, ask: InvoiceAsk, amountRub: number, back: 
       return: back,
       failedUrl: back,
       payload: JSON.stringify({ callhelper: id }),
+      metadata: { user_email: email },
     }),
   });
   const url = typeof data?.redirect === "string" && /^https:\/\//.test(data.redirect) ? data.redirect : null;

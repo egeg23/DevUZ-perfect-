@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 
+import { CALLHELPER_PAY_ON, CALLHELPER_SHOP_PATH } from "@/lib/callhelper/billing";
+import { CALLHELPER_TARIFFS } from "@/lib/callhelper/tariffs";
 import { buyStart } from "@/lib/claudery/flow";
 import { PRICE_MARK, rub } from "@/lib/claudery/scenario";
 import { OFFER_PATH } from "@/lib/claudery/store";
@@ -107,6 +109,30 @@ export default async function ClauderyShop() {
             })}
           </div>
         </section>
+
+        {CALLHELPER_PAY_ON ? (
+          <section className={css.section} aria-label="Для колл-центров">
+            <h2 className={css.h2}>Для колл-центров</h2>
+            <article className={`${css.card} ${css.chCard}`}>
+              <div className={css.cardHead}>
+                <span className={css.logo} aria-hidden>
+                  CH
+                </span>
+                <h3 className={css.name}>Подписка DevUz CallHelper</h3>
+              </div>
+              <p className={css.note}>ИИ-суфлёр в звонке: подсказывает оператору, что сказать дальше и как ответить на возражение. Оплата за место оператора в месяц.</p>
+              <div className={css.chRow}>
+                <p className={css.price}>
+                  от {rub(Math.min(...CALLHELPER_TARIFFS.map((x) => x.rub)))}
+                  <small>за место в месяц</small>
+                </p>
+                <a className={css.buy} href={CALLHELPER_SHOP_PATH}>
+                  Выбрать тариф
+                </a>
+              </div>
+            </article>
+          </section>
+        ) : null}
 
         {t.steps.length ? (
           <section className={css.section}>
