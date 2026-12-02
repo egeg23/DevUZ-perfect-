@@ -26,7 +26,8 @@ const askHaiku: AskSite = async (prompt) => {
   try {
     const response = await anthropic("callhelper").messages.create({
       model: CALLHELPER_SITE_MODEL,
-      max_tokens: 2500,
+      // 40 фактов по-русски с JSON — около 3 000 токенов: 2 500 обрывали ответ.
+      max_tokens: 4500,
       system: SITE_SYSTEM,
       messages: [{ role: "user", content: prompt }],
     });
