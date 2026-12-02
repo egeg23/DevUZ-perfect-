@@ -196,9 +196,9 @@ export const callhelperDict = defineDict({
   },
   signupTitle: { ru: "Регистрация колл-центров", uz: "Koll-markazlarni ro‘yxatdan o‘tkazish", pl: "Rejestracja call center" },
   signupLead: {
-    ru: "Пока открыта, любой колл-центр сам берёт пробный период на странице CallHelper: компания, ИНН и номер, подтверждённый в боте. Закрыта: на странице вместо формы лист ожидания.",
-    uz: "Ochiq bo‘lsa, har qanday koll-markaz CallHelper sahifasida sinov davrini o‘zi oladi: kompaniya, INN va botda tasdiqlangan raqam. Yopiq bo‘lsa, sahifada forma o‘rniga kutish ro‘yxati turadi.",
-    pl: "Gdy otwarta, każde call center samo bierze okres próbny na stronie CallHelper: firma, INN i numer potwierdzony w bocie. Gdy zamknięta, na stronie zamiast formularza jest lista oczekujących.",
+    ru: "Пока открыта, любой колл-центр сам берёт пробный период на странице CallHelper: компания, ИНН и номер, подтверждённый в боте. Закрыта: на странице вместо формы лист ожидания и обратный отсчёт. 14 декабря 2026 в 10:00 по Москве регистрация откроется сама.",
+    uz: "Ochiq bo‘lsa, har qanday koll-markaz CallHelper sahifasida sinov davrini o‘zi oladi: kompaniya, INN va botda tasdiqlangan raqam. Yopiq bo‘lsa, sahifada forma o‘rniga kutish ro‘yxati va teskari sanoq turadi. 2026-yil 14-dekabr kuni Moskva vaqti bilan 10:00 da ro‘yxatdan o‘tish o‘zi ochiladi.",
+    pl: "Gdy otwarta, każde call center samo bierze okres próbny na stronie CallHelper: firma, INN i numer potwierdzony w bocie. Gdy zamknięta, na stronie zamiast formularza jest lista oczekujących i odliczanie. 14 grudnia 2026 o 10:00 czasu moskiewskiego rejestracja otworzy się sama.",
   },
   signupOpen: { ru: "Сейчас открыта", uz: "Hozir ochiq", pl: "Teraz otwarta" },
   signupClosed: { ru: "Сейчас закрыта", uz: "Hozir yopiq", pl: "Teraz zamknięta" },

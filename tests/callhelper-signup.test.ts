@@ -103,9 +103,11 @@ test("страница, кабинет и оферта: числа только 
   assert.match(readFileSync("app/[locale]/callhelper/cabinet/page.tsx", "utf8"), /index: false/);
 });
 
-test("регистрация по умолчанию закрыта и открывается только владельцем", () => {
+test("регистрация до запуска закрыта: открывает владелец или минута запуска", () => {
+  // С 02.12.2026 её открывает и дата запуска (tests/callhelper-launch.test.ts).
   const store = readFileSync("lib/callhelper/signup-store.ts", "utf8");
-  assert.match(store, /\?\.open === true/);
+  assert.match(store, /signupOpenAt\(now\.getTime\(\)/);
+  assert.match(readFileSync("lib/callhelper/tariffs.ts", "utf8"), /owner\?\.open === true/);
   const actions = readFileSync("app/admin/callhelper/actions.ts", "utf8");
   const part = actions.slice(actions.indexOf("export async function switchSignup"));
   assert.match(part.slice(0, 200), /requireRole\("admin"\)/);

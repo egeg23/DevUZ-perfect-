@@ -7,6 +7,7 @@ import { serviceClient } from "@/lib/supabase";
 
 import { createOrg } from "./orgs-admin";
 import { SIGNUP_BOT, pendingAlive, readPending, type Pending, type SignupForm, newSignupToken } from "./signup";
+import { signupOpenAt } from "./tariffs";
 import { TRIAL, TRIAL_REPEAT_DAYS, ipPrint, normPhone, trialVerdict, type TrialSeen, type TrialVerdict } from "./trial";
 
 /**
@@ -19,12 +20,17 @@ const OPEN_KEY = "callhelper-signup-open";
 const PENDING = "callhelper-signup:";
 const BY_CHAT = "callhelper-signup-chat:";
 
-/** Открыта ли регистрация. По умолчанию закрыта: открывает владелец в разделе CallHelper. */
-export async function signupOpen(): Promise<boolean> {
+/**
+ * Открыта ли регистрация. До запуска закрыта, с минуты запуска
+ * (CALLHELPER_LAUNCH_AT) открыта сама; выключатель владельца в разделе
+ * CallHelper главнее даты (signupOpenAt).
+ */
+export async function signupOpen(now: Date = new Date()): Promise<boolean> {
   const db = serviceClient();
-  if (!db) return false;
-  const { data } = await db.from("stats_snapshots").select("payload").eq("key", OPEN_KEY).maybeSingle();
-  return (data?.payload as { open?: unknown } | null)?.open === true;
+  if (!db) return signupOpenAt(now.getTime(), null);
+  const { data } = await db.from("stats_snapshots").select("payload, computed_at").eq("key", OPEN_KEY).maybeSingle();
+  const open = (data?.payload as { open?: unknown } | null)?.open;
+  return signupOpenAt(now.getTime(), data ? { open, at: data.computed_at as string | null } : null);
 }
 
 export async function setSignupOpen(open: boolean, now: Date = new Date()): Promise<boolean> {
