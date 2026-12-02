@@ -24,6 +24,17 @@ export function slugOf(n) {
 }
 export const articlePath = (lang, slug) => `${lang === "ru" ? "" : "/" + lang}/news/${slug}`;
 
+/* Картинка статьи: загрузка панели, https или обложка с заголовком на языке
+   статьи из сборки (/protos/chechfarm/news/<адрес>-<язык>.webp, 1600×900,
+   scripts/czechfarm-news-covers.mjs). Своя у языка главнее общей. */
+export const IMG = /^(https:\/\/\S+|\/uploads\/[\w.-]+|\/protos\/chechfarm\/news\/[\w-]+\.webp)$/;
+export function imgOf(n, l) {
+  const own = String(n?.[l]?.img || ""), all = String(n?.img || "");
+  return IMG.test(own) ? own : IMG.test(all) ? all : "";
+}
+/** Размер обложки из сборки известен заранее: браузеру — без сдвига, поисковику — в разметке. */
+export const imgSize = (img) => (/^\/protos\/chechfarm\/news\//.test(img) ? { width: 1600, height: 900 } : null);
+
 /** Есть ли у статьи этот язык (заголовок и текст). */
 export const hasLang = (n, l) => Boolean(n?.[l]?.title && n?.[l]?.body);
 
@@ -97,19 +108,19 @@ export function articlePage(newsHtml, n, l, site = "") {
   const slug = slugOf(n), title = n[l].title, desc = descOf(n, l), url = site + articlePath(l, slug), U = UI[l] || UI.ru;
   const langs = LANGS.filter((x) => hasLang(n, x));
   const newsHref = l === "ru" ? "/news" : `/${l}/news`, home = l === "ru" ? "/" : `/${l}/`;
-  const img = /^(https:\/\/|\/uploads\/)/.test(String(n.img || "")) ? n.img : "";
+  const img = imgOf(n, l), size = imgSize(img), absImg = img.startsWith("/") ? site + img : img;
   const iso = new Date(Number(n.ts)).toISOString();
   const ld = {
     "@context": "https://schema.org",
     "@graph": [
-      { "@type": "Article", headline: title.slice(0, 110), description: desc, inLanguage: l, datePublished: iso, dateModified: new Date(Number(n.at || n.ts)).toISOString(), mainEntityOfPage: url, url, ...(img ? { image: img.startsWith("/") ? site + img : img } : {}), author: { "@type": "Organization", name: "Czechfarm Alliance", url: site + home }, publisher: { "@type": "Organization", name: "Czechfarm Alliance", url: site + home, logo: { "@type": "ImageObject", url: site + "/protos/chechfarm/apple-180.png" } } },
+      { "@type": "Article", headline: title.slice(0, 110), description: desc, inLanguage: l, datePublished: iso, dateModified: new Date(Number(n.at || n.ts)).toISOString(), mainEntityOfPage: url, url, ...(img ? { image: { "@type": "ImageObject", url: absImg, contentUrl: absImg, caption: title, inLanguage: l, ...(size || {}) } } : {}), author: { "@type": "Organization", name: "Czechfarm Alliance", url: site + home }, publisher: { "@type": "Organization", name: "Czechfarm Alliance", url: site + home, logo: { "@type": "ImageObject", url: site + "/protos/chechfarm/apple-180.png" } } },
       { "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", position: 1, name: "CZECHFARM", item: site + home }, { "@type": "ListItem", position: 2, name: U.news, item: site + newsHref }, { "@type": "ListItem", position: 3, name: title, item: url }] },
     ],
   };
   const main = `<section class="ph art-ph"><div class="wrap">
 <p class="crumbs"><a href="${home}">CZECHFARM</a> / <a href="${newsHref}">${esc(U.news)}</a></p>
 <h1 class="rise">${esc(title)}</h1><p class="lead rise" style="--d:150ms">${esc(desc)}</p><p class="art-date"><time datetime="${iso.slice(0, 10)}">${esc(dateText(n.ts, l))}</time></p></div></section>
-<section class="sec art-sec"><div class="wrap"><article class="art-page">${img ? `<img class="art-cover" src="${esc(img)}" alt="${esc(title)}">\n` : ""}${bodyHtml(n[l].body)}</article>
+<section class="sec art-sec"><div class="wrap"><article class="art-page">${img ? `<img class="art-cover" src="${esc(img)}" alt="${esc(title)}"${size ? ` width="${size.width}" height="${size.height}"` : ""} fetchpriority="high">\n` : ""}${bodyHtml(n[l].body)}</article>
 <div class="art-foot"><a class="btn btn-pri" href="${l === "ru" ? "" : "/" + l}/contacts#form">${esc(U.cta)}</a><a class="link" href="${newsHref}">${esc(U.back)}</a></div></div></section>`;
   let html = newsHtml;
   html = html.replace(/<title>[^<]*<\/title>/, `<title>${esc(title)} · CZECHFARM</title>`);
@@ -124,9 +135,9 @@ export function articlePage(newsHtml, n, l, site = "") {
   html = html.replace("</head>", `${alt.join("\n")}${alt.length ? "\n" : ""}</head>`);
   /* Обложка — превью ссылки в Telegram, WhatsApp и соцсетях. */
   if (img) {
-    const abs = esc(img.startsWith("/") ? site + img : img);
-    html = html.replace(/\n?<meta (property|name)="(og:image|twitter:image|twitter:card)[^"]*" content="[^"]*">/g, "");
-    html = html.replace("</head>", `<meta property="og:image" content="${abs}">\n<meta name="twitter:card" content="summary_large_image">\n<meta name="twitter:image" content="${abs}">\n</head>`);
+    const abs = esc(absImg), dims = size ? `\n<meta property="og:image:width" content="${size.width}">\n<meta property="og:image:height" content="${size.height}">` : "";
+    html = html.replace(/\n?<meta (property|name)="(og:image[^"]*|twitter:image|twitter:card)" content="[^"]*">/g, "");
+    html = html.replace("</head>", `<meta property="og:image" content="${abs}">${dims}\n<meta property="og:image:alt" content="${esc(title)}">\n<meta name="twitter:card" content="summary_large_image">\n<meta name="twitter:image" content="${abs}">\n</head>`);
   }
   /* Переключатель языка в шапке — на эту же статью; языка нет — на «Новости» того языка. */
   html = html.replace(/<a href="([^"]*)" hreflang="(ru|uz|en|ar)"/g, (m, h, x) => `<a href="${langs.includes(x) ? articlePath(x, slug) : h}" hreflang="${x}"`);
@@ -136,5 +147,5 @@ export function articlePage(newsHtml, n, l, site = "") {
 
 /** Список ссылок на статьи для страницы «Новости» (видно поисковику и без скриптов). */
 export function newsLinks(list, l) {
-  return list.map((n) => `<a class="nw" href="${articlePath(l, n.slug)}"><span class="im" aria-hidden="true">${n.img ? `<img src="${esc(n.img)}" alt="" loading="lazy">` : ""}</span><span class="tx"><time>${esc(dateText(n.ts, l))}</time><h3>${esc(n.title)}</h3></span></a>`).join("");
+  return list.map((n) => `<a class="nw" href="${articlePath(l, n.slug)}"><span class="im" aria-hidden="true">${IMG.test(String(n.img || "")) ? `<img src="${esc(n.img)}" alt="" loading="lazy">` : ""}</span><span class="tx"><time>${esc(dateText(n.ts, l))}</time><h3>${esc(n.title)}</h3></span></a>`).join("");
 }

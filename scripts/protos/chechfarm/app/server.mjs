@@ -15,7 +15,7 @@ import { blocksOf, applyTexts, applyImages, orderBlocks, hideBlocks } from "./li
 import { addCustom, titleOf, cleanBlocks } from "./lib/custom-blocks.mjs";
 import { translate, trState, fillLangs, productPlan, TR_LANGS, columns } from "./lib/translate.mjs";
 import { llmsText } from "./lib/agent.mjs";
-import { articlePage, articlePath, hasLang, newsLinks, slugOf, LANGS as ART_LANGS } from "./lib/articles.mjs";
+import { articlePage, articlePath, hasLang, imgOf, newsLinks, slugOf, LANGS as ART_LANGS } from "./lib/articles.mjs";
 import { readSheet } from "./lib/sheet.mjs";
 import { cardHtml, goneHtml, vcard, normCard, THEMES, ANIMS, ACCENTS, CARD_LANGS } from "./lib/cards.mjs";
 
@@ -180,7 +180,7 @@ export function createApp({ core, siteDir, adminDir, dataDir = "", setupCode = "
   }
   async function trNews(id, d) {
     const prev = id ? core.news.list().find((x) => x.id === id) : null;
-    const n = { ...d }; for (const l of TR_LANGS) n[l] = { title: String(d?.[l]?.title || "").trim(), body: String(d?.[l]?.body || "").trim(), desc: String(d?.[l]?.desc || "").trim() };
+    const n = { ...d }; for (const l of TR_LANGS) { n[l] = { title: String(d?.[l]?.title || "").trim(), body: String(d?.[l]?.body || "").trim(), desc: String(d?.[l]?.desc || "").trim() }; if (d?.[l] && "img" in d[l]) n[l].img = d[l].img; }
     const r = await fillLangs(n, prev ? { ...prev, auto: prev.auto } : null, "ru", ["title", "body", "desc"].filter((k) => n.ru[k]), trCall);
     return { d: n, tr: r };
   }
@@ -754,9 +754,10 @@ export function createApp({ core, siteDir, adminDir, dataDir = "", setupCode = "
           if (!n.pub) continue;
           const slug = slugOf(n), langs = ART_LANGS.filter((l) => hasLang(n, l)), t = Math.max(Number(n.at) || 0, Number(n.ts) || 0);
           const alt = langs.map((l) => `<xhtml:link rel="alternate" hreflang="${l}" href="${esc(publicUrl + articlePath(l, slug))}"/>`).join("") + (langs.includes("ru") ? `<xhtml:link rel="alternate" hreflang="x-default" href="${esc(publicUrl + articlePath("ru", slug))}"/>` : "");
-          for (const l of langs) urls.push(`<url><loc>${esc(publicUrl + articlePath(l, slug))}</loc>${t ? `<lastmod>${iso(t)}</lastmod>` : ""}${alt}</url>`);
+          /* Картинка статьи на этом языке — Google Картинкам (image:image). */
+          for (const l of langs) { const im = imgOf(n, l), imAbs = im.startsWith("/") ? publicUrl + im : im; urls.push(`<url><loc>${esc(publicUrl + articlePath(l, slug))}</loc>${t ? `<lastmod>${iso(t)}</lastmod>` : ""}${alt}${im ? `<image:image><image:loc>${esc(imAbs)}</image:loc></image:image>` : ""}</url>`); }
         }
-        return send(res, 200, `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${urls.join("")}</urlset>\n`, { "Content-Type": MIME[".xml"], "Cache-Control": "max-age=3600" });
+        return send(res, 200, `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">${urls.join("")}</urlset>\n`, { "Content-Type": MIME[".xml"], "Cache-Control": "max-age=3600" });
       }
       /* Указатель для ИИ-агентов (lib/agent.mjs). */
       if (p === "/llms.txt") {

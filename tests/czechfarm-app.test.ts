@@ -1347,6 +1347,20 @@ test("czechfarm: статья новостей — своя страница н�
     /* Правка из старой панели без адреса — адрес остаётся: на него ведут ссылки. */
     await a.adminPost(`/news/${nid}`, { ru: L("Запуск фарм-бренда 2"), uz: L("Farm brend"), en: L("Pharma brand launch"), ar: L("إطلاق علامة") });
     assert.equal((await a.call("/news/pharma-brand-uz")).status, 200);
+    /* Обложка с заголовком на языке статьи: своя у языка, в og, разметке, списке и карте картинок. */
+    const cov = (l: string) => `/protos/chechfarm/news/pharma-brand-uz-${l}.webp`;
+    assert.equal((await a.adminPost(`/news/${nid}`, { img: "/uploads/cover.webp", ru: { ...L("Запуск фарм-бренда"), img: "/protos/x.png" } })).status, 400, "чужая картинка не принимается");
+    await a.adminPost(`/news/${nid}`, { img: "/uploads/cover.webp", ru: { ...L("Запуск фарм-бренда"), img: cov("ru") }, uz: { ...L("Farm brend"), img: cov("uz") }, en: { ...L("Pharma brand launch"), img: cov("en") }, ar: { ...L("إطلاق علامة"), img: cov("ar") } });
+    const enA = (await a.call("/en/news/pharma-brand-uz")).text;
+    assert.ok(enA.includes(`<meta property="og:image" content="https://czechfarm.test${cov("en")}">`) && enA.includes('<meta property="og:image:width" content="1600">'), "og:image своего языка");
+    assert.ok(enA.includes(`src="${cov("en")}" alt="Pharma brand launch" width="1600" height="900"`), "обложка с alt и размером");
+    assert.ok(enA.includes('"@type":"ImageObject"') && enA.includes('"caption":"Pharma brand launch"'));
+    assert.ok((await a.call("/uz/news")).text.includes(`src="${cov("uz")}"`), "в списке «Новостей» — своя обложка");
+    const map2 = (await a.call("/sitemap.xml")).text;
+    assert.ok(map2.includes('xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"') && map2.includes(`<image:loc>https://czechfarm.test${cov("ar")}</image:loc>`), "карта картинок");
+    /* Правка текста из панели без картинок языков их не теряет. */
+    await a.adminPost(`/news/${nid}`, { img: "/uploads/cover.webp", ru: L("Запуск фарм-бренда"), uz: L("Farm brend"), en: L("Pharma brand launch"), ar: L("إطلاق علامة") });
+    assert.ok((await a.call("/ar/news/pharma-brand-uz")).text.includes(`src="${cov("ar")}"`), "обложка языка осталась");
     /* Языка нет — на русскую версию. */
     const only = (await a.adminPost("/news", { slug: "ru-only", ru: { title: "Только русский", body: "Текст." } })).json.id;
     await a.adminPost(`/news/${only}/pub`, {});
