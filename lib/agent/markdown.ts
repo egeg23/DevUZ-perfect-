@@ -5,6 +5,7 @@ import { CALLHELPER_API_PATH } from "@/content/callhelper-api";
 import { CALLHELPER_EXT_PATH } from "@/content/callhelper-extension";
 import { CALLHELPER_CABINET_PATH, CALLHELPER_OFFER_PATH, CALLHELPER_PAGE_PATH } from "@/content/callhelper-page";
 import { CALLHELPER_PRIVACY_PATH } from "@/content/callhelper-privacy";
+import { CAREERS_PATH, careers } from "@/content/careers";
 import { caseBySlug, caseDate, casesOnSite, type Case } from "@/content/cases";
 import { company, proof } from "@/content/company";
 import { getDictionary } from "@/content/dictionaries";
@@ -372,7 +373,30 @@ function contactDoc(locale: Locale): AgentDoc {
   };
 }
 
-/** Все двойники языка по порядку: главная, услуги, кейсы, контакты. */
+/**
+ * «Работа у нас»: тот же текст, что на странице. Анкету агент за человека не
+ * шлёт (нужно его согласие на обработку данных) — только ссылка на неё.
+ */
+function careersDoc(locale: Locale): AgentDoc {
+  const copy = careers[locale];
+  return {
+    title: copy.seoTitle,
+    body: join([
+      `# ${copy.title}`,
+      note(locale, [CAREERS_PATH]),
+      copy.lead,
+      `## ${copy.areasTitle}`,
+      copy.areas.map((area) => `- ${area.title}: ${area.text}`).join("\n"),
+      copy.note,
+      `## ${copy.stepsTitle}`,
+      copy.steps.map((step, i) => `${i + 1}. ${step}`).join("\n"),
+      `## ${copy.form.title}`,
+      `- ${htmlUrl(locale, [CAREERS_PATH])}\n- ${company.telegramUrl}`,
+    ]),
+  };
+}
+
+/** Все двойники языка по порядку: главная, услуги, кейсы, контакты, работа. */
 export function agentSegments(): string[][] {
   return [
     [],
@@ -381,6 +405,7 @@ export function agentSegments(): string[][] {
     ["cases"],
     ...casesOnSite.map((item) => ["cases", item.slug]),
     ["contact"],
+    [CAREERS_PATH],
   ];
 }
 
@@ -406,6 +431,7 @@ function pageDoc(locale: Locale, segments: readonly string[]): AgentDoc | null {
   const [head, slug] = segments;
   if (head === undefined) return homeDoc(locale);
   if (head === "contact" && slug === undefined) return contactDoc(locale);
+  if (head === CAREERS_PATH && slug === undefined) return careersDoc(locale);
   if (head === "services") {
     if (slug === undefined) return servicesDoc(locale);
     const landing = landingBySlug(slug);

@@ -96,3 +96,41 @@ export const candidateErrorDict = defineDict({
   not_saved: { ru: "Разбор не сохранился.", uz: "Tahlil saqlanmadi.", pl: "Nie udało się zapisać analizy." },
   unknown: { ru: "Не получилось.", uz: "Bo‘lmadi.", pl: "Nie udało się." },
 });
+
+/**
+ * Блок «Отклики на работу» наверху раздела: анкеты со страницы «Работа у нас»
+ * и сообщения боту от тех, кто хочет работать в студии (lib/careers). Слова
+ * самого человека не переводятся.
+ */
+export const jobsDict = defineDict({
+  title: { ru: "Отклики на работу", uz: "Ishga arizalar", pl: "Zgłoszenia do pracy" },
+  intro: {
+    ru: "Анкеты со страницы «Работа у нас» на сайте и сообщения боту от тех, кто хочет у нас работать. Каждый отклик бот присылает владельцу и руководителю; ночные приходят утром.",
+    uz: "Saytdagi «Bizda ishlash» sahifasidan kelgan anketalar va bizda ishlamoqchi bo‘lganlarning botga yozgan xabarlari. Har bir arizani bot egasi va rahbarga yuboradi; tungi arizalar ertalab keladi.",
+    pl: "Formularze ze strony „Praca u nas” i wiadomości do bota od osób, które chcą u nas pracować. Każde zgłoszenie bot wysyła właścicielowi i kierownikowi; nocne przychodzą rano.",
+  },
+  empty: { ru: "Откликов пока нет.", uz: "Hozircha arizalar yo‘q.", pl: "Na razie nie ma zgłoszeń." },
+  site: { ru: "анкета с сайта", uz: "saytdan anketa", pl: "formularz ze strony" },
+  bot: { ru: "написал боту", uz: "botga yozgan", pl: "napisał do bota" },
+  contact: { ru: "Контакт:", uz: "Kontakt:", pl: "Kontakt:" },
+  link: { ru: "Работы или резюме:", uz: "Ishlar yoki rezyume:", pl: "Prace lub CV:" },
+  times: {
+    ru: (n: number) => `писал ${n} раз`,
+    uz: (n: number) => `${n} marta yozgan`,
+    pl: (n: number) => `pisał ${n} razy`,
+  },
+  waiting: { ru: "в бот уйдёт утром", uz: "botga ertalab ketadi", pl: "do bota trafi rano" },
+  remove: { ru: "Убрать отклик", uz: "Arizani olib tashlash", pl: "Usuń zgłoszenie" },
+  removing: { ru: "Убираем…", uz: "Olib tashlanmoqda…", pl: "Usuwanie…" },
+});
+
+/** Направления анкеты, ключи — JOB_ROLES (lib/careers/apply.ts). */
+export const jobRoleDict = defineDict({
+  sales: { ru: "Продажи", uz: "Savdo", pl: "Sprzedaż" },
+  dev: { ru: "Разработка", uz: "Dasturlash", pl: "Programowanie" },
+  design: { ru: "Дизайн", uz: "Dizayn", pl: "Projektowanie" },
+  ai: { ru: "ИИ и автоматизация", uz: "AI va avtomatlashtirish", pl: "AI i automatyzacja" },
+  marketing: { ru: "Маркетинг и контент", uz: "Marketing va kontent", pl: "Marketing i treści" },
+  intern: { ru: "Стажировка", uz: "Amaliyot", pl: "Staż" },
+  other: { ru: "Другое", uz: "Boshqa", pl: "Inne" },
+});

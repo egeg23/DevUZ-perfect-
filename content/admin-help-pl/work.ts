@@ -270,6 +270,14 @@ export const workSections: Record<string, HelpEntry> = {
     what: "Tu analizuje się CV przed rozmową. Wgrywasz PDF, a panel pisze, czy warto zatrudnić osobę i o co ją zapytać. Dział widzą tylko kierownik i właściciel, bo są w nim cudze dane osobowe.",
     items: [
       {
+        id: "jobs",
+        title: "Zgłoszenia do pracy",
+        body: [
+          "Na górze działu jest blok «Zgłoszenia do pracy». Trafiają tu formularze ze strony «Praca u nas» i wiadomości do bota studia od osób, które piszą, że chcą u nas pracować. To nie są leady: nie ma ich na liście leadów, w kolejce ani w liczniku odmów.",
+          "Każde zgłoszenie bot od razu wysyła właścicielowi i kierownikowi wiadomością «💼 Хочет работать у нас». W nocy, od 21:00 do 08:00, bot milczy: takie zgłoszenia przychodzą rano, a na liście mają oznaczenie «do bota trafi rano». Jeśli osoba pisała do bota, odpowiedz na wiadomość bota, a odpowiedź pójdzie do niej od bota studia. Przycisk «Usuń zgłoszenie» usuwa zgłoszenie z listy, jest to zapisywane w dzienniku.",
+        ],
+      },
+      {
         id: "upload",
         title: "Wgraj CV",
         body: [

@@ -35,6 +35,7 @@ export const LOCALE_SECTIONS = [
   "box",
   "calculator",
   "callhelper",
+  "careers",
   "cases",
   "contact",
   "contract",

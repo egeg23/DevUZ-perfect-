@@ -107,6 +107,7 @@ export const ACTION_LABEL: Record<AuditAction, Tr> = {
   "plan.removed": { ru: "снял план", uz: "rejani olib tashladi", pl: "usunął plan" },
   "candidate.reviewed": { ru: "разобрал резюме кандидата", uz: "nomzod rezyumesini tahlil qildi", pl: "przeanalizował CV kandydata" },
   "candidate.dropped": { ru: "убрал разбор кандидата", uz: "nomzod tahlilini olib tashladi", pl: "usunął analizę kandydata" },
+  "candidate.application_dropped": { ru: "убрал отклик на работу", uz: "ishga arizani olib tashladi", pl: "usunął zgłoszenie do pracy" },
   "prospect.queued": { ru: "отправил первое сообщение по сайту", uz: "sayt bo‘yicha birinchi xabarni yubordi", pl: "wysłał pierwszą wiadomość do strony" },
   "prospect.manual_sent": { ru: "связался сам — со своего аккаунта, звонком или в WhatsApp", uz: "o‘zi bog‘landi — o‘z akkaunti, qo‘ng‘iroq yoki WhatsApp orqali", pl: "skontaktował się sam — ze swojego konta, telefonicznie lub przez WhatsApp" },
   "prospect.manual_reply": { ru: "перенёс ответ клиента из своей переписки", uz: "mijoz javobini o‘z yozishmasidan ko‘chirdi", pl: "przeniósł odpowiedź klienta ze swojej korespondencji" },

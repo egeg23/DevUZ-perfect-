@@ -1,13 +1,14 @@
 
-import { dropCandidateAction, reviewResumeAction } from "./actions";
+import { dropCandidateAction, dropJobAction, reviewResumeAction } from "./actions";
 import { AdminShell } from "@/components/admin/shell";
 import { SubmitButton } from "@/components/admin/submit-button";
 import { when } from "@/components/admin/lead-table";
-import { candidateErrorDict, candidatesDict, verdictDict } from "@/content/admin-panel/candidates";
+import { candidateErrorDict, candidatesDict, jobRoleDict, jobsDict, verdictDict } from "@/content/admin-panel/candidates";
 import { requireSection } from "@/lib/admin/guard";
 import { pick } from "@/lib/admin/i18n";
 import { MAX_PDF_BYTES } from "@/lib/hiring/pdf";
 import type { Verdict } from "@/lib/hiring/resume";
+import { listJobs } from "@/lib/careers/store";
 import { listCandidates } from "@/lib/hiring/store";
 
 export const dynamic = "force-dynamic";
@@ -44,10 +45,12 @@ export default async function CandidatesPage({
   // Меню такую вкладку менеджеру не покажет, но адрес можно набрать руками.
 
   const { e, d, open } = await searchParams;
-  const rows = await listCandidates();
+  const [rows, jobs] = await Promise.all([listCandidates(), listJobs()]);
   const locale = staff.panel_locale;
   const t = pick(candidatesDict, locale);
   const verdict = pick(verdictDict, locale);
+  const j = pick(jobsDict, locale);
+  const jobRole = pick(jobRoleDict, locale);
   const errors = pick(candidateErrorDict, locale);
   // Причина — кодом из действия; у «запретных оснований» пояснение
   // вставляется в саму фразу, у остальных — строкой под ней.
@@ -67,7 +70,60 @@ export default async function CandidatesPage({
         {t.intro}
       </p>
 
-      <div className="mt-6 rounded-xl border border-line bg-surface px-5 py-5">
+      {/* Отклики «Работа у нас»: анкеты с сайта и сообщения боту (lib/careers). */}
+      <section id="jobs" className="mt-6 scroll-mt-24">
+        <h2 className="text-base font-semibold">
+          {j.title}
+          {jobs.length ? <span className="ml-2 text-sm font-normal text-faint">{jobs.length}</span> : null}
+        </h2>
+        <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-faint">{j.intro}</p>
+        {jobs.length === 0 ? (
+          <p className="mt-3 text-sm text-faint">{j.empty}</p>
+        ) : (
+          <ul className="mt-3 space-y-3">
+            {jobs.map((job) => (
+              <li key={job.key} className="rounded-xl border border-line bg-surface px-5 py-4">
+                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                  <span className="text-base font-semibold">{job.name || "—"}</span>
+                  {job.role ? (
+                    <span className="rounded-lg border border-green/40 bg-green/10 px-2.5 py-0.5 text-xs font-semibold text-green">
+                      {jobRole[job.role]}
+                    </span>
+                  ) : null}
+                  <span className="text-xs text-faint">
+                    {job.source === "bot" ? j.bot : j.site} · {when(job.at, locale)}
+                    {job.times > 1 ? ` · ${j.times(job.times)}` : ""}
+                    {job.told_at ? "" : ` · ${j.waiting}`}
+                  </span>
+                </div>
+                <p className="mt-2 text-sm">
+                  <span className="text-faint">{j.contact} </span>
+                  <span className="font-medium">{job.contact}</span>
+                </p>
+                {job.about ? (
+                  <p className="mt-2 max-w-3xl whitespace-pre-line text-sm leading-relaxed text-muted">{job.about}</p>
+                ) : null}
+                {job.link ? (
+                  <p className="mt-2 break-all text-sm">
+                    <span className="text-faint">{j.link} </span>
+                    <a href={job.link} target="_blank" rel="noreferrer nofollow" className="text-green underline underline-offset-2">
+                      {job.link}
+                    </a>
+                  </p>
+                ) : null}
+                <form action={dropJobAction} className="mt-3">
+                  <input type="hidden" name="job" value={job.key} />
+                  <SubmitButton pendingLabel={j.removing} base="rounded-lg px-3 py-1.5 text-xs" tone="quiet">
+                    {j.remove}
+                  </SubmitButton>
+                </form>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <div className="mt-8 rounded-xl border border-line bg-surface px-5 py-5">
         <form action={reviewResumeAction} className="space-y-4">
           <label className="block text-xs uppercase tracking-wider text-faint">
             {t.roleLabel}
