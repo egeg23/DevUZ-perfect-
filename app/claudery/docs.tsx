@@ -18,8 +18,10 @@ export const DOCS_DATE = "26.11.2026";
  * «На время согласования с банком просьба добавить кодовое слово "money" в
  * проект (в футер сайта, к примеру), после одобрения можно будет убрать»).
  * Банк одобрил — поставить "" (строка в подвале пропадёт).
+ * 02.12.2026: магазин одобрен, платёж прошёл; владелец на «если банк одобрил,
+ * уберу» — «Делай». Слово снято.
  */
-export const BANK_WORD = "money";
+export const BANK_WORD: string = "";
 export const TERMS_PATH = "/claudery/terms";
 export const PRIVACY_PATH = "/claudery/privacy";
 export const SHOP_PATH = "/claudery";

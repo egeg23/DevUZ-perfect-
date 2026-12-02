@@ -1,4 +1,5 @@
 import type { ApiStore, StoredCall, StoredScript } from "@/lib/callhelper/api";
+import { alertSttRefusal } from "@/lib/callhelper/stt-alert";
 import { repliesFor, replyById, saveReplies } from "@/lib/callhelper/learn-store";
 import { accountOf, checkPassword, orgBySession, paymentsOf, rotateKey, setCredentials, statCalls } from "@/lib/callhelper/account-store";
 import { CALLHELPER_PAY_ON } from "@/lib/callhelper/billing";
@@ -117,6 +118,8 @@ let sttToldAt = 0;
  */
 function noteSttTrouble(detail: string): void {
   console.error("callhelper: поток распознавания отказал —", detail);
+  // Отказ по счёту или ключу — строка владельцу (stt-alert.ts), своя частота.
+  void alertSttRefusal(detail);
   if (Date.now() - sttToldAt < MINUTE) return;
   sttToldAt = Date.now();
   const db = serviceClient();
@@ -353,6 +356,7 @@ export const apiStore: ApiStore = {
       });
       if (!res.ok) {
         console.error("callhelper: распознавание ответило", res.status);
+        void alertSttRefusal(`http ${res.status}`);
         return { error: "stt_down" };
       }
       noteStt(pcmSeconds(pcm.byteLength));
