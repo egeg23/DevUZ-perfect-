@@ -1,5 +1,6 @@
 import { company, proof } from "@/content/company";
 import type { Case } from "@/content/cases";
+import { OFFER_RETURNS_ANCHOR, PRODUCT_TERMS } from "@/content/product-terms";
 import type { Product } from "@/content/products";
 import { LANDING_AREA } from "@/content/service-landings";
 import { services, type Service } from "@/content/services";
@@ -30,6 +31,68 @@ const WORLD = { "@type": "Place", name: "Worldwide" } as const;
 
 /** Страны, где у страниц услуг свой язык и регион, без повторов. */
 const SERVED_COUNTRIES = [...new Set(Object.values(LANDING_AREA).flatMap((area) => area.countries))];
+
+/**
+ * Те же страны кодами ISO: условия возврата и доставки Google принимает
+ * только с двухбуквенным кодом страны. Новая страна в `LANDING_AREA` без
+ * кода здесь — тест красный.
+ */
+export const COUNTRY_CODE: Record<string, string> = {
+  Russia: "RU",
+  Kazakhstan: "KZ",
+  Belarus: "BY",
+  Uzbekistan: "UZ",
+  Kyrgyzstan: "KG",
+  Armenia: "AM",
+  Azerbaijan: "AZ",
+  Tajikistan: "TJ",
+  "United States": "US",
+  "United Kingdom": "GB",
+  Canada: "CA",
+  Poland: "PL",
+  Ukraine: "UA",
+};
+
+/** Куда продаём готовые продукты: страны страниц сайта, кодами. */
+export const SOLD_IN: readonly string[] = SERVED_COUNTRIES.map((name) => COUNTRY_CODE[name]).filter(Boolean);
+
+/**
+ * Условия возврата готового продукта — одни на магазин, словами оферты
+ * (раздел 6) и блока «Доставка и возврат» на странице товара.
+ *
+ * «Возврат не предусмотрен» — не жадность: после передачи ссылки на исходный
+ * код вернуть его так, чтобы он перестал быть у покупателя, невозможно.
+ * Оферта ссылается на статью 21 закона «О защите прав потребителей» и ровно
+ * поэтому даёт посмотреть продукт до покупки. Если мы сами не можем передать
+ * оплаченное, деньги возвращаются полностью, но это не возврат товара, а
+ * несостоявшаяся продажа.
+ */
+export function merchantReturnPolicy(locale: Locale): Json {
+  return {
+    "@type": "MerchantReturnPolicy",
+    applicableCountry: SOLD_IN,
+    returnPolicyCategory: "https://schema.org/MerchantReturnNotPermitted",
+    merchantReturnLink: absoluteUrl(`${locale}/offer#${OFFER_RETURNS_ANCHOR}`),
+  };
+}
+
+/**
+ * Доставка готового продукта: он цифровой, приходит ссылкой на архив в
+ * течение `PRODUCT_TERMS.deliveryDays` рабочих дней после оплаты (оферта,
+ * раздел 4), бесплатно. «В пути» товар не бывает, поэтому transitTime — ноль.
+ */
+export function productShipping(): Json {
+  return {
+    "@type": "OfferShippingDetails",
+    shippingRate: { "@type": "MonetaryAmount", value: 0, currency: "USD" },
+    shippingDestination: SOLD_IN.map((code) => ({ "@type": "DefinedRegion", addressCountry: code })),
+    deliveryTime: {
+      "@type": "ShippingDeliveryTime",
+      handlingTime: { "@type": "QuantitativeValue", minValue: 0, maxValue: PRODUCT_TERMS.deliveryDays, unitCode: "DAY" },
+      transitTime: { "@type": "QuantitativeValue", minValue: 0, maxValue: 0, unitCode: "DAY" },
+    },
+  };
+}
 
 /** Страна номера — по коду: «+48» раньше попадал в «US». */
 function phoneCountry(e164: string): string {
@@ -88,27 +151,9 @@ export function organizationSchema(locale: Locale): Json {
       })),
     ],
     priceRange: "$$",
-    /**
-     * Условия возврата — здесь, а не в каждом оффере.
-     *
-     * Так советует сам Google: общую политику магазина он ждёт у
-     * организации, а у товара — только если у конкретного товара условия
-     * свои. У нас они общие и записаны в оферте, разделе 6.
-     *
-     * Категория именно «возврат не предусмотрен», и это не жадность: после
-     * передачи ссылки на исходный код вернуть его так, чтобы он перестал
-     * быть у покупателя, невозможно. Оферта ссылается на статью 21 закона
-     * «О защите прав потребителей» и ровно поэтому даёт посмотреть продукт
-     * до покупки. Если мы сами не можем передать оплаченное — деньги
-     * возвращаются полностью, но это не возврат товара, а несостоявшаяся
-     * продажа.
-     */
-    hasMerchantReturnPolicy: {
-      "@type": "MerchantReturnPolicy",
-      applicableCountry: ["UZ", "KZ", "RU"],
-      returnPolicyCategory: "https://schema.org/MerchantReturnNotPermitted",
-      merchantReturnLink: absoluteUrl(`${locale}/offer`),
-    },
+    // Общая политика магазина — у организации (так советует Google) и та
+    // же — в каждом оффере товара (`merchantReturnPolicy`).
+    hasMerchantReturnPolicy: merchantReturnPolicy(locale),
   };
 }
 
@@ -223,6 +268,13 @@ export function productSchema(product: Product, locale: Locale): Json {
         priceCurrency: "USD",
         price: product.priceUsd,
         availability: "https://schema.org/InStock",
+        itemCondition: "https://schema.org/NewCondition",
+        // Search Console, 03.12.2026: «Отсутствует поле hasMerchantReturnPolicy
+        // (в offers)» и «shippingDetails (в offers)». Политика у организации
+        // остаётся, но отчёт о товарах ждёт её и в самом оффере. У вилки цен
+        // (AggregateOffer) этих полей Google не читает.
+        hasMerchantReturnPolicy: merchantReturnPolicy(locale),
+        shippingDetails: productShipping(),
       };
 
   // Изображение Google считает обязательным для карточки товара, и это не

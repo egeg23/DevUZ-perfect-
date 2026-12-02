@@ -9,6 +9,7 @@ import { OrderForm } from "@/components/products/order-form";
 import { Container } from "@/components/ui/container";
 import { Reveal } from "@/components/ui/reveal";
 import { getDictionary } from "@/content/dictionaries";
+import { OFFER_RETURNS_ANCHOR, productTerms } from "@/content/product-terms";
 import { productBySlug, products } from "@/content/products";
 import { isLocale, locales, localeHref, t, tList, type Locale } from "@/lib/i18n";
 import { breadcrumbSchema, jsonLdGraph, productCovers, productSchema } from "@/lib/schema";
@@ -58,6 +59,7 @@ export default async function ProductPage({
   const locale = raw as Locale;
   const dict = getDictionary(locale);
   const p = dict.products;
+  const terms = productTerms[locale];
 
   return (
     <>
@@ -204,6 +206,37 @@ export default async function ProductPage({
         <Section title={p.buyerProvides}>
           <Bullets items={tList(product.buyerProvides, locale)} />
         </Section>
+
+        {/* Доставка и возврат: то же, что в оферте и в разметке товара
+            (content/product-terms.ts, lib/schema.ts). */}
+        <section id="terms" className="mt-16 scroll-mt-28">
+          <h2 className="text-2xl font-bold">{terms.title}</h2>
+          <div className="mt-6 grid max-w-4xl gap-4 md:grid-cols-2">
+            <div className="rounded-2xl border border-line bg-surface px-5 py-5">
+              <h3 className="font-semibold">{terms.deliveryTitle}</h3>
+              <p className="mt-3 leading-relaxed text-muted">{terms.delivery}</p>
+            </div>
+            <div className="rounded-2xl border border-line bg-surface px-5 py-5">
+              <h3 className="font-semibold">{terms.returnsTitle}</h3>
+              <ul className="mt-3 flex flex-col gap-3">
+                {terms.returns.map((item) => (
+                  <li key={item} className="flex gap-3 leading-relaxed text-muted">
+                    <span aria-hidden className="mt-2.5 size-1.5 shrink-0 rounded-full bg-green" />
+                    {item}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+          <p className="mt-4 text-sm">
+            <Link
+              href={`${localeHref(locale, "offer")}#${OFFER_RETURNS_ANCHOR}`}
+              className="text-muted underline underline-offset-2 hover:text-text"
+            >
+              {terms.link}
+            </Link>
+          </p>
+        </section>
 
         <div className="mt-14">
           <ProductInquiry

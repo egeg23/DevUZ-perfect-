@@ -3,8 +3,12 @@ import { readFileSync, statSync } from "node:fs";
 import { test } from "node:test";
 
 import robots from "@/app/robots";
+import { offer } from "@/content/offer";
+import { OFFER_RETURNS_ANCHOR, PRODUCT_TERMS, productTerms } from "@/content/product-terms";
 import { products } from "@/content/products";
-import { organizationSchema, productCovers, productSchema } from "@/lib/schema";
+import { LANDING_AREA } from "@/content/service-landings";
+import { locales } from "@/lib/i18n";
+import { COUNTRY_CODE, organizationSchema, productCovers, productSchema } from "@/lib/schema";
 
 const ROOT = new URL("../", import.meta.url);
 const read = (file: string) => readFileSync(new URL(file, ROOT), "utf8");
@@ -71,9 +75,9 @@ test("бренд товара — объект с именем, а не ссыл
   assert.ok(!("@id" in brand), "бренд снова ссылкой — проверка Google её не примет");
 });
 
-test("условия возврата стоят у организации и совпадают с офертой", () => {
-  // Google просит общую политику магазина у организации, а у товара — только
-  // если у конкретного товара условия свои. У нас они общие.
+test("условия возврата стоят у организации и в каждом оффере и совпадают с офертой", () => {
+  // Search Console, 03.12.2026: «Отсутствует поле hasMerchantReturnPolicy (в
+  // offers)». Политика одна: у организации и та же в оффере товара.
   const org = organizationSchema("ru") as Record<string, unknown>;
   const policy = org.hasMerchantReturnPolicy as Record<string, unknown>;
 
@@ -82,14 +86,79 @@ test("условия возврата стоят у организации и с
   // вернуть переданный исходный код так, чтобы он перестал быть у
   // покупателя, невозможно.
   assert.equal(policy.returnPolicyCategory, "https://schema.org/MerchantReturnNotPermitted");
-  assert.deepEqual(policy.applicableCountry, ["UZ", "KZ", "RU"]);
-  assert.equal(policy.merchantReturnLink, "https://devuz.studio/ru/offer");
+  assert.equal(policy.merchantReturnLink, "https://devuz.studio/ru/offer#s6");
+  const countries = policy.applicableCountry as string[];
+  assert.ok(countries.length >= 10 && countries.length <= 50, "Google принимает до 50 стран");
+  for (const code of countries) assert.match(code, /^[A-Z]{2}$/);
+  for (const must of ["UZ", "RU", "KZ", "US", "GB", "PL", "UA"]) assert.ok(countries.includes(must), `нет страны ${must}`);
+  // У каждой страны страниц услуг есть код: иначе она молча выпадет.
+  for (const area of Object.values(LANDING_AREA)) {
+    for (const name of area.countries) assert.ok(COUNTRY_CODE[name], `нет кода страны «${name}»`);
+  }
 
-  // Ссылка обязана вести на живой раздел, а не в никуда.
-  assert.ok(
-    read("app/[locale]/offer/page.tsx").length > 0,
-    "оферты нет, а разметка на неё ссылается",
-  );
+  // Ссылка ведёт на раздел о возврате на языке страницы, и якорь там есть.
+  assert.match(read("components/legal/document.tsx"), /id=\{sectionAnchor\(section\.heading\)\}/);
+  for (const locale of locales) {
+    const returns = offer[locale].sections.find((section) => /^\s*6\./.test(section.heading));
+    assert.ok(returns, `${locale}: в оферте нет раздела 6`);
+    const own = (productSchema(products[0], locale) as { offers: Record<string, unknown> }).offers
+      .hasMerchantReturnPolicy as Record<string, unknown>;
+    assert.equal(own.merchantReturnLink, `https://devuz.studio/${locale}/offer#s6`);
+    assert.equal(own.returnPolicyCategory, "https://schema.org/MerchantReturnNotPermitted");
+  }
+});
+
+test("доставка в оффере: цифровой товар, бесплатно, срок из оферты", () => {
+  // «Отсутствует поле shippingDetails (в offers)» — там же, 03.12.2026.
+  for (const product of products) {
+    const offers = (productSchema(product, "ru") as { offers: Record<string, unknown> }).offers;
+    if (offers["@type"] === "AggregateOffer") continue; // вилка цен: этих полей Google у неё не читает
+    const ship = offers.shippingDetails as Record<string, unknown>;
+    assert.equal(ship["@type"], "OfferShippingDetails", `${product.slug}: нет доставки`);
+    assert.deepEqual(ship.shippingRate, { "@type": "MonetaryAmount", value: 0, currency: "USD" });
+    const where = ship.shippingDestination as { addressCountry: string }[];
+    assert.ok(where.length >= 10);
+    for (const region of where) assert.match(region.addressCountry, /^[A-Z]{2}$/);
+    const time = ship.deliveryTime as { handlingTime: { maxValue: number; unitCode: string }; transitTime: { maxValue: number } };
+    assert.equal(time.handlingTime.maxValue, PRODUCT_TERMS.deliveryDays);
+    assert.equal(time.handlingTime.unitCode, "DAY");
+    assert.equal(time.transitTime.maxValue, 0);
+    assert.ok(offers.hasMerchantReturnPolicy, `${product.slug}: нет условий возврата в оффере`);
+  }
+});
+
+test("«Доставка и возврат» на странице товара: шесть языков, числа те же, что в оферте", () => {
+  // Разметка говорит Google то, что видит покупатель: блок стоит на странице.
+  const page = read("app/[locale]/products/[slug]/page.tsx");
+  assert.match(page, /productTerms\[locale\]/);
+  assert.match(page, /terms\.returns\.map/);
+  assert.match(page, /OFFER_RETURNS_ANCHOR/);
+  assert.equal(OFFER_RETURNS_ANCHOR, "s6");
+
+  const { deliveryDays, refundDays, fixDays } = PRODUCT_TERMS;
+  const digits = (text: string): string[] => text.match(/\d+/g) ?? [];
+  for (const locale of locales) {
+    const terms = productTerms[locale];
+    for (const value of [terms.title, terms.deliveryTitle, terms.delivery, terms.returnsTitle, terms.link, ...terms.returns]) {
+      assert.ok(value.trim(), `${locale}: пустая строка условий`);
+      assert.ok(!/[—–]/.test(value), `${locale}: длинное тире в условиях`);
+    }
+    assert.equal(terms.returns.length, 3);
+    assert.ok(digits(terms.delivery).includes(String(deliveryDays)), `${locale}: срок передачи`);
+    assert.ok(digits(terms.returns[1]).includes(String(refundDays)), `${locale}: срок возврата денег`);
+    assert.ok(digits(terms.returns[2]).includes(String(fixDays)), `${locale}: срок исправления ошибок`);
+
+    // Те же три числа стоят в оферте этого языка: разделы 4, 6 и 7.
+    const section = (n: number) =>
+      offer[locale].sections.find((s) => new RegExp(`^\\s*${n}\\.`).test(s.heading))?.body.join(" ") ?? "";
+    assert.ok(digits(section(4)).includes(String(deliveryDays)), `${locale}: в оферте другой срок передачи`);
+    assert.ok(digits(section(6)).includes(String(refundDays)), `${locale}: в оферте другой срок возврата денег`);
+    assert.ok(digits(section(7)).includes(String(fixDays)), `${locale}: в оферте другой срок исправления`);
+  }
+  // Латиницей пишутся узбекский, польский и английский.
+  for (const locale of ["uz", "pl", "en"] as const) {
+    assert.ok(!/[а-яё]/i.test(JSON.stringify(productTerms[locale])), `${locale}: кириллица`);
+  }
 });
 
 test("у оффера товара остаётся цена, валюта и наличие", () => {
