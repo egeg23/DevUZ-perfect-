@@ -55,6 +55,9 @@ test("факты с сайта: число не с сайта выкидывае
   assert.ok(checkFacts(many, site).length <= LIMITS.about, "не больше 40 фактов");
   assert.deepEqual(checkFacts(jsonOf("мусор"), SITE_TEXT), []);
   assert.deepEqual(jsonOf('Вот: {"facts": []}'), { facts: [] });
+  // Ответ оборван на пределе токенов: целые факты остаются, обрывок — нет.
+  const cut = '{"facts": [{"topic": "Цены", "text": "Чистка от 4 500 ₽"}, {"topic": "Адрес", "text": "Томск, ул. Лени';
+  assert.deepEqual(jsonOf(cut), { facts: [{ topic: "Цены", text: "Чистка от 4 500 ₽" }] });
 });
 
 test("страницы сайта: только свой сайт, важные первыми, не файлы", () => {

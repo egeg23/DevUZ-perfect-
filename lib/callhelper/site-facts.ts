@@ -193,14 +193,34 @@ export function checkFacts(raw: unknown, source: string): string[] {
     .map((k) => k.text);
 }
 
-/** Первый JSON-объект в ответе модели. */
+/** Целые факты из ответа, оборванного на пределе токенов. */
+function salvageFacts(text: string): { facts: unknown[] } | null {
+  const facts: unknown[] = [];
+  for (const m of text.matchAll(/\{[^{}]*"text"\s*:\s*"(?:[^"\\]|\\.)*"[^{}]*\}/g)) {
+    try {
+      facts.push(JSON.parse(m[0]));
+    } catch {
+      // Кусок не разобрался — пропускаем.
+    }
+  }
+  return facts.length ? { facts } : null;
+}
+
+/**
+ * Первый JSON-объект в ответе модели. Ответ оборвался (длинный сайт, предел
+ * токенов) — берём факты, которые успели целиком: 02.12.2026 сайт «Сияния
+ * Севера» дал 40 фактов, ответ обрезался, и не осталось ни одного.
+ */
 export function jsonOf(text: string): unknown {
   const start = text.indexOf("{");
   const end = text.lastIndexOf("}");
-  if (start < 0 || end <= start) return null;
-  try {
-    return JSON.parse(text.slice(start, end + 1));
-  } catch {
-    return null;
+  if (start < 0) return null;
+  if (end > start) {
+    try {
+      return JSON.parse(text.slice(start, end + 1));
+    } catch {
+      // Ниже — по кускам.
+    }
   }
+  return salvageFacts(text.slice(start));
 }
