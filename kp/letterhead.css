@@ -113,3 +113,17 @@ td.num, th.num { text-align: right; white-space: nowrap; }
 }
 .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 5mm; }
 .page-no { position: absolute; right: 20mm; bottom: 4.5mm; font-size: 7.6pt; color: rgba(0, 0, 0, 0.45); }
+
+/* Место подписи владельца. Сама подпись ставится только при сборке PDF с
+   --sign (scripts/kp-pdf.mjs): в HTML и в открытом репозитории её нет. */
+.sig { position: relative; display: inline-block; width: 0; height: 0; vertical-align: baseline; }
+.sig img { position: absolute; left: 0; bottom: -4mm; width: 36mm; max-width: none; transform: translateX(-50%); pointer-events: none; }
+.paraf .sig img { width: 17mm; bottom: -1.5mm; }
+.signoff { display: flex; justify-content: space-between; align-items: flex-end; margin: 5mm 0 3mm; font-size: 9.6pt; }
+.signoff .line { display: inline-block; width: 42mm; border-bottom: 0.6pt solid #000; text-align: center; position: relative; }
+.signoff .line .sig { position: absolute; left: 50%; bottom: 0; }
+.signoff .line .sig img { width: 44mm; bottom: -2.5mm; }
+.signoff .cap { display: block; margin-top: 3.5mm; }
+.sign .blank, .paraf .blank { position: relative; }
+.sign .blank .sig, .paraf .blank .sig { position: absolute; left: 50%; bottom: 0; }
+.sign .blank .sig img { width: 38mm; bottom: -1.8mm; }

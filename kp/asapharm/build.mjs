@@ -194,6 +194,8 @@ ${PROT_HTML}
 </section>
 `;
 
+const SIGNOFF = `<div class="signoff"><div>С уважением,<br><b>Егор Максимов</b>, DevUz Studio<br><span class="muted small">ИП MAKSIMOV EGOR ANDREEVICH</span></div><div style="text-align:center"><span class="line"><span class="sig" data-sign="owner"></span>&nbsp;</span><span class="muted small cap">подпись</span></div></div>`;
+
 const CONTACTS = `<div class="note">Telegram: <b>t.me/Devuz_studio_bot</b> · <b>+998 90 912-05-78</b> (Александр) · <b>+7 923 233-00-37</b> (Егор)</div>`;
 
 const PARTS_CSS = `<style>
@@ -235,6 +237,7 @@ const ONE_SHEET = `<section class="sheet">
     <li>30 дней после запуска ошибки исправляем бесплатно, дальше — в рамках техподдержки. Платформа и код ваши с первого дня запуска.</li>
     <li>Рекламные кабинеты, страницы в соцсетях и данные курсантов оформлены на вас.</li>
   </ul>
+  ${SIGNOFF}
   ${CONTACTS}
 </section>
 `;
@@ -265,6 +268,7 @@ const SUB_SHEET = `<section class="sheet">
     <li>Маркетинг: каналы можно менять раз в месяц, убрать или добавить, сумма пересчитывается.</li>
     <li>Пока идёт подписка, ошибки платформы исправляем бесплатно. Рекламные кабинеты, страницы в соцсетях и данные курсантов оформлены на вас.</li>
   </ul>
+  ${SIGNOFF}
   ${CONTACTS}
 </section>
 `;
@@ -321,6 +325,7 @@ ${PROT_HTML.replace(' style="margin-top:6mm"', "")}
     <li>30 дней после запуска ошибки исправляем бесплатно. Сервис и код ваши после полной оплаты.</li>
     <li>Данные курсантов и видео хранятся на ваших аккаунтах.</li>
   </ul>
+  ${SIGNOFF}
   ${CONTACTS}
 </section>
 `;
