@@ -216,6 +216,12 @@ test("оферта: обучение на репликах операторов 
   // на промо странице» — страница продукта и её двойник для агентов.
   assert.match(read("app/[locale]/callhelper/page.tsx"), /CALLHELPER_WOW\.rub/);
   assert.match(read("lib/agent/markdown.ts"), /CALLHELPER_WOW\.afterMinutes/);
+  // 02.12.2026: «Сделай третий, но он открывается из под замка после 5000
+  // минут у компании» — карточка в магазине без покупки, в форме его нет.
+  const shop = read("app/claudery/callhelper/page.tsx");
+  assert.match(shop, /CALLHELPER_WOW\.afterMinutes/);
+  assert.match(shop, /aria-disabled="true"/);
+  assert.match(shop, /tariffs=\{CALLHELPER_TARIFFS\.map/);
   const elsewhere = [
     "content/callhelper.ts",
     "content/callhelper-api.ts",

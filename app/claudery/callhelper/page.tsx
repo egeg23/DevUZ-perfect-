@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { CALLHELPER_CABINET_PATH, CALLHELPER_OFFER_PATH, CALLHELPER_PAGE_PATH } from "@/content/callhelper-page";
 import { CALLHELPER_PRIVACY_PATH } from "@/content/callhelper-privacy";
 import { CALLHELPER_PAY_ON, PAY_MONTHS } from "@/lib/callhelper/billing";
-import { CALLHELPER_OVER_RUB, CALLHELPER_TARIFFS, CALLHELPER_TRIAL } from "@/lib/callhelper/tariffs";
+import { CALLHELPER_OVER_RUB, CALLHELPER_TARIFFS, CALLHELPER_TRIAL, CALLHELPER_WOW } from "@/lib/callhelper/tariffs";
 
 import { Footer, SHOP_PATH, sellerData } from "../docs";
 import css from "../shop.module.css";
@@ -20,6 +20,12 @@ const PERKS = [
   "Расширение для Chrome: работает с веб-телефоном и программой для звонков",
   "Готовые сценарии разговора для 30 ниш и свой сценарий компании",
   "Кабинет руководителя: звонки, минуты, ошибки и оценка каждого оператора",
+];
+
+/** Сверх обычных тарифов у «WOW» — по оферте, раздел 6. */
+const WOW_PERKS = [
+  "Подсказки с опытом ниши (готовится): приёмы, которые сработали у операторов других компаний той же ниши",
+  "Сохранение реплик операторов можно отключить через поддержку",
 ];
 
 /**
@@ -87,6 +93,33 @@ export default async function CallHelperShop() {
                 </a>
               </article>
             ))}
+            {/* Третий тариф (владелец, 02.12.2026: «Сделай третий, но он
+                открывается из под замка после 5000 минут у компании»):
+                кнопки покупки нет, в форме его тоже нет. */}
+            <article className={`${css.card} ${css.chCard} ${css.locked}`} aria-label={`Тариф «${CALLHELPER_WOW.name}», закрыт`}>
+              <div className={css.cardHead}>
+                <span className={css.logo} aria-hidden>
+                  🔒
+                </span>
+                <h2 className={css.name}>Тариф «{CALLHELPER_WOW.name}»</h2>
+              </div>
+              <p className={css.note}>{CALLHELPER_WOW.minutes.toLocaleString("ru-RU")} минут разговора на место в месяц</p>
+              <ul className={css.perks}>
+                {[...PERKS, ...WOW_PERKS].map((k) => (
+                  <li key={k}>{k}</li>
+                ))}
+              </ul>
+              <p className={css.price}>
+                {rub(CALLHELPER_WOW.rub)}
+                <small>за место в месяц</small>
+              </p>
+              <span className={css.buy} aria-disabled="true">
+                🔒 Откроется после {CALLHELPER_WOW.afterMinutes.toLocaleString("ru-RU")} минут у компании
+              </span>
+              <p className={css.lockNote}>
+                Минуты считаются по всем операторам компании. Набрали — напишите в поддержку, подключим тариф.
+              </p>
+            </article>
           </div>
           <p className={css.docs}>Минута сверх пакета: {CALLHELPER_OVER_RUB} ₽, без отключения сервиса.</p>
         </section>

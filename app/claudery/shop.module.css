@@ -517,6 +517,23 @@
 .chCard {
   --acc: #1f9d7a;
 }
+.locked {
+  --acc: #b08a2e;
+}
+.locked .logo {
+  background: linear-gradient(135deg, #e9c77f, #b08a2e);
+}
+.locked .buy {
+  text-align: center;
+  font-size: 15px;
+  line-height: 1.3;
+}
+.lockNote {
+  margin: 10px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted);
+}
 .chRow {
   display: flex;
   flex-wrap: wrap;
