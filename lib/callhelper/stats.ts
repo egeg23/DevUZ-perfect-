@@ -10,7 +10,7 @@ import type { CallSummary } from "@/lib/callhelper/orgs";
  * сказал обязательное, не дошёл до этапа сценария.
  */
 
-export type StatCall = { startedAt: string; operator: string | null; seconds: number; summary: CallSummary | null; locked?: boolean };
+export type StatCall = { startedAt: string; operator: string | null; seconds: number; summary: CallSummary | null; locked?: boolean; externalId?: string | null };
 
 export type ErrorKind = "record" | "banned" | "must" | "stage";
 export type StatError = { kind: ErrorKind; label: string; count: number };

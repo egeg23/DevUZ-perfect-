@@ -62,7 +62,7 @@ export async function cabinetUpload(path: string, file: File): Promise<Record<st
 export type Form = { product: string; goal: string; stages: string; objections: string; must: string; banned: string; mode?: string; niche?: string; company?: string; site?: string; about?: string };
 export type Script = { id: string; name: string; form: Form };
 export type Summary = { seconds: number; stages: { name: string; done: boolean }[]; stagesDone: number; objections: string[]; banned: string[]; missingMust?: string[]; recordNotice: boolean };
-export type Call = { id: string; operator: string | null; started_at: string; ended_at: string | null; seconds: number | null; summary: Summary | null; summary_locked?: boolean };
+export type Call = { id: string; operator: string | null; external_id?: string | null; started_at: string; ended_at: string | null; seconds: number | null; summary: Summary | null; summary_locked?: boolean };
 export type Billing = { on: boolean; plan: string; operators: number; paid_until: string | null; tariffs: { key: string; name: string; rub: number; minutes: number }[]; months: number[]; packs?: { key: string; minutes: number; rub: number }[]; packs_allowed?: boolean };
 export type Balance = {
   plan: string;

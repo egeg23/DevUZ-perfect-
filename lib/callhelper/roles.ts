@@ -32,6 +32,7 @@ const READ = [
   "PUT account",
   "GET calls",
   "GET calls/:id",
+  "GET export",
   "GET findings",
   "GET scripts",
   "GET scripts/:id",

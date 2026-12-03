@@ -182,12 +182,12 @@ export async function statCalls(orgId: string, since: Date): Promise<StatCall[]>
   if (!db) return [];
   const { data } = await db
     .from("callhelper_calls")
-    .select("started_at, operator, seconds, summary")
+    .select("started_at, operator, seconds, summary, external_id")
     .eq("org_id", orgId)
     .gte("started_at", since.toISOString())
     .order("started_at", { ascending: false })
     .limit(5000);
-  return (data ?? []).map((r) => ({ startedAt: r.started_at, operator: r.operator, seconds: Number(r.seconds) || 0, summary: r.summary }));
+  return (data ?? []).map((r) => ({ startedAt: r.started_at, operator: r.operator, seconds: Number(r.seconds) || 0, summary: r.summary, externalId: r.external_id ?? null }));
 }
 
 /** Владелец сбрасывает пароль клиенту: новый пароль показывается один раз, сессии хозяина закрыты (входы сотрудников — со своими паролями). */
