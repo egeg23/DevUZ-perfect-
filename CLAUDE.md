@@ -474,6 +474,24 @@ https://devuz.studio/sia-cms/admin.
   соглашении пример — «DeepSeek, ChatGPT и другие» (редакция `DOCS_DATE`
   26.11.2026), у карточки DeepSeek свой цвет и знак (`look`). Название
   бота «Claudery» не менялось.
+- **Seller AI — оплата тоже здесь** (владелец, 03.12.2026: «тарифы селлер аи
+  выведи также через форму оплаты через клодыри, также как мы сделали с
+  callhelper»). Витрина `/claudery/seller-ai` (тарифы ECO, Pro, Business и
+  дополнения, слова — `content/seller-ai-shop.ts`, цены — живые из
+  `seller.maximov-tech.ru/billing/plans`, своих чисел нет), карточка на
+  `/claudery`. Купить — из кабинета Seller AI (`/pricing`): цену, промокод и
+  скидку считает он, заказ у него — платёж «в ожидании», клиент приходит на
+  `/claudery/seller-ai/pay/<номер>`. Что и за сколько — только из
+  `GET /billing/claudery/order/<номер>` (`fetchOrder`, `orderFrom`), в ссылке
+  лишь номер. «Оплатить» — счёт Platega магазина Claudery (`startPayment`, СБП,
+  30 минут, старые счета заказа тоже проверяются), возврат —
+  `/claudery/seller-ai/back` → Seller AI `/payment/return`. «Оплачено» —
+  только CONFIRMED Platega (`settle`); Seller AI спрашивает
+  `/api/claudery/seller-ai/status/<номер>` (его шлюз
+  `api/integrations/claudery.py`, `BILLING_GATEWAY=claudery`), мы пингуем его
+  `/billing/webhook`, тариф включает он сам. Состояние — `stats_snapshots`
+  «seller-ai-pay:<номер>», свип — `checkSellerAiPayments`. Держит
+  `tests/seller-ai-shop.test.ts`.
 - Держит `tests/claudery-bot.test.ts`.
 
 ## Сайт CZECHFARM — на сервере компании, всё по смете

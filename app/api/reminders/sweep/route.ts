@@ -19,6 +19,7 @@ import { sendBotSubsReport } from "@/lib/admin/bot-subs-report-store";
 import { deliverFriendGifts } from "@/lib/partners/friend-store";
 import { checkCallhelperPayments } from "@/lib/callhelper/billing-store";
 import { checkClauderyPayments } from "@/lib/claudery/store";
+import { checkSellerAiPayments } from "@/lib/seller-ai/shop-store";
 import { sendHelperStats } from "@/lib/admin/helper-stats-store";
 import { sendNoTelegram } from "@/lib/admin/no-telegram-store";
 import { sendInstantOpenNote } from "@/lib/proto/instant/announce-store";
@@ -343,6 +344,8 @@ async function sweep(): Promise<Response> {
     // магазина смотрят на AI-юриста (lib/claudery/store.ts).
     await checkClauderyPayments(new Date()).catch((error) => console.error("claudery, оплаты:", error));
     await checkCallhelperPayments(new Date()).catch((error) => console.error("callhelper, оплаты:", error));
+    // Seller AI: оплата в магазине Claudery — спросить Platega и сказать Seller AI (lib/seller-ai/shop-store.ts).
+    await checkSellerAiPayments(new Date()).catch((error) => console.error("seller-ai, оплаты:", error));
   });
   after(async () => {
     // Дожим касаний — первым: он ограничен рабочими часами и тремя
