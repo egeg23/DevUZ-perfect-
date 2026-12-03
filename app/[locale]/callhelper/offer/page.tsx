@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 
 import { Container } from "@/components/ui/container";
 import { company } from "@/content/company";
+import { CALLHELPER_DPA_LINK, dpaHref } from "@/content/callhelper-dpa";
 import { CALLHELPER_OFFER as O, CALLHELPER_OFFER_DATE } from "@/content/callhelper-offer";
 import { CALLHELPER_OFFER_PATH, CALLHELPER_PAGE_PATH } from "@/content/callhelper-page";
 import { CALLHELPER_PRIVACY_PATH } from "@/content/callhelper-privacy";
@@ -39,6 +40,13 @@ export default async function CallHelperOfferPage({ params }: { params: Promise<
         <p className="mt-2 text-[0.88rem] text-white/50">Редакция от {CALLHELPER_OFFER_DATE}</p>
         <p className="mt-5 text-[1rem] leading-relaxed text-white/80">{O.lead}</p>
         <p className="mt-3 text-[1rem] leading-relaxed text-white/80">Исполнитель: {seller}.</p>
+        <p className="mt-3 text-[0.96rem] leading-relaxed text-white/80">
+          Нужна подписанная бумага по обработке данных:{" "}
+          <Link href={dpaHref()} className="text-green underline-offset-4 hover:underline">
+            {CALLHELPER_DPA_LINK}
+          </Link>
+          .
+        </p>
 
         {O.sections.map((s) => (
           <section key={s.title} className="mt-9">

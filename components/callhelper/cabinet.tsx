@@ -31,6 +31,7 @@ import { CabinetOperators } from "@/components/callhelper/cabinet-operators";
 import { CabinetFindings } from "@/components/callhelper/cabinet-findings";
 import { CabinetTeam } from "@/components/callhelper/cabinet-team";
 import { CALLHELPER_CABINET as T } from "@/content/callhelper-page";
+import { CALLHELPER_DPA_LINK, dpaHref } from "@/content/callhelper-dpa";
 import { company } from "@/content/company";
 
 /**
@@ -463,6 +464,9 @@ function CabinetSettings({ account, extensionHref, onSaved }: { account: Account
               </div>
             ))}
         </dl>
+        <Link href={dpaHref(account.company, account.inn)} className="text-[0.9rem] text-green underline-offset-4 hover:underline">
+          {CALLHELPER_DPA_LINK}
+        </Link>
         {account.login ? (
           <form
             className="grid gap-3"

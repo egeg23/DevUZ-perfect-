@@ -470,6 +470,39 @@
     display: none !important;
   }
 
+  /* Договор поручения CallHelper (/ru/callhelper/dpa): белый лист А4,
+     размер листа задаёт сама страница (@page в её <style>). */
+  #dpa,
+  #dpa * {
+    visibility: visible;
+    color: #000 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+
+  #dpa {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    padding: 0 !important;
+    margin: 0;
+    border-radius: 0 !important;
+    font-size: 10.5pt;
+    line-height: 1.4;
+  }
+
+  #dpa .dpa-section {
+    break-inside: auto;
+  }
+
+  #dpa .dpa-section h2 {
+    break-after: avoid;
+  }
+
+  #dpa .dpa-sign {
+    break-inside: avoid;
+  }
+
   #invoice {
     position: absolute;
     inset: 0 auto auto 0;
@@ -1107,6 +1140,16 @@
 }
 .box-dark {
   background: linear-gradient(180deg, rgb(7 13 26 / 0.9), rgb(5 7 11 / 0.6));
+}
+/* Договор поручения CallHelper: строка реквизита и поле «впишите». */
+#dpa .dpa-row {
+  overflow-wrap: anywhere;
+}
+#dpa .dpa-val {
+  font-weight: 600;
+}
+#dpa .dpa-blank {
+  color: #888;
 }
 .box-glass {
   background: linear-gradient(145deg, rgb(255 255 255 / 0.07), rgb(255 255 255 / 0.025));

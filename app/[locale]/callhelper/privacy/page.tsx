@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 
 import { Container } from "@/components/ui/container";
 import { company } from "@/content/company";
+import { CALLHELPER_DPA_LINK, dpaHref } from "@/content/callhelper-dpa";
 import { CALLHELPER_OFFER_PATH, CALLHELPER_PAGE_PATH } from "@/content/callhelper-page";
 import { CALLHELPER_PRIVACY as P, CALLHELPER_PRIVACY_DATE, CALLHELPER_PRIVACY_PATH } from "@/content/callhelper-privacy";
 import { isLocale } from "@/lib/i18n";
@@ -39,6 +40,13 @@ export default async function CallHelperPrivacyPage({ params }: { params: Promis
         <p className="mt-2 text-[0.88rem] text-white/50">Редакция от {CALLHELPER_PRIVACY_DATE}</p>
         <p className="mt-5 text-[1rem] leading-relaxed text-white/80">{P.lead}</p>
         <p className="mt-3 text-[1rem] leading-relaxed text-white/80">Исполнитель: {seller}.</p>
+        <p className="mt-3 text-[0.96rem] leading-relaxed text-white/80">
+          Поручение на обработку данных отдельным документом на подпись:{" "}
+          <Link href={dpaHref()} className={link}>
+            {CALLHELPER_DPA_LINK}
+          </Link>
+          .
+        </p>
 
         {P.sections.map((s) => (
           <section key={s.title} className="mt-9">

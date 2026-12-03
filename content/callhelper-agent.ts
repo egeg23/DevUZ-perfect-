@@ -60,6 +60,7 @@ export const CALLHELPER_AGENT = {
     extension: "How to install the Chrome extension",
     offer: "Offer and data processing terms",
     privacy: "Privacy policy",
+    dpa: "Data processing agreement (152-FZ) to print and sign",
     shop: "Buy a plan",
   },
 } as const;
