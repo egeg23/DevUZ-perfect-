@@ -125,7 +125,17 @@ test("проверка ловит то, за что стыдно: тире, шт
 test("ссылки — только наш сайт, все работы и кейсы темы; метки Метрики ставятся при копировании", () => {
   assert.deepEqual(
     allowedLinks(topic).map((l) => l.url),
-    [`${siteUrl}/ru`, `${siteUrl}/ru/cases`, `${siteUrl}/ru/cases/samauto`, `${siteUrl}/ru/cases/samist-auto`],
+    [
+      `${siteUrl}/ru`,
+      `${siteUrl}/ru/cases`,
+      `${siteUrl}/ru/cases/samauto`,
+      `${siteUrl}/ru/cases/samist-auto`,
+      // Продукты студии — в любую статью (владелец, 03.12.2026: «с упором на наши продукты»).
+      `${siteUrl}/ru/audit`,
+      `${siteUrl}/ru/callhelper`,
+      `${siteUrl}/ru/leadgen`,
+      `${siteUrl}/ru/box`,
+    ],
   );
   assert.equal(withUtm(`${siteUrl}/ru/cases/samauto`, "dzen", "auto-dealer-site"), `${siteUrl}/ru/cases/samauto?utm_source=dzen&utm_medium=article&utm_campaign=auto-dealer-site`);
   const body = `Первый абзац с **жирным** <b>и угловыми</b>.\n\n## Подзаголовок\n\n• один\n• два [кейс SamAuto](${siteUrl}/ru/cases/samauto)`;

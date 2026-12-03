@@ -532,6 +532,7 @@ export const workSections: Record<string, HelpEntry> = {
           "Artykuły o CallHelper wychodzą codziennie, po 15:00 czasu taszkenckiego, na wszystkich platformach, które tego dnia publikują się same: Telegraph, kanał Telegram, VKontakte, a także vc.ru i Tenchat, jeśli mają skonfigurowane logowanie. Artykuły o studiu i jego kierunkach idą według dotychczasowego harmonogramu, te dwa strumienie sobie nie przeszkadzają.",
           "Tematy pochodzą z samego produktu: ogólne pytania o rozmowy telefoniczne pod zapytania z Yandex i Google, a dalej po kolei 30 branż i obiekcje z gotowych scenariuszy. Tematów wystarczy na ponad rok. Jednego dnia różne platformy dostają różne tematy, link prowadzi na stronę CallHelper albo do jego artykułu na stronie.",
           "Kontrola jest ta sama i jeszcze ostrzejsza: bez cen, procentów i obietnic, bez nazw usług i modeli AI. Platforma, na której czeka nieopublikowany szkic, nie dostaje nowego artykułu, dopóki szkic nie zostanie opublikowany albo pominięty.",
+          "Od 03.12.2026 artykuły są pisane żywo, z ironią i humorem, z naciskiem na nasze produkty: w strumieniu studia co drugi temat dotyczy «Собрать макет», leadgenu i DevUz Box, a do każdego artykułu studia model może dodać jeden produkt z linkiem, jeśli pasuje. W CallHelper tematy z humorem idą na przemian z tematami branż. Żarty nie z klientów i nie z ludzi, kontrola cen, liczb i myślników ta sama.",
         ],
       },
       {
