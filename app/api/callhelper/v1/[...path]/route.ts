@@ -72,6 +72,13 @@ async function run(request: Request, { params }: { params: Promise<{ path: strin
     },
     apiStore,
   );
+  // Выгрузка итогов файлом (CSV для Excel): имя файла — латиница и цифры, его собирает код.
+  if (reply.file) {
+    return new Response(reply.file.text, {
+      status: reply.status,
+      headers: { ...CORS, "Content-Type": reply.file.type, "Content-Disposition": `attachment; filename="${reply.file.name.replace(/[^A-Za-z0-9._-]/g, "")}"` },
+    });
+  }
   if (reply.stream) return new Response(ndjson(reply.stream), { status: reply.status, headers: { ...CORS, "Content-Type": "application/x-ndjson; charset=utf-8", "X-Accel-Buffering": "no" } });
   return Response.json(reply.body, { status: reply.status, headers: CORS });
 }

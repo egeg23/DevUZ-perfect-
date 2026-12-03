@@ -146,6 +146,11 @@ function world(over: Partial<Org> = {}) {
       payments: async () => [],
       statCalls: async () => calls.map((c) => ({ startedAt: c.startedAt, operator: c.operator, seconds: c.seconds, summary: c.summary })),
     },
+    crm: {
+      get: async () => ({ url: null, mode: null, last: null }),
+      save: async (_o, url) => ({ secret: url ? "a".repeat(64) : null }),
+      send: async () => ({ at: NOW.toISOString(), status: 200, ok: true }),
+    },
     billing: {
       on: true,
       invoice: async () => ({ id: PAY, url: "https://pay.example/x", amountRub: 4900 }),

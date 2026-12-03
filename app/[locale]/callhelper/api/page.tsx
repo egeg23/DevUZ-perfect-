@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 
 import { Container } from "@/components/ui/container";
-import { CALLHELPER_API_BASE, CALLHELPER_API_DOCS, CALLHELPER_API_ERRORS, CALLHELPER_API_INTRO as I, CALLHELPER_API_PATH } from "@/content/callhelper-api";
+import { CALLHELPER_API_BASE, CALLHELPER_API_DOCS, CALLHELPER_API_ERRORS, CALLHELPER_API_INTRO as I, CALLHELPER_API_PATH, CALLHELPER_API_WEBHOOK as W } from "@/content/callhelper-api";
 import { CALLHELPER_ANCHOR } from "@/content/callhelper";
 import { CALLHELPER_EXT_PATH } from "@/content/callhelper-extension";
 import { company } from "@/content/company";
@@ -100,6 +100,17 @@ export default async function CallHelperApiPage({ params }: { params: Promise<{ 
         <pre className="mt-4 overflow-x-auto whitespace-pre-wrap break-words rounded-xl bg-ink/70 p-4 font-mono text-[0.8rem] leading-relaxed text-white/85">
           {`curl ${base}/me \\\n  -H "Authorization: Bearer chk_ВАШ_КЛЮЧ"`}
         </pre>
+
+        <h2 id="crm" className="mt-12 font-display text-[1.6rem] font-bold text-white">{W.title}</h2>
+        <ul className="mt-4 grid max-w-3xl gap-2 text-[0.92rem] leading-relaxed text-white/80">
+          {W.items.map((item) => (
+            <li key={item} className="flex gap-2">
+              <span aria-hidden className="text-green">•</span>
+              <span>{item}</span>
+            </li>
+          ))}
+        </ul>
+        <pre className="mt-4 overflow-x-auto whitespace-pre-wrap break-words rounded-xl bg-ink/70 p-4 font-mono text-[0.8rem] leading-relaxed text-white/85">{W.example}</pre>
 
         <h2 className="mt-12 font-display text-[1.6rem] font-bold text-white">Ошибки</h2>
         <p className="mt-2 text-[0.92rem] text-white/70">Ответ с ошибкой всегда такой: {`{ "error": "код" }`}.</p>

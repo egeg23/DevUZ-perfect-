@@ -249,6 +249,75 @@ export async function safeBytes(
   }
 }
 
+/**
+ * POST по чужому адресу — итог звонка в CRM колл-центра (lib/callhelper/crm.ts).
+ *
+ * Та же защита, что у аудита: адрес проверяется `resolveSafely`, подключение
+ * идёт к проверенному IP, имя — в SNI и Host. Только https. Редиректы не
+ * выполняются вовсе: ответ 3xx возвращается как есть (POST по чужому
+ * `Location` — ровно тот обход, против которого всё написано). Жёсткий
+ * предел времени на весь запрос и на ответ — `maxBytes`.
+ */
+export async function safePost(
+  raw: string,
+  body: string,
+  opts: { headers?: Record<string, string>; timeoutMs?: number; maxBytes?: number } = {},
+): Promise<{ status: number; body: string }> {
+  const url = new URL(raw);
+  if (url.protocol !== "https:") throw new BlockedAddress("scheme", url.protocol);
+  const ip = await resolveSafely(url);
+  const payload = Buffer.from(body, "utf8");
+  const limit = opts.maxBytes ?? 16 * 1024;
+  const timeout = opts.timeoutMs ?? 5000;
+  return new Promise((resolve, reject) => {
+    const request = https.request(
+      {
+        host: ip,
+        servername: url.hostname,
+        port: url.port || 443,
+        path: `${url.pathname}${url.search}`,
+        method: "POST",
+        agent: httpsAgent,
+        timeout,
+        headers: {
+          "User-Agent": "DevUzCallHelper/1.0 (+https://devuz.studio)",
+          Accept: "application/json, */*",
+          "Accept-Encoding": "identity",
+          ...opts.headers,
+          Host: url.host,
+          "Content-Length": String(payload.length),
+        },
+      },
+      (response) => {
+        const chunks: Buffer[] = [];
+        let size = 0;
+        response.on("data", (chunk: Buffer) => {
+          size += chunk.length;
+          if (size > limit) {
+            response.destroy();
+            return;
+          }
+          chunks.push(chunk);
+        });
+        const done = () => {
+          clearTimeout(hard);
+          resolve({ status: response.statusCode ?? 0, body: Buffer.concat(chunks).toString("utf8") });
+        };
+        response.on("end", done);
+        response.on("close", done);
+        response.on("error", reject);
+      },
+    );
+    const hard = setTimeout(() => request.destroy(new Error("timeout")), timeout);
+    request.on("timeout", () => request.destroy(new Error("timeout")));
+    request.on("error", (error) => {
+      clearTimeout(hard);
+      reject(error);
+    });
+    request.end(payload);
+  });
+}
+
 /** Идёт по адресу, перепроверяя каждый редирект. */
 export async function probe(raw: string, opts: { browser?: boolean } = {}): Promise<PageProbe> {
   const started = Date.now();

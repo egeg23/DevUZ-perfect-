@@ -23,6 +23,7 @@ import {
   type Script,
 } from "@/components/callhelper/cabinet-kit";
 import { CALLHELPER_CABINET as T } from "@/content/callhelper-page";
+import { CALLHELPER_EXPORT_COPY as X } from "@/content/callhelper-export";
 import { company } from "@/content/company";
 import { IMPORT_ACCEPT, IMPORT_MAX_BYTES } from "@/lib/callhelper/script";
 
@@ -351,6 +352,11 @@ export function CabinetCalls({ calls }: { calls: Call[] }) {
                     <span className="text-white/55">{when(c.started_at)}</span>
                     <span>
                       <b className="text-white">{c.operator || "без имени"}</b>
+                      {c.external_id ? (
+                        <span className="ml-2 font-mono text-[0.8rem] text-white/55">
+                          {X.externalId}: {c.external_id}
+                        </span>
+                      ) : null}
                       {c.summary_locked ? <span className="mt-1 block text-white/55">{T.calls.locked}</span> : null}
                       {s ? (
                         <>

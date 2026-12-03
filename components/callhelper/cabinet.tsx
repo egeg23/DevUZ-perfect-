@@ -32,6 +32,7 @@ import { CabinetFindings } from "@/components/callhelper/cabinet-findings";
 import { CabinetTeam } from "@/components/callhelper/cabinet-team";
 import { CabinetUsers } from "@/components/callhelper/cabinet-users";
 import { ROLE_NAMES, canEditScripts, canManageOperators, isOwner, tabsFor } from "@/lib/callhelper/roles";
+import { CabinetCrm, CabinetExport } from "@/components/callhelper/cabinet-export";
 import { CALLHELPER_CABINET as T } from "@/content/callhelper-page";
 import { CALLHELPER_DPA_LINK, dpaHref } from "@/content/callhelper-dpa";
 import { company } from "@/content/company";
@@ -265,7 +266,12 @@ export function CallHelperCabinet({ productHref, extensionHref }: { productHref:
         </div>
       ) : null}
       {tab === "findings" ? <CabinetFindings scripts={scripts} reload={loadAll} readOnly={!canEditScripts(me.role)} /> : null}
-      {tab === "calls" ? <CabinetCalls calls={calls} /> : null}
+      {tab === "calls" ? (
+        <div className="grid min-w-0 gap-6 [&>*]:min-w-0">
+          <CabinetExport trial={me.org.plan === "trial"} />
+          <CabinetCalls calls={calls} />
+        </div>
+      ) : null}
       {tab === "scripts" && canEditScripts(me.role) ? <CabinetScripts scripts={scripts} limit={me.limits.scripts} niches={niches} reload={loadAll} /> : null}
       {tab === "billing" && isOwner(me.role) ? billing ? <CabinetBilling billing={billing} payments={payments} pay={pay} onPay={startPay} busy={busy} /> : <p className="text-white/60">…</p> : null}
       {tab === "settings" && account ? (
@@ -569,6 +575,7 @@ function CabinetSettings({ account, extensionHref, onSaved, users, selfEmail }: 
         </div>
       </section>
 
+      <CabinetCrm docsHref="/ru/callhelper/api#crm" />
       {users ? <CabinetUsers selfEmail={selfEmail} /> : null}
     </div>
   );

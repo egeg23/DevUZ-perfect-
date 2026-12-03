@@ -299,11 +299,13 @@ export function demoReply(method: string, rawPath: string): Record<string, unkno
     case "/calls":
       return {
         calls: [
-          { id: "c1", operator: "Игорь Ветров", started_at: ago(1), ended_at: ago(0.95), seconds: 182, summary: sum({ recordNotice: false, banned: ["гарантируем"], stagesDone: 2, stages: sum().stages.map((x, i) => ({ ...x, done: i < 2 })) }) },
-          { id: "c2", operator: "Анна Смирнова", started_at: ago(2), ended_at: ago(1.93), seconds: 240, summary: sum() },
+          { id: "c1", operator: "Игорь Ветров", external_id: "deal:1842", started_at: ago(1), ended_at: ago(0.95), seconds: 182, summary: sum({ recordNotice: false, banned: ["гарантируем"], stagesDone: 2, stages: sum().stages.map((x, i) => ({ ...x, done: i < 2 })) }) },
+          { id: "c2", operator: "Анна Смирнова", external_id: "1701853.4471", started_at: ago(2), ended_at: ago(1.93), seconds: 240, summary: sum() },
           { id: "c3", operator: "Мария Ким", started_at: ago(3), ended_at: ago(2.95), seconds: 190, summary: sum({ objections: ["Посоветуюсь с мужем"] }) },
         ],
       };
+    case "/crm":
+      return { crm: { url: "https://ulybka-demo.bitrix24.ru/rest/1/demo/", mode: "bitrix24", last: { at: ago(0.95), status: 200, ok: true } } };
     case "/account":
       return { account: { login: DEMO_LOGIN, company: "Клиника «Улыбка»", inn: null, phone: null, owner_name: "Ольга", key_hint: "demo", via: "session" } };
     case "/templates":

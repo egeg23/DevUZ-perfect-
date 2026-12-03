@@ -1,7 +1,9 @@
 import { normLogin, passwordProblem, sessionHash, sessionTokenOk } from "@/lib/callhelper/account";
 import { USERS_MAX, isCabinetRole, parseUserForm, roleAllows, type CabinetRole, type SessionUser, type StoredUser, type UserForm } from "@/lib/callhelper/users";
 import { PAY_MONTHS, invoiceRub, packAllowed, parseInvoiceAsk, parsePackAsk, type InvoiceAsk, type PayStatus } from "@/lib/callhelper/billing";
+import { crmEvent, crmModeOf, crmTestEvent, crmUrlOf, type CrmEvent, type CrmLast, type CrmMode } from "@/lib/callhelper/crm";
 import type { CallLine } from "@/lib/callhelper/engine";
+import { EXPORT_MAX_DAYS, EXTERNAL_ID_MAX, callsCsv, csvName, exportRange, externalIdOf } from "@/lib/callhelper/export";
 import {
   AUDIO_MAX_BYTES,
   AUDIO_MIN_BYTES,
@@ -141,6 +143,15 @@ export type ApiStore = {
   };
   /** Сбои расширения у клиентов (ext-errors-store.ts). Нет — адреса `ext-errors` нет. */
   extErrors?: { save(org: Org, report: ExtReport, now: Date): Promise<void> };
+  /**
+   * Итоги звонков в CRM колл-центра (crm-store.ts): адрес https, секрет
+   * подписи, последняя отправка. Нет — адресов `crm` нет и итоги не уходят.
+   */
+  crm?: {
+    get(orgId: string): Promise<{ url: string | null; mode: CrmMode | null; last: CrmLast | null }>;
+    save(orgId: string, url: string | null): Promise<{ secret: string | null } | "blocked" | "failed">;
+    send(orgId: string, event: CrmEvent): Promise<CrmLast | null>;
+  };
   /** Оплата тарифа (billing-store.ts). Нет — оплаты нет, как при выключенной. */
   billing?: {
     on: boolean;
@@ -166,7 +177,7 @@ export type ApiRequest = {
 };
 
 /** `stream` — ответ строками JSON по мере готовности (`calls/{id}/live`). */
-export type ApiReply = { status: number; body: unknown; stream?: AsyncIterable<unknown> };
+export type ApiReply = { status: number; body: unknown; stream?: AsyncIterable<unknown>; file?: { name: string; type: string; text: string } };
 
 /** Чтений сайта компании на колл-центр за окно: каждое — обход чужого сайта и вызов модели. */
 export const SITE_READS = 5;
@@ -517,8 +528,8 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
     return ok({ who: req.query.get("who") === "operator" ? "operator" : "client", text: heard.text });
   }
 
-  if (head === "stats" || head === "account" || head === "key" || head === "payments" || head === "operators" || head === "findings" || head === "users") {
-    if (!store.account || (head === "operators" && !store.operators) || (head === "findings" && !store.learn) || (head === "users" && !store.users)) return fail(404, "not_found");
+  if (head === "stats" || head === "account" || head === "key" || head === "payments" || head === "operators" || head === "findings" || head === "users" || head === "export" || head === "crm") {
+    if (!store.account || (head === "operators" && !store.operators) || (head === "findings" && !store.learn) || (head === "users" && !store.users) || (head === "crm" && !store.crm)) return fail(404, "not_found");
     if (!leader) return fail(403, "use_password");
   }
 
@@ -707,6 +718,52 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
     if (weak) return fail(400, "weak_password", { problem: weak });
     if (!(await store.users.checkPassword(user.id, String(body.current_password ?? "")))) return fail(403, "wrong_password");
     return (await store.users.setPassword(user.id, password)) ? ok({ ok: true, login: user.email }) : fail(502, "save_failed");
+  }
+
+  // Выгрузка итогов за период файлом для Excel: `GET /export?from=ГГГГ-ММ-ДД&to=ГГГГ-ММ-ДД` (дни по Москве, до 90 дней).
+  if (route === "GET export") {
+    const range = exportRange(req.query.get("from"), req.query.get("to"), now);
+    if (!range) return fail(400, "bad_range", { max_days: EXPORT_MAX_DAYS });
+    if (!store.limit(`export:${org.id}`, 10)) return fail(429, "rate");
+    const trial = org.plan === "trial";
+    // На пробном итог открыт у первых пяти звонков с самого начала: закрытые остаются закрытыми и в файле.
+    const raw = await store.account!.statCalls(org.id, trial ? new Date(0) : new Date(range.from));
+    const shown = trial ? trialOpen(raw, TRIAL_LIMITS.summaries).calls : raw;
+    const rows = shown.filter((c) => {
+      const at = Date.parse(c.startedAt);
+      return at >= range.from && at < range.to;
+    });
+    const from = req.query.get("from")!;
+    const to = req.query.get("to")!;
+    return { status: 200, body: null, file: { name: csvName(from, to), type: "text/csv; charset=utf-8", text: callsCsv(rows) } };
+  }
+
+  // Итоги звонков в CRM: адрес https, куда сервер шлёт итог после каждого звонка.
+  if (head === "crm") {
+    const crm = store.crm!;
+    if (route === "GET crm") return ok({ crm: await crm.get(org.id) });
+    if (route === "PUT crm") {
+      let body: Record<string, unknown> = {};
+      try {
+        body = ((await req.json()) ?? {}) as Record<string, unknown>;
+      } catch {
+        return fail(400, "bad_json");
+      }
+      if (!store.limit(`crm:${org.id}`, 10)) return fail(429, "rate");
+      const empty = body.url === null || body.url === "" || body.url === undefined;
+      const url = empty ? null : crmUrlOf(body.url);
+      if (!empty && !url) return fail(400, "bad_url");
+      const saved = await crm.save(org.id, url);
+      if (saved === "blocked") return fail(400, "bad_url");
+      if (saved === "failed") return fail(502, "save_failed");
+      return ok({ crm: { url, mode: url ? crmModeOf(url) : null, secret: saved.secret } });
+    }
+    if (route === "POST crm/:id" && id === "test") {
+      if (!store.limit(`crm-test:${org.id}`, 5)) return fail(429, "rate");
+      const last = await crm.send(org.id, crmTestEvent(now));
+      return last ? ok({ last }) : fail(409, "crm_off");
+    }
+    return fail(404, "not_found");
   }
 
   if (route === "GET account") {
@@ -915,6 +972,9 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
       return fail(400, "bad_json");
     }
     const scriptId = typeof body.script_id === "string" && UUID.test(body.script_id) ? body.script_id : null;
+    // Номер звонка в АТС колл-центра: по нему итог находят рядом с записью разговора.
+    const externalId = externalIdOf(body.external_id);
+    if (externalId === null) return fail(400, "bad_external_id", { max: EXTERNAL_ID_MAX });
     if ((await store.activeCalls(org.id, now)) >= seatsOf(org)) return fail(409, "seats", { seats: seatsOf(org) });
     if (org.plan === "trial" && !org.trialStartedAt) await store.startTrial(org.id, now);
     const call = await store.createCall(
@@ -923,7 +983,7 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
         scriptId,
         operator: operator ? operator.name : text(body.operator, 120),
         operatorId: operator?.id ?? null,
-        externalId: text(body.external_id, 160),
+        externalId,
         source: text(body.source, 40) || "api",
       },
       now,
@@ -1010,7 +1070,13 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
         await store.learn.save(org.id, call.id, { operator: call.operator, niche: script.niche ?? null, booked }, repliesOf(script, lines)).catch(() => {});
       }
       const ended: StoredCall = { ...call, endedAt: now.toISOString(), seconds: summary.seconds, summary };
-      return ok({ call: callOut(shownCall(ended, await trialSummaryOwner(store, org))) });
+      const shown = shownCall(ended, await trialSummaryOwner(store, org));
+      // Итог — в CRM колл-центра, если адрес задан. Ответ звонку отправку не ждёт.
+      if (store.crm) {
+        const event = crmEvent({ id: ended.id, externalId: ended.externalId, operator: ended.operator, startedAt: ended.startedAt, seconds: ended.seconds, summary, locked: Boolean(shown.summaryLocked) });
+        void store.crm.send(org.id, event).catch(() => null);
+      }
+      return ok({ call: callOut(shown) });
     }
   }
 
