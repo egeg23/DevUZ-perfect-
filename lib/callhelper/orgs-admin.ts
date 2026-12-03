@@ -30,12 +30,14 @@ export async function listOrgs(now: Date = new Date()): Promise<OrgRowView[]> {
   const ids = data.map((r) => r.id as string);
   const { data: used } = await db.from("callhelper_usage").select("org_id, month, seconds").in("org_id", ids).limit(2000);
   const month = usageMonth(now);
+  const { data: packRows } = await db.from("callhelper_payments").select("org_id, pack_minutes").in("org_id", ids).eq("kind", "pack").eq("status", "paid").eq("pack_month", month);
   return data.map((r) => {
     const org = orgOf(r as Parameters<typeof orgOf>[0]);
     const seconds = (used ?? [])
       .filter((u) => u.org_id === org.id && (org.plan === "trial" || u.month === month))
       .reduce((sum, u) => sum + (Number(u.seconds) || 0), 0);
-    const gate = orgGate(org, seconds, now.getTime());
+    const packs = (packRows ?? []).filter((p) => p.org_id === org.id).reduce((sum, p) => sum + (Number(p.pack_minutes) || 0), 0);
+    const gate = orgGate(org, seconds, now.getTime(), packs);
     return {
       ...org,
       contact: String(r.contact ?? ""),

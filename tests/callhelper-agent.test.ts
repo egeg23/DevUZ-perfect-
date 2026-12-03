@@ -19,7 +19,7 @@ import { CALLHELPER_ARTICLES, articleImages } from "@/content/callhelper-article
 import { agentPage, callhelperLlms, callhelperSegments, llmsFull, llmsIndex } from "@/lib/agent/markdown";
 import { agentPath } from "@/lib/agent/paths";
 import { NICHES } from "@/lib/callhelper/niches";
-import { CALLHELPER_OVER_RUB, CALLHELPER_TARIFFS, CALLHELPER_TRIAL, launchMs } from "@/lib/callhelper/tariffs";
+import { CALLHELPER_PACKS, CALLHELPER_TARIFFS, CALLHELPER_TRIAL, launchMs } from "@/lib/callhelper/tariffs";
 
 const read = (path: string) => readFileSync(path, "utf8");
 
@@ -61,7 +61,8 @@ test("двойник продукта говорит то же, что стра�
     assert.ok(flat.includes(`${t.rub}₽`), `цена «${t.name}»`);
     assert.ok(flat.includes(`${t.minutes}минут`), `минуты «${t.name}»`);
   }
-  assert.ok(flat.includes(`Сверхпакета:${CALLHELPER_OVER_RUB}₽`));
+  assert.ok(flat.includes("Сверхпакетаничегоненачисляется"));
+  for (const p of CALLHELPER_PACKS) assert.ok(flat.includes(`${p.minutes}минутза${p.rub}₽`), `пакет ${p.minutes}`);
   assert.ok(flat.includes(`${CALLHELPER_TRIAL.days}дняи${CALLHELPER_TRIAL.minutes}минут`));
   for (const n of NICHES) assert.ok(body.includes(n.name), `ниша «${n.name}»`);
   // Тариф, который купить ещё нельзя, так и подписан.
@@ -88,7 +89,8 @@ test("/llms.txt: раздел о CallHelper по-английски, с числ
 
   const [start, work] = CALLHELPER_TARIFFS;
   for (const n of [start.rub, start.minutes, work.rub, work.minutes]) assert.ok(section.includes(n.toLocaleString("en-US")), `нет числа ${n}`);
-  assert.ok(section.includes(`${CALLHELPER_OVER_RUB} RUB`));
+  assert.match(section, /No per-minute overage/);
+  for (const p of CALLHELPER_PACKS) assert.ok(section.includes(`${p.minutes.toLocaleString("en-US")} min for ${p.rub.toLocaleString("en-US")} RUB`), `пакет ${p.minutes}`);
   assert.ok(section.includes(`${CALLHELPER_TRIAL.days} days and ${CALLHELPER_TRIAL.minutes} minutes`));
   assert.ok(section.includes(`${NICHES.length} niches`));
   assert.match(section, /Public launch: 14 December 2026/);

@@ -1,5 +1,5 @@
 import { CALLHELPER_PAY_ON, PAY_MONTHS } from "@/lib/callhelper/billing";
-import { CALLHELPER_OVER_RUB, CALLHELPER_TARIFFS, CALLHELPER_TRIAL, CALLHELPER_WOW } from "@/lib/callhelper/tariffs";
+import { CALLHELPER_TARIFFS, packsText, CALLHELPER_TRIAL, CALLHELPER_WOW } from "@/lib/callhelper/tariffs";
 import { TRIAL_LIMITS } from "@/lib/callhelper/trial";
 
 /**
@@ -26,7 +26,7 @@ import { TRIAL_LIMITS } from "@/lib/callhelper/trial";
  * поправить политику конфиденциальности и «Данные» на странице продукта
  * (там сейчас «текст не хранится») — без слов о WOW.
  */
-export const CALLHELPER_OFFER_DATE = "02.12.2026";
+export const CALLHELPER_OFFER_DATE = "03.12.2026";
 
 const PAY_TERMS = [
   `Тариф оплачивается заранее в кабинете колл-центра или в магазине подписок Исполнителя Claudery (devuz.studio/claudery/callhelper), на ${PAY_MONTHS.join(", ")} месяцев, через систему быстрых платежей платёжного сервиса Platega. Счёт выставляет Исполнитель, назначение платежа: тариф, число мест и срок. При оплате в магазине личный кабинет Заказчика заводится после подтверждения оплаты, вход в него по почте и паролю, которые Заказчик указал при оплате.`,
@@ -68,7 +68,8 @@ export const CALLHELPER_OFFER: { title: string; lead: string; sections: OfferSec
       title: "3. Тарифы",
       items: [
         ...tariffs.map((t) => `Тариф ${t}.`),
-        `Минута разговора сверх пакета: ${CALLHELPER_OVER_RUB} ₽. Сверх пакета Сервис не отключается, минуты считаются отдельно.`,
+        `Сверх минут тарифа и купленных пакетов ничего не начисляется: когда минуты кончились, подсказки Сервиса останавливаются до покупки пакета минут или следующего месяца тарифа.`,
+        `Пакеты минут докупаются в личном кабинете: ${packsText()}. Пакет действует для всех операторов Заказчика до конца календарного месяца (по московскому времени), в котором подтверждена оплата. Пакет покупается только к действующему тарифу; неиспользованные минуты пакета не переносятся и не возвращаются.`,
         "Минуты считаются по длительности звонка с включённым суфлёром. Неиспользованные минуты на следующий месяц не переносятся.",
         ...(CALLHELPER_PAY_ON ? PAY_TERMS : PAY_LATER),
       ],

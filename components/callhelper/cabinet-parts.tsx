@@ -374,11 +374,12 @@ export function CabinetCalls({ calls }: { calls: Call[] }) {
 }
 
 /** «Оплата»: тариф, места и срок, история оплат. */
-export function CabinetBilling({ billing, payments, pay, onPay, busy }: { billing: Billing; payments: Payment[]; pay: PayState | null; onPay: (c: { plan: string; operators: number; months: number }) => void; busy: boolean }) {
+export function CabinetBilling({ billing, payments, pay, onPay, busy }: { billing: Billing; payments: Payment[]; pay: PayState | null; onPay: (c: { plan: string; operators: number; months: number } | { kind: "pack"; pack: string }) => void; busy: boolean }) {
   const [pick, setPick] = useState<{ plan: string; operators: number; months: number } | null>(null);
   return (
     <div className="grid gap-6">
       <PaySection billing={billing} pick={pick} setPick={setPick} pay={pay} busy={busy} onPay={onPay} />
+      {billing.on && billing.packs?.length ? <PackSection billing={billing} busy={busy} onPay={onPay} /> : null}
       <section className={card}>
         <h2 className={h2}>{T.history.title}</h2>
         {payments.length ? (
@@ -387,8 +388,14 @@ export function CabinetBilling({ billing, payments, pay, onPay, busy }: { billin
               <li key={p.id} className="grid gap-1 border-b border-line pb-2 text-[0.9rem] text-white/80 last:border-0 sm:grid-cols-[8rem_1fr_7rem_7rem] sm:items-center">
                 <span className="text-white/55">{day(p.created_at)}</span>
                 <span>
-                  «{(T.access.plan as Record<string, string>)[p.plan] ?? p.plan}», {p.operators} мест, {p.months} мес.
-                  {p.paid_until && p.status === "paid" ? <span className="text-white/55"> · {T.history.until} {day(p.paid_until)}</span> : null}
+                  {p.pack_minutes ? (
+                    T.packs.history(p.pack_minutes.toLocaleString("ru-RU"))
+                  ) : (
+                    <>
+                      «{(T.access.plan as Record<string, string>)[p.plan] ?? p.plan}», {p.operators} мест, {p.months} мес.
+                      {p.paid_until && p.status === "paid" ? <span className="text-white/55"> · {T.history.until} {day(p.paid_until)}</span> : null}
+                    </>
+                  )}
                 </span>
                 <b className="text-white sm:text-right">{rubs(p.amount_rub)}</b>
                 <span className={`sm:text-right ${p.status === "paid" ? "text-green" : p.status === "failed" ? "text-[#ff9b8a]" : "text-white/60"}`}>
@@ -402,6 +409,33 @@ export function CabinetBilling({ billing, payments, pay, onPay, busy }: { billin
         )}
       </section>
     </div>
+  );
+}
+
+/** «Пакеты минут»: докупить минуты до конца месяца, когда кончились минуты тарифа. */
+function PackSection({ billing, busy, onPay }: { billing: Billing; busy: boolean; onPay: (c: { kind: "pack"; pack: string }) => void }) {
+  return (
+    <section id="packs" className={card}>
+      <h2 className={h2}>{T.packs.title}</h2>
+      <p className="mt-2 text-[0.92rem] leading-relaxed text-white/65">{T.packs.lead}</p>
+      {billing.packs_allowed ? (
+        <div className="mt-4 grid gap-3 sm:grid-cols-3">
+          {(billing.packs ?? []).map((p) => (
+            <div key={p.key} className="grid gap-2 rounded-xl border border-line p-4">
+              <b className="font-display text-[1.3rem] text-white">
+                {p.minutes.toLocaleString("ru-RU")} <span className="text-[0.9rem] font-semibold text-white/60">{T.packs.minutes}</span>
+              </b>
+              <span className="text-[0.95rem] text-white/80">{rubs(p.rub)}</span>
+              <button type="button" disabled={busy} className={cta} onClick={() => onPay({ kind: "pack", pack: p.key })}>
+                {busy ? T.pay.going : T.packs.button}
+              </button>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="mt-3 text-[0.92rem] text-white/60">{T.packs.needTariff}</p>
+      )}
+    </section>
   );
 }
 
@@ -489,7 +523,7 @@ function PaySection({
           </p>
           <p className="text-[0.84rem] leading-relaxed text-white/55">
             {stillPaid ? `${T.pay.extend} ` : ""}
-            {T.pay.over}: {rubs(billing.over_rub)}. {T.pay.note}
+            {T.pay.noOver} {T.pay.note}
           </p>
           <div>
             <button type="submit" disabled={busy} className={cta}>

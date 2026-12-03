@@ -199,7 +199,11 @@ test("допуск: пробный с первого звонка, 3 дня и 5
   assert.deepEqual(orgGate({ ...base, active: false }, 0, now), { ok: false, reason: "inactive" });
   const paid: Org = { ...base, plan: "start", operators: 3, paidUntil: new Date(now + 1000).toISOString() };
   assert.deepEqual(orgGate(paid, 100 * 60, now), { ok: true, minutesLeft: 2900, hoursLeft: null, minutesIncluded: 3000 });
-  assert.ok(orgGate(paid, 9999 * 60, now).ok, "сверх пакета доступ не закрывается");
+  // Перерасхода нет (владелец, 03.12.2026: «Оплатил - получил»): минуты кончились — подсказки встают.
+  assert.deepEqual(orgGate(paid, 3000 * 60, now), { ok: false, reason: "minutes_over" });
+  // Докупленный пакет прибавляет минуты месяца.
+  assert.deepEqual(orgGate(paid, 3000 * 60, now, 500), { ok: true, minutesLeft: 500, hoursLeft: null, minutesIncluded: 3500 });
+  assert.equal(orgGate({ ...base, trialStartedAt: null }, 0, now, 500).ok, true, "на пробном пакеты не считаются");
   assert.deepEqual(orgGate({ ...paid, paidUntil: new Date(now - 1000).toISOString() }, 0, now), { ok: false, reason: "unpaid" });
   assert.equal(usageMonth(new Date("2026-12-31T22:30:00Z")), "2027-01", "месяц по Москве");
 });

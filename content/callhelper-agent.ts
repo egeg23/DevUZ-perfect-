@@ -45,8 +45,8 @@ export const CALLHELPER_AGENT = {
   vsTitle: "How it differs from speech analytics",
   vs: "Speech analytics reviews a call after it ends. CallHelper works during the call, when the objection can still be handled; the post-call summary is included.",
   pricingTitle: "Pricing",
-  pricing: (start: string, startMin: string, work: string, workMin: string, over: string) =>
-    `Per agent seat per month: "Start" ${start} RUB with ${startMin} call minutes, "Work" ${work} RUB with ${workMin} call minutes. Minutes above the package: ${over} RUB each.`,
+  pricing: (start: string, startMin: string, work: string, workMin: string, packs: string) =>
+    `Per agent seat per month: "Start" ${start} RUB with ${startMin} call minutes, "Work" ${work} RUB with ${workMin} call minutes. No per-minute overage: when the minutes run out, prompts stop until the company buys a minute pack valid to the end of the month (${packs}).`,
   trial: (days: string, minutes: string) => `Free trial: ${days} days and ${minutes} minutes per company, one agent, no payment.`,
   launchBefore: (date: string) => `Public launch: ${date}. Until then the product page has a waitlist.`,
   launchAfter: "Sign-up is open on the product page.",

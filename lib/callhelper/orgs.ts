@@ -81,11 +81,12 @@ export type Gate =
 
 /**
  * Можно ли колл-центру пользоваться суфлёром сейчас. `usedSeconds` — за
- * пробный целиком или за текущий месяц у платного. Минуты сверх пакета
- * платному не закрывают доступ: они считаются и идут в счёт по цене
- * `CALLHELPER_OVER_RUB`.
+ * пробный целиком или за текущий месяц у платного. `packMinutes` — пакеты
+ * минут, купленные в этом месяце (владелец, 03.12.2026: «Перерасход минут мы
+ * не делаем. Оплатил - получил»): минуты тарифа и пакетов кончились —
+ * подсказки встают (`minutes_over`), пока не докупят пакет.
  */
-export function orgGate(org: Org, usedSeconds: number, now: number): Gate {
+export function orgGate(org: Org, usedSeconds: number, now: number, packMinutes = 0): Gate {
   if (!org.active) return { ok: false, reason: "inactive" };
   const usedMinutes = Math.floor(usedSeconds / 60);
   if (org.plan === "trial") {
@@ -95,12 +96,15 @@ export function orgGate(org: Org, usedSeconds: number, now: number): Gate {
     return { ok: true, minutesLeft: left.minutes, hoursLeft: left.hours, minutesIncluded: null };
   }
   if (org.paidUntil && Date.parse(org.paidUntil) < now) return { ok: false, reason: "unpaid" };
-  if (org.minutesCap && org.minutesCap > 0) {
-    if (usedMinutes >= org.minutesCap) return { ok: false, reason: "minutes_over" };
-    return { ok: true, minutesLeft: org.minutesCap - usedMinutes, hoursLeft: null, minutesIncluded: org.minutesCap };
-  }
-  const included = (CALLHELPER_TARIFFS.find((t) => t.key === org.plan)?.minutes ?? 0) * org.operators;
-  return { ok: true, minutesLeft: Math.max(0, included - usedMinutes), hoursLeft: null, minutesIncluded: included };
+  const included = monthMinutes(org) + Math.max(0, Math.floor(packMinutes));
+  if (usedMinutes >= included) return { ok: false, reason: "minutes_over" };
+  return { ok: true, minutesLeft: included - usedMinutes, hoursLeft: null, minutesIncluded: included };
+}
+
+/** Минуты месяца без пакетов: свой пакет тестового доступа или тариф × места. */
+export function monthMinutes(org: Org): number {
+  if (org.minutesCap && org.minutesCap > 0) return org.minutesCap;
+  return (CALLHELPER_TARIFFS.find((t) => t.key === org.plan)?.minutes ?? 0) * org.operators;
 }
 
 /** Сколько звонков разом: на пробном один оператор, у платного — сколько оплачено мест. */

@@ -108,9 +108,9 @@ export function CabinetOverview({ data, days, setDays, onTeam }: { data: StatsRe
             <p className="text-[0.9rem] text-white/65">
               {num(b.minutes_used)} {T.overview.of} {num(b.minutes_included)}
             </p>
-            {b.over_minutes > 0 ? (
+            {b.minutes_packs ? (
               <p className="text-[0.9rem] text-gold">
-                {T.overview.over}: {num(b.over_minutes)} мин, {T.overview.overSum} {rubs(b.over_rub)}
+                {T.overview.packs}: {num(b.minutes_packs)}
               </p>
             ) : null}
           </div>

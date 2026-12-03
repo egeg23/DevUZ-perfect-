@@ -36,8 +36,28 @@ export function wowProgress(seconds: number): { name: string; after: number; use
   return { name: CALLHELPER_WOW.name, after, used, left: Math.max(0, after - used), open: used >= after };
 }
 
-/** Минута сверх пакета. */
-export const CALLHELPER_OVER_RUB = 3;
+/**
+ * Пакеты минут вместо оплаты сверх тарифа (владелец, 03.12.2026: «Перерасход
+ * минут мы не делаем. Оплатил - получил. Можем сделать возможность докупать
+ * пакеты минут… Не поминутно»). Минуты тарифа кончились — подсказки встают,
+ * пока не докупят пакет. Пакет — на всю компанию, всех операторов, и
+ * действует до конца месяца, в котором куплен (по Москве); неистраченные
+ * минуты не переносятся. Новые цены — только здесь.
+ */
+export const CALLHELPER_PACKS = [
+  { key: "p500", minutes: 500, rub: 1_490 },
+  { key: "p1000", minutes: 1_000, rub: 2_790 },
+  { key: "p3000", minutes: 3_000, rub: 7_490 },
+] as const;
+export type CallPack = (typeof CALLHELPER_PACKS)[number];
+export const packOf = (key: unknown): CallPack | null => CALLHELPER_PACKS.find((p) => p.key === key) ?? null;
+const rubText = (n: number) => n.toLocaleString("ru-RU").replace(/\s/g, "\u00a0");
+/** Пакеты одной строкой: «500 минут за 1 490 ₽, 1 000 минут за 2 790 ₽, …». */
+export function packsText(): string {
+  return CALLHELPER_PACKS.map((p) => `${rubText(p.minutes)}\u00a0минут за ${rubText(p.rub)}\u00a0₽`).join(", ");
+}
+/** Самый дешёвый пакет: для строк «пакеты от …». */
+export const CALLHELPER_PACK_FROM = CALLHELPER_PACKS[0];
 
 /** Пробный период: дни и минуты на компанию (правила — trial.ts). */
 export { TRIAL as CALLHELPER_TRIAL } from "@/lib/callhelper/trial";

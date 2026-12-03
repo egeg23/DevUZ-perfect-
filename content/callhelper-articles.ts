@@ -1,5 +1,5 @@
 import { NICHES } from "@/lib/callhelper/niches";
-import { CALLHELPER_OVER_RUB, CALLHELPER_TARIFFS, CALLHELPER_TRIAL, launchMs, launchText } from "@/lib/callhelper/tariffs";
+import { CALLHELPER_TARIFFS, packsText, CALLHELPER_TRIAL, launchMs, launchText } from "@/lib/callhelper/tariffs";
 
 /**
  * Статьи DevUz CallHelper: /ru/callhelper/articles/<адрес>.
@@ -228,7 +228,7 @@ const ANALYTICS: CallHelperArticle = {
     { kind: "h2", id: "dannye", text: "Запись разговора и персональные данные" },
     { kind: "p", text: "И аналитика, и суфлёр распознают речь, поэтому клиента нужно предупредить о записи в начале разговора. Суфлёр напоминает оператору об этом и отмечает в итоге, прозвучало ли предупреждение. Голос уходит только в сервис распознавания в России, к ИИ попадает текст без телефонов, почты и номеров документов. Подробно это описано в [политике конфиденциальности](/ru/callhelper/privacy) и [оферте](/ru/callhelper/offer)." },
     { kind: "h2", id: "cena", text: "Сколько стоит ИИ-суфлёр для колл-центра" },
-    { kind: "p", text: "Цена считается за оператора в месяц. «{startName}»: {start} ₽, {startMin} минут разговоров. «{workName}»: {work} ₽, {workMin} минут. Минуты сверх пакета стоят {over} ₽. Пробный период: {trialDays} дня и {trialMin} минут на компанию, без оплаты. Актуальные условия всегда на [странице продукта](/ru/callhelper)." },
+    { kind: "p", text: "Цена считается за оператора в месяц. «{startName}»: {start} ₽, {startMin} минут разговоров. «{workName}»: {work} ₽, {workMin} минут. Сверх пакета ничего не начисляется: минуты кончились, докупаете пакет до конца месяца ({over}). Пробный период: {trialDays} дня и {trialMin} минут на компанию, без оплаты. Актуальные условия всегда на [странице продукта](/ru/callhelper)." },
     { kind: "p", text: "Как прикинуть, окупится ли. Возьмите число звонков оператора в день и долю тех, что обрываются на «дорого» и «я подумаю». Если подсказка спасает хотя бы один такой звонок в неделю, сравните выручку с этого клиента и цену места. Обещать конкретный процент мы не будем: он зависит от продукта, базы и сценария. Как отвечать на сами возражения, разобрано в статье [«Отработка возражений по телефону»](/ru/callhelper/articles/otrabotka-vozrazheniy-po-telefonu)." },
   ],
   faq: [
@@ -410,7 +410,7 @@ export function articleValues(): Record<string, string> {
     workName: work.name,
     work: num(work.rub),
     workMin: num(work.minutes),
-    over: String(CALLHELPER_OVER_RUB),
+    over: packsText(),
     trialDays: String(CALLHELPER_TRIAL.days),
     trialMin: String(CALLHELPER_TRIAL.minutes),
     niches: String(NICHES.length),

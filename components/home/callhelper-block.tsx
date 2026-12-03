@@ -2,7 +2,7 @@ import { CALLHELPER_ANCHOR, CALLHELPER_COPY as C } from "@/content/callhelper";
 import { CALLHELPER_PAGE_PATH } from "@/content/callhelper-page";
 import { company } from "@/content/company";
 import { cn } from "@/lib/cn";
-import { CALLHELPER_OVER_RUB, CALLHELPER_TARIFFS, CALLHELPER_LAUNCH_AT, CALLHELPER_TRIAL, launchText } from "@/lib/callhelper/tariffs";
+import { CALLHELPER_TARIFFS, packsText, CALLHELPER_LAUNCH_AT, CALLHELPER_TRIAL, launchText } from "@/lib/callhelper/tariffs";
 import { LaunchCountdown } from "@/components/callhelper/launch-countdown";
 import { localeHref } from "@/lib/i18n";
 
@@ -77,7 +77,7 @@ export function CallHelperBlock() {
                   ))}
                 </div>
                 <p className={s.small}>
-                  Сверх пакета {CALLHELPER_OVER_RUB}&nbsp;₽ за минуту. Пробный период: {CALLHELPER_TRIAL.days} дня и{" "}
+                  Минуты кончились: докупаете пакет до конца месяца ({packsText()}). Пробный период: {CALLHELPER_TRIAL.days} дня и{" "}
                   {CALLHELPER_TRIAL.minutes} минут на компанию.
                 </p>
               </div>

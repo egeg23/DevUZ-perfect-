@@ -187,7 +187,7 @@ export function CallHelperCabinet({ productHref, extensionHref }: { productHref:
     signedOut();
   }
 
-  async function startPay(choice: { plan: string; operators: number; months: number }) {
+  async function startPay(choice: { plan: string; operators: number; months: number } | { kind: "pack"; pack: string }) {
     setBusy(true);
     try {
       const r = (await cabinetApi("POST", "/billing", choice)) as { payment?: { url?: string } };

@@ -1,6 +1,6 @@
 import { normLogin, passwordProblem, sessionHash, sessionTokenOk } from "@/lib/callhelper/account";
 import { USERS_MAX, isCabinetRole, parseUserForm, roleAllows, type CabinetRole, type SessionUser, type StoredUser, type UserForm } from "@/lib/callhelper/users";
-import { PAY_MONTHS, invoiceRub, parseInvoiceAsk, type InvoiceAsk, type PayStatus } from "@/lib/callhelper/billing";
+import { PAY_MONTHS, invoiceRub, packAllowed, parseInvoiceAsk, parsePackAsk, type InvoiceAsk, type PayStatus } from "@/lib/callhelper/billing";
 import type { CallLine } from "@/lib/callhelper/engine";
 import {
   AUDIO_MAX_BYTES,
@@ -10,6 +10,7 @@ import {
   keyFromHeader,
   keyHash,
   keyHint,
+  monthMinutes,
   operatorKeyLooksRight,
   orgGate,
   scriptsLimitOf,
@@ -26,7 +27,7 @@ import { fileKind, type FileKind, type ImportResult } from "@/lib/callhelper/scr
 import type { LiveStt } from "@/lib/callhelper/stt-stream";
 import { cleanLines, quickSuggest, type HintEvent, type Suggestion } from "@/lib/callhelper/suggest";
 import { STAT_DAYS, dayStats, orgStats, trialOpen, type StatCall } from "@/lib/callhelper/stats";
-import { CALLHELPER_OVER_RUB, CALLHELPER_TARIFFS, wowProgress } from "@/lib/callhelper/tariffs";
+import { CALLHELPER_PACKS, CALLHELPER_TARIFFS, wowProgress, type CallPack } from "@/lib/callhelper/tariffs";
 import { TRIAL, TRIAL_LIMITS } from "@/lib/callhelper/trial";
 import { CALLHELPER_EXT_VERSION } from "@/content/callhelper-extension";
 
@@ -69,6 +70,8 @@ export type ApiStore = {
     setActive(orgId: string, id: string, active: boolean, now: Date): Promise<boolean>;
   };
   usedSeconds(org: Org, now: Date): Promise<number>;
+  /** Минуты пакетов, оплаченных на текущий месяц (billing-store.ts). Нет — пакетов нет. */
+  packMinutes?(orgId: string, now: Date): Promise<number>;
   /** Секунды разговора компании за всё время, по всем операторам: счёт до тарифа WOW. */
   totalSeconds?(orgId: string, now: Date): Promise<number>;
   startTrial(orgId: string, now: Date): Promise<void>;
@@ -114,7 +117,7 @@ export type ApiStore = {
     checkPassword(orgId: string, password: string): Promise<boolean>;
     setCredentials(orgId: string, change: { login?: string; password?: string }): Promise<"ok" | "taken" | "failed">;
     rotateKey(orgId: string): Promise<string | null>;
-    payments(orgId: string): Promise<{ id: string; createdAt: string; plan: string; operators: number; months: number; amountRub: number; status: string; paidUntil: string | null }[]>;
+    payments(orgId: string): Promise<{ id: string; createdAt: string; plan: string; operators: number; months: number; amountRub: number; status: string; paidUntil: string | null; packMinutes?: number | null }[]>;
     statCalls(orgId: string, since: Date): Promise<StatCall[]>;
   };
   /**
@@ -142,6 +145,8 @@ export type ApiStore = {
   billing?: {
     on: boolean;
     invoice(org: Org, ask: InvoiceAsk, now: Date): Promise<{ id: string; url: string; amountRub: number } | { error: "pay_off" | "pay_failed" }>;
+    /** Счёт на пакет минут. Нет — пакеты не продаются. */
+    pack?(org: Org, pack: CallPack, now: Date): Promise<{ id: string; url: string; amountRub: number } | { error: "pay_off" | "pay_failed" | "need_tariff" }>;
     payment(orgId: string, id: string, now: Date): Promise<{ id: string; status: PayStatus; amountRub: number; paidUntil: string | null } | null>;
   };
 };
@@ -451,7 +456,8 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
   const sharedBlocked = async () => via === "key" && Boolean(store.operators) && (await store.operators!.count(org!.id)) > 0;
 
   const used = await store.usedSeconds(org, now);
-  const gate = orgGate(org, used, now.getTime());
+  const packs = org.plan === "trial" || !store.packMinutes ? 0 : await store.packMinutes(org.id, now);
+  const gate = orgGate(org, used, now.getTime(), packs);
   const [head, id, action] = req.path;
   const route = `${req.method} ${head ?? ""}${id ? "/:id" : ""}${action ? `/${action}` : ""}`;
   // Сколько минут до тарифа WOW (владелец, 02.12.2026: «покажи сколько минут осталось до открытия тарифа»).
@@ -643,8 +649,8 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
     const stats = orgStats(open ? open.calls : raw, now, days);
     const tariff = CALLHELPER_TARIFFS.find((t) => t.key === org.plan);
     const usedMin = Math.floor(used / 60);
-    const included = org.plan === "trial" ? TRIAL.minutes : (tariff?.minutes ?? 0) * seatsOf(org);
-    const over = org.plan === "trial" ? 0 : Math.max(0, usedMin - included);
+    const base = org.plan === "trial" ? TRIAL.minutes : monthMinutes(org);
+    const included = base + packs;
     return ok({
       stats,
       locked: Boolean(open?.hidden),
@@ -658,8 +664,8 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
         minutes_used: usedMin,
         minutes_left: Math.max(0, included - usedMin),
         hours_left: gate.ok ? gate.hoursLeft : null,
-        over_minutes: over,
-        over_rub: over * CALLHELPER_OVER_RUB,
+        minutes_tariff: base,
+        minutes_packs: packs,
         price_rub: tariff ? tariff.rub * seatsOf(org) : null,
         wow: await wowOf(),
       },
@@ -755,6 +761,7 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
         amount_rub: p.amountRub,
         status: p.status,
         paid_until: p.paidUntil,
+        pack_minutes: p.packMinutes ?? null,
       })),
     });
   }
@@ -862,7 +869,8 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
       paid_until: org.paidUntil,
       tariffs: CALLHELPER_TARIFFS.map((t) => ({ key: t.key, name: t.name, rub: t.rub, minutes: t.minutes })),
       months: PAY_MONTHS,
-      over_rub: CALLHELPER_OVER_RUB,
+      packs: store.billing?.pack ? CALLHELPER_PACKS.map((p) => ({ key: p.key, minutes: p.minutes, rub: p.rub })) : [],
+      packs_allowed: packAllowed(org, now.getTime()),
     });
   }
 
@@ -873,6 +881,15 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
       body = await req.json();
     } catch {
       return fail(400, "bad_json");
+    }
+    const pack = parsePackAsk(body);
+    if (pack) {
+      if (!store.billing.pack) return fail(503, "pay_off");
+      if (!packAllowed(org, now.getTime())) return fail(409, "need_tariff");
+      if (!store.limit(`pay:${org.id}`, 10)) return fail(429, "rate");
+      const made = await store.billing.pack(org, pack, now);
+      if ("error" in made) return fail(made.error === "pay_off" ? 503 : made.error === "need_tariff" ? 409 : 502, made.error);
+      return ok({ payment: { id: made.id, url: made.url, amount_rub: pack.rub } }, 201);
     }
     const ask = parseInvoiceAsk(body);
     if (!ask) return fail(400, "bad_request");
