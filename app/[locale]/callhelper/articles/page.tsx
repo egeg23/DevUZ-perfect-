@@ -49,7 +49,7 @@ export default async function CallHelperArticlesPage({ params }: { params: Promi
           {CALLHELPER_ARTICLES.map((a) => (
             <li key={a.slug}>
               <Link href={`/ru/${articlePath(a.slug)}`} className="group block h-full overflow-hidden rounded-2xl border border-line bg-surface/60 transition-colors hover:border-green/60">
-                <Image src={a.cover.src} alt={a.cover.alt} width={a.cover.width} height={a.cover.height} sizes="(min-width: 768px) 560px, 100vw" className="block h-auto w-full" />
+                <Image src={a.cover.src} alt={a.cover.alt} width={a.cover.width} height={a.cover.height} unoptimized className="block h-auto w-full" />
                 <span className="block p-5">
                   <b className="block font-display text-[1.25rem] leading-snug text-white">{a.h1}</b>
                   <span className="mt-2 block text-[0.94rem] leading-relaxed text-white/70">{a.description}</span>

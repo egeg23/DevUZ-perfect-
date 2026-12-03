@@ -10,6 +10,7 @@ import {
   CALLHELPER_ARTICLES_COPY as T,
   CALLHELPER_ARTICLES_PATH,
   articleBySlug,
+  articleImages,
   articlePath,
   fillArticle,
 } from "@/content/callhelper-articles";
@@ -58,7 +59,25 @@ export default async function CallHelperArticlePage({ params }: { params: Promis
   const article = fillArticle(found);
   const url = absoluteUrl(`ru/${articlePath(article.slug)}`);
   const others = CALLHELPER_ARTICLES.filter((a) => a.slug !== article.slug);
-  const images = [article.cover.src, ...article.blocks.flatMap((b) => (b.kind === "compare" ? [b.before.img, b.after.img] : b.kind === "shot" ? [b.img] : []))];
+  // Картинки для поиска по картинкам: у каждой прямой адрес файла, подпись и
+  // размер. Иллюстрации — наши, снимки экрана — демо-данные (так и подписаны).
+  const owner = { "@type": "Organization", name: company.name, url: absoluteUrl("ru") };
+  const images = articleImages(article).map((img) => ({
+    "@type": "ImageObject",
+    "@id": `${absoluteUrl(img.src.slice(1))}#image`,
+    url: absoluteUrl(img.src.slice(1)),
+    contentUrl: absoluteUrl(img.src.slice(1)),
+    name: img.alt,
+    caption: img.caption,
+    description: img.alt,
+    width: img.width,
+    height: img.height,
+    inLanguage: "ru",
+    representativeOfPage: img.src === article.cover.src,
+    creator: owner,
+    creditText: company.name,
+    copyrightNotice: company.name,
+  }));
 
   const schema = jsonLdGraph(
     {
@@ -66,7 +85,8 @@ export default async function CallHelperArticlePage({ params }: { params: Promis
       "@id": `${url}#article`,
       headline: article.h1,
       description: article.description,
-      image: [...new Set(images)].map((src) => absoluteUrl(src.slice(1))),
+      image: images,
+      thumbnailUrl: absoluteUrl(article.cover.src.slice(1)),
       datePublished: article.date,
       dateModified: article.updated,
       inLanguage: "ru",
@@ -103,7 +123,8 @@ export default async function CallHelperArticlePage({ params }: { params: Promis
           <p className="mt-6 text-[1.12rem] leading-relaxed text-white/85">{inline(article.lead)}</p>
 
           <figure className="mt-8 overflow-hidden rounded-2xl border border-line">
-            <Image src={article.cover.src} alt={article.cover.alt} width={article.cover.width} height={article.cover.height} priority sizes="(min-width: 768px) 768px, 100vw" className="block h-auto w-full" />
+            <Image src={article.cover.src} alt={article.cover.alt} width={article.cover.width} height={article.cover.height} priority unoptimized className="block h-auto w-full" />
+            <figcaption className="border-t border-line px-4 py-2.5 text-[0.82rem] leading-relaxed text-white/55">{article.cover.alt}</figcaption>
           </figure>
 
           <nav aria-label={T.toc} className="mt-8 rounded-2xl border border-line bg-surface/60 p-5">

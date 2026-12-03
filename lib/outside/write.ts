@@ -1,6 +1,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 
 import type { OutsideTopic } from "@/content/outside-topics";
+import { isCallhelperTopic } from "@/lib/outside/callhelper-topics";
 import { anthropic } from "@/lib/model-road";
 import {
   PLATFORM,
@@ -75,6 +76,27 @@ const SYSTEM = `Ты пишешь статьи от лица DevUz Studio — в
 
 Тон: спокойный, конкретный, от первого лица студии («мы»), без восклицательных знаков и канцелярита.`;
 
+/**
+ * Статья про CallHelper пишется от лица команды продукта, а не веб-студии:
+ * первые два абзаца общего задания про сайты и работы ей не подходят.
+ * Правила текста и сдачи — те же.
+ */
+const SYSTEM_CALLHELPER = SYSTEM.replace(
+  /^[\s\S]*?\n\nЧто нельзя ни при каких условиях:/,
+  `Ты пишешь статьи от лица команды DevUz CallHelper — ИИ-суфлёра для колл-центров и отделов продаж, его делает студия DevUz.
+
+Статья выходит на чужой площадке (vc.ru, Tenchat, Telegraph, ВКонтакте или Telegram-канал), и её читает руководитель колл-центра, руководитель отдела продаж или сам оператор. Цель — полезный текст о звонках и продажах по телефону: после него читатель может что-то поменять в своих звонках уже сегодня. Продукт упомяни один раз, по делу и ближе к концу: это не реклама.
+
+Что нельзя ни при каких условиях:`,
+)
+  .replace("О наших работах — только то, что сказано в фактах задания, своими словами.", "О продукте — только то, что сказано в фактах задания, своими словами.")
+  .replace("«[DevUz Studio](адрес)», «[кейс SamAuto](адрес)», «[работы DevUz Studio](адрес)»", "«[ИИ-суфлёр DevUz CallHelper](адрес)», «[статья DevUz CallHelper](адрес)»")
+  .replace("от первого лица студии («мы»)", "от первого лица команды («мы»)");
+
+export function systemFor(topic: OutsideTopic): string {
+  return isCallhelperTopic(topic.key) ? SYSTEM_CALLHELPER : SYSTEM;
+}
+
 export function draftPrompt(
   topic: OutsideTopic,
   platform: Platform,
@@ -102,7 +124,14 @@ export function draftPrompt(
     );
   }
   const cases = topicCases(topic);
-  if (cases.length) {
+  if (topic.facts?.length) {
+    lines.push(
+      "",
+      "Факты о продукте — единственное, что ты о нём знаешь. Не называй сервисы и модели ИИ по именам, не пиши про цены, тарифы и даты:",
+      ...topic.facts.map((f) => `- ${f}`),
+      "Клиентов, отзывов и результатов у продукта в задании нет: не придумывай их.",
+    );
+  } else if (cases.length) {
     lines.push("", "Факты о наших работах — единственное, что ты о них знаешь:");
     for (const c of cases) lines.push(...caseFacts(c).map((f) => `- ${f}`));
   } else {
@@ -113,7 +142,11 @@ export function draftPrompt(
     `Ссылки — от 1 до ${spec.links}, только эти адреса:`,
     ...allowedLinks(topic).map((l) => `- ${l.url} (${l.about})`),
   );
-  if (topic.link) {
+  if (topic.link && isCallhelperTopic(topic.key)) {
+    lines.push(
+      `Лучшая ссылка здесь: ${topic.link.url} (${topic.link.about}). Текст ссылки обязательно с «DevUz»: «[ИИ-суфлёр DevUz CallHelper](адрес)», «[разбор DevUz CallHelper](адрес)».`,
+    );
+  } else if (topic.link) {
     lines.push(
       `Лучшая ссылка здесь — на нашу статью: ${topic.link.url}. Текст ссылки обязательно с «DevUz»: «[подробный разбор DevUz Studio](адрес)», «[статья DevUz](адрес)».`,
     );
@@ -155,7 +188,7 @@ async function attempt(
   const message = await anthropic("outside-post").messages.create({
     model,
     max_tokens: 8000,
-    system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
+    system: [{ type: "text", text: systemFor(topic), cache_control: { type: "ephemeral" } }],
     tools: [TOOL as unknown as Anthropic.Tool],
     tool_choice: { type: "tool", name: TOOL.name },
     messages: [{ role: "user", content: draftPrompt(topic, platform, { related, notes, previous }) }],
