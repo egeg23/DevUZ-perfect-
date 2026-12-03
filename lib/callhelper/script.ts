@@ -89,6 +89,13 @@ export const LIMITS = {
   fact: 200,
 } as const;
 
+/**
+ * Файл сценария, который колл-центр загружает в «Сценариях» (script-import.ts):
+ * Word, Excel, PDF или текст, не больше 2 МБ.
+ */
+export const IMPORT_MAX_BYTES = 2 * 1024 * 1024;
+export const IMPORT_ACCEPT = ".docx,.xlsx,.pdf,.txt,.doc,.xls";
+
 /** Адрес сайта компании: только http/https, без логина в адресе, не длиннее LIMITS.site. Иначе пусто. */
 export function siteOf(raw: unknown): string {
   let text = String(raw ?? "").trim();

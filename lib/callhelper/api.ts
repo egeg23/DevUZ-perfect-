@@ -20,6 +20,7 @@ import { LEARN, applyFinding, findingsOf, repliesOf, type LearnedReply, type Rep
 import { nicheScript } from "@/lib/callhelper/modes";
 import { NICHE_GROUPS, NICHES, nicheByKey, nicheKnown } from "@/lib/callhelper/niches";
 import { EXAMPLE_SCRIPT, cleanScript, formFromScript, scriptFromForm, scriptProblems, siteOf, type CallScript, type ScriptForm } from "@/lib/callhelper/script";
+import { fileKind, type FileKind, type ImportResult } from "@/lib/callhelper/script-import";
 import type { LiveStt } from "@/lib/callhelper/stt-stream";
 import { cleanLines, quickSuggest, type HintEvent, type Suggestion } from "@/lib/callhelper/suggest";
 import { STAT_DAYS, dayStats, orgStats, trialOpen, type StatCall } from "@/lib/callhelper/stats";
@@ -93,6 +94,12 @@ export type ApiStore = {
    */
   siteFacts?(url: string): Promise<{ site: string; about: string[] } | { error: "site_unreachable" | "site_empty" }>;
   /**
+   * Сценарий из файла колл-центра (script-import-store.ts): текст файла и
+   * модель. Нет — адреса `scripts/import` нет. Ничего не сохраняет: сценарий
+   * встаёт в форму, руководитель проверяет и сохраняет.
+   */
+  importScript?(bytes: Uint8Array, kind: FileKind, name: string): Promise<ImportResult | { error: "file_bad" | "file_empty" | "import_down" }>;
+  /**
    * Личный кабинет (account-store.ts): сессия по паролю, данные кабинета,
    * новый ключ, оплаты, звонки для статистики. Нет — кабинетных адресов нет.
    */
@@ -139,6 +146,10 @@ export type ApiReply = { status: number; body: unknown; stream?: AsyncIterable<u
 /** Чтений сайта компании на колл-центр за окно: каждое — обход чужого сайта и вызов модели. */
 export const SITE_READS = 5;
 export const SITE_READS_WINDOW_MS = 10 * 60_000;
+
+/** Загрузок файла сценария на колл-центр за окно: каждая — вызов модели. */
+export const IMPORT_READS = 5;
+export const IMPORT_READS_WINDOW_MS = 10 * 60_000;
 
 /** Сколько операторов с личными ключами может завести колл-центр. */
 export const OPERATORS_MAX = 200;
@@ -655,6 +666,21 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
     const read = await store.siteFacts(url);
     if ("error" in read) return fail(read.error === "site_empty" ? 422 : 502, read.error);
     return ok({ site: read.site, about: read.about });
+  }
+
+  // Сценарий из файла (Word, Excel, PDF, текст): тело запроса — сам файл, имя — `?name=`. Не сохраняет.
+  if (route === "POST scripts/:id" && id === "import") {
+    if (!store.importScript) return fail(404, "not_found");
+    const name = (req.query.get("name") ?? "").slice(0, 200);
+    const bytes = await req.bytes();
+    const kind = fileKind(bytes, name);
+    if (kind === "too_big") return fail(413, "too_big");
+    if (kind === "file_empty") return fail(422, "file_empty");
+    if (kind === "file_old" || kind === "file_kind") return fail(415, kind);
+    if (!store.limit(`import:${org.id}`, IMPORT_READS, IMPORT_READS_WINDOW_MS)) return fail(429, "rate");
+    const read = await store.importScript(bytes, kind, name);
+    if ("error" in read) return fail(read.error === "import_down" ? 502 : 422, read.error);
+    return ok({ form: read.form, found: read.found, dropped: read.dropped });
   }
 
   if (route === "PUT scripts" || route === "PUT scripts/:id") {

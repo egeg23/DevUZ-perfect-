@@ -37,6 +37,27 @@ export async function cabinetApi(method: string, path: string, body?: unknown): 
   return json;
 }
 
+/**
+ * Файл сценария на разбор (`POST /scripts/import`): тело запроса — сам файл,
+ * имя — в адресе. В демо — ответ из браузера, на сервер ничего не уходит.
+ */
+export async function cabinetUpload(path: string, file: File): Promise<Record<string, unknown>> {
+  if (isDemo()) {
+    const reply = demoReply("POST", path);
+    if (!reply) throw new ApiError("demo", 403);
+    return reply;
+  }
+  const response = await fetch(`${API}${path}?name=${encodeURIComponent(file.name.slice(0, 200))}`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/octet-stream" },
+    body: file,
+  });
+  const json = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!response.ok) throw new ApiError(String(json.error ?? (response.status === 413 ? "too_big" : "failed")), response.status);
+  return json;
+}
+
 export type Form = { product: string; goal: string; stages: string; objections: string; must: string; banned: string; mode?: string; niche?: string; company?: string; site?: string; about?: string };
 export type Script = { id: string; name: string; form: Form };
 export type Summary = { seconds: number; stages: { name: string; done: boolean }[]; stagesDone: number; objections: string[]; banned: string[]; missingMust?: string[]; recordNotice: boolean };
