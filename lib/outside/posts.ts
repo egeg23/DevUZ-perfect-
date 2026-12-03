@@ -1,4 +1,5 @@
 import { callhelperProblems, isCallhelperTopic } from "@/lib/outside/callhelper-topics";
+import { PRODUCT_LINES, PRODUCT_TOPICS, productProblems, withProducts } from "@/lib/outside/product-topics";
 import { caseBySlug, type Case } from "@/content/cases";
 import { proof } from "@/content/company";
 import { OUTSIDE_TOPICS, type OutsideTopic } from "@/content/outside-topics";
@@ -212,13 +213,18 @@ export function allowedLinks(topic: OutsideTopic): AllowedLink[] {
     const own = topic.link ? { url: topic.link.url.replace(/\/+$/, ""), about: topic.link.about, names: [] } : null;
     return own && own.url !== product.url ? [own, product] : [product];
   }
-  return [
+  const base: AllowedLink[] = [
     { url: `${siteUrl}/ru`, about: "сайт студии DevUz Studio", names: [] },
     { url: `${siteUrl}/ru/cases`, about: "все работы студии", names: [] },
     ...topicCases(topic).map((c) => ({ url: `${siteUrl}/ru/cases/${c.slug}`, about: `кейс ${c.name}`, names: [c.name] })),
     // Своя статья — текстом ссылки только «DevUz…»: «[разбор DevUz](адрес)».
     ...(topic.link ? [{ url: topic.link.url.replace(/\/+$/, ""), about: topic.link.about, names: [] }] : []),
   ];
+  // Продукты студии — в любую статью, если к месту (владелец, 03.12.2026: «с
+  // упором на наши продукты»). Текстом ссылки — тоже с «DevUz».
+  const seen = new Set(base.map((l) => l.url));
+  const products = PRODUCT_LINES.filter((p) => !seen.has(p.url)).map((p) => ({ url: p.url, about: p.line.split(":")[0], names: [] }));
+  return [...base, ...products];
 }
 
 /* ── Темы из наших статей сайта ────────────────────────────────────────── */
@@ -294,10 +300,16 @@ export function siteTopics(articles: readonly SiteArticle[], razbors: readonly S
   return [...art, ...rz].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).map((x) => x.topic);
 }
 
-/** Все темы по порядку: сначала статичные (content/outside-topics.ts), потом статьи сайта, новые раньше. */
-export function allTopics(site: readonly OutsideTopic[], fixed: readonly OutsideTopic[] = OUTSIDE_TOPICS): OutsideTopic[] {
+/** Все темы по порядку: статичные (content/outside-topics.ts), потом статьи сайта, новые раньше; через одну — темы про продукты. */
+export function allTopics(
+  site: readonly OutsideTopic[],
+  fixed: readonly OutsideTopic[] = OUTSIDE_TOPICS,
+  products: readonly OutsideTopic[] = PRODUCT_TOPICS,
+): OutsideTopic[] {
   const seen = new Set(fixed.map((t) => t.key));
-  return [...fixed, ...site.filter((t) => !seen.has(t.key) && (seen.add(t.key), true))];
+  const rest = [...fixed, ...site.filter((t) => !seen.has(t.key) && (seen.add(t.key), true))];
+  // Темы про продукты — через одну (lib/outside/product-topics.ts).
+  return withProducts(rest.filter((t) => !products.some((p) => p.key === t.key)), products);
 }
 
 const LINK = /\[([^\]\n]{1,120})\]\((https?:\/\/[^)\s]+)\)/g;
@@ -345,9 +357,10 @@ const CYRILLIC = /[Ѐ-ӿ]/;
 const MONEY = /(\$\s*\d|\d\s*(\$|€|₽|руб|доллар|тыс\.?\s*руб|млн\s*руб|сум))/i;
 const PROMISE = /гарантир|в\s+\d+\s+раз|окупит\w*\s+за/i;
 
-/** Числа, которые можно писать: наши (proof), из фактов кейсов темы и мелкие — до двух цифр. */
+/** Числа, которые можно писать: наши (proof), из фактов кейсов и продукта темы и мелкие — до двух цифр. */
 export function allowedNumbers(topic: OutsideTopic): Set<string> {
-  const facts = topicCases(topic).flatMap(caseFacts).join("\n");
+  // Факты кейсов и факты продукта темы (у продуктов — LEADGEN_PROOF, год запуска коробки).
+  const facts = [...topicCases(topic).flatMap(caseFacts), ...(topic.facts ?? [])].join("\n");
   return new Set([...numbersIn(facts), String(proof.staff), String(proof.projects), String(proof.countries)]);
 }
 
@@ -393,6 +406,7 @@ export function outsideProblems(topic: OutsideTopic, platform: Platform, text: O
   if (extra.length) problems.push(`Числа, которых нет в фактах: ${extra.join(", ")}. Пиши только числа из фактов.`);
 
   if (isCallhelperTopic(topic.key)) problems.push(...callhelperProblems(all));
+  else problems.push(...productProblems(topic.key, all));
 
   problems.push(...linkProblems(topic, platform, text.body));
   return problems;

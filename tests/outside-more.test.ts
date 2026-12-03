@@ -32,7 +32,8 @@ test("темы без конца: статьи сайта после стати�
   assert.equal(site[0].link?.url, `${siteUrl}/ru/razbor/${RZ.slug}`);
   assert.equal(site[0].query, RZ.query);
   assert.deepEqual(site[0].cases, [], "чисел, кроме proof, нет: кейсов у темы статьи нет");
-  const all = allTopics(site);
+  // Без тем про продукты — старый порядок (продукты через одну — tests/outside-tone-products.test.ts).
+  const all = allTopics(site, OUTSIDE_TOPICS, []);
   assert.deepEqual(all.slice(0, OUTSIDE_TOPICS.length).map((t) => t.key), OUTSIDE_TOPICS.map((t) => t.key), "статичные первыми");
   assert.equal(all.length, OUTSIDE_TOPICS.length + 2);
   // Все статичные уже написаны — следующей идёт статья сайта.

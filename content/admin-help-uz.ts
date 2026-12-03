@@ -2105,6 +2105,7 @@ export const uz: HelpCopy = {
             "CallHelper haqidagi maqolalar har kuni, Toshkent vaqti bilan 15:00 dan keyin, o‘sha kuni o‘zi e’lon qilinadigan barcha platformalarda chiqadi: Telegraph, Telegram-kanal, VKontakte, shuningdek kirish ulangan bo‘lsa vc.ru va Tenchat. Studiya va uning yo‘nalishlari haqidagi maqolalar avvalgi jadval bo‘yicha chiqadi, bu ikki oqim bir-biriga xalaqit bermaydi.",
             "Mavzular mahsulotning o‘zidan olinadi: qo‘ng‘iroqlar haqidagi umumiy savollar Yandex va Google so‘rovlari bo‘yicha, keyin navbat bilan 30 ta soha va tayyor ssenariylardagi e’tirozlar. Mavzular bir yildan ko‘proqqa yetadi. Bir kunda turli platformalarda mavzular har xil, havola CallHelper sahifasiga yoki saytdagi maqolasiga olib boradi.",
             "Tekshiruv o‘sha va yanada qattiqroq: narxlar, foizlar va va’dalarsiz, sun’iy intellekt xizmatlari va modellarining nomlarisiz. E’lon qilinmagan qoralamasi turgan platforma u e’lon qilinmaguncha yoki o‘tkazib yuborilmaguncha yangi maqola olmaydi.",
+            "03.12.2026 dan maqolalar jonli, kinoya va hazil bilan, mahsulotlarimizga urg‘u berib yoziladi: studiya oqimiga har ikkinchi mavzu sifatida «Собрать макет», lidogeneratsiya va DevUz Box haqidagi mavzular qo‘shiladi, studiyaning istalgan maqolasiga model o‘rinli bo‘lsa bitta mahsulotni havola bilan qo‘shishi mumkin. CallHelperda hazilli mavzular sohalar mavzulari bilan aralash keladi. Hazil mijozlar va odamlar ustidan emas, narx, raqam va tire tekshiruvi o‘sha.",
           ],
         },
         {

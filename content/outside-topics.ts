@@ -24,7 +24,7 @@
  * (`siteTopics` в lib/outside/posts.ts).
  */
 
-export type OutsideTopicKind = "case" | "guide" | "mistake" | "article";
+export type OutsideTopicKind = "case" | "guide" | "mistake" | "article" | "product";
 
 export type OutsideTopic = {
   key: string;
