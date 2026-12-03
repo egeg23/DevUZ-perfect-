@@ -172,7 +172,10 @@ test("тарифы владельца: цены прежние, минут ме�
     const worst = t.studioNet(tariff.rub, tariff.minutes, t.CALLHELPER_MINUTE_COST.high);
     assert.ok(worst / tariff.rub >= 0.4, `${tariff.name}: чистыми ${worst} из ${tariff.rub}`);
   }
-  assert.ok(t.CALLHELPER_OVER_RUB > t.CALLHELPER_MINUTE_COST.high * 1.5);
+  // Пакеты минут: не дешевле полуторной себестоимости минуты, крупный не дороже мелкого за минуту.
+  for (const p of t.CALLHELPER_PACKS) assert.ok(p.rub / p.minutes > t.CALLHELPER_MINUTE_COST.high * 1.5, `пакет ${p.minutes}`);
+  const perMin = t.CALLHELPER_PACKS.map((p) => p.rub / p.minutes);
+  assert.deepEqual([...perMin].sort((a, b) => b - a), perMin, "чем больше пакет, тем дешевле минута");
 });
 
 test("пробный: 3 дня и 50 минут на компанию; ИНН, телефон, Telegram — один раз; адрес и браузер — раз в 30 дней", async () => {

@@ -10,13 +10,16 @@ import {
   PAY_FRESH_MS,
   extendPaidUntil,
   invoiceRub,
+  packAllowed,
+  packPurpose,
   payPurpose,
   payStatusOf,
   type InvoiceAsk,
   type PayStatus,
 } from "@/lib/callhelper/billing";
 import { hashPassword, newSessionToken, readSignup, sessionHash, SESSION_DAYS, type BuyForm } from "@/lib/callhelper/account";
-import { keyHash, keyHint, newOrgKey, type Org } from "@/lib/callhelper/orgs";
+import { keyHash, keyHint, newOrgKey, usageMonth, type Org } from "@/lib/callhelper/orgs";
+import type { CallPack } from "@/lib/callhelper/tariffs";
 import { PLATEGA_SBP, plategaCall } from "@/lib/platega";
 import { esc, sendMessage } from "@/lib/qualify/telegram";
 import { absoluteUrl, siteUrl } from "@/lib/seo";
@@ -42,8 +45,15 @@ type PayRow = {
   created_at: string;
   paid_until: string | null;
   signup?: unknown;
+  kind?: "tariff" | "pack" | null;
+  pack_minutes?: number | null;
+  pack_month?: string | null;
 };
-const COLS = "id, org_id, plan, operators, months, amount_rub, status, pay_url, created_at, paid_until, signup";
+const COLS = "id, org_id, plan, operators, months, amount_rub, status, pay_url, created_at, paid_until, signup, kind, pack_minutes, pack_month";
+
+/** Что куплено этим счётом — словами для Platega и строки владельцу. */
+const purposeOf = (row: Pick<PayRow, "plan" | "operators" | "months" | "kind" | "pack_minutes">): string =>
+  row.kind === "pack" && row.pack_minutes ? packPurpose({ minutes: row.pack_minutes }) : payPurpose({ plan: row.plan, operators: row.operators, months: row.months });
 
 export type InvoiceResult = { id: string; url: string; amountRub: number } | { error: "pay_off" | "pay_failed" };
 export type PaymentView = { id: string; status: PayStatus; amountRub: number; paidUntil: string | null };
@@ -61,6 +71,7 @@ export async function createInvoice(org: Org, ask: InvoiceAsk, now: Date = new D
     .select(COLS)
     .eq("org_id", org.id)
     .eq("status", "pending")
+    .eq("kind", "tariff")
     .eq("plan", ask.plan)
     .eq("operators", ask.operators)
     .eq("months", ask.months)
@@ -74,7 +85,64 @@ export async function createInvoice(org: Org, ask: InvoiceAsk, now: Date = new D
   const id = randomUUID();
   const { error } = await db.from("callhelper_payments").insert({ id, org_id: org.id, plan: ask.plan, operators: ask.operators, months: ask.months, amount_rub: amountRub });
   if (error) return { error: "pay_failed" };
-  return askPlatega(id, ask, amountRub, `${siteUrl}${CALLHELPER_BACK_PATH}?pay=${id}`, buyerEmail(org.login, org.id));
+  return askPlatega(id, payPurpose(ask), amountRub, `${siteUrl}${CALLHELPER_BACK_PATH}?pay=${id}`, buyerEmail(org.login, org.id));
+}
+
+export type PackResult = InvoiceResult | { error: "need_tariff" };
+
+/**
+ * Счёт на пакет минут. План, места и месяцы в строке — те, что у колл-центра
+ * сейчас (проверки таблицы), «оплачено до» пакет не трогает. Месяц пакета
+ * пишется при оплате. Тот же неоплаченный пакет моложе получаса — повторно.
+ */
+export async function createPackInvoice(org: Org, pack: CallPack, now: Date = new Date()): Promise<PackResult> {
+  if (!CALLHELPER_PAY_ON) return { error: "pay_off" };
+  if (!packAllowed(org, now.getTime()) || org.plan === "trial") return { error: "need_tariff" };
+  const db = serviceClient();
+  if (!db) return { error: "pay_failed" };
+  const since = new Date(now.getTime() - PAY_FRESH_MS).toISOString();
+  const { data: same } = await db
+    .from("callhelper_payments")
+    .select(COLS)
+    .eq("org_id", org.id)
+    .eq("status", "pending")
+    .eq("kind", "pack")
+    .eq("pack_minutes", pack.minutes)
+    .gte("created_at", since)
+    .not("pay_url", "is", null)
+    .order("created_at", { ascending: false })
+    .limit(1);
+  const fresh = (same?.[0] as PayRow | undefined) ?? null;
+  if (fresh?.pay_url) return { id: fresh.id, url: fresh.pay_url, amountRub: pack.rub };
+
+  const id = randomUUID();
+  const { error } = await db.from("callhelper_payments").insert({
+    id,
+    org_id: org.id,
+    plan: org.plan,
+    operators: Math.min(Math.max(1, org.operators), 500),
+    months: 1,
+    amount_rub: pack.rub,
+    kind: "pack",
+    pack_minutes: pack.minutes,
+    pack_month: usageMonth(now),
+  });
+  if (error) return { error: "pay_failed" };
+  return askPlatega(id, packPurpose(pack), pack.rub, `${siteUrl}${CALLHELPER_BACK_PATH}?pay=${id}`, buyerEmail(org.login, org.id));
+}
+
+/** Минуты пакетов, оплаченных на этот месяц. */
+export async function packMinutesOf(orgId: string, now: Date = new Date()): Promise<number> {
+  const db = serviceClient();
+  if (!db) return 0;
+  const { data } = await db
+    .from("callhelper_payments")
+    .select("pack_minutes")
+    .eq("org_id", orgId)
+    .eq("kind", "pack")
+    .eq("status", "paid")
+    .eq("pack_month", usageMonth(now));
+  return (data ?? []).reduce((sum, r) => sum + (Number(r.pack_minutes) || 0), 0);
 }
 
 /**
@@ -95,10 +163,10 @@ export async function createSignupInvoice(form: BuyForm): Promise<InvoiceResult 
   const signup = { company: form.company, inn: form.inn, name: form.name, phone: form.phone, login: form.login, pass_hash: hashPassword(form.password) };
   const { error } = await db.from("callhelper_payments").insert({ id, org_id: null, plan: ask.plan, operators: ask.operators, months: ask.months, amount_rub: amountRub, signup });
   if (error) return { error: "pay_failed" };
-  return askPlatega(id, ask, amountRub, `${siteUrl}${CALLHELPER_BACK_PATH}?buy=${id}`, buyerEmail(form.login, id));
+  return askPlatega(id, payPurpose(ask), amountRub, `${siteUrl}${CALLHELPER_BACK_PATH}?buy=${id}`, buyerEmail(form.login, id));
 }
 
-async function askPlatega(id: string, ask: InvoiceAsk, amountRub: number, back: string, email: string): Promise<InvoiceResult> {
+async function askPlatega(id: string, purpose: string, amountRub: number, back: string, email: string): Promise<InvoiceResult> {
   const db = serviceClient();
   if (!db) return { error: "pay_failed" };
   const data = await plategaCall(TAG, "/transaction/process", {
@@ -107,7 +175,7 @@ async function askPlatega(id: string, ask: InvoiceAsk, amountRub: number, back: 
       paymentMethod: PLATEGA_SBP,
       id,
       paymentDetails: { amount: amountRub, currency: "RUB" },
-      description: payPurpose(ask).slice(0, 200),
+      description: purpose.slice(0, 200),
       return: back,
       failedUrl: back,
       payload: JSON.stringify({ callhelper: id }),
@@ -144,6 +212,14 @@ async function settle(row: PayRow, now: Date): Promise<string | null> {
     .eq("status", "pending")
     .select("id");
   if (!won?.length) return null;
+  if (row.kind === "pack") {
+    // Пакет — на месяц, в котором подтверждена оплата; срок тарифа не трогаем.
+    if (!row.org_id) return null;
+    await db.from("callhelper_payments").update({ pack_month: usageMonth(now) }).eq("id", row.id);
+    forgetOrg(row.org_id);
+    const { data: org } = await db.from("callhelper_orgs").select("paid_until").eq("id", row.org_id).maybeSingle();
+    return (org?.paid_until as string | null) ?? now.toISOString();
+  }
   const orgId = row.org_id ?? (await orgFromSignup(row, now));
   if (!orgId) return null;
   const { data: org } = await db.from("callhelper_orgs").select("paid_until").eq("id", orgId).maybeSingle();
@@ -283,7 +359,7 @@ async function tellOwnerPaid(now: Date): Promise<void> {
   if (!db) return;
   const { data: paid } = await db
     .from("callhelper_payments")
-    .select("id, org_id, plan, operators, months, amount_rub, paid_until")
+    .select("id, org_id, plan, operators, months, amount_rub, paid_until, kind, pack_minutes")
     .eq("status", "paid")
     .is("told_at", null)
     .order("paid_at", { ascending: true })
@@ -297,9 +373,8 @@ async function tellOwnerPaid(now: Date): Promise<void> {
     const { data: mine } = await db.from("callhelper_payments").update({ told_at: now.toISOString() }).eq("id", p.id).is("told_at", null).select("id");
     if (!mine?.length) continue;
     const name = orgs?.find((o) => o.id === p.org_id)?.name ?? "колл-центр";
-    const ask = { plan: p.plan, operators: p.operators, months: p.months } as InvoiceAsk;
-    const until = p.paid_until ? new Date(p.paid_until).toLocaleDateString("ru-RU", { timeZone: "Europe/Moscow" }) : "";
-    const text = `💳 CallHelper: оплата ${p.amount_rub.toLocaleString("ru-RU")} ₽\n${esc(String(name))}\n${esc(payPurpose(ask))}${until ? `\nОплачено до ${until}` : ""}\nСписок: ${absoluteUrl("admin/callhelper")}#orgs`;
+    const until = p.paid_until && p.kind !== "pack" ? new Date(p.paid_until).toLocaleDateString("ru-RU", { timeZone: "Europe/Moscow" }) : "";
+    const text = `💳 CallHelper: оплата ${p.amount_rub.toLocaleString("ru-RU")} ₽\n${esc(String(name))}\n${esc(purposeOf(p as PayRow))}${until ? `\nОплачено до ${until}` : ""}\nСписок: ${absoluteUrl("admin/callhelper")}#orgs`;
     for (const s of owners ?? []) {
       const chat = Number(s.telegram_user_id);
       if (chat) await sendMessage(chat, text);

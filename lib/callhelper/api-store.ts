@@ -5,7 +5,7 @@ import { repliesFor, replyById, saveReplies } from "@/lib/callhelper/learn-store
 import { accountOf, checkPassword, orgBySession, paymentsOf, rotateKey, sessionOf, setCredentials, statCalls } from "@/lib/callhelper/account-store";
 import { checkUserPassword, createUser, listUsers, resetUserPassword, setUserActive, setUserPassword, setUserRole } from "@/lib/callhelper/users-store";
 import { CALLHELPER_PAY_ON } from "@/lib/callhelper/billing";
-import { createInvoice, paymentStatus } from "@/lib/callhelper/billing-store";
+import { createInvoice, createPackInvoice, packMinutesOf, paymentStatus } from "@/lib/callhelper/billing-store";
 import { activeOperators, createOperator, listOperators, operatorByKeyHash, rotateOperatorKey, setOperatorActive } from "@/lib/callhelper/operators-store";
 import { AUDIO_RATE, usageMonth, type CallSummary, type Org, type OrgPlan } from "@/lib/callhelper/orgs";
 import { cleanScript } from "@/lib/callhelper/script";
@@ -37,6 +37,7 @@ type Cached<T> = { at: number; value: T };
 const orgs = new Map<string, Cached<Org | null>>();
 const usage = new Map<string, Cached<number>>();
 const totals = new Map<string, Cached<number>>();
+const packCache = new Map<string, Cached<number>>();
 const scripts = new Map<string, Cached<StoredScript[]>>();
 const calls = new Map<string, StoredCall & { orgId: string }>();
 const ticks = new Map<string, number>();
@@ -48,6 +49,7 @@ export function forgetOrg(orgId: string): void {
   for (const [hash, hit] of orgs) if (hit.value?.id === orgId) orgs.delete(hash);
   usage.delete(orgId);
   scripts.delete(orgId);
+  for (const k of packCache.keys()) if (k.startsWith(`${orgId}:`)) packCache.delete(k);
 }
 
 type OrgRow = { id: string; name: string; plan: string; operators: number; trial_started_at: string | null; paid_until: string | null; active: boolean; login?: string | null; learn_off?: boolean | null; minutes_cap?: number | null };
@@ -172,7 +174,7 @@ export const apiStore: ApiStore = {
   },
   extErrors: { save: (org, report, now) => saveExtReport(org, report, now) },
   // Лямбды: billing-store сам берёт forgetOrg отсюда.
-  billing: { on: CALLHELPER_PAY_ON, invoice: (org, ask, now) => createInvoice(org, ask, now), payment: (orgId, id, now) => paymentStatus(orgId, id, now) },
+  billing: { on: CALLHELPER_PAY_ON, invoice: (org, ask, now) => createInvoice(org, ask, now), pack: (org, pack, now) => createPackInvoice(org, pack, now), payment: (orgId, id, now) => paymentStatus(orgId, id, now) },
 
   async orgByKeyHash(hash) {
     const now = Date.now();
@@ -203,6 +205,15 @@ export const apiStore: ApiStore = {
     const total = (data ?? []).reduce((sum, r) => sum + (Number(r.seconds) || 0), 0);
     usage.set(org.id, { at: now.getTime(), value: total });
     return total;
+  },
+
+  async packMinutes(orgId, now) {
+    const key = `${orgId}:${usageMonth(now)}`;
+    const hit = packCache.get(key);
+    if (fresh(hit, now.getTime())) return hit.value;
+    const value = await packMinutesOf(orgId, now);
+    packCache.set(key, { at: now.getTime(), value });
+    return value;
   },
 
   async totalSeconds(orgId, now) {

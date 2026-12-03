@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { CALLHELPER_CABINET_PATH, CALLHELPER_OFFER_PATH, CALLHELPER_PAGE_PATH } from "@/content/callhelper-page";
 import { CALLHELPER_PRIVACY_PATH } from "@/content/callhelper-privacy";
 import { CALLHELPER_PAY_ON, PAY_MONTHS } from "@/lib/callhelper/billing";
-import { CALLHELPER_OVER_RUB, CALLHELPER_TARIFFS, CALLHELPER_TRIAL, CALLHELPER_WOW } from "@/lib/callhelper/tariffs";
+import { CALLHELPER_TARIFFS, packsText, CALLHELPER_TRIAL, CALLHELPER_WOW } from "@/lib/callhelper/tariffs";
 
 import { Footer, SHOP_PATH, sellerData } from "../docs";
 import css from "../shop.module.css";
@@ -127,7 +127,7 @@ export default async function CallHelperShop() {
               </p>
             </article>
           </div>
-          <p className={css.docs}>Минута сверх пакета: {CALLHELPER_OVER_RUB} ₽, без отключения сервиса.</p>
+          <p className={css.docs}>Сверх пакета ничего не начисляется: минуты кончились, докупаете пакет в кабинете, он действует до конца месяца ({packsText()}).</p>
         </section>
 
         <section id="buy" className={css.section}>

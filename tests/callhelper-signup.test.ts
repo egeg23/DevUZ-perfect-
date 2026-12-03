@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { CALLHELPER_OFFER } from "@/content/callhelper-offer";
 import { CALLHELPER_CABINET, CALLHELPER_PAGE } from "@/content/callhelper-page";
 import { SIGNUP_BOT, SIGNUP_START, SIGNUP_TTL_MS, newSignupToken, parseSignup, pendingAlive, readPending, signupTokenOf } from "@/lib/callhelper/signup";
-import { CALLHELPER_OVER_RUB, CALLHELPER_TARIFFS, CALLHELPER_TRIAL } from "@/lib/callhelper/tariffs";
+import { CALLHELPER_PACKS, CALLHELPER_TARIFFS, CALLHELPER_TRIAL } from "@/lib/callhelper/tariffs";
 import { trialVerdict } from "@/lib/callhelper/trial";
 
 /**
@@ -86,7 +86,8 @@ test("ключ в чат уходит без пуша и колокольчик�
 test("страница, кабинет и оферта: числа только из тарифов, длинных тире нет", () => {
   const offer = JSON.stringify(CALLHELPER_OFFER);
   for (const t of CALLHELPER_TARIFFS) assert.ok(offer.includes(t.name), t.name);
-  assert.ok(offer.includes(`${CALLHELPER_OVER_RUB} ₽`));
+  assert.ok(offer.includes("ничего не начисляется"));
+  for (const p of CALLHELPER_PACKS) assert.ok(offer.replace(/\u00a0/g, " ").includes(`${p.rub.toLocaleString("ru-RU").replace(/\s/g, " ")} ₽`), `пакет ${p.minutes}`);
   assert.ok(offer.includes("152-ФЗ") && offer.includes("по поручению"));
   for (const text of [offer, JSON.stringify(CALLHELPER_PAGE), JSON.stringify(CALLHELPER_CABINET)]) assert.doesNotMatch(text, /[—–]| - /);
   // Своих цен на странице нет: рубли берутся из lib/callhelper/tariffs.ts.

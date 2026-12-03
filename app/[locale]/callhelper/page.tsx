@@ -14,7 +14,7 @@ import { CALLHELPER_PRIVACY_PATH } from "@/content/callhelper-privacy";
 import { CALLHELPER_PAY_ON, CALLHELPER_SHOP_PATH } from "@/lib/callhelper/billing";
 import { NICHE_GROUPS, NICHES } from "@/lib/callhelper/niches";
 import { signupOpen } from "@/lib/callhelper/signup-store";
-import { CALLHELPER_OVER_RUB, CALLHELPER_TARIFFS, CALLHELPER_TRIAL, CALLHELPER_LAUNCH_AT, CALLHELPER_LAUNCH_HOUR, CALLHELPER_WOW, launchText } from "@/lib/callhelper/tariffs";
+import { CALLHELPER_TARIFFS, packsText, CALLHELPER_TRIAL, CALLHELPER_LAUNCH_AT, CALLHELPER_LAUNCH_HOUR, CALLHELPER_WOW, launchText } from "@/lib/callhelper/tariffs";
 import { LaunchCountdown } from "@/components/callhelper/launch-countdown";
 import { isLocale } from "@/lib/i18n";
 import { faqSchema, jsonLdGraph } from "@/lib/schema";
@@ -227,7 +227,7 @@ export default async function CallHelperProductPage({ params }: { params: Promis
             </div>
           </div>
           <p className="mt-4 text-[0.9rem] text-white/60">
-            Сверх пакета {CALLHELPER_OVER_RUB}&nbsp;₽ за минуту. Подключение тарифов с {launchText()}.
+            Оплатили, получили: сверх пакета ничего не начисляется. Минуты кончились, подсказки встают, пока не докупите пакет до конца месяца: {packsText()}. Подключение тарифов с {launchText()}.
           </p>
         </section>
 

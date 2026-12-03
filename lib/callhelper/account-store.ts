@@ -152,14 +152,14 @@ export async function rotateKey(orgId: string): Promise<string | null> {
   return key;
 }
 
-export type PaymentRow = { id: string; createdAt: string; plan: string; operators: number; months: number; amountRub: number; status: string; paidUntil: string | null };
+export type PaymentRow = { id: string; createdAt: string; plan: string; operators: number; months: number; amountRub: number; status: string; paidUntil: string | null; packMinutes?: number | null };
 
 export async function paymentsOf(orgId: string): Promise<PaymentRow[]> {
   const db = serviceClient();
   if (!db) return [];
   const { data } = await db
     .from("callhelper_payments")
-    .select("id, created_at, plan, operators, months, amount_rub, status, paid_until")
+    .select("id, created_at, plan, operators, months, amount_rub, status, paid_until, kind, pack_minutes")
     .eq("org_id", orgId)
     .order("created_at", { ascending: false })
     .limit(50);
@@ -172,6 +172,7 @@ export async function paymentsOf(orgId: string): Promise<PaymentRow[]> {
     amountRub: r.amount_rub,
     status: r.status,
     paidUntil: r.paid_until,
+    packMinutes: r.kind === "pack" ? (r.pack_minutes ?? null) : null,
   }));
 }
 

@@ -1,4 +1,4 @@
-import { CALLHELPER_TARIFFS, type CallTariff } from "@/lib/callhelper/tariffs";
+import { CALLHELPER_TARIFFS, packOf, type CallPack, type CallTariff } from "@/lib/callhelper/tariffs";
 
 /**
  * DevUz CallHelper — оплата тарифа из кабинета колл-центра через Platega
@@ -66,6 +66,27 @@ export function parseInvoiceAsk(raw: unknown): InvoiceAsk | null {
 /** Сумма счёта в рублях: цена места × места × месяцы. */
 export function invoiceRub(ask: InvoiceAsk): number {
   return tariffOf(ask.plan).rub * ask.operators * ask.months;
+}
+
+/**
+ * Счёт на пакет минут: `{ kind: "pack", pack: "p500" }`. Пакет — только к
+ * действующему платному тарифу (на пробном и с кончившимся сроком минуты
+ * всё равно не работают: сначала тариф).
+ */
+export function parsePackAsk(raw: unknown): CallPack | null {
+  const body = (raw ?? {}) as Record<string, unknown>;
+  return body.kind === "pack" ? packOf(body.pack) : null;
+}
+
+/** Можно ли сейчас докупить пакет: тариф оплачен и срок не кончился. */
+export function packAllowed(org: { plan: string; paidUntil: string | null }, now: number): boolean {
+  if (org.plan === "trial") return false;
+  return !org.paidUntil || Date.parse(org.paidUntil) >= now;
+}
+
+/** Назначение платежа за пакет. */
+export function packPurpose(pack: { minutes: number }): string {
+  return `DevUz CallHelper, пакет ${pack.minutes.toLocaleString("ru-RU")} минут до конца месяца`;
 }
 
 /** Назначение платежа: что куплено, без данных клиента. */
