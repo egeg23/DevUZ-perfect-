@@ -42,7 +42,7 @@ test("первичка: отказ не уходит ни менеджеру, н
   const engine = read("lib/qualify/engine.ts");
   assert.match(engine, /const refused = lead\.priority === "archive";/);
   const delivery = engine.slice(engine.indexOf("const refused = lead.priority"), engine.indexOf("const lost ="));
-  assert.match(delivery, /if \(refused\) \{\n\s*\/\/ ни карточки, ни очереди\n\s*\} else if \(options\.existing\)/, "отказ — первой веткой, до sendLead и routeNewLead");
+  assert.match(delivery, /if \(refused\) \{\n\s*\/\/ ни карточки, ни очереди\n\s*\} else if \(options\.(ownerOnly|existing)/, "отказ — первой веткой, до sendLead и routeNewLead");
   assert.match(engine, /const lost = !refused && !delivered && !leadId;/);
   assert.match(engine, /refused \? refusedText\(locale\) : closingText/);
   assert.match(read("lib/qualify/store.ts"), /status: lead\.priority === "archive" \? "lost" : "new"/);

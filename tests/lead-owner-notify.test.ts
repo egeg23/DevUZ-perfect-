@@ -28,7 +28,7 @@ test("ищет взятый лид по нику, пишет только днё
   assert.match(store, /wants\(.*"talks"\)/);
   const hook = read("app/api/telegram/webhook/route.ts");
   assert.match(hook, /const fresh = history\.slice\(session\.transcript\.length\);/);
-  assert.match(hook, /tellLeadOwner\(\{ username: from\?\.username \?\? null, text, turns: fresh, skipChats: notified \}\)/);
+  assert.match(hook, /tellLeadOwner\(\{ username: from\?\.username \?\? null, text, turns: fresh, skipChats: notified, ownerOnly: callhelper \}\)/);
   assert.doesNotMatch(hook, /tellLeadOwner\(\{[^}]*\bhistory\b/, "всю сессию в карточку не пишем");
   assert.match(store, /if \(input\.skipChats\?\.has\(chat\)\) return false;/, "кому ушло обращение в бота — второй строки нет");
 });

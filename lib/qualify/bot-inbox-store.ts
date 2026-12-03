@@ -10,6 +10,7 @@ import { copyMessage, copyMessageForId, esc, sendForId, sendMessage } from "@/li
 import { clientRu, ruLine } from "@/lib/qualify/client-ru";
 import { tellLeadOwner } from "@/lib/qualify/lead-owner-notify";
 import { siteUrl } from "@/lib/seo";
+import { isCallhelperChat } from "@/lib/qualify/callhelper-chat";
 import { serviceClient } from "@/lib/supabase";
 
 /**
@@ -103,19 +104,28 @@ export function humanHolds(humanAt: string | null | undefined, now: Date): boole
   return Number.isFinite(at) && now.getTime() - at < HUMAN_HOLD_DAYS * 24 * 3600_000;
 }
 
-type Reader = { id: string; chat: number; name: string };
+type Reader = { id: string; chat: number; name: string; owner: boolean };
 
 async function readers(): Promise<Reader[]> {
   const db = serviceClient();
   if (!db) return [];
   const { data } = await db
     .from("staff")
-    .select("id, display_name, telegram_user_id, notify_off")
+    .select("id, display_name, telegram_user_id, notify_off, role")
     .eq("is_active", true)
     .in("role", ["admin", "head"]);
   return (data ?? [])
     .filter((r) => Number(r.telegram_user_id) && wants((r.notify_off as string[] | null) ?? [], "bot"))
-    .map((r) => ({ id: String(r.id), chat: Number(r.telegram_user_id), name: String(r.display_name ?? "") }));
+    .map((r) => ({ id: String(r.id), chat: Number(r.telegram_user_id), name: String(r.display_name ?? ""), owner: r.role === "admin" }));
+}
+
+/**
+ * Кому обращение: разговор о CallHelper — только владельцу (владелец,
+ * 03.12.2026: «их могу видеть только я», lib/qualify/callhelper-chat.ts),
+ * остальное — владельцу и руководителю.
+ */
+export function readersFor<R extends { owner: boolean }>(list: readonly R[], callhelper: boolean): R[] {
+  return callhelper ? list.filter((r) => r.owner) : [...list];
 }
 
 async function leadOf(username: string | null): Promise<InboxLead> {
@@ -165,12 +175,12 @@ async function sendNotice(reader: Reader, clientChat: number, text: string): Pro
  * шлём (lead-owner-notify).
  */
 export async function notifyInbox(
-  input: { client: InboxClient; text: string; botReply: string | null; human: string | null; modelDown?: boolean },
+  input: { client: InboxClient; text: string; botReply: string | null; human: string | null; modelDown?: boolean; callhelper?: boolean },
   now: Date = new Date(),
 ): Promise<Set<number>> {
   const sent = new Set<number>();
   if (!messageWindow(now) || !input.text.trim()) return sent;
-  const list = await readers();
+  const list = readersFor(await readers(), input.callhelper === true);
   if (!list.length) return sent;
   const [lead, ru] = await Promise.all([leadOf(input.client.username), clientRu(input.text)]);
   const text = inboxNotice({ ...input, lead, ru });
@@ -225,7 +235,8 @@ export async function relayClientMedia(
   const text = inboxNotice({ client: input.client, text: `Клиент прислал ${line}`, botReply: null, lead: await leadOf(input.client.username), human });
   let sent = 0;
   const notified = new Set<number>();
-  for (const reader of await readers()) {
+  const callhelper = await isCallhelperChat(input.client.chatId, [input.caption]).catch(() => false);
+  for (const reader of readersFor(await readers(), callhelper)) {
     if (reader.chat === input.client.chatId) continue;
     if (!(await sendNotice(reader, input.client.chatId, text))) continue;
     notified.add(reader.chat);
@@ -234,7 +245,7 @@ export async function relayClientMedia(
     if (copy && db) await db.from("bot_inbox_notices").insert({ staff_chat: reader.chat, message_id: copy, client_chat: input.client.chatId });
   }
   // Лид взят менеджером — ему та же строка, переписка — в карточку.
-  void tellLeadOwner({ username: input.client.username, text: line, turns: [{ role: "user", content: line }], skipChats: notified }).catch(
+  void tellLeadOwner({ username: input.client.username, text: line, turns: [{ role: "user", content: line }], skipChats: notified, ownerOnly: callhelper }).catch(
     () => undefined,
   );
   return sent;
@@ -324,7 +335,8 @@ async function afterHuman(input: {
   }
 
   const name = `${esc(String(user?.first_name || "клиент"))}${user?.username ? ` (@${esc(String(user.username))})` : ""}`;
-  for (const reader of await readers()) {
+  const callhelper = await isCallhelperChat(clientChat).catch(() => false);
+  for (const reader of readersFor(await readers(), callhelper)) {
     if (reader.chat === input.fromChat || reader.id === staff.id) continue;
     await sendMessage(reader.chat, `✍️ ${esc(staff.display_name)} ответил в боте ${name}: «${quote(words || "файл", 300)}»`);
   }
@@ -424,6 +436,9 @@ export async function sendNightInbox(now: Date = new Date()): Promise<number> {
 
   const key = `bot-night:${day}`;
   const notices = new Map<number, string>();
+  // Писал ночью о CallHelper — только владельцу.
+  const callhelper = new Set<number>();
+  for (const u of clients) if (await isCallhelperChat(Number(u.chat_id), [String(u.last_text ?? "")]).catch(() => false)) callhelper.add(Number(u.chat_id));
   let sent = 0;
   for (const reader of await readers()) {
     const { data: claimed } = await db
@@ -432,6 +447,7 @@ export async function sendNightInbox(now: Date = new Date()): Promise<number> {
       .select("staff_id");
     if (!claimed?.length) continue;
     for (const u of clients) {
+      if (!reader.owner && callhelper.has(Number(u.chat_id))) continue;
       const client = { chatId: Number(u.chat_id), name: String(u.first_name ?? ""), username: (u.username as string | null) ?? null };
       let text = notices.get(client.chatId);
       if (!text) {

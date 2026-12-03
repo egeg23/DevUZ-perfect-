@@ -78,8 +78,8 @@ test("ответ сотрудника уходит клиенту копией �
   assert.ok(route.indexOf("relayInboxReply(") < route.indexOf("voiceFromMessage("));
   const respond = hook.slice(hook.indexOf("async function respond("), hook.indexOf("function channelNote("));
   assert.ok(respond.indexOf("await humanOf(chatId)") < respond.indexOf("runQualifyTurn("), "человек ведёт — модель не зовём");
-  assert.match(respond, /if \(human\) \{[\s\S]*notifyInbox\(\{ client, text, botReply: null, human \}\)[\s\S]*return;\n  \}/);
-  assert.match(respond, /notifyInbox\(\{ client, text, botReply: reply\.trim\(\) \|\| null, human: null \}\)/);
+  assert.match(respond, /if \(human\) \{[\s\S]*notifyInbox\(\{ client, text, botReply: null, human, callhelper \}\)[\s\S]*return;\n  \}/);
+  assert.match(respond, /notifyInbox\(\{ client, text, botReply: reply\.trim\(\) \|\| null, human: null, callhelper \}\)/);
 });
 
 test("таблица номеров уведомлений — только сервер", () => {

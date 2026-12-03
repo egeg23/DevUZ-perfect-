@@ -159,6 +159,7 @@ import { grade, isRight, questionsFor } from "@/lib/learn/quiz";
 import { saveAttempt } from "@/lib/learn/store";
 import { CIRCLE_NICHE_RU } from "@/lib/admin/sales-after-reply";
 import { secretOk } from "@/lib/secret-ok";
+import { isCallhelperChat, markCallhelperChat } from "@/lib/qualify/callhelper-chat";
 import { humanOf, mediaOf, noteClientText, notifyInbox, relayClientMedia, relayInboxReply, type InboxClient } from "@/lib/qualify/bot-inbox-store";
 import { tellLeadOwner } from "@/lib/qualify/lead-owner-notify";
 
@@ -342,6 +343,8 @@ async function route(update: Update): Promise<void> {
         // свой номер кнопкой. Раньше чата продаж: владелец проверяет её из своей лички.
         // Восстановление пароля кабинета CallHelper: /start chp<токен> со страницы входа.
         const reset = resetTokenOf(start);
+        // Пришёл по CallHelper — его переписка в боте только владельцу (lib/qualify/callhelper-chat.ts).
+        if (reset || signupTokenOf(start)) await markCallhelperChat(chat.id).catch(() => undefined);
         if (reset) {
           if (await bindResetChat(reset, chat.id)) await sendContactRequest(chat.id, RESET_BOT.ask, RESET_BOT.button);
           else await sendMessage(chat.id, RESET_BOT.stale, { mirror: false });
@@ -1425,11 +1428,16 @@ async function respond(
   // Модель молчит, слова клиента — владельцу и руководителю
   // (lib/qualify/bot-inbox-store.ts).
   const human = await humanOf(chatId).catch(() => null);
+  // Разговор о CallHelper — обращение и лид только владельцу (lib/qualify/callhelper-chat.ts).
+  const callhelper = await isCallhelperChat(
+    chatId,
+    history.filter((m) => m.role === "user").map((m) => m.content),
+  ).catch(() => false);
   if (human) {
     session.transcript = history;
     saveSession(chatId, session);
-    const notified = await notifyInbox({ client, text, botReply: null, human }).catch(() => new Set<number>());
-    void tellLeadOwner({ username: from?.username ?? null, text, turns: [{ role: "user", content: text }], skipChats: notified }).catch(
+    const notified = await notifyInbox({ client, text, botReply: null, human, callhelper }).catch(() => new Set<number>());
+    void tellLeadOwner({ username: from?.username ?? null, text, turns: [{ role: "user", content: text }], skipChats: notified, ownerOnly: callhelper }).catch(
       () => undefined,
     );
     return;
@@ -1471,6 +1479,7 @@ async function respond(
       // первую: модель без него не знает ни состава заказа, ни того, что
       // квалификацию надо дописать в ту же заявку.
       brief: session.brief,
+      ownerOnly: callhelper,
       channelNote: [
         channelNote(from, chatId, options.resuming === true, options.brief === true),
         options.scoutNote,
@@ -1501,7 +1510,7 @@ async function respond(
   } catch (error) {
     console.error("bot turn", error);
     stopTyping();
-    await modelSilent(chatId, session, history, client, text);
+    await modelSilent(chatId, session, history, client, text, callhelper);
     return;
   }
 
@@ -1509,7 +1518,7 @@ async function respond(
 
   if (!reply.trim()) {
     console.error("bot turn: модель вернула пустой ответ");
-    await modelSilent(chatId, session, history, client, text);
+    await modelSilent(chatId, session, history, client, text, callhelper);
     return;
   }
   await sendPlain(chatId, reply);
@@ -1521,9 +1530,9 @@ async function respond(
   // кому уже ушло обращение, второй строки не шлём. Клиенту уже ответили.
   // Новое — до того, как сессия получит всю историю: в карточку только дописываем.
   const fresh = history.slice(session.transcript.length);
-  void notifyInbox({ client, text, botReply: reply.trim() || null, human: null })
+  void notifyInbox({ client, text, botReply: reply.trim() || null, human: null, callhelper })
     .catch(() => new Set<number>())
-    .then((notified) => tellLeadOwner({ username: from?.username ?? null, text, turns: fresh, skipChats: notified }))
+    .then((notified) => tellLeadOwner({ username: from?.username ?? null, text, turns: fresh, skipChats: notified, ownerOnly: callhelper }))
     .catch((error: unknown) => {
       console.error("бот: хозяину лида не ушло", error instanceof Error ? error.message : error);
     });
@@ -1552,6 +1561,7 @@ async function modelSilent(
   history: BotSession["transcript"],
   client: InboxClient,
   text: string,
+  callhelper = false,
 ) {
   const copy = botCopy(session.locale);
   const last = session.transcript[session.transcript.length - 1];
@@ -1560,9 +1570,9 @@ async function modelSilent(
     history.push({ role: "assistant", content: copy.later });
   }
   const fresh = history.slice(session.transcript.length);
-  void notifyInbox({ client, text, botReply: null, human: null, modelDown: true })
+  void notifyInbox({ client, text, botReply: null, human: null, modelDown: true, callhelper })
     .catch(() => new Set<number>())
-    .then((notified) => tellLeadOwner({ username: client.username, text, turns: fresh, skipChats: notified }))
+    .then((notified) => tellLeadOwner({ username: client.username, text, turns: fresh, skipChats: notified, ownerOnly: callhelper }))
     .catch((error: unknown) => {
       console.error("бот: обращение без ответа модели не ушло", error instanceof Error ? error.message : error);
     });
