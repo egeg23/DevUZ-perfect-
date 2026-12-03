@@ -193,6 +193,16 @@ export const prospectSections: Record<string, HelpEntry> = {
         ],
       },
       {
+        id: "balance",
+        title: "Saldo Yandex Cloud",
+        body: [
+          "Blok «Saldo Yandex Cloud» na dole sekcji. Wcześniej o pustym koncie w Yandex dowiadywałeś się dopiero wtedy, gdy Yandex już odmówił i podpowiedzi stanęły u wszystkich klientów. Teraz serwer raz dziennie, od 08:00 do 21:00 czasu Taszkentu, sam pyta o saldo i liczy, na ile dni wystarczy: saldo dzieli się przez średni koszt rozpoznawania z 7 ostatnich pełnych dni (ten sam licznik, co wiersz kosztów rozpoznawania głosu w statystyce).",
+          "Jeśli pieniędzy zostało na 3 dni lub mniej albo na koncie jest 300 rubli lub mniej, bot pisze tylko do ciebie: ile jest na koncie i na ile dni mniej więcej wystarczy, nie częściej niż raz dziennie i nie w nocy. Jeśli przez tydzień nie było kosztów, dni się nie liczą, ostrzeże tylko próg 300 rubli.",
+          "Potrzebny jest do tego osobny klucz, który umie tylko oglądać billing: konto serwisowe z rolą billing.accounts.viewer na koncie płatniczym i jego autoryzowany klucz (plik JSON). Kroki są w samym bloku. Wklej ID konta płatniczego i cały tekst pliku i kliknij «Zapisz i sprawdź»: serwer zapyta Yandex o saldo i dopiero po odpowiedzi zapisze klucz w sejfie sekretów. Panel pokazuje potem tylko „ustawiony” albo „pusty”, w dzienniku jest, kto zapisał, bez klucza.",
+          "«Sprawdź teraz» odświeża saldo kluczem, który już leży w sejfie, bot wtedy nic nie pisze. Jeśli Yandex odmówi (brak roli, zły ID, klucz usunięty), przyczyna jest widoczna w bloku, bot o tym nie pisze. Bez klucza sprawdzania nie ma wcale. Saldo w Yandex może nie uwzględniać grantów i bonusów: porównaj pierwszą liczbę z konsolą.",
+        ],
+      },
+      {
         id: "wait",
         title: "Lista oczekujących",
         body: [

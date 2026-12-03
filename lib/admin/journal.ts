@@ -76,6 +76,7 @@ export const ACTION_LABEL: Record<AuditAction, Tr> = {
   "claudery.key_saved": { ru: "вставил ключи бота Claudery", uz: "Claudery boti kalitlarini kiritdi", pl: "wkleił klucze bota Claudery" },
   "claudery.paid": { ru: "клиент Claudery оплатил", uz: "Claudery mijozi to‘ladi", pl: "klient Claudery zapłacił" },
   "callhelper.stt_key_saved": { ru: "вставил ключ распознавания речи для CallHelper", uz: "CallHelper uchun nutqni tanish kalitini kiritdi", pl: "wkleił klucz rozpoznawania mowy dla CallHelper" },
+  "callhelper.billing_key_saved": { ru: "вставил ключ баланса Яндекс Облака для CallHelper", uz: "CallHelper uchun Yandex Cloud balansi kalitini kiritdi", pl: "wkleił klucz salda Yandex Cloud dla CallHelper" },
   "callhelper.org_created": { ru: "выдал ключ CallHelper колл-центру", uz: "koll-markazga CallHelper kalitini berdi", pl: "wydał klucz CallHelper dla call center" },
   "callhelper.org_key_reissued": { ru: "перевыпустил ключ CallHelper", uz: "CallHelper kalitini qayta chiqardi", pl: "wydał nowy klucz CallHelper" },
   "callhelper.password_self_reset": { ru: "клиент сам восстановил пароль кабинета CallHelper", uz: "mijoz CallHelper kabineti parolini o‘zi tikladi", pl: "klient sam odzyskał hasło panelu CallHelper" },
