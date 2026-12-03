@@ -216,7 +216,7 @@ export default async function CallHelperProductPage({ params }: { params: Promis
             <div className="rounded-2xl border border-gold/40 bg-surface/60 p-5">
               <p className="flex items-center gap-2 text-[0.82rem] uppercase tracking-[0.18em] text-gold">
                 {CALLHELPER_WOW.name}
-                <span className="rounded-full border border-gold/50 px-2 py-0.5 text-[0.68rem] tracking-[0.1em]">{P.tariffs.wowSoon}</span>
+                <span className="rounded-full border border-gold/50 px-2 py-0.5 text-[0.68rem] tracking-[0.1em]">{P.tariffs.wowBadge}</span>
               </p>
               <p className="mt-3 font-display text-[1.9rem] font-extrabold text-white">{rub(CALLHELPER_WOW.rub)}</p>
               <p className="mt-1 text-[0.92rem] text-white/75">{C.per}</p>

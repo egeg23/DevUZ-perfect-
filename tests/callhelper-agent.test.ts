@@ -65,9 +65,10 @@ test("двойник продукта говорит то же, что стра�
   for (const p of CALLHELPER_PACKS) assert.ok(flat.includes(`${p.minutes}минутза${p.rub}₽`), `пакет ${p.minutes}`);
   assert.ok(flat.includes(`${CALLHELPER_TRIAL.days}дняи${CALLHELPER_TRIAL.minutes}минут`));
   for (const n of NICHES) assert.ok(body.includes(n.name), `ниша «${n.name}»`);
-  // Тариф, который купить ещё нельзя, так и подписан.
-  assert.match(body, /«WOW» \(скоро\)/);
-  assert.match(body, /купить его пока нельзя/);
+  // WOW работает с 03.12.2026, но на сайте не покупается: подключает поддержка.
+  assert.match(body, /«WOW» \(через поддержку\)/);
+  assert.match(body, /Подключаем через поддержку/);
+  assert.doesNotMatch(body, /купить его пока нельзя|\(скоро\)/);
 });
 
 test("двойник статьи несёт её картинки прямыми адресами и подписями", () => {

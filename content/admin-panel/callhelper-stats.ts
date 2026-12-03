@@ -40,6 +40,7 @@ export const callhelperStatsDict = defineDict({
   clients: { ru: "Клиенты", uz: "Mijozlar", pl: "Klienci" },
   clientsPaid: { ru: "оплачено", uz: "to‘langan", pl: "opłaceni" },
   clientsTrial: { ru: "на пробном", uz: "sinovda", pl: "na próbie" },
+  clientsWow: { ru: "на WOW", uz: "WOW tarifida", pl: "na WOW" },
   clientsActive7: { ru: "звонили за 7 дней", uz: "7 kunda qo‘ng‘iroq qilgan", pl: "dzwonili w 7 dni" },
   clientsActive30: { ru: "звонили за 30 дней", uz: "30 kunda qo‘ng‘iroq qilgan", pl: "dzwonili w 30 dni" },
   clientsTotal: {

@@ -1,5 +1,6 @@
 import { forgetOrg, orgOf } from "@/lib/callhelper/api-store";
 import { isOrgPlan, keyHash, keyHint, newOrgKey, orgGate, usageMonth, type Org, type OrgPlan } from "@/lib/callhelper/orgs";
+import { wowProgress } from "@/lib/callhelper/tariffs";
 import { serviceClient } from "@/lib/supabase";
 
 /**
@@ -16,6 +17,10 @@ export type OrgRowView = Org & {
   /** Доступ сейчас: «ok» или причина отказа. */
   access: string;
   minutesLeft: number | null;
+  /** Минуты компании за всё время, по всем операторам: счёт до тарифа WOW. */
+  totalMinutes: number;
+  /** Можно ли поставить тариф WOW: уже стоит или набралось `CALLHELPER_WOW.afterMinutes` минут. */
+  wowOpen: boolean;
 };
 
 export async function listOrgs(now: Date = new Date()): Promise<OrgRowView[]> {
@@ -38,6 +43,7 @@ export async function listOrgs(now: Date = new Date()): Promise<OrgRowView[]> {
       .reduce((sum, u) => sum + (Number(u.seconds) || 0), 0);
     const packs = (packRows ?? []).filter((p) => p.org_id === org.id).reduce((sum, p) => sum + (Number(p.pack_minutes) || 0), 0);
     const gate = orgGate(org, seconds, now.getTime(), packs);
+    const total = (used ?? []).filter((u) => u.org_id === org.id).reduce((sum, u) => sum + (Number(u.seconds) || 0), 0);
     return {
       ...org,
       contact: String(r.contact ?? ""),
@@ -46,6 +52,8 @@ export async function listOrgs(now: Date = new Date()): Promise<OrgRowView[]> {
       usedMinutes: Math.floor(seconds / 60),
       access: gate.ok ? "ok" : gate.reason,
       minutesLeft: gate.ok ? gate.minutesLeft : null,
+      totalMinutes: Math.floor(total / 60),
+      wowOpen: org.plan === "wow" || wowProgress(total).open,
     };
   });
 }
@@ -101,14 +109,39 @@ export function parseOrgPatch(raw: { plan: string; operators: string; paidUntil:
   return { plan: raw.plan, operators, paidUntil, active: raw.active === "1" };
 }
 
-export async function updateOrg(orgId: string, patch: OrgPatch): Promise<boolean> {
+/**
+ * Можно ли перевести на этот тариф. WOW (владелец, 30.11.2026: «доступна
+ * только после 5000 минут»): только компании, у которой за всё время
+ * набралось `CALLHELPER_WOW.afterMinutes` минут по всем операторам, или той,
+ * что уже на нём. Новому колл-центру WOW не ставится.
+ */
+export function planAllowed(plan: OrgPlan, current: OrgPlan | null, totalSeconds: number): boolean {
+  if (plan !== "wow" || current === "wow") return true;
+  return wowProgress(totalSeconds).open;
+}
+
+async function totalSecondsOf(orgId: string): Promise<number> {
   const db = serviceClient();
-  if (!db) return false;
+  if (!db) return 0;
+  const { data } = await db.from("callhelper_usage").select("seconds").eq("org_id", orgId).limit(5000);
+  return (data ?? []).reduce((sum, r) => sum + (Number(r.seconds) || 0), 0);
+}
+
+/** «saved», «wow_locked» (до WOW не хватает минут) или «failed». */
+export async function updateOrg(orgId: string, patch: OrgPatch): Promise<"saved" | "wow_locked" | "failed"> {
+  const db = serviceClient();
+  if (!db) return "failed";
+  if (patch.plan === "wow") {
+    const { data: row } = await db.from("callhelper_orgs").select("plan").eq("id", orgId).maybeSingle();
+    if (!row) return "failed";
+    const current = isOrgPlan(row.plan) ? row.plan : null;
+    if (!planAllowed("wow", current, current === "wow" ? 0 : await totalSecondsOf(orgId))) return "wow_locked";
+  }
   const { data, error } = await db
     .from("callhelper_orgs")
     .update({ plan: patch.plan, operators: patch.operators, paid_until: patch.paidUntil, active: patch.active })
     .eq("id", orgId)
     .select("id");
   forgetOrg(orgId);
-  return !error && !!data?.length;
+  return !error && data?.length ? "saved" : "failed";
 }

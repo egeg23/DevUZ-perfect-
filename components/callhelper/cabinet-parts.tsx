@@ -473,7 +473,14 @@ function PaySection({
           {T.pay.status[pay.status]}
         </p>
       ) : null}
-      {!billing.on ? (
+      {billing.plan === "wow" ? (
+        <p className="mt-3 text-[0.95rem] leading-relaxed text-white/70">
+          {T.pay.wow}{" "}
+          <a href={company.telegramUrl} className="text-green underline-offset-4 hover:underline">
+            {T.pay.write}
+          </a>
+        </p>
+      ) : !billing.on ? (
         <p className="mt-3 text-[0.95rem] leading-relaxed text-white/70">
           {T.pay.off}{" "}
           <a href={company.telegramUrl} className="text-green underline-offset-4 hover:underline">

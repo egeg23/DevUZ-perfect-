@@ -13,6 +13,7 @@ import {
   keyHash,
   keyHint,
   monthMinutes,
+  planRub,
   operatorKeyLooksRight,
   orgGate,
   scriptsLimitOf,
@@ -88,11 +89,12 @@ export type ApiStore = {
   endCall(orgId: string, callId: string, summary: CallSummary, now: Date): Promise<void>;
   calls(orgId: string, since: Date | null, limit: number): Promise<StoredCall[]>;
   recognize(pcm: Uint8Array): Promise<{ text: string } | { error: "stt_off" | "stt_down" }>;
-  suggest(script: CallScript, lines: CallLine[]): Promise<Suggestion>;
+  /** `org` — для тарифа WOW: подсказка берёт общий опыт ниши (niche-experience-store.ts). */
+  suggest(script: CallScript, lines: CallLine[], org?: Org): Promise<Suggestion>;
   /** Открыть потоковое распознавание одной реплики. Нет — работает только `stt` целым куском. */
   live?(opts?: { onPartial?: (text: string) => void }): Promise<LiveStt | { error: string }>;
   /** Подсказка потоком: ответ сценария, потом фраза ИИ по словам. */
-  suggestStream?(script: CallScript, lines: CallLine[]): AsyncIterable<HintEvent>;
+  suggestStream?(script: CallScript, lines: CallLine[], org?: Org): AsyncIterable<HintEvent>;
   /** Окно лимита — минута, если не сказано иное. */
   limit(key: string, max: number, windowMs?: number): boolean;
   /**
@@ -658,7 +660,7 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
     const raw = await store.account!.statCalls(org.id, trial ? new Date(0) : new Date(now.getTime() - 2 * days * 86400_000));
     const open = trial ? trialOpen(raw, TRIAL_LIMITS.summaries) : null;
     const stats = orgStats(open ? open.calls : raw, now, days);
-    const tariff = CALLHELPER_TARIFFS.find((t) => t.key === org.plan);
+    const tariffRub = planRub(org.plan);
     const usedMin = Math.floor(used / 60);
     const base = org.plan === "trial" ? TRIAL.minutes : monthMinutes(org);
     const included = base + packs;
@@ -677,7 +679,7 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
         hours_left: gate.ok ? gate.hoursLeft : null,
         minutes_tariff: base,
         minutes_packs: packs,
-        price_rub: tariff ? tariff.rub * seatsOf(org) : null,
+        price_rub: tariffRub !== null ? tariffRub * seatsOf(org) : null,
         wow: await wowOf(),
       },
     });
@@ -950,6 +952,8 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
     }
     const ask = parseInvoiceAsk(body);
     if (!ask) return fail(400, "bad_request");
+    // WOW продлевается через поддержку: оплата «Старта» или «Рабочего» сняла бы его.
+    if (org.plan === "wow") return fail(409, "wow_support");
     if (!store.limit(`pay:${org.id}`, 10)) return fail(429, "rate");
     const made = await store.billing.invoice(org, ask, now);
     if ("error" in made) return fail(made.error === "pay_off" ? 503 : 502, made.error);
@@ -1031,7 +1035,7 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
       if ("error" in stt) return fail(503, stt.error);
       await store.tick(org.id, call.id, now);
       const hintAllowed = () => store.limit(`hint:${org.id}`, 60 * seatsOf(org));
-      return { status: 200, body: null, stream: liveTurn(req.stream(), stt, who, script, store.suggestStream, hintAllowed, partial) };
+      return { status: 200, body: null, stream: liveTurn(req.stream(), stt, who, script, (s, l) => store.suggestStream!(s, l, org), hintAllowed, partial) };
     }
 
     if (route === "POST calls/:id/hint") {
@@ -1048,7 +1052,7 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
       const script = await scriptFor(store, org.id, call.scriptId);
       if (fast) return ok(quickSuggest(script, cleanLines(body?.lines)));
       await store.tick(org.id, call.id, now);
-      return ok(await store.suggest(script, cleanLines(body?.lines)));
+      return ok(await store.suggest(script, cleanLines(body?.lines), org));
     }
 
     if (route === "POST calls/:id/end") {

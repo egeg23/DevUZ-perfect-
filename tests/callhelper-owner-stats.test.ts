@@ -57,7 +57,7 @@ test("CallHelper владельцу: минуты, Яндекс, модель, �
 
 test("CallHelper владельцу: клиенты, ниши к общему опыту, минуты к WOW", () => {
   const s = ownerStats(base);
-  assert.deepEqual(s.clients, { total: 3, paid: 1, trial: 1, active7: 1, active30: 2, off: 1 });
+  assert.deepEqual(s.clients, { total: 3, paid: 1, trial: 1, wow: 0, active7: 1, active30: 2, off: 1 });
   const implants = s.niches.find((n) => n.key === "implants");
   assert.ok(implants);
   assert.deepEqual({ r: implants.replies, o: implants.own, g: implants.good, orgs: implants.orgs }, { r: 3, o: 2, g: 1, orgs: 2 });

@@ -91,7 +91,8 @@ export async function createOrgAction(_prev: OrgKeyState, form: FormData): Promi
   const name = str(form, "name", 160);
   if (name.length < 2) return { ok: false, error: "name" };
   const patch = parseOrgPatch({ plan: str(form, "plan", 10), operators: str(form, "operators", 6) || "1", paidUntil: "", active: "1" });
-  if (!patch) return { ok: false, error: "plan" };
+  // WOW ставится только колл-центру, у которого набралось 5 000 минут: новому — нет.
+  if (!patch || patch.plan === "wow") return { ok: false, error: "plan" };
   const made = await createOrg({ name, contact: str(form, "contact", 200), plan: patch.plan, operators: patch.operators, staffId: staff.id });
   if (!made) return { ok: false, error: "failed" };
   await record("callhelper.org_created", { actorStaffId: staff.id, ip: await requestIp(), meta: { org: made.id, name, plan: patch.plan } });
@@ -140,6 +141,6 @@ export async function updateOrgAction(form: FormData): Promise<void> {
   });
   if (!UUID.test(id) || !patch) redirect(`${PAGE}?o=bad#orgs`);
   const saved = await updateOrg(id, patch);
-  if (saved) await record("callhelper.org_updated", { actorStaffId: staff.id, ip: await requestIp(), meta: { org: id, ...patch } });
-  redirect(`${PAGE}?o=${saved ? "saved" : "failed"}#orgs`);
+  if (saved === "saved") await record("callhelper.org_updated", { actorStaffId: staff.id, ip: await requestIp(), meta: { org: id, ...patch } });
+  redirect(`${PAGE}?o=${saved}#orgs`);
 }
