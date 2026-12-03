@@ -81,6 +81,8 @@ export const ACTION_LABEL: Record<AuditAction, Tr> = {
   "callhelper.password_self_reset": { ru: "клиент сам восстановил пароль кабинета CallHelper", uz: "mijoz CallHelper kabineti parolini o‘zi tikladi", pl: "klient sam odzyskał hasło panelu CallHelper" },
   "callhelper.org_password_reset": { ru: "сбросил пароль кабинета CallHelper", uz: "CallHelper kabineti parolini tikladi", pl: "zresetował hasło panelu CallHelper" },
   "callhelper.signup_switched": { ru: "открыл или закрыл регистрацию в CallHelper", uz: "CallHelper’da ro‘yxatdan o‘tishni ochdi yoki yopdi", pl: "otworzył lub zamknął rejestrację w CallHelper" },
+  "callhelper.user_added": { ru: "клиент CallHelper завёл вход в кабинет сотруднику", uz: "CallHelper mijozi xodimga kabinetga kirishni ochdi", pl: "klient CallHelper dodał pracownikowi logowanie do panelu" },
+  "callhelper.user_changed": { ru: "клиент CallHelper поменял вход сотрудника в кабинет", uz: "CallHelper mijozi xodimning kabinetga kirishini o‘zgartirdi", pl: "klient CallHelper zmienił logowanie pracownika do panelu" },
   "callhelper.org_updated": { ru: "поменял тариф колл-центра в CallHelper", uz: "CallHelper’da koll-markaz tarifini o‘zgartirdi", pl: "zmienił taryfę call center w CallHelper" },
   "scout.settings_saved": { ru: "поменял режим скаута", uz: "skaut rejimini o‘zgartirdi", pl: "zmienił tryb skauta" },
   "scout.chat_added": { ru: "добавил группу для скаута", uz: "skaut uchun guruh qo‘shdi", pl: "dodał grupę dla skauta" },

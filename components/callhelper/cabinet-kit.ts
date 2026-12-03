@@ -1,6 +1,7 @@
 import { CALLHELPER_CABINET as T } from "@/content/callhelper-page";
 import { demoReply, isDemo } from "@/components/callhelper/cabinet-demo";
 import type { OrgStats } from "@/lib/callhelper/stats";
+import type { CabinetRole } from "@/lib/callhelper/roles";
 
 /**
  * Общее для кабинета CallHelper: запросы к API v1 с кукой сессии (ключ в
@@ -58,9 +59,18 @@ export type Balance = {
   wow?: { name: string; after: number; used: number; left: number; open: boolean } | null;
 };
 export type StatsReply = { stats: OrgStats; locked: boolean; balance: Balance; trial?: { open: number; shown: number; hidden: number } };
-export type Account = { login: string | null; company: string; inn: string | null; phone: string | null; owner_name: string | null; key_hint: string; via: "key" | "session" };
+export type Account = { login: string | null; company: string; inn: string | null; phone: string | null; owner_name: string | null; key_hint: string; via: "key" | "session"; role?: CabinetRole; name?: string; temp_password?: boolean };
 export type Payment = { id: string; created_at: string; plan: string; operators: number; months: number; amount_rub: number; status: string; paid_until: string | null };
-export type Me = { org: { name: string; plan: keyof typeof T.access.plan; operators: number; paid_until: string | null }; login: string | null; via: "key" | "session"; limits: { scripts: number } };
+export type Me = {
+  org: { name: string; plan: keyof typeof T.access.plan; operators: number; paid_until: string | null };
+  login: string | null;
+  via: "key" | "session";
+  limits: { scripts: number };
+  /** Права входа (lib/callhelper/users.ts): нет — хозяин кабинета. */
+  role?: CabinetRole;
+  user?: { name: string; email: string };
+  must_change_password?: boolean;
+};
 
 export type ErrorKey = keyof typeof T.errors;
 export const errorKey = (code: string | undefined): ErrorKey => (code && code in T.errors ? (code as ErrorKey) : "failed");

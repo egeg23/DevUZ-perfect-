@@ -19,7 +19,7 @@ const share = (part: number, all: number) => (all ? `${Math.round((part / all) *
  * сколько таких звонков дошло до цели. «В сценарий» ставит ответ оператора
  * ответом сценария: его увидят все. Считает сервер, модели здесь нет.
  */
-export function CabinetFindings({ scripts, reload }: { scripts: Script[]; reload: () => void | Promise<void> }) {
+export function CabinetFindings({ scripts, reload, readOnly = false }: { scripts: Script[]; reload: () => void | Promise<void>; readOnly?: boolean }) {
   const [data, setData] = useState<Data | null>(null);
   const [scriptId, setScriptId] = useState<string>(scripts[0]?.id ?? "");
   const [busy, setBusy] = useState<string | null>(null);
@@ -137,7 +137,7 @@ export function CabinetFindings({ scripts, reload }: { scripts: Script[]; reload
                             </p>
                             {done === r.id ? (
                               <span className="text-[0.86rem] font-semibold text-green">✓ {T.findings.applied}</span>
-                            ) : (
+                            ) : readOnly ? null : (
                               <button type="button" className={ghost} disabled={busy !== null || !picked} onClick={() => void apply(r)}>
                                 {T.findings.apply}
                               </button>

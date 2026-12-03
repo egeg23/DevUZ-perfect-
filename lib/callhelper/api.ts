@@ -1,4 +1,5 @@
 import { normLogin, passwordProblem, sessionHash, sessionTokenOk } from "@/lib/callhelper/account";
+import { USERS_MAX, isCabinetRole, parseUserForm, roleAllows, type CabinetRole, type SessionUser, type StoredUser, type UserForm } from "@/lib/callhelper/users";
 import { PAY_MONTHS, invoiceRub, parseInvoiceAsk, type InvoiceAsk, type PayStatus } from "@/lib/callhelper/billing";
 import type { CallLine } from "@/lib/callhelper/engine";
 import {
@@ -98,12 +99,27 @@ export type ApiStore = {
    */
   account?: {
     orgBySession(hash: string, now: Date): Promise<Org | null>;
+    /** Кабинет и кто вошёл (миграция 0202): `user: null` — хозяин. Нет — все сессии хозяйские. */
+    sessionOf?(hash: string, now: Date): Promise<{ org: Org; user: SessionUser | null } | null>;
     get(orgId: string): Promise<{ login: string | null; company: string; inn: string | null; phone: string | null; ownerName: string | null; keyHint: string } | null>;
     checkPassword(orgId: string, password: string): Promise<boolean>;
     setCredentials(orgId: string, change: { login?: string; password?: string }): Promise<"ok" | "taken" | "failed">;
     rotateKey(orgId: string): Promise<string | null>;
     payments(orgId: string): Promise<{ id: string; createdAt: string; plan: string; operators: number; months: number; amountRub: number; status: string; paidUntil: string | null }[]>;
     statCalls(orgId: string, since: Date): Promise<StatCall[]>;
+  };
+  /**
+   * Входы в кабинет: старший смены, контроль качества, ещё руководители
+   * (users-store.ts). Нет — раздела «Входы в кабинет» нет.
+   */
+  users?: {
+    list(orgId: string): Promise<StoredUser[]>;
+    create(orgId: string, form: UserForm): Promise<{ user: StoredUser; password: string } | "taken" | "failed">;
+    setRole(orgId: string, id: string, role: CabinetRole): Promise<boolean>;
+    setActive(orgId: string, id: string, active: boolean): Promise<boolean>;
+    resetPassword(orgId: string, id: string): Promise<string | null>;
+    checkPassword(userId: string, password: string): Promise<boolean>;
+    setPassword(userId: string, password: string): Promise<boolean>;
   };
   /** Реплики операторов на возражения (learn-store.ts). Нет — не сохраняются и находок нет. */
   learn?: {
@@ -344,6 +360,8 @@ async function* liveTurn(
   yield* suggestStream(script, lines);
 }
 
+const userOut = (u: StoredUser) => ({ id: u.id, name: u.name, email: u.email, role: u.role, active: u.active, temp_password: u.tempPass, created_at: u.createdAt, last_login_at: u.lastLoginAt });
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const text = (value: unknown, max: number) =>
   typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max) : "";
@@ -391,17 +409,27 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
   // Личный ключ оператора: имя закреплено, отключённый не звонит, кабинет не открывает.
   let operator: StoredOperator | null = null;
   let org: Org | null = null;
+  // Кто вошёл в кабинет: null — хозяин (почта колл-центра) или ключ, пока пароля нет.
+  let user: SessionUser | null = null;
   if (key && operatorKeyLooksRight(key)) {
     const hit = (await store.operators?.byKeyHash(keyHash(key))) ?? null;
     if (!hit) return fail(401, "unauthorized");
     if (!hit.operator.active) return fail(403, "operator_off");
     operator = hit.operator;
     org = hit.org;
+  } else if (key) {
+    org = await store.orgByKeyHash(keyHash(key));
+  } else if (store.account?.sessionOf) {
+    const hit = await store.account.sessionOf(sessionHash(token!), now);
+    org = hit?.org ?? null;
+    user = hit?.user ?? null;
   } else {
-    org = key ? await store.orgByKeyHash(keyHash(key)) : ((await store.account?.orgBySession(sessionHash(token!), now)) ?? null);
+    org = (await store.account?.orgBySession(sessionHash(token!), now)) ?? null;
   }
   if (!org) return fail(401, "unauthorized");
   const via = operator ? "operator" : key ? "key" : "session";
+  // Права входа (владелец, 03.12.2026: «руководителю, старшему смены и контролю качества нужны свои входы с разными правами»).
+  const role: CabinetRole = user?.role ?? "owner";
   // Кабинет (статистика, деньги, ключ): по паролю; общим ключом — только пока пароля нет.
   const leader = via === "session" || (via === "key" && !org.login);
   // Есть личные ключи — общий ключ звонков не начинает: его могли переслать кому угодно.
@@ -414,11 +442,16 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
   // Сколько минут до тарифа WOW (владелец, 02.12.2026: «покажи сколько минут осталось до открытия тарифа»).
   const wowOf = async () => (store.totalSeconds ? wowProgress(await store.totalSeconds(org!.id, now)) : null);
 
+  // Старший смены и контроль качества: только своё по списку роли (users.ts), остальное — 403 на каждом адресе.
+  if (via === "session" && !roleAllows(role, route)) return fail(403, "forbidden");
+
   if (route === "GET me") {
     return ok({
       org: { id: org.id, name: org.name, plan: org.plan, operators: seatsOf(org), paid_until: org.paidUntil },
-      login: org.login ?? null,
+      login: user ? user.email : (org.login ?? null),
       via,
+      role,
+      ...(user ? { user: { name: user.name, email: user.email }, must_change_password: user.tempPass } : {}),
       ...(operator ? { operator: { name: operator.name } } : {}),
       access: gate.ok
         ? { ok: true, minutes_left: gate.minutesLeft, hours_left: gate.hoursLeft, minutes_included: gate.minutesIncluded }
@@ -443,9 +476,55 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
     return ok({ who: req.query.get("who") === "operator" ? "operator" : "client", text: heard.text });
   }
 
-  if (head === "stats" || head === "account" || head === "key" || head === "payments" || head === "operators" || head === "findings") {
-    if (!store.account || (head === "operators" && !store.operators) || (head === "findings" && !store.learn)) return fail(404, "not_found");
+  if (head === "stats" || head === "account" || head === "key" || head === "payments" || head === "operators" || head === "findings" || head === "users") {
+    if (!store.account || (head === "operators" && !store.operators) || (head === "findings" && !store.learn) || (head === "users" && !store.users)) return fail(404, "not_found");
     if (!leader) return fail(403, "use_password");
+  }
+
+  // Входы в кабинет: заводит, меняет роль, выключает и сбрасывает пароль хозяин кабинета (роль «Руководитель»), только по паролю.
+  if (head === "users") {
+    const users = store.users!;
+    if (via !== "session") return fail(403, "use_password");
+    if (route === "GET users") {
+      return ok({
+        owner: { email: org.login ?? null },
+        users: (await users.list(org.id)).map(userOut),
+        max: USERS_MAX,
+      });
+    }
+    let body: Record<string, unknown> = {};
+    try {
+      body = ((await req.json()) ?? {}) as Record<string, unknown>;
+    } catch {
+      return fail(400, "bad_json");
+    }
+    if (!store.limit(`users:${org.id}`, 20)) return fail(429, "rate");
+    if (route === "POST users") {
+      const parsed = parseUserForm(body);
+      if (!parsed.ok) return fail(400, parsed.error);
+      if (parsed.form.email === org.login) return fail(409, "login_taken");
+      if ((await users.list(org.id)).length >= USERS_MAX) return fail(409, "users_limit", { max: USERS_MAX });
+      const made = await users.create(org.id, parsed.form);
+      if (made === "taken") return fail(409, "login_taken");
+      if (made === "failed") return fail(502, "save_failed");
+      return ok({ user: userOut(made.user), password: made.password }, 201);
+    }
+    if (id && UUID.test(id) && req.method === "POST") {
+      // Себя не выключить и не понизить: иначе кабинет можно остаться без руководителя.
+      if (user && id === user.id) return fail(403, "forbidden");
+      if (action === "role") {
+        if (!isCabinetRole(body.role)) return fail(400, "bad_role");
+        return (await users.setRole(org.id, id, body.role)) ? ok({ ok: true }) : fail(404, "not_found");
+      }
+      if (action === "off" || action === "on") {
+        return (await users.setActive(org.id, id, action === "on")) ? ok({ ok: true }) : fail(404, "not_found");
+      }
+      if (action === "password") {
+        const fresh = await users.resetPassword(org.id, id);
+        return fresh ? ok({ password: fresh }, 201) : fail(404, "not_found");
+      }
+    }
+    return fail(404, "not_found");
   }
 
   // Находки: что операторы отвечают на возражения своими словами и чем кончаются такие звонки.
@@ -565,10 +644,34 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
     return ok({ day, locked: hidden > 0, ...(trial ? { trial: { open: TRIAL_LIMITS.summaries, hidden } } : {}) });
   }
 
+  // Вход сотрудника: своя почта, имя и роль; данных компании и ключа здесь нет.
+  if (route === "GET account" && user) {
+    return ok({ account: { login: user.email, company: org.name, inn: null, phone: null, owner_name: user.name, key_hint: "", via, role, name: user.name, temp_password: user.tempPass } });
+  }
+
+  // Вход сотрудника меняет только свой пароль: со старым (временным) паролем, почту меняет хозяин.
+  if (route === "PUT account" && user) {
+    let body: Record<string, unknown>;
+    try {
+      body = ((await req.json()) ?? {}) as Record<string, unknown>;
+    } catch {
+      return fail(400, "bad_json");
+    }
+    if (!store.users) return fail(404, "not_found");
+    if (!store.limit(`account-user:${user.id}`, 10)) return fail(429, "rate");
+    if (body.login !== undefined && body.login !== "" && normLogin(body.login) !== user.email) return fail(403, "forbidden");
+    const password = typeof body.password === "string" ? body.password : "";
+    if (!password) return fail(400, "weak_password", { problem: "short" });
+    const weak = passwordProblem(password, user.email);
+    if (weak) return fail(400, "weak_password", { problem: weak });
+    if (!(await store.users.checkPassword(user.id, String(body.current_password ?? "")))) return fail(403, "wrong_password");
+    return (await store.users.setPassword(user.id, password)) ? ok({ ok: true, login: user.email }) : fail(502, "save_failed");
+  }
+
   if (route === "GET account") {
     const acc = await store.account!.get(org.id);
     return acc
-      ? ok({ account: { login: acc.login, company: acc.company, inn: acc.inn, phone: acc.phone, owner_name: acc.ownerName, key_hint: acc.keyHint, via } })
+      ? ok({ account: { login: acc.login, company: acc.company, inn: acc.inn, phone: acc.phone, owner_name: acc.ownerName, key_hint: acc.keyHint, via, role } })
       : fail(404, "not_found");
   }
 

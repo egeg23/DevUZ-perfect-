@@ -270,7 +270,7 @@ export function demoReply(method: string, rawPath: string): Record<string, unkno
   const paidUntil = new Date(Date.now() + 40 * DAY).toISOString();
   switch (path) {
     case "/me":
-      return { org: { name: "Клиника «Улыбка»", plan: "work", operators: 5, paid_until: paidUntil }, login: DEMO_LOGIN, via: "session", limits: { scripts: 20 }, access: { ok: true } };
+      return { org: { name: "Клиника «Улыбка»", plan: "work", operators: 5, paid_until: paidUntil }, login: DEMO_LOGIN, via: "session", role: "owner", limits: { scripts: 20 }, access: { ok: true } };
     case "/scripts":
       return { scripts: [{ id: "s1", name: "Имплантация: запись на консультацию", form: FORM }] };
     case "/calls":
@@ -299,6 +299,15 @@ export function demoReply(method: string, rawPath: string): Record<string, unkno
       return dayStats(url.searchParams.get("date") || isoDay(0));
     case "/findings":
       return findings;
+    case "/users":
+      return {
+        owner: { email: DEMO_LOGIN },
+        max: 50,
+        users: [
+          { id: "u1", name: "Светлана Орлова", email: "smena@ulybka-demo.example", role: "supervisor", active: true, temp_password: false, created_at: ago(24 * 30), last_login_at: ago(2) },
+          { id: "u2", name: "Дмитрий Лебедев", email: "kachestvo@ulybka-demo.example", role: "qa", active: true, temp_password: true, created_at: ago(24 * 3), last_login_at: null },
+        ],
+      };
     case "/operators":
       return {
         operators: [

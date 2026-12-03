@@ -69,6 +69,9 @@ export const AUDIT_ACTIONS = [
   "callhelper.password_self_reset",
   "callhelper.org_updated",
   "callhelper.signup_switched",
+  // Входы в кабинет колл-центра (lib/callhelper/users-store.ts): завёл, поменял роль, выключил, сбросил пароль.
+  "callhelper.user_added",
+  "callhelper.user_changed",
   // Статьи на площадках (lib/outside/store.ts): опубликовал, пропустил, кто публикует.
   "outside.published",
   "outside.skipped",
