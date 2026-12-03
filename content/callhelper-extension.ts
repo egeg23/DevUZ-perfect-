@@ -11,7 +11,7 @@ export const CALLHELPER_EXT_ZIP = "/callhelper-ext/devuz-callhelper.zip";
  * одобрил: на странице тогда «скоро», ставят архивом. Одобрили — вписать
  * адрес вида https://chromewebstore.google.com/detail/<имя>/<id>.
  */
-export const CALLHELPER_EXT_STORE = "";
+export const CALLHELPER_EXT_STORE = "https://chromewebstore.google.com/detail/devuz-callhelper/ngkpojnedlpoefaehigmmddpllapgdop";
 
 export const CALLHELPER_EXT = {
   title: "Расширение DevUz CallHelper для Chrome",
