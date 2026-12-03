@@ -51,6 +51,8 @@ export async function tellLeadOwner(
     turns: readonly ChatMessage[];
     /** Кому слова клиента уже ушли «📩 Обращением в бота» — второй строки нет. */
     skipChats?: ReadonlySet<number>;
+    /** Разговор о CallHelper: переписка в карточку, строка — только если лид у владельца. */
+    ownerOnly?: boolean;
   },
   now: Date = new Date(),
 ): Promise<boolean> {
@@ -81,13 +83,14 @@ export async function tellLeadOwner(
   if (!messageWindow(now)) return false;
   const { data: staff } = await db
     .from("staff")
-    .select("telegram_user_id, notify_off")
+    .select("telegram_user_id, notify_off, role")
     .eq("id", lead.assigned_staff_id)
     .eq("is_active", true)
     .maybeSingle();
   const chat = Number(staff?.telegram_user_id);
   if (!Number.isFinite(chat) || chat === 0) return false;
   if (input.skipChats?.has(chat)) return false;
+  if (input.ownerOnly && staff?.role !== "admin") return false;
   if (!wants((staff?.notify_off as string[] | null) ?? [], "talks")) return false;
 
   return sendMessage(

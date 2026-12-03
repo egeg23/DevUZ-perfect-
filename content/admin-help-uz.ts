@@ -646,6 +646,7 @@ export const uz: HelpCopy = {
             "Javob berish uchun Telegramda shu xabarni bosib, javob qilib yozing. Javob mijozga sizning akkauntingizdan emas, studiya botidan ketadi. Ikkovingiz bir vaqtda javob bermasligingiz uchun ikkinchingizga «✍️ … ответил в боте» keladi.",
             "Javobingizdan keyin bot 7 kun jim turadi: suhbatni siz olib borasiz. Har bir javobingiz bu muddatni uzaytiradi. Bot o‘zi javob bera olmasa, qatorda «⚠️ Модель не ответила» bo‘ladi. Unda mijozga albatta javob bering, u kutyapti.",
             "Tunda, 21:00 dan 08:00 gacha, qatorlar kelmaydi. 08:00 da yozgan har bir mijoz bo‘yicha «🌙 Писал боту ночью» keladi, unga ham javob berish mumkin. Mijoz ruscha yozmasa, so‘zlari ostida «🇷🇺 Перевод» bo‘ladi. Qatorlarni [Jamoa](/admin/team)dagi «Botga murojaatlar» belgisi o‘chiradi.",
+            "Istisno — CallHelper. Agar odam botga CallHelper ro‘yxatdan o‘tishi yoki kabinet parolini tiklash orqali kelgan bo‘lsa, sinov davrini olgan bo‘lsa yoki o‘zi CallHelper yoki suflyor haqida yozsa, uning xabarlari faqat egasiga keladi. Rahbar ularni olmaydi va «Kiruvchi»da ko‘rmaydi. Bunday suhbatdan chiqqan ariza darhol egasiga biriktiriladi, menejerlar navbatidan o‘tmaydi.",
           ],
         },
         {

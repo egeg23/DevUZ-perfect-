@@ -21,6 +21,7 @@ import type { LeadOrigin } from "@/lib/qualify/origin";
 import { ReplyGuard } from "@/lib/qualify/self-talk";
 import { saveLead, updateLead } from "@/lib/qualify/store";
 import { sendLead } from "@/lib/qualify/telegram";
+import { CALLHELPER_LEAD_HEADING, assignToOwner, owners } from "@/lib/qualify/callhelper-chat";
 import { qualifyLeadTool } from "@/lib/qualify/tool";
 import type { ChatMessage, QualifyToolInput, ScoredLead } from "@/lib/qualify/types";
 import { anthropic } from "@/lib/model-road";
@@ -211,6 +212,12 @@ export type TurnOptions = {
    * объявлять команде о чужом разговоре незачем.
    */
   existing?: { requestNo: string; notify: Array<string | number>; heading?: string };
+  /**
+   * Разговор о CallHelper (lib/qualify/callhelper-chat.ts): владелец,
+   * 03.12.2026, «их могу видеть только я». Новый лид закрепляется за
+   * владельцем, карточка — только ему, мимо очереди менеджеров.
+   */
+  ownerOnly?: boolean;
   /**
    * Факты о том, откуда человек пишет: ник от Telegram, страница сайта,
    * первый переход.
@@ -425,6 +432,14 @@ async function qualifyTurn(options: TurnOptions): Promise<TurnResult> {
   try {
     if (refused) {
       // ни карточки, ни очереди
+    } else if (options.ownerOnly && !options.existing) {
+      const list = await owners();
+      if (leadId && list[0]) await assignToOwner(leadId, list[0]);
+      delivered = await sendLead(lead, leadId ?? "unsaved", requestNo, {
+        to: list.map((o) => o.chat),
+        heading: CALLHELPER_LEAD_HEADING,
+        origin: { ...options.origin, source },
+      });
     } else if (options.existing) {
       delivered = await sendLead(lead, leadId ?? "unsaved", requestNo, {
         to: options.existing.notify,

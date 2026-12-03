@@ -1,3 +1,4 @@
+import { callhelperChats } from "@/lib/qualify/callhelper-chat";
 import { botWaits, inboxFor, seesBotInbox, touchWaits, type InboxItem } from "@/lib/admin/inbox";
 import type { Role } from "@/lib/admin/roles";
 import { HUMAN_HOLD_DAYS } from "@/lib/qualify/bot-inbox-store";
@@ -89,7 +90,10 @@ export async function loadInbox(viewer: { id: string; role: Role }, now: Date = 
     });
   }
 
+  // Чаты CallHelper — только владельцу (lib/qualify/callhelper-chat.ts).
+  const hidden = viewer.role === "admin" ? new Set<number>() : await callhelperChats((botRes.data ?? []).map((u) => Number(u.chat_id)));
   const bots = (botRes.data ?? [])
+    .filter((u) => !hidden.has(Number(u.chat_id)))
     .filter((u) =>
       botWaits(
         { human_at: (u.human_at as string | null) ?? null, last_text_at: (u.last_text_at as string | null) ?? null, blocked_at: (u.blocked_at as string | null) ?? null },

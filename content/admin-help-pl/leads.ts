@@ -645,6 +645,7 @@ export const leadsSections: Record<string, HelpEntry> = {
           "Żeby odpowiedzieć, w Telegramie kliknij tę wiadomość, wybierz odpowiedź i napisz. Odpowiedź pójdzie do klienta od bota studia, a nie z Twojego konta. Drugie z was dostanie «✍️ … ответил в боте», żebyście nie odpowiadali we dwoje.",
           "Po Twojej odpowiedzi bot milczy 7 dni: rozmowę prowadzisz Ty. Każda Twoja odpowiedź przedłuża ten czas. Jeśli bot sam nie zdołał odpowiedzieć, w linijce będzie «⚠️ Модель не ответила». Wtedy koniecznie odpisz klientowi, bo czeka.",
           "W nocy, od 21:00 do 08:00, linijek nie ma. O 08:00 przyjdzie «🌙 Писал боту ночью» dla każdego, kto pisał, na to też można odpowiedzieć. Jeśli klient pisze nie po rosyjsku, pod jego słowami będzie «🇷🇺 Перевод». Linijki wyłącza zaznaczenie «Wiadomości do bota» w [Zespole](/admin/team).",
+          "Wyjątek — CallHelper. Jeśli ktoś przyszedł do bota przez rejestrację albo odzyskanie hasła gabinetu CallHelper, brał okres próbny albo sam pisze o CallHelper lub suflerze, jego wiadomości przychodzą tylko do właściciela. Kierownik ich nie dostaje i nie widzi w «Skrzynce». Zgłoszenie z takiej rozmowy od razu jest przypisane do właściciela, z pominięciem kolejki menedżerów.",
         ],
       },
       {
