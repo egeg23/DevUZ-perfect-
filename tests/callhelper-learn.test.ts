@@ -78,7 +78,11 @@ test("обучение: таблица закрыта, тексты честны
   const privacy = JSON.stringify(CALLHELPER_PRIVACY);
   assert.match(privacy, /что оператор ответил на возражение/);
   assert.match(privacy, /без слов клиента/);
-  const page = JSON.stringify(CALLHELPER_PAGE) + JSON.stringify(CALLHELPER_CABINET);
+  // Кабинет называет WOW только компании, которая уже на нём (имя тарифа и
+  // «продлевается через поддержку»), а не предлагает его.
+  const cabinet = { ...CALLHELPER_CABINET, access: { ...CALLHELPER_CABINET.access, plan: {} }, pay: { ...CALLHELPER_CABINET.pay, wow: "" } };
+  assert.match(CALLHELPER_CABINET.pay.wow, /через поддержку/);
+  const page = JSON.stringify(CALLHELPER_PAGE) + JSON.stringify(cabinet);
   assert.match(page, /Слова клиента не сохраняются/);
   for (const text of [privacy, page]) {
     assert.doesNotMatch(text, /WOW|24 990|24990/, "тариф WOW только в оферте");

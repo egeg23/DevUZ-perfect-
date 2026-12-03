@@ -3,7 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { analyzeResolved, objectionOfLine, type CallLine } from "@/lib/callhelper/engine";
 import { resolveScript } from "@/lib/callhelper/modes";
 import type { CallScript } from "@/lib/callhelper/script";
-import { CALLHELPER_TARIFFS } from "@/lib/callhelper/tariffs";
+import { CALLHELPER_TARIFFS, CALLHELPER_WOW } from "@/lib/callhelper/tariffs";
 import { TRIAL, TRIAL_LIMITS, trialLeft } from "@/lib/callhelper/trial";
 
 /**
@@ -51,7 +51,12 @@ export function keyFromHeader(header: string | null): string | null {
   return m && (keyLooksRight(m[1]) || operatorKeyLooksRight(m[1])) ? m[1] : null;
 }
 
-export const ORG_PLANS = ["trial", "start", "work"] as const;
+/**
+ * `wow` — тариф WOW (tariffs.ts): подсказки с общим опытом ниши. Не
+ * покупается на сайте: ставит владелец в «Колл-центрах и ключах», когда у
+ * компании набралось `CALLHELPER_WOW.afterMinutes` минут (orgs-admin.ts).
+ */
+export const ORG_PLANS = ["trial", "start", "work", "wow"] as const;
 export type OrgPlan = (typeof ORG_PLANS)[number];
 export const isOrgPlan = (v: unknown): v is OrgPlan => (ORG_PLANS as readonly string[]).includes(String(v));
 
@@ -101,10 +106,22 @@ export function orgGate(org: Org, usedSeconds: number, now: number, packMinutes 
   return { ok: true, minutesLeft: included - usedMinutes, hoursLeft: null, minutesIncluded: included };
 }
 
+/** Минуты тарифа на одно место в месяц. */
+export function planMinutes(plan: OrgPlan): number {
+  if (plan === "wow") return CALLHELPER_WOW.minutes;
+  return CALLHELPER_TARIFFS.find((t) => t.key === plan)?.minutes ?? 0;
+}
+
+/** Цена тарифа за одно место в месяц, ₽. Пробный — null. */
+export function planRub(plan: OrgPlan): number | null {
+  if (plan === "wow") return CALLHELPER_WOW.rub;
+  return CALLHELPER_TARIFFS.find((t) => t.key === plan)?.rub ?? null;
+}
+
 /** Минуты месяца без пакетов: свой пакет тестового доступа или тариф × места. */
 export function monthMinutes(org: Org): number {
   if (org.minutesCap && org.minutesCap > 0) return org.minutesCap;
-  return (CALLHELPER_TARIFFS.find((t) => t.key === org.plan)?.minutes ?? 0) * org.operators;
+  return planMinutes(org.plan) * org.operators;
 }
 
 /** Сколько звонков разом: на пробном один оператор, у платного — сколько оплачено мест. */

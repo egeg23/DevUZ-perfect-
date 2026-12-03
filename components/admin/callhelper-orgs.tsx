@@ -7,6 +7,7 @@ import { usePanelDict } from "@/components/admin/panel-locale";
 import { callhelperDict } from "@/content/admin-panel/callhelper";
 import type { OrgRowView } from "@/lib/callhelper/orgs-admin";
 import { ORG_PLANS } from "@/lib/callhelper/orgs";
+import { CALLHELPER_WOW } from "@/lib/callhelper/tariffs";
 
 const FIELD = "w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-text focus:border-green/60 focus:outline-none";
 const SMALL = "rounded-lg border border-line bg-surface px-2 py-1 text-sm text-text focus:border-green/60 focus:outline-none";
@@ -95,7 +96,7 @@ export function CallHelperOrgs({ rows, result, docsHref, extHref }: { rows: OrgR
         <label className="text-xs font-medium text-text">
           {t.orgPlan}
           <select name="plan" defaultValue="trial" className={`${FIELD} mt-1`}>
-            {ORG_PLANS.map((p) => (
+            {ORG_PLANS.filter((p) => p !== "wow").map((p) => (
               <option key={p} value={p}>
                 {t.orgPlanName(p)}
               </option>
@@ -174,8 +175,8 @@ export function CallHelperOrgs({ rows, result, docsHref, extHref }: { rows: OrgR
                       <input type="hidden" name="org" value={r.id} />
                       <select name="plan" defaultValue={r.plan} aria-label={t.orgPlan} className={SMALL}>
                         {ORG_PLANS.map((p) => (
-                          <option key={p} value={p}>
-                            {t.orgPlanName(p)}
+                          <option key={p} value={p} disabled={p === "wow" && !r.wowOpen}>
+                            {p === "wow" && !r.wowOpen ? t.orgWowLocked(Math.max(0, CALLHELPER_WOW.afterMinutes - r.totalMinutes)) : t.orgPlanName(p)}
                           </option>
                         ))}
                       </select>

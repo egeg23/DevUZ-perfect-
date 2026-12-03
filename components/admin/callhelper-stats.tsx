@@ -75,7 +75,7 @@ export function CallHelperStats({ locale, stats }: { locale: PanelLocale; stats:
           <div className="text-xs text-muted">{t.clients}</div>
           <div className="mt-1 text-2xl font-semibold tabular-nums">{num(c.paid)}</div>
           <div className="text-xs text-muted">
-            {t.clientsPaid} · {t.clientsTrial}: {num(c.trial)}
+            {t.clientsPaid} · {t.clientsTrial}: {num(c.trial)} · {t.clientsWow}: {num(c.wow)}
           </div>
           <div className="text-xs text-muted">
             {t.clientsActive7}: {num(c.active7)} · {t.clientsActive30}: {num(c.active30)}

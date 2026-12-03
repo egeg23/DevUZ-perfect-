@@ -61,7 +61,7 @@ export type OwnerStats = {
   money: { month: Money; total: Money };
   /** С какого дня Яндекс считается счётчиком, а не оценкой. */
   sttSince: string | null;
-  clients: { total: number; paid: number; trial: number; active7: number; active30: number; off: number };
+  clients: { total: number; paid: number; trial: number; wow: number; active7: number; active30: number; off: number };
   niches: Array<{ key: string; name: string; replies: number; own: number; good: number; orgs: number; share: number }>;
   /** Компании и их минуты к порогу WOW (5 000 минут). */
   toWow: Array<{ name: string; minutes: number; share: number }>;
@@ -167,6 +167,7 @@ export function ownerStats(input: {
       total: input.orgs.length,
       paid: paidNow.length,
       trial: live.filter((o) => o.plan === "trial").length,
+      wow: live.filter((o) => o.plan === "wow").length,
       active7: activeIn(7),
       active30: activeIn(30),
       off: input.orgs.length - live.length,

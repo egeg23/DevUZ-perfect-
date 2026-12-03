@@ -359,9 +359,9 @@ export const callhelperDict = defineDict({
   },
   orgCopied: { ru: "Скопировано", uz: "Nusxa olindi", pl: "Skopiowano" },
   orgPlanName: {
-    ru: (plan: string = "trial") => ({ trial: "Пробный", start: "Старт", work: "Рабочий" } as Record<string, string>)[plan] ?? String(plan),
-    uz: (plan: string = "trial") => ({ trial: "Sinov", start: "Start", work: "Ishchi" } as Record<string, string>)[plan] ?? String(plan),
-    pl: (plan: string = "trial") => ({ trial: "Próbna", start: "Start", work: "Robocza" } as Record<string, string>)[plan] ?? String(plan),
+    ru: (plan: string = "trial") => ({ trial: "Пробный", start: "Старт", work: "Рабочий", wow: "WOW" } as Record<string, string>)[plan] ?? String(plan),
+    uz: (plan: string = "trial") => ({ trial: "Sinov", start: "Start", work: "Ishchi", wow: "WOW" } as Record<string, string>)[plan] ?? String(plan),
+    pl: (plan: string = "trial") => ({ trial: "Próbna", start: "Start", work: "Robocza", wow: "WOW" } as Record<string, string>)[plan] ?? String(plan),
   },
   orgAccess: {
     ru: (code: string = "ok") =>
@@ -380,9 +380,14 @@ export const callhelperDict = defineDict({
       ({ name: "Wpisz nazwę call center.", plan: "Sprawdź taryfę i liczbę operatorów.", failed: "Nie udało się, spróbuj ponownie." } as Record<string, string>)[code] ?? "Nie udało się.",
   },
   orgResult: {
-    ru: (code: string = "saved") => ({ saved: "Сохранено.", bad: "Проверьте поля.", failed: "Не сохранилось, попробуйте ещё раз." } as Record<string, string>)[code] ?? "Готово.",
-    uz: (code: string = "saved") => ({ saved: "Saqlandi.", bad: "Maydonlarni tekshiring.", failed: "Saqlanmadi, yana urinib ko‘ring." } as Record<string, string>)[code] ?? "Tayyor.",
-    pl: (code: string = "saved") => ({ saved: "Zapisano.", bad: "Sprawdź pola.", failed: "Nie zapisano, spróbuj ponownie." } as Record<string, string>)[code] ?? "Gotowe.",
+    ru: (code: string = "saved") => ({ saved: "Сохранено.", bad: "Проверьте поля.", failed: "Не сохранилось, попробуйте ещё раз.", wow_locked: "Тариф WOW открывается после 5 000 минут у компании: пока рано." } as Record<string, string>)[code] ?? "Готово.",
+    uz: (code: string = "saved") => ({ saved: "Saqlandi.", bad: "Maydonlarni tekshiring.", failed: "Saqlanmadi, yana urinib ko‘ring.", wow_locked: "WOW tarifi kompaniyada 5 000 daqiqadan keyin ochiladi: hali erta." } as Record<string, string>)[code] ?? "Tayyor.",
+    pl: (code: string = "saved") => ({ saved: "Zapisano.", bad: "Sprawdź pola.", failed: "Nie zapisano, spróbuj ponownie.", wow_locked: "Taryfa WOW otwiera się po 5 000 minut w firmie: jeszcze za wcześnie." } as Record<string, string>)[code] ?? "Gotowe.",
+  },
+  orgWowLocked: {
+    ru: (left: number = 0) => `WOW: ещё ${left.toLocaleString("ru-RU")} мин`,
+    uz: (left: number = 0) => `WOW: yana ${left.toLocaleString("ru-RU")} daq`,
+    pl: (left: number = 0) => `WOW: jeszcze ${left.toLocaleString("ru-RU")} min`,
   },
   orgExtDocs: { ru: "Как поставить расширение оператору", uz: "Operatorga kengaytmani qanday o‘rnatish", pl: "Jak zainstalować rozszerzenie operatorowi" },
   orgApiDocs: { ru: "Описание API для подключения", uz: "Ulanish uchun API tavsifi", pl: "Opis API do integracji" },

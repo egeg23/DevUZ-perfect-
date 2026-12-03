@@ -13,6 +13,7 @@ import { importScriptFile } from "@/lib/callhelper/script-import-store";
 import { readCompanySite } from "@/lib/callhelper/site-facts-store";
 import { STT_FOLDER, STT_KEY } from "@/lib/callhelper/stt-keys";
 import { openStt } from "@/lib/callhelper/stt-stream";
+import { experienceFor } from "@/lib/callhelper/niche-experience-store";
 import { suggest, suggestStream } from "@/lib/callhelper/suggest";
 import { sttFetch } from "@/lib/callhelper/stt-road";
 import { rateLimit } from "@/lib/qualify/limiter";
@@ -392,7 +393,7 @@ export const apiStore: ApiStore = {
     }
   },
 
-  suggest: (script, lines) => suggest(script, lines),
+  suggest: (script, lines, org) => suggest(script, lines, undefined, undefined, experienceFor(org)),
 
   async live(opts = {}) {
     const [key, folder] = await Promise.all([appSecret(STT_KEY), appSecret(STT_FOLDER)]);
@@ -423,7 +424,7 @@ export const apiStore: ApiStore = {
     };
   },
 
-  suggestStream: (script, lines) => suggestStream(script, lines),
+  suggestStream: (script, lines, org) => suggestStream(script, lines, undefined, undefined, experienceFor(org)),
 
   siteFacts: (url) => readCompanySite(url),
 

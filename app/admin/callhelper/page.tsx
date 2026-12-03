@@ -18,7 +18,7 @@ import { billingState, loadSnapshot } from "@/lib/callhelper/yandex-balance-stor
 
 export const dynamic = "force-dynamic";
 
-const ORG_RESULTS = new Set(["saved", "bad", "failed"]);
+const ORG_RESULTS = new Set(["saved", "bad", "failed", "wow_locked"]);
 const RESULTS = new Set(["ok", "bad-key", "bad-folder", "key", "folder", "down", "failed", "empty"]);
 const BAL_RESULTS = new Set(["ok", "fresh", "bad-account", "bad-key", "key", "access", "account", "down", "failed", "empty"]);
 
