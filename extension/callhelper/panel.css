@@ -13,6 +13,9 @@ code { font-family: ui-monospace, Menlo, Consolas, monospace; color: var(--ink);
 .link { background: none; border: 0; color: var(--acc); font: inherit; font-size: 12px; cursor: pointer; padding: 4px; }
 .alert { margin: 12px 0 0; padding: 10px 12px; border-radius: 12px; background: rgb(255 143 122 / 0.12); border: 1px solid rgb(255 143 122 / 0.35); color: var(--ink); }
 .note { font-size: 12.5px; color: var(--muted); }
+.update { margin: 12px 0 0; padding: 10px 12px; border-radius: 12px; background: rgb(63 214 200 / 0.08); border: 1px solid rgb(63 214 200 / 0.3); font-size: 12.5px; color: var(--soft); }
+.update a { color: var(--ink); }
+.update.store a { display: none; }
 input, select, textarea { width: 100%; margin-top: 8px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: rgb(3 16 15 / 0.55); color: var(--ink); font: inherit; outline: none; }
 textarea { resize: vertical; }
 input:focus, select:focus, textarea:focus { border-color: rgb(63 214 200 / 0.6); }

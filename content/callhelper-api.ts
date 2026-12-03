@@ -286,6 +286,7 @@ export const CALLHELPER_API_ERRORS: readonly { code: string; status: number; wha
   { code: "bad_name", status: 400, what: "Имя оператора короче двух знаков." },
   { code: "name_taken", status: 409, what: "Оператор с таким именем уже есть." },
   { code: "operators_limit", status: 409, what: "Операторов больше, чем можно завести (200)." },
+  { code: "bad_report", status: 400, what: "Отчёт расширения о сбое без вида сбоя. Этот адрес нужен только нашему расширению." },
   { code: "bad_url", status: 400, what: "Адрес сайта пустой или не начинается с http:// или https://." },
   { code: "site_unreachable", status: 502, what: "Сайт не открылся: нет такого адреса, сайт не ответил или закрыт для чтения." },
   { code: "site_empty", status: 422, what: "Сайт открылся, но фактов о компании на нём не нашли (мало текста или сайт собирается скриптами)." },

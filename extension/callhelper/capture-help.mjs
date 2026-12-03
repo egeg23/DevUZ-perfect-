@@ -57,3 +57,28 @@ export function captureHelp(error, where) {
     return withRaw(`Этот браузер не даёт расширениям слушать вкладку. Откройте звонок в Google Chrome. ${SYSTEM_HINT}`, error);
   return withRaw(`Не получилось подключиться к звуку вкладки. Обновите вкладку со звонком, нажмите на ней значок CallHelper и снова нажмите кнопку. ${SYSTEM_HINT}`, error);
 }
+
+/**
+ * Короткий код того же сбоя для отчёта нам (report.mjs): те же ветки, что у
+ * captureHelp, без текста. Сам ответ браузера уходит отдельно, через rawOf.
+ */
+export function captureCode(error, where) {
+  const msg = `${error?.name || ""} ${error?.message || error || ""}`;
+  if (where === "mic") {
+    if (/NotFound|DevicesNotFound|Requested device not found/i.test(msg)) return "no_mic";
+    if (/NotReadable|TrackStart|Could not start/i.test(msg)) return "mic_busy";
+    return "mic_denied";
+  }
+  if (where === "system") {
+    if (/no_system_audio/.test(msg)) return "no_system_audio";
+    if (/NotAllowed|Permission denied|AbortError/i.test(msg)) return "closed";
+    if (/getDisplayMedia|NotSupported|not a function|undefined/i.test(msg)) return "unsupported";
+    return "other";
+  }
+  if (/no_tab/.test(msg)) return "no_tab";
+  if (/system_page|Chrome pages cannot be captured|chrome:\/\/|browser:\/\//i.test(msg) && !/not been invoked/i.test(msg)) return "system_page";
+  if (/not been invoked|activeTab|NotAllowed|Permission/i.test(msg)) return "not_allowed";
+  if (/active stream|already being captured|already captured/i.test(msg)) return "busy";
+  if (/tabCapture|getMediaStreamId|not a function|undefined/i.test(msg)) return "unsupported";
+  return "other";
+}

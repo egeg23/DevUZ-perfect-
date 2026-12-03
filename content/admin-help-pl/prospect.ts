@@ -147,6 +147,15 @@ export const prospectSections: Record<string, HelpEntry> = {
         ],
       },
       {
+        id: "ext-errors",
+        title: "Awarie u klientów",
+        body: [
+          "Blok «Awarie u klientów» widzisz tylko ty. Rozszerzenie u operatorów samo zgłasza nam, gdy coś nie zadziałało: nie otworzył się dźwięk karty lub komputera, nie otworzył się mikrofon, nie udało się zalogować, strumień na żywo nie ruszył i podpowiedzi szły drogą zapasową, serwer odpowiedział błędem. W zgłoszeniu nie ma słów rozmowy, dźwięku, adresów kart ani imion: tylko co się zepsuło, krótki kod, odpowiedź przeglądarki do 160 znaków, przeglądarka i wersja rozszerzenia.",
+          "Wiersze są za 7 dni, najnowsze na górze: firma, co nie zadziałało i przyczyna prostymi słowami, ile razy, przeglądarka z wersją, odpowiedź przeglądarki bez zmian. Ta sama awaria w tej samej firmie w ciągu 10 minut liczy się raz, od jednej firmy przyjmujemy najwyżej 20 zgłoszeń na godzinę. Jeśli wersja rozszerzenia jest starsza niż na stronie, pod nią widać «stara wersja»: taki klient powinien pobrać archiwum ponownie.",
+          "Przy awariach dźwięku, mikrofonu, logowania i strumienia na żywo bot pisze ci w Telegramie wiersz z ostrzeżeniem, od 08:00 do 21:00 czasu taszkenckiego i nie częściej niż raz na 6 godzin na firmę i rodzaj awarii. Błędów serwera bot nie wysyła, są tylko w bloku.",
+        ],
+      },
+      {
         id: "call",
         title: "Jak prowadzić rozmowę z suflerką",
         body: [

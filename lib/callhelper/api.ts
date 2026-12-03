@@ -16,6 +16,7 @@ import {
   type CallSummary,
   type Org,
 } from "@/lib/callhelper/orgs";
+import { EXT_ERR_DEDUP_MS, EXT_ERR_HOUR_MAX, parseExtReport, type ExtReport } from "@/lib/callhelper/ext-errors";
 import { LEARN, applyFinding, findingsOf, repliesOf, type LearnedReply, type ReplyRow } from "@/lib/callhelper/learn";
 import { nicheScript } from "@/lib/callhelper/modes";
 import { NICHE_GROUPS, NICHES, nicheByKey, nicheKnown } from "@/lib/callhelper/niches";
@@ -26,6 +27,7 @@ import { cleanLines, quickSuggest, type HintEvent, type Suggestion } from "@/lib
 import { STAT_DAYS, dayStats, orgStats, trialOpen, type StatCall } from "@/lib/callhelper/stats";
 import { CALLHELPER_OVER_RUB, CALLHELPER_TARIFFS, wowProgress } from "@/lib/callhelper/tariffs";
 import { TRIAL, TRIAL_LIMITS } from "@/lib/callhelper/trial";
+import { CALLHELPER_EXT_VERSION } from "@/content/callhelper-extension";
 
 /**
  * DevUz CallHelper API v1 — разбор запроса без Next и без базы: всё, что
@@ -118,6 +120,8 @@ export type ApiStore = {
     list(orgId: string, since: Date): Promise<ReplyRow[]>;
     byId(orgId: string, id: string): Promise<ReplyRow | null>;
   };
+  /** Сбои расширения у клиентов (ext-errors-store.ts). Нет — адреса `ext-errors` нет. */
+  extErrors?: { save(org: Org, report: ExtReport, now: Date): Promise<void> };
   /** Оплата тарифа (billing-store.ts). Нет — оплаты нет, как при выключенной. */
   billing?: {
     on: boolean;
@@ -436,8 +440,28 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
         : { ok: false, reason: gate.reason },
       used_minutes: Math.floor(used / 60),
       wow: await wowOf(),
+      // Версия расширения на сайте: старое расширение показывает оператору «вышла новая версия».
+      ext_latest: CALLHELPER_EXT_VERSION,
       limits: { scripts: scriptsLimitOf(org), call_seconds: callSecondsLimit(org) },
     });
+  }
+
+  // Расширение сообщает о сбое у оператора (ext-errors.ts): только вид, код и ответ браузера, без разговора.
+  // Доступ закрыт (кончился пробный) — всё равно принимаем: сбой от этого не перестаёт быть сбоем.
+  if (route === "POST ext-errors") {
+    if (!store.extErrors) return fail(404, "not_found");
+    let body: unknown;
+    try {
+      body = await req.json();
+    } catch {
+      return fail(400, "bad_json");
+    }
+    const report = parseExtReport(body);
+    if (!report) return fail(400, "bad_report");
+    if (!store.limit(`ext-err-dup:${org.id}:${report.kind}:${report.code}`, 1, EXT_ERR_DEDUP_MS)) return ok({ kept: false });
+    if (!store.limit(`ext-err:${org.id}`, EXT_ERR_HOUR_MAX, 3600_000)) return fail(429, "rate");
+    await store.extErrors.save(org, report, now);
+    return ok({ kept: true });
   }
 
   // Смена в расширении: распознать кусок до начала звонка, чтобы гудки и тишина не заводили пустых звонков.
