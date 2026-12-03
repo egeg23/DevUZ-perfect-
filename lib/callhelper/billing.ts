@@ -1,4 +1,5 @@
 import { CALLHELPER_TARIFFS, packOf, type CallPack, type CallTariff } from "@/lib/callhelper/tariffs";
+import { innValid } from "@/lib/callhelper/trial";
 
 /**
  * DevUz CallHelper — оплата тарифа из кабинета колл-центра через Platega
@@ -138,4 +139,120 @@ export function payStatusOf(raw: unknown): PayStatus | null {
   if (s === "CONFIRMED") return "paid";
   if (s === "CANCELED" || s === "CHARGEBACKED") return "failed";
   return "pending";
+}
+
+/**
+ * Оплата по счёту для юрлиц и ИП (владелец, 03.12.2026, «Делай все пункты»:
+ * колл-центру-юрлицу нужен счёт и акт, а не только СБП). Руководитель
+ * вписывает реквизиты компании в кабинете, мы выставляем счёт, деньги
+ * приходят переводом на расчётный счёт, оплату отмечает владелец в панели
+ * («Оплата пришла»): дальше тот же `settle`, что после подтверждения Platega.
+ * Реквизиты Исполнителя — из хранилища при показе документа (`app.INVOICE_RU_*`).
+ */
+export type Buyer = { company: string; inn: string; kpp: string; address: string; account: string; bank: string; bik: string; email: string };
+export type BuyerError = "bad_company" | "bad_inn" | "bad_kpp" | "bad_address" | "bad_account" | "bad_bik" | "bad_email";
+
+/** Поле реквизитов: только текст, без управляющих знаков и угловых скобок, коротко. */
+export function buyerText(v: unknown, max: number): string {
+  if (typeof v !== "string") return "";
+  return v.replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+}
+const onlyDigits = (v: unknown) => (typeof v === "string" || typeof v === "number" ? String(v).replace(/\D/g, "").slice(0, 30) : "");
+
+/** Реквизиты покупателя из кабинета: обязательны название, ИНН (с контрольной суммой) и адрес. */
+export function parseBuyer(raw: unknown): { ok: true; buyer: Buyer } | { ok: false; error: BuyerError } {
+  const b = (raw ?? {}) as Record<string, unknown>;
+  const company = buyerText(b.company, 200);
+  const inn = onlyDigits(b.inn);
+  const kpp = onlyDigits(b.kpp);
+  const address = buyerText(b.address, 300);
+  const account = onlyDigits(b.account);
+  const bank = buyerText(b.bank, 200);
+  const bik = onlyDigits(b.bik);
+  const email = buyerText(b.email, 120).toLowerCase();
+  if (company.length < 2) return { ok: false, error: "bad_company" };
+  if (!innValid(inn)) return { ok: false, error: "bad_inn" };
+  // КПП есть только у организации (ИНН из 10 цифр).
+  if (kpp && (kpp.length !== 9 || inn.length !== 10)) return { ok: false, error: "bad_kpp" };
+  if (address.length < 5) return { ok: false, error: "bad_address" };
+  if (account && account.length !== 20) return { ok: false, error: "bad_account" };
+  if (bik && bik.length !== 9) return { ok: false, error: "bad_bik" };
+  if (email && !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/.test(email)) return { ok: false, error: "bad_email" };
+  return { ok: true, buyer: { company, inn, kpp, address, account, bank, bik, email } };
+}
+
+/** Реквизиты из базы (jsonb) обратно: мусор не проходит. */
+export function readBuyer(raw: unknown): Buyer | null {
+  const parsed = parseBuyer(raw);
+  return parsed.ok ? parsed.buyer : null;
+}
+
+/** Что прислал кабинет для счёта: реквизиты и что оплатить (тариф или пакет минут). */
+export type BankOrder = { kind: "tariff"; ask: InvoiceAsk } | { kind: "pack"; pack: CallPack };
+export type BankAsk = { buyer: Buyer; order: BankOrder };
+export function parseBankAsk(raw: unknown): { ok: true; ask: BankAsk } | { ok: false; error: BuyerError | "bad_request" } {
+  const body = (raw ?? {}) as Record<string, unknown>;
+  if (body.method !== "invoice") return { ok: false, error: "bad_request" };
+  const buyer = parseBuyer(body.buyer);
+  if (!buyer.ok) return buyer;
+  const pack = parsePackAsk(body);
+  if (pack) return { ok: true, ask: { buyer: buyer.buyer, order: { kind: "pack", pack } } };
+  const ask = parseInvoiceAsk(body);
+  return ask ? { ok: true, ask: { buyer: buyer.buyer, order: { kind: "tariff", ask } } } : { ok: false, error: "bad_request" };
+}
+
+/** Ссылки на документы счёта: ключ в адресе (24 случайных байта), угадать его нельзя. */
+export const invoiceDocPath = (token: string) => `/ru/callhelper/invoice/${token}`;
+export const actDocPath = (token: string) => `/ru/callhelper/act/${token}`;
+
+/** Номер счёта и акта: CH-0001 (номер даёт база, последовательность 0206). */
+export const invoiceNumber = (n: number | null | undefined): string => `CH-${String(Math.max(0, Math.floor(Number(n) || 0))).padStart(4, "0")}`;
+
+/** Строка счёта и акта: что, сколько, цена. Единица тарифа — место на месяц. */
+export type BillLine = { name: string; qty: number; unit: string; price: number; sum: number };
+export function billLine(row: { plan: string; operators: number; months: number; amount_rub: number; kind?: string | null; pack_minutes?: number | null }): BillLine {
+  if (row.kind === "pack" && row.pack_minutes) {
+    return { name: `Услуги сервиса DevUz CallHelper: пакет ${row.pack_minutes.toLocaleString("ru-RU")} минут до конца календарного месяца`, qty: 1, unit: "шт.", price: row.amount_rub, sum: row.amount_rub };
+  }
+  const t = CALLHELPER_TARIFFS.find((x) => x.key === row.plan);
+  const qty = row.operators * row.months;
+  const price = t && t.rub * qty === row.amount_rub ? t.rub : Math.round(row.amount_rub / Math.max(1, qty));
+  return {
+    name: `Услуги сервиса DevUz CallHelper: тариф «${t?.name ?? row.plan}», ${row.operators} ${plural(row.operators, "место", "места", "мест")} оператора на ${row.months} мес.`,
+    qty,
+    unit: "место·мес.",
+    price,
+    sum: row.amount_rub,
+  };
+}
+
+const ONES = [
+  ["", "один", "два", "три", "четыре", "пять", "шесть", "семь", "восемь", "девять"],
+  ["", "одна", "две", "три", "четыре", "пять", "шесть", "семь", "восемь", "девять"],
+];
+const TEENS = ["десять", "одиннадцать", "двенадцать", "тринадцать", "четырнадцать", "пятнадцать", "шестнадцать", "семнадцать", "восемнадцать", "девятнадцать"];
+const TENS = ["", "", "двадцать", "тридцать", "сорок", "пятьдесят", "шестьдесят", "семьдесят", "восемьдесят", "девяносто"];
+const HUNDREDS = ["", "сто", "двести", "триста", "четыреста", "пятьсот", "шестьсот", "семьсот", "восемьсот", "девятьсот"];
+
+function triad(n: number, female: boolean): string[] {
+  const out = [HUNDREDS[Math.floor(n / 100)]];
+  const rest = n % 100;
+  if (rest >= 10 && rest < 20) out.push(TEENS[rest - 10]);
+  else out.push(TENS[Math.floor(rest / 10)], ONES[female ? 1 : 0][rest % 10]);
+  return out.filter(Boolean);
+}
+
+/** Сумма прописью для счёта и акта: «Сорок девять тысяч рублей 00 копеек». Целые рубли. */
+export function rubWords(amount: number): string {
+  const n = Math.max(0, Math.floor(amount));
+  const millions = Math.floor(n / 1_000_000) % 1000;
+  const thousands = Math.floor(n / 1000) % 1000;
+  const units = n % 1000;
+  const words: string[] = [];
+  if (millions) words.push(...triad(millions, false), plural(millions, "миллион", "миллиона", "миллионов"));
+  if (thousands) words.push(...triad(thousands, true), plural(thousands, "тысяча", "тысячи", "тысяч"));
+  if (units) words.push(...triad(units, false));
+  if (!words.length) words.push("ноль");
+  const text = `${words.join(" ")} ${plural(n, "рубль", "рубля", "рублей")} 00 копеек`;
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }

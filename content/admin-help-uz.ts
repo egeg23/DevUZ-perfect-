@@ -1112,6 +1112,15 @@ export const uz: HelpCopy = {
           ],
         },
         {
+          id: "invoices",
+          title: "Yuridik shaxslar hisoblari",
+          body: [
+            "Bo‘limdagi «Yuridik shaxslar hisoblari» bloki. Kompaniya yoki YaTT sifatida ishlaydigan koll-markaz ko‘pincha SBP orqali to‘lay olmaydi: buxgalteriyaga hisob, keyin dalolatnoma kerak. Shuning uchun kabinetning to‘lov bo‘limida «Оплатить по счёту (для юрлиц)» bor: rahbar nomi, INN (nazorat yig‘indisi tekshiriladi), KPP, manzil va xohlasa bankni yozadi, joylar va muddat bilan tarifni yoki daqiqalar paketini tanlaydi va darhol CH-0001 ko‘rinishidagi raqamli hisobni oladi. Hisob taxmin qilib bo‘lmaydigan havola orqali ochiladi, uni chop etish yoki PDF qilib saqlash mumkin. Bizning rekvizitlarimiz hisobga xotiradan qo‘yiladi, kodda ular yo‘q; hisobda avvalgi hisoblardagidek «НДС не облагается» deb yozilgan.",
+            "Kunduzi, Toshkent vaqti bilan 08:00 dan 21:00 gacha, bot sizga har bir yangi hisob haqida qator yozadi: raqam, summa, kompaniya. Kechasi qator kelmaydi, u ertalab keladi. Hisob jadvalda birinchi bo‘lib «to‘lov kutilmoqda» so‘zlari bilan turadi. Pul hisob raqamiga tushganda «To‘lov keldi» tugmasini bosing: tarif, joylar va to‘langan muddat yoki paket daqiqalari SBP orqali to‘lovdan keyingi yo‘l bilan yoqiladi, kabinetdagi to‘lovlar tarixida esa imzolash uchun dalolatnoma paydo bo‘ladi. Bir marta bosish mumkin, ikkinchi marta hech narsa uzaytirilmaydi. Mijoz fikridan qaytdi yoki noto‘g‘ri rekvizit yubordi: «Hisobni bekor qilish», koll-markaz kirishi o‘zgarmaydi, u yangisini chiqaradi.",
+            "Pul tushganini o‘zimiz ko‘rmaymiz: bank bu haqda bizga xabar bermaydi, shuning uchun siz bosmasangiz tarif yoqilmaydi. Jurnalga to‘lov raqami, koll-markaz va summa yoziladi, xaridor rekvizitlari u yerga tushmaydi.",
+          ],
+        },
+        {
           id: "signup",
           title: "Koll-markazlarni ro‘yxatdan o‘tkazish",
           body: [

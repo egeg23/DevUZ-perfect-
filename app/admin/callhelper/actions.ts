@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { record } from "@/lib/admin/audit";
 import { requestIp, requireRole } from "@/lib/admin/guard";
 import { resetPassword } from "@/lib/callhelper/account-store";
+import { cancelBankInvoice, confirmBankInvoice } from "@/lib/callhelper/billing-store";
 import { createOrg, parseOrgPatch, reissueKey, updateOrg } from "@/lib/callhelper/orgs-admin";
 import { setSignupOpen } from "@/lib/callhelper/signup-store";
 import { STT_FOLDER, STT_KEY, checkStt, parseSttForm } from "@/lib/callhelper/stt-keys";
@@ -143,4 +144,28 @@ export async function updateOrgAction(form: FormData): Promise<void> {
   const saved = await updateOrg(id, patch);
   if (saved === "saved") await record("callhelper.org_updated", { actorStaffId: staff.id, ip: await requestIp(), meta: { org: id, ...patch } });
   redirect(`${PAGE}?o=${saved}#orgs`);
+}
+
+/**
+ * «Оплата пришла» у счёта юрлица: только владелец. Тот же settle, что после
+ * подтверждения Platega (тариф и «оплачено до» или минуты пакета), один раз.
+ * В журнале — номер платежа, колл-центр и сумма, без реквизитов покупателя.
+ */
+export async function confirmInvoiceAction(form: FormData): Promise<void> {
+  const staff = await requireRole("admin");
+  const id = str(form, "payment", 40);
+  if (!UUID.test(id)) redirect(`${PAGE}?i=bad#invoices`);
+  const done = await confirmBankInvoice(id);
+  if (done.ok) await record("callhelper.invoice_paid", { actorStaffId: staff.id, ip: await requestIp(), meta: { payment: id, org: done.orgId, amount_rub: done.amountRub, paid_until: done.paidUntil } });
+  redirect(`${PAGE}?i=${done.ok ? "paid" : "failed"}#invoices`);
+}
+
+/** «Отменить счёт»: ждущий оплаты счёт — «не прошла», доступ не меняется. Только владелец. */
+export async function cancelInvoiceAction(form: FormData): Promise<void> {
+  const staff = await requireRole("admin");
+  const id = str(form, "payment", 40);
+  if (!UUID.test(id)) redirect(`${PAGE}?i=bad#invoices`);
+  const done = await cancelBankInvoice(id);
+  if (done) await record("callhelper.invoice_cancelled", { actorStaffId: staff.id, ip: await requestIp(), meta: { payment: id } });
+  redirect(`${PAGE}?i=${done ? "cancelled" : "failed"}#invoices`);
 }

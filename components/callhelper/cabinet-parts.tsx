@@ -15,6 +15,7 @@ import {
   mmss,
   rubs,
   when,
+  type Account,
   type Billing,
   type Call,
   type ErrorKey,
@@ -380,12 +381,30 @@ export function CabinetCalls({ calls }: { calls: Call[] }) {
 }
 
 /** «Оплата»: тариф, места и срок, история оплат. */
-export function CabinetBilling({ billing, payments, pay, onPay, busy }: { billing: Billing; payments: Payment[]; pay: PayState | null; onPay: (c: { plan: string; operators: number; months: number } | { kind: "pack"; pack: string }) => void; busy: boolean }) {
+export function CabinetBilling({
+  billing,
+  payments,
+  pay,
+  onPay,
+  busy,
+  account,
+  reload,
+}: {
+  billing: Billing;
+  payments: Payment[];
+  pay: PayState | null;
+  onPay: (c: { plan: string; operators: number; months: number } | { kind: "pack"; pack: string }) => void;
+  busy: boolean;
+  account?: Account | null;
+  reload?: () => void;
+}) {
   const [pick, setPick] = useState<{ plan: string; operators: number; months: number } | null>(null);
+  const chosen = pick ?? { plan: billing.plan === "work" ? "work" : "start", operators: Math.max(1, billing.operators), months: 1 };
   return (
     <div className="grid gap-6">
       <PaySection billing={billing} pick={pick} setPick={setPick} pay={pay} busy={busy} onPay={onPay} />
       {billing.on && billing.packs?.length ? <PackSection billing={billing} busy={busy} onPay={onPay} /> : null}
+      {billing.on && billing.invoice ? <InvoiceSection billing={billing} chosen={chosen} account={account ?? null} reload={reload} /> : null}
       <section className={card}>
         <h2 className={h2}>{T.history.title}</h2>
         {payments.length ? (
@@ -402,6 +421,21 @@ export function CabinetBilling({ billing, payments, pay, onPay, busy }: { billin
                       {p.paid_until && p.status === "paid" ? <span className="text-white/55"> · {T.history.until} {day(p.paid_until)}</span> : null}
                     </>
                   )}
+                  {p.invoice_url ? (
+                    <span className="block text-[0.84rem]">
+                      <a href={p.invoice_url} target="_blank" rel="noopener" className="text-green underline-offset-4 hover:underline">
+                        {T.history.invoice(p.invoice_number ?? "")}
+                      </a>
+                      {p.act_url ? (
+                        <>
+                          {" · "}
+                          <a href={p.act_url} target="_blank" rel="noopener" className="text-green underline-offset-4 hover:underline">
+                            {T.history.act}
+                          </a>
+                        </>
+                      ) : null}
+                    </span>
+                  ) : null}
                 </span>
                 <b className="text-white sm:text-right">{rubs(p.amount_rub)}</b>
                 <span className={`sm:text-right ${p.status === "paid" ? "text-green" : p.status === "failed" ? "text-[#ff9b8a]" : "text-white/60"}`}>
@@ -415,6 +449,118 @@ export function CabinetBilling({ billing, payments, pay, onPay, busy }: { billin
         )}
       </section>
     </div>
+  );
+}
+
+/**
+ * «Оплатить по счёту (для юрлиц)»: реквизиты компании и что оплатить (тариф
+ * из формы выше или пакет минут) → счёт с номером, открывается в новой
+ * вкладке для печати. Оплату отмечает владелец, когда деньги пришли.
+ */
+function InvoiceSection({ billing, chosen, account, reload }: { billing: Billing; chosen: { plan: string; operators: number; months: number }; account: Account | null; reload?: () => void }) {
+  const [what, setWhat] = useState("tariff");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<ErrorKey | null>(null);
+  const [made, setMade] = useState<{ number: string; url: string } | null>(null);
+  const tariff = billing.tariffs.find((t) => t.key === chosen.plan) ?? billing.tariffs[0];
+  const packs = billing.packs_allowed ? (billing.packs ?? []) : [];
+  const I = T.invoice;
+  return (
+    <section id="invoice" className={card}>
+      <h2 className={h2}>{I.title}</h2>
+      <p className="mt-2 text-[0.92rem] leading-relaxed text-white/65">{I.lead}</p>
+      <form
+        className="mt-4 grid gap-4"
+        onSubmit={async (event) => {
+          event.preventDefault();
+          const data = new FormData(event.currentTarget);
+          const buyer = Object.fromEntries(["company", "inn", "kpp", "address", "account", "bank", "bik", "email"].map((k) => [k, String(data.get(k) ?? "")]));
+          const order = what === "tariff" ? { plan: chosen.plan, operators: chosen.operators, months: chosen.months } : { kind: "pack", pack: what };
+          // Вкладку открываем в самом нажатии: после ответа сервера браузер её заблокирует.
+          const tab = window.open("", "_blank");
+          setBusy(true);
+          setError(null);
+          try {
+            const r = (await cabinetApi("POST", "/billing", { method: "invoice", buyer, ...order })) as { payment?: { number?: string; invoice_url?: string } };
+            const url = r.payment?.invoice_url ?? "";
+            if (!url.startsWith("/ru/callhelper/invoice/")) throw new Error("pay_failed");
+            setMade({ number: r.payment?.number ?? "", url });
+            if (tab) tab.location.href = url;
+            reload?.();
+          } catch (e) {
+            tab?.close();
+            setError(errorKey((e as Error).message));
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <label className="grid gap-1.5 text-[0.84rem] text-white/60">
+          {I.what}
+          <select className={field} value={what} onChange={(e) => setWhat(e.target.value)}>
+            {tariff ? <option value="tariff">{I.tariff(tariff.name, chosen.operators, chosen.months, rubs(tariff.rub * chosen.operators * chosen.months))}</option> : null}
+            {packs.map((p) => (
+              <option key={p.key} value={p.key}>
+                {I.pack(p.minutes.toLocaleString("ru-RU"), rubs(p.rub))}
+              </option>
+            ))}
+          </select>
+          {what === "tariff" ? <span className="text-[0.8rem] text-white/45">{I.tariffHint}</span> : null}
+        </label>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="grid gap-1.5 text-[0.84rem] text-white/60 sm:col-span-2">
+            {I.company}
+            <input className={field} name="company" required minLength={2} maxLength={200} defaultValue={account?.company ?? ""} autoComplete="organization" />
+          </label>
+          <label className="grid gap-1.5 text-[0.84rem] text-white/60">
+            {I.inn}
+            <input className={field} name="inn" required inputMode="numeric" pattern="\d{10}|\d{12}" maxLength={12} defaultValue={account?.inn ?? ""} />
+          </label>
+          <label className="grid gap-1.5 text-[0.84rem] text-white/60">
+            {I.kpp}
+            <input className={field} name="kpp" inputMode="numeric" pattern="\d{9}" maxLength={9} />
+          </label>
+          <label className="grid gap-1.5 text-[0.84rem] text-white/60 sm:col-span-2">
+            {I.address}
+            <input className={field} name="address" required minLength={5} maxLength={300} autoComplete="street-address" />
+          </label>
+          <label className="grid gap-1.5 text-[0.84rem] text-white/60">
+            {I.account}
+            <input className={field} name="account" inputMode="numeric" pattern="\d{20}" maxLength={20} />
+          </label>
+          <label className="grid gap-1.5 text-[0.84rem] text-white/60">
+            {I.bik}
+            <input className={field} name="bik" inputMode="numeric" pattern="\d{9}" maxLength={9} />
+          </label>
+          <label className="grid gap-1.5 text-[0.84rem] text-white/60">
+            {I.bank}
+            <input className={field} name="bank" maxLength={200} />
+          </label>
+          <label className="grid gap-1.5 text-[0.84rem] text-white/60">
+            {I.email}
+            <input className={field} name="email" type="email" maxLength={120} defaultValue={account?.login ?? ""} />
+          </label>
+        </div>
+        {error ? (
+          <p role="alert" className="text-[0.9rem] text-[#ff9b8a]">
+            {T.errors[error]}
+          </p>
+        ) : null}
+        {made ? (
+          <p role="status" className="text-[0.92rem] text-green">
+            {I.made(made.number)}{" "}
+            <a href={made.url} target="_blank" rel="noopener" className="underline underline-offset-4">
+              {I.open}
+            </a>
+          </p>
+        ) : null}
+        <div>
+          <button type="submit" disabled={busy} className={ghost}>
+            {busy ? I.going : I.button}
+          </button>
+        </div>
+      </form>
+    </section>
   );
 }
 

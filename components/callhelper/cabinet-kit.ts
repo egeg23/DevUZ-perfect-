@@ -63,7 +63,7 @@ export type Form = { product: string; goal: string; stages: string; objections: 
 export type Script = { id: string; name: string; form: Form };
 export type Summary = { seconds: number; stages: { name: string; done: boolean }[]; stagesDone: number; objections: string[]; banned: string[]; missingMust?: string[]; recordNotice: boolean };
 export type Call = { id: string; operator: string | null; external_id?: string | null; started_at: string; ended_at: string | null; seconds: number | null; summary: Summary | null; summary_locked?: boolean };
-export type Billing = { on: boolean; plan: string; operators: number; paid_until: string | null; tariffs: { key: string; name: string; rub: number; minutes: number }[]; months: number[]; packs?: { key: string; minutes: number; rub: number }[]; packs_allowed?: boolean };
+export type Billing = { on: boolean; plan: string; operators: number; paid_until: string | null; tariffs: { key: string; name: string; rub: number; minutes: number }[]; months: number[]; packs?: { key: string; minutes: number; rub: number }[]; packs_allowed?: boolean; invoice?: boolean };
 export type Balance = {
   plan: string;
   operators: number;
@@ -82,7 +82,21 @@ export type Balance = {
 };
 export type StatsReply = { stats: OrgStats; locked: boolean; balance: Balance; trial?: { open: number; shown: number; hidden: number } };
 export type Account = { login: string | null; company: string; inn: string | null; phone: string | null; owner_name: string | null; key_hint: string; via: "key" | "session"; role?: CabinetRole; name?: string; temp_password?: boolean };
-export type Payment = { id: string; created_at: string; plan: string; operators: number; months: number; amount_rub: number; status: string; paid_until: string | null; pack_minutes?: number | null };
+export type Payment = {
+  id: string;
+  created_at: string;
+  plan: string;
+  operators: number;
+  months: number;
+  amount_rub: number;
+  status: string;
+  paid_until: string | null;
+  pack_minutes?: number | null;
+  /** Счёт юрлица: номер и ссылки на счёт и акт (акт — после оплаты). */
+  invoice_number?: string | null;
+  invoice_url?: string | null;
+  act_url?: string | null;
+};
 export type Me = {
   org: { name: string; plan: keyof typeof T.access.plan; operators: number; paid_until: string | null };
   login: string | null;
