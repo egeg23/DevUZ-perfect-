@@ -166,6 +166,9 @@ async function orgFromSignup(row: PayRow, now: Date): Promise<string | null> {
   if (!db || !s) return null;
   const { data: existing } = await db.from("callhelper_orgs").select("id").eq("login", s.login).maybeSingle();
   if (existing) return existing.id as string;
+  // Почта уже вход сотрудника другого кабинета (миграция 0202): оплата — тому кабинету.
+  const { data: member } = await db.from("callhelper_users").select("org_id").eq("email", s.login).maybeSingle();
+  if (member) return member.org_id as string;
   const key = newOrgKey();
   const { data, error } = await db
     .from("callhelper_orgs")

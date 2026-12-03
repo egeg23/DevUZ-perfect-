@@ -8,6 +8,8 @@ import {
 } from "@/lib/callhelper/account";
 import { keyHash, keyHint, newOrgKey, type Org } from "@/lib/callhelper/orgs";
 import type { StatCall } from "@/lib/callhelper/stats";
+import type { SessionUser } from "@/lib/callhelper/users";
+import { sessionUserById } from "@/lib/callhelper/users-store";
 import { serviceClient } from "@/lib/supabase";
 
 /**
@@ -18,12 +20,15 @@ import { serviceClient } from "@/lib/supabase";
 
 const DUMMY_HASH = hashPassword("ch-no-such-account-placeholder");
 
-async function openSession(orgId: string, now: Date): Promise<string | null> {
+/** Сессия: без `userId` — хозяин кабинета, с ним — вход из «Входов в кабинет» (миграция 0202). */
+async function openSession(orgId: string, now: Date, userId: string | null = null): Promise<string | null> {
   const db = serviceClient();
   if (!db) return null;
   const token = newSessionToken();
   const expires = new Date(now.getTime() + SESSION_DAYS * 86400_000).toISOString();
-  const { error } = await db.from("callhelper_sessions").insert({ token_hash: sessionHash(token), org_id: orgId, expires_at: expires });
+  const { error } = await db
+    .from("callhelper_sessions")
+    .insert({ token_hash: sessionHash(token), org_id: orgId, expires_at: expires, ...(userId ? { user_id: userId } : {}) });
   if (error) return null;
   // Старые сессии этого кабинета — убрать, чтобы таблица не росла.
   await db.from("callhelper_sessions").delete().eq("org_id", orgId).lt("expires_at", now.toISOString());
@@ -32,13 +37,26 @@ async function openSession(orgId: string, now: Date): Promise<string | null> {
 
 export type LoginResult = { token: string } | { error: "wrong" | "use_password" | "inactive" | "down" };
 
-/** Вход почтой и паролем. Нет такой почты — та же проверка пароля, чтобы время не выдавало. */
+/**
+ * Вход почтой и паролем: хозяин кабинета (почта колл-центра) или вход из
+ * «Входов в кабинет». Нет такой почты — та же проверка пароля, чтобы время не выдавало.
+ */
 export async function loginWithPassword(login: string, password: string, now: Date = new Date()): Promise<LoginResult> {
   const db = serviceClient();
   if (!db) return { error: "down" };
   const { data } = await db.from("callhelper_orgs").select("id, pass_hash, active").eq("login", login).maybeSingle();
-  const ok = verifyPassword(password, (data?.pass_hash as string | null) ?? DUMMY_HASH);
-  if (!data || !ok) return { error: "wrong" };
+  if (!data) {
+    const { data: user } = await db.from("callhelper_users").select("id, org_id, pass_hash, active").eq("email", login).maybeSingle();
+    const fits = verifyPassword(password, (user?.pass_hash as string | null) ?? DUMMY_HASH);
+    if (!user || !fits) return { error: "wrong" };
+    const { data: org } = await db.from("callhelper_orgs").select("active").eq("id", user.org_id).maybeSingle();
+    if (!user.active || !org?.active) return { error: "inactive" };
+    const token = await openSession(user.org_id as string, now, user.id as string);
+    if (token) await db.from("callhelper_users").update({ last_login_at: now.toISOString() }).eq("id", user.id);
+    return token ? { token } : { error: "down" };
+  }
+  const ok = verifyPassword(password, (data.pass_hash as string | null) ?? DUMMY_HASH);
+  if (!ok) return { error: "wrong" };
   if (!data.active) return { error: "inactive" };
   const token = await openSession(data.id as string, now);
   return token ? { token } : { error: "down" };
@@ -62,12 +80,27 @@ export async function logout(token: string): Promise<void> {
 }
 
 export async function orgBySession(hash: string, now: Date): Promise<Org | null> {
+  return (await sessionOf(hash, now))?.org ?? null;
+}
+
+/** Кабинет и кто вошёл: `user: null` — хозяин; выключенный вход сессии не даёт. */
+export async function sessionOf(hash: string, now: Date): Promise<{ org: Org; user: SessionUser | null } | null> {
   const db = serviceClient();
   if (!db) return null;
-  const { data: s } = await db.from("callhelper_sessions").select("org_id, expires_at").eq("token_hash", hash).maybeSingle();
+  const first = await db.from("callhelper_sessions").select("org_id, user_id, expires_at").eq("token_hash", hash).maybeSingle();
+  // Миграция 0202 ещё не применена — колонки user_id нет: все сессии хозяйские, как раньше.
+  const s: { org_id: string; user_id?: string | null; expires_at: string } | null = first.error
+    ? (await db.from("callhelper_sessions").select("org_id, expires_at").eq("token_hash", hash).maybeSingle()).data
+    : first.data;
   if (!s || Date.parse(s.expires_at as string) <= now.getTime()) return null;
+  let user: SessionUser | null = null;
+  if (s.user_id) {
+    const found = await sessionUserById(s.user_id as string);
+    if (!found || !found.active || found.orgId !== s.org_id) return null;
+    user = { id: found.id, name: found.name, email: found.email, role: found.role, tempPass: found.tempPass };
+  }
   const { data } = await db.from("callhelper_orgs").select(ORG_COLS).eq("id", s.org_id).maybeSingle();
-  return data ? orgOf(data as Parameters<typeof orgOf>[0]) : null;
+  return data ? { org: orgOf(data as Parameters<typeof orgOf>[0]), user } : null;
 }
 
 export type AccountView = { login: string | null; company: string; inn: string | null; phone: string | null; ownerName: string | null; keyHint: string };
@@ -98,6 +131,9 @@ export async function setCredentials(orgId: string, change: { login?: string; pa
   if (change.login) {
     const { data: other } = await db.from("callhelper_orgs").select("id").eq("login", change.login).neq("id", orgId).maybeSingle();
     if (other) return "taken";
+    // Почта одна на платформу: занята входом из «Входов в кабинет» — тоже занята.
+    const { data: member } = await db.from("callhelper_users").select("id").eq("email", change.login).maybeSingle();
+    if (member) return "taken";
   }
   const { error } = await db.from("callhelper_orgs").update(patch).eq("id", orgId);
   if (error) return error.code === "23505" ? "taken" : "failed";
@@ -153,14 +189,15 @@ export async function statCalls(orgId: string, since: Date): Promise<StatCall[]>
   return (data ?? []).map((r) => ({ startedAt: r.started_at, operator: r.operator, seconds: Number(r.seconds) || 0, summary: r.summary }));
 }
 
-/** Владелец сбрасывает пароль клиенту: новый пароль показывается один раз, все сессии закрыты. */
+/** Владелец сбрасывает пароль клиенту: новый пароль показывается один раз, сессии хозяина закрыты (входы сотрудников — со своими паролями). */
 export async function resetPassword(orgId: string): Promise<string | null> {
   const db = serviceClient();
   if (!db) return null;
   const password = newOrgKey().slice(4, 16);
   const { error } = await db.from("callhelper_orgs").update({ pass_hash: hashPassword(password) }).eq("id", orgId).not("login", "is", null);
   if (error) return null;
-  await db.from("callhelper_sessions").delete().eq("org_id", orgId);
+  const gone = await db.from("callhelper_sessions").delete().eq("org_id", orgId).is("user_id", null);
+  if (gone.error) await db.from("callhelper_sessions").delete().eq("org_id", orgId);
   forgetOrg(orgId);
   return password;
 }

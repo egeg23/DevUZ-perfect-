@@ -30,6 +30,8 @@ import { CabinetBilling, CabinetCalls, CabinetScripts } from "@/components/callh
 import { CabinetOperators } from "@/components/callhelper/cabinet-operators";
 import { CabinetFindings } from "@/components/callhelper/cabinet-findings";
 import { CabinetTeam } from "@/components/callhelper/cabinet-team";
+import { CabinetUsers } from "@/components/callhelper/cabinet-users";
+import { ROLE_NAMES, canEditScripts, canManageOperators, isOwner, tabsFor } from "@/lib/callhelper/roles";
 import { CALLHELPER_CABINET as T } from "@/content/callhelper-page";
 import { CALLHELPER_DPA_LINK, dpaHref } from "@/content/callhelper-dpa";
 import { company } from "@/content/company";
@@ -84,19 +86,25 @@ export function CallHelperCabinet({ productHref, extensionHref }: { productHref:
     try {
       const m = (await cabinetApi("GET", "/me")) as unknown as Me;
       setMe(m);
+      // Права входа: вкладки, которых роли не видно, и запросы к ним не делаем (сервер всё равно ответит 403).
+      if (!tabsFor(m.role).includes(tab)) setTab("overview");
       const [s, c, a] = await Promise.all([cabinetApi("GET", "/scripts"), cabinetApi("GET", "/calls?limit=100"), cabinetApi("GET", "/account").catch(() => null)]);
       setScripts((s.scripts as Script[]) ?? []);
       setCalls((c.calls as Call[]) ?? []);
       setAccount((a?.account as Account) ?? null);
       // Второстепенное — отдельно: отказ не мешает остальному.
       cabinetApi("GET", "/templates").then((n) => setNiches({ groups: (n.groups as Record<string, string>) ?? {}, templates: (n.templates as Niche[]) ?? [] }), () => undefined);
-      cabinetApi("GET", "/billing").then((b) => setBilling(b as unknown as Billing), () => setBilling(null));
-      cabinetApi("GET", "/payments").then((p) => setPayments((p.payments as Payment[]) ?? []), () => setPayments([]));
+      if (isOwner(m.role)) {
+        cabinetApi("GET", "/billing").then((b) => setBilling(b as unknown as Billing), () => setBilling(null));
+        cabinetApi("GET", "/payments").then((p) => setPayments((p.payments as Payment[]) ?? []), () => setPayments([]));
+      }
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) signedOut();
     } finally {
       setChecked(true);
     }
+    // Вкладка — только для проверки прав при входе.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signedOut]);
 
   const loadStats = useCallback(async (d: number) => {
@@ -196,6 +204,7 @@ export function CallHelperCabinet({ productHref, extensionHref }: { productHref:
   if (!me) return <LoginForm productHref={productHref} notice={notice} onDone={loadAll} />;
 
   const locked = me.via === "key" && !me.login;
+  const tabs = tabsFor(me.role);
 
   return (
     <div className="grid min-w-0 gap-6 [&>*]:min-w-0">
@@ -205,7 +214,7 @@ export function CallHelperCabinet({ productHref, extensionHref }: { productHref:
           <div>
             <h2 className={h2}>{me.org.name}</h2>
             <p className="text-[0.88rem] text-white/60">
-              «{T.access.plan[me.org.plan] ?? me.org.plan}» · {me.login ?? T.key}
+              «{T.access.plan[me.org.plan] ?? me.org.plan}» · {me.user ? `${me.user.name}, ${ROLE_NAMES[me.role ?? "owner"]}` : (me.login ?? T.key)}
             </p>
           </div>
         </div>
@@ -228,8 +237,14 @@ export function CallHelperCabinet({ productHref, extensionHref }: { productHref:
 
       {locked ? <SetPassword onDone={loadAll} /> : null}
 
+      {me.must_change_password ? (
+        <p role="note" className="rounded-2xl border border-gold/40 bg-gold/10 p-4 text-[0.95rem] text-white">
+          {T.settings.tempNotice}
+        </p>
+      ) : null}
+
       <nav className="-mx-1 flex gap-1 overflow-x-auto pb-1" aria-label={T.title}>
-        {(Object.keys(T.tabs) as Tab[]).map((t) => (
+        {(Object.keys(T.tabs) as Tab[]).filter((t) => tabs.includes(t)).map((t) => (
           <button
             key={t}
             type="button"
@@ -245,15 +260,21 @@ export function CallHelperCabinet({ productHref, extensionHref }: { productHref:
       {tab === "overview" ? stats ? <CabinetOverview data={stats} days={days} setDays={setDays} onTeam={() => { setTab("team"); window.scrollTo({ top: 0 }); }} /> : <p className="text-white/60">…</p> : null}
       {tab === "team" ? (
         <div className="grid min-w-0 gap-6 [&>*]:min-w-0">
-          <CabinetOperators />
+          {canManageOperators(me.role) ? <CabinetOperators /> : null}
           {stats ? <CabinetTeam data={stats} /> : <p className="text-white/60">…</p>}
         </div>
       ) : null}
-      {tab === "findings" ? <CabinetFindings scripts={scripts} reload={loadAll} /> : null}
+      {tab === "findings" ? <CabinetFindings scripts={scripts} reload={loadAll} readOnly={!canEditScripts(me.role)} /> : null}
       {tab === "calls" ? <CabinetCalls calls={calls} /> : null}
-      {tab === "scripts" ? <CabinetScripts scripts={scripts} limit={me.limits.scripts} niches={niches} reload={loadAll} /> : null}
-      {tab === "billing" ? billing ? <CabinetBilling billing={billing} payments={payments} pay={pay} onPay={startPay} busy={busy} /> : <p className="text-white/60">…</p> : null}
-      {tab === "settings" && account ? <CabinetSettings account={account} extensionHref={extensionHref} onSaved={loadAll} /> : null}
+      {tab === "scripts" && canEditScripts(me.role) ? <CabinetScripts scripts={scripts} limit={me.limits.scripts} niches={niches} reload={loadAll} /> : null}
+      {tab === "billing" && isOwner(me.role) ? billing ? <CabinetBilling billing={billing} payments={payments} pay={pay} onPay={startPay} busy={busy} /> : <p className="text-white/60">…</p> : null}
+      {tab === "settings" && account ? (
+        isOwner(me.role) ? (
+          <CabinetSettings account={account} extensionHref={extensionHref} onSaved={loadAll} users={me.via === "session" && !!me.login} selfEmail={me.login} />
+        ) : (
+          <MySettings account={account} role={me.role ?? "qa"} onSaved={loadAll} />
+        )
+      ) : null}
     </div>
   );
 }
@@ -315,6 +336,7 @@ function ForgotForm({ onBack }: { onBack: () => void }) {
           {T.login.forgotHelp}
         </a>
       </p>
+      <p className="text-[0.86rem] leading-relaxed text-white/55">{T.login.forgotMember}</p>
     </div>
   );
 }
@@ -441,7 +463,7 @@ function SetPassword({ onDone }: { onDone: () => Promise<void> }) {
 }
 
 /** «Настройки»: данные кабинета, почта и пароль, ключ для операторов. */
-function CabinetSettings({ account, extensionHref, onSaved }: { account: Account; extensionHref: string; onSaved: () => Promise<void> }) {
+function CabinetSettings({ account, extensionHref, onSaved, users, selfEmail }: { account: Account; extensionHref: string; onSaved: () => Promise<void>; users: boolean; selfEmail: string | null }) {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [fresh, setFresh] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -546,6 +568,61 @@ function CabinetSettings({ account, extensionHref, onSaved }: { account: Account
           </Link>
         </div>
       </section>
+
+      {users ? <CabinetUsers selfEmail={selfEmail} /> : null}
     </div>
+  );
+}
+
+/** «Настройки» у входа сотрудника (старший смены, контроль качества): кто вошёл, права и смена своего пароля. */
+function MySettings({ account, role, onSaved }: { account: Account; role: keyof typeof ROLE_NAMES; onSaved: () => Promise<void> }) {
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  return (
+    <section className={`${card} grid max-w-xl gap-4`}>
+      <h2 className={h2}>{T.settings.me}</h2>
+      <dl className="grid gap-2 text-[0.92rem]">
+        {[
+          [T.settings.company, account.company],
+          [T.settings.myName, account.name ?? account.owner_name],
+          [T.settings.email, account.login],
+          [T.settings.myRole, ROLE_NAMES[role]],
+        ]
+          .filter(([, v]) => v)
+          .map(([k, v]) => (
+            <div key={k} className="flex justify-between gap-3 border-b border-line pb-2">
+              <dt className="text-white/55">{k}</dt>
+              <dd className="break-all text-right text-white">{v}</dd>
+            </div>
+          ))}
+      </dl>
+      <form
+        className="grid gap-3"
+        onSubmit={async (event) => {
+          event.preventDefault();
+          const form = event.currentTarget;
+          const data = new FormData(form);
+          setMsg(null);
+          try {
+            await cabinetApi("PUT", "/account", { password: String(data.get("password") ?? ""), current_password: data.get("current_password") });
+            form.reset();
+            setMsg({ ok: true, text: T.settings.saved });
+            await onSaved();
+          } catch (e) {
+            setMsg({ ok: false, text: T.errors[errorKey((e as Error).message)] });
+          }
+        }}
+      >
+        <b className="text-white">{T.settings.myPassword}</b>
+        <input className={field} name="password" type="password" required minLength={8} autoComplete="new-password" placeholder={T.settings.newPassword} aria-label={T.settings.newPassword} />
+        <input className={field} name="current_password" type="password" required autoComplete="current-password" placeholder={T.settings.currentPassword} aria-label={T.settings.currentPassword} />
+        <p className="text-[0.8rem] text-white/50">{T.settings.passwordHint}</p>
+        <div>
+          <button type="submit" className={cta}>
+            {T.settings.save}
+          </button>
+        </div>
+      </form>
+      {msg ? <p className={`text-[0.9rem] ${msg.ok ? "text-green" : "text-[#ff9b8a]"}`}>{msg.text}</p> : null}
+    </section>
   );
 }

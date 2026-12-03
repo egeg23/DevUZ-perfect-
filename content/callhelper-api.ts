@@ -299,4 +299,7 @@ export const CALLHELPER_API_ERRORS: readonly { code: string; status: number; wha
   { code: "bad_request", status: 400, what: "В заказе тарифа неверный тариф, число мест (от 1 до 500) или срок." },
   { code: "pay_off", status: 503, what: "Оплата на сайте пока не открыта: тариф подключаем по счёту." },
   { code: "pay_failed", status: 502, what: "Платёжная система не выставила счёт. Повторите через несколько минут." },
+  { code: "forbidden", status: 403, what: "Вход в кабинет без нужных прав: старший смены не видит оплату, ключ и входы, контроль качества только смотрит." },
+  { code: "bad_role", status: 400, what: "Права входа не из списка: owner, supervisor или qa." },
+  { code: "users_limit", status: 409, what: "Входов в кабинет больше, чем можно завести (50)." },
 ];

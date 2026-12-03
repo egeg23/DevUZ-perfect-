@@ -2,7 +2,8 @@ import type { ApiStore, StoredCall, StoredScript } from "@/lib/callhelper/api";
 import { alertSttRefusal } from "@/lib/callhelper/stt-alert";
 import { saveExtReport } from "@/lib/callhelper/ext-errors-store";
 import { repliesFor, replyById, saveReplies } from "@/lib/callhelper/learn-store";
-import { accountOf, checkPassword, orgBySession, paymentsOf, rotateKey, setCredentials, statCalls } from "@/lib/callhelper/account-store";
+import { accountOf, checkPassword, orgBySession, paymentsOf, rotateKey, sessionOf, setCredentials, statCalls } from "@/lib/callhelper/account-store";
+import { checkUserPassword, createUser, listUsers, resetUserPassword, setUserActive, setUserPassword, setUserRole } from "@/lib/callhelper/users-store";
 import { CALLHELPER_PAY_ON } from "@/lib/callhelper/billing";
 import { createInvoice, paymentStatus } from "@/lib/callhelper/billing-store";
 import { activeOperators, createOperator, listOperators, operatorByKeyHash, rotateOperatorKey, setOperatorActive } from "@/lib/callhelper/operators-store";
@@ -147,12 +148,22 @@ export const apiStore: ApiStore = {
   // Лямбды: account-store берёт отсюда orgOf и forgetOrg.
   account: {
     orgBySession: (hash, now) => orgBySession(hash, now),
+    sessionOf: (hash, now) => sessionOf(hash, now),
     get: (orgId) => accountOf(orgId),
     checkPassword: (orgId, password) => checkPassword(orgId, password),
     setCredentials: (orgId, change) => setCredentials(orgId, change),
     rotateKey: (orgId) => rotateKey(orgId),
     payments: (orgId) => paymentsOf(orgId),
     statCalls: (orgId, since) => statCalls(orgId, since),
+  },
+  users: {
+    list: (orgId) => listUsers(orgId),
+    create: (orgId, form) => createUser(orgId, form),
+    setRole: (orgId, id, role) => setUserRole(orgId, id, role),
+    setActive: (orgId, id, active) => setUserActive(orgId, id, active),
+    resetPassword: (orgId, id) => resetUserPassword(orgId, id),
+    checkPassword: (userId, password) => checkUserPassword(userId, password),
+    setPassword: (userId, password) => setUserPassword(userId, password),
   },
   learn: {
     save: (orgId, callId, meta, replies) => saveReplies(orgId, callId, meta, replies),
