@@ -542,7 +542,7 @@ export const workSections: Record<string, HelpEntry> = {
           "W bloku «Czekają na publikację» przy szkicu są przyciski. «Kopiuj tytuł» i «Kopiuj» wkładają tekst do schowka. Wkleił się krzywo? Kliknij «Kopiuj bez formatowania».",
           "Przycisk «Otwórz vc.ru» (albo innej platformy) otwiera ją w nowej karcie. Zaloguj się na konto studia, wklej tytuł i tekst, dodaj obrazek i opublikuj. Szkic przeczytasz wcześniej przyciskiem «Pokaż tekst».",
           "Skopiuj adres opublikowanego artykułu, wklej go w «Link do opublikowanego artykułu» i kliknij «Opublikowałem». Szkic się nie nadaje? Kliknij «Pomiń», za tydzień przyjdzie nowy.",
-          "Przy szkicu vc.ru, gdy logowanie vc.ru jest podłączone, jest przycisk «Opublikuj na vc.ru»: artykuł wychodzi sam i od razu pojawia się w «Opublikowane». Nie wyszło? Przy szkicu pojawi się powód i można go opublikować ręcznie, jak zwykle. Przy szkicu Tenchat, gdy logowanie Tenchat jest podłączone, tak samo działa przycisk «Opublikuj w Tenchat».",
+          "Przy szkicu vc.ru, gdy logowanie vc.ru jest podłączone, jest przycisk «Opublikuj na vc.ru»: artykuł wychodzi sam i od razu pojawia się w «Opublikowane». Nie wyszło? Przy szkicu pojawi się powód i można go opublikować ręcznie, jak zwykle. Szkic leży już wtedy na koncie vc.ru, więc ponowne kliknięcie publikuje ten sam, a nie zakłada drugiego takiego samego; w edytorze vc.ru widać, dlaczego nie wyszedł. Przy szkicu Tenchat, gdy logowanie Tenchat jest podłączone, tak samo działa przycisk «Opublikuj w Tenchat».",
         ],
       },
       {

@@ -177,6 +177,15 @@ test("vc.ru: черновик — блоками их редактора, вхо
   assert.equal(parseLogin("мусор"), null);
   assert.equal(entryUrl({}, 123), "https://vc.ru/123");
   const src = read("lib/outside/vcru.ts");
+  // 03.12.2026: черновик создан, публикация — 422 «Запрос не может быть выполнен».
+  const { draftIdOf, answerDetail } = await import("@/lib/outside/vcru");
+  assert.equal(draftIdOf("черновик 3295647 создан, но не опубликован: vc.ru ответил 422: Запрос не может быть выполнен"), 3295647);
+  assert.equal(draftIdOf("vc.ru недоступен"), null);
+  assert.equal(draftIdOf(null), null);
+  const refused = vcruAnswer(422, { message: "Запрос не может быть выполнен", code: 7, error: { info: "limit" } });
+  assert.ok("error" in refused && /код 7/.test(refused.error) && /limit/.test(refused.error), "причина отказа vc.ru — целиком, не только «Запрос не может быть выполнен»");
+  assert.equal(answerDetail({ message: "x" }, "x"), "");
+  assert.match(read("lib/outside/auto-store.ts"), /vcruPublish\([^)]*draftIdOf\(post\.publish_error\)\)/, "повтор публикует тот же черновик, а не заводит второй");
   assert.doesNotMatch(src, /console\./, "ключи и пароль не печатаются");
   const store = read("lib/outside/auto-store.ts");
   const save = store.slice(store.indexOf("export async function saveVcruLogin"));

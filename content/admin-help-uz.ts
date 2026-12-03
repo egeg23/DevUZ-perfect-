@@ -2115,7 +2115,7 @@ export const uz: HelpCopy = {
             "«E’lon qilinishini kutmoqda» blokida qoralama yonida tugmalar bor. «Sarlavhadan nusxa olish» va «Nusxa olish» matnni buferga qo‘yadi. Qiyshiq qo‘yildimi? «Bezaksiz nusxa olish» tugmasini bosing.",
             "«vc.runi ochish» tugmasi (yoki boshqa platformaniki) uni yangi oynada ochadi. Studiya akkauntiga kiring, sarlavha va matnni qo‘ying, rasm qo‘shing va e’lon qiling. Qoralamani oldindan «Matnni ko‘rsatish» tugmasi bilan o‘qish mumkin.",
             "Chiqqan maqola manzilidan nusxa oling, uni «E’lon qilingan maqola havolasi» maydoniga qo‘ying va «E’lon qildim» tugmasini bosing. Qoralama mos emasmi? «O‘tkazib yuborish» tugmasini bosing, bir haftadan keyin yangisi keladi.",
-            "vc.ru kirishi ulangan bo‘lsa, vc.ru qoralamasida «vc.ru’da e’lon qilish» tugmasi bor: maqola o‘zi chiqadi va darhol «E’lon qilinganlar»da paydo bo‘ladi. Chiqmadimi? Qoralamada sababi paydo bo‘ladi, uni odatdagidek qo‘lda e’lon qilish mumkin. Tenchat kirishi ulangan bo‘lsa, Tenchat qoralamasida «Tenchatda e’lon qilish» tugmasi xuddi shunday ishlaydi.",
+            "vc.ru kirishi ulangan bo‘lsa, vc.ru qoralamasida «vc.ru’da e’lon qilish» tugmasi bor: maqola o‘zi chiqadi va darhol «E’lon qilinganlar»da paydo bo‘ladi. Chiqmadimi? Qoralamada sababi paydo bo‘ladi, uni odatdagidek qo‘lda e’lon qilish mumkin. Bunda qoralama vc.ru akkauntida allaqachon turibdi, shuning uchun tugmani qayta bosish xuddi shu qoralamani e’lon qiladi, ikkinchisini ochmaydi; nega chiqmagani vc.ru muharririda ko‘rinadi. Tenchat kirishi ulangan bo‘lsa, Tenchat qoralamasida «Tenchatda e’lon qilish» tugmasi xuddi shunday ishlaydi.",
           ],
         },
         {
