@@ -2,8 +2,9 @@
 // со звонком, режет речь на реплики, шлёт их в API CallHelper и показывает
 // подсказку. Разговор живёт только в памяти этой панели до конца звонка.
 import { LIVE_AUDIO, LIVE_META, Segmenter, callIsOver, insertLine, keepHeld, lineReader, liveFrame, makeResampler, phraseParts, toPcm16 } from "./audio-core.mjs";
-import { captureHelp } from "./capture-help.mjs";
+import { captureCode, captureHelp } from "./capture-help.mjs";
 import { floatHelp, floatSupported, openFloat } from "./float.mjs";
+import { EXT_PAGE, apiCode, browserOf, extReport, versionNotice } from "./report.mjs";
 import { API_PATH, CLOUD_ORIGIN, checkServer, isBox, permissionFor, quotaLine } from "./server.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -14,7 +15,7 @@ const ERRORS = {
   trial_over: "Пробный период кончился. Напишите нам, подключим тариф.",
   unpaid: "Оплаченный срок кончился. Продлите подписку, и суфлёр заработает снова.",
   inactive: "Доступ колл-центра выключен. Напишите нам.",
-  minutes_over: "Тестовые минуты на этот месяц кончились. Напишите нам, добавим.",
+  minutes_over: "Минуты на этот месяц кончились. Руководитель может докупить пакет минут в кабинете, во вкладке «Оплата», и подсказки сразу заработают.",
   call_limit: "На пробном периоде звонок до 5 минут. Звонок завершён.",
   seats: "Все оплаченные места заняты другими звонками. Завершите один из них или добавьте операторов.",
   scripts_limit: "На пробном периоде один сценарий. Измените существующий.",
@@ -67,6 +68,40 @@ const explain = (error) => {
   return "Не получилось связаться с сервером. Проверьте интернет и попробуйте ещё раз.";
 };
 
+// Сбой у оператора — короткий отчёт нам (report.mjs): вид, код, ответ браузера,
+// версия и браузер. Ни слов разговора, ни звука, ни адреса вкладки. Тот же сбой
+// повторно не шлём 10 минут; сам отчёт ошибок не показывает.
+const manifest = (() => {
+  try {
+    return chrome.runtime.getManifest() || {};
+  } catch {
+    return {};
+  }
+})();
+const sentAt = new Map();
+function report(kind, code, error) {
+  if (!cfg.key || box) return;
+  const body = extReport({ kind, code, error, version: manifest.version, browser: browserOf(navigator), source: cfg.source });
+  const slot = `${body.kind}|${body.code}`;
+  if (Date.now() - (sentAt.get(slot) || 0) < 10 * 60_000) return;
+  sentAt.set(slot, Date.now());
+  fetch(cfg.server + API_PATH + "/ext-errors", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${cfg.key}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  }).catch(() => {});
+}
+
+/** Вышла новая версия: архивом — скачать заново, из магазина Chrome — обновится сам. */
+function showUpdate(latest) {
+  const fromStore = Boolean(manifest.update_url);
+  const text = versionNotice(latest, manifest.version, fromStore);
+  $("update-text").textContent = text;
+  $("update-link").href = EXT_PAGE;
+  $("update").classList.toggle("store", fromStore);
+  $("update").hidden = !text;
+}
+
 async function api(method, path, body, raw) {
   const headers = { Authorization: `Bearer ${cfg.key}` };
   if (raw) headers["Content-Type"] = "application/octet-stream";
@@ -82,6 +117,7 @@ async function api(method, path, body, raw) {
     const error = new Error(data.error || `http_${res.status}`);
     error.code = data.error || "";
     error.data = data;
+    report("api", apiCode(error));
     throw error;
   }
   return data;
@@ -93,6 +129,7 @@ async function enter() {
   alertText("");
   const me = await api("GET", "/me");
   box = isBox(me);
+  showUpdate(me.ext_latest);
   // Личный ключ: имя закреплено руководителем, своё не подставляем.
   if (me.operator?.name) {
     cfg.operator = me.operator.name;
@@ -236,12 +273,15 @@ async function start() {
       tab = fromSystem ? await systemStream() : await tabStream();
     } catch (error) {
       alertText(captureHelp(error, fromSystem ? "system" : "tab"));
+      cfg.source = fromSystem ? "system" : "tab";
+      report("audio", captureCode(error, cfg.source), error);
       return;
     }
     try {
       mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: false });
     } catch (error) {
       alertText(captureHelp(error, "mic"));
+      report("mic", captureCode(error, "mic"), error);
       if (!/NotFound|NotReadable|TrackStart|Could not start|Requested device/i.test(`${error?.name} ${error?.message}`)) chrome.tabs.create({ url: chrome.runtime.getURL("mic.html") });
       return;
     }
@@ -470,13 +510,15 @@ async function readLive(mine, who, startMs, body) {
       body,
       duplex: "half",
     });
-  } catch {
+  } catch (error) {
     // Браузер или сеть не дают слать тело потоком (нужен HTTP/2): дальше кусками.
     liveOff = true;
+    report("live", "fetch_failed", error);
     return false;
   }
   if (!res.ok || !res.body) {
     if (res.status === 404 || res.status === 405 || res.status === 501) liveOff = true;
+    report("live", `http_${res.status}`);
     return false;
   }
   let heard = false;
@@ -486,6 +528,7 @@ async function readLive(mine, who, startMs, body) {
   const onEvent = (event) => {
     if (event.error) {
       failed = true;
+      report("live", typeof event.error === "string" ? event.error : "stream_error");
       return;
     }
     if (typeof event.text === "string") {
@@ -514,8 +557,9 @@ async function readLive(mine, who, startMs, body) {
       if (done) break;
       feed(value);
     }
-  } catch {
+  } catch (error) {
     failed = true;
+    report("live", "stream_error", error);
   }
   return heard || !failed;
 }
@@ -845,6 +889,8 @@ $("key-form").addEventListener("submit", async (event) => {
     await chrome.storage.local.set({ key: cfg.key, operator: cfg.operator, server: cfg.server });
   } catch (error) {
     alertText(explain(error));
+    // Неверный ключ сервер всё равно не примет: про него отчёт не шлём.
+    if (error?.code !== "unauthorized") report("login", apiCode(error), error);
   }
 });
 $("gear").addEventListener("click", () => {

@@ -4,6 +4,13 @@
  * хром, так и отдельным архивом»): магазин Chrome одним нажатием и архив.
  * Только по-русски, без длинных тире.
  */
+/**
+ * Версия расширения в архиве на сайте: равна "version" в
+ * extension/callhelper/manifest.json (держит tests/callhelper-ext-errors.test.ts).
+ * GET /api/callhelper/v1/me отдаёт её как ext_latest, и старое расширение
+ * просит оператора обновиться.
+ */
+export const CALLHELPER_EXT_VERSION = "0.8.0";
 export const CALLHELPER_EXT_PATH = "callhelper/extension";
 export const CALLHELPER_EXT_ZIP = "/callhelper-ext/devuz-callhelper.zip";
 /**

@@ -1,5 +1,6 @@
 import type { ApiStore, StoredCall, StoredScript } from "@/lib/callhelper/api";
 import { alertSttRefusal } from "@/lib/callhelper/stt-alert";
+import { saveExtReport } from "@/lib/callhelper/ext-errors-store";
 import { repliesFor, replyById, saveReplies } from "@/lib/callhelper/learn-store";
 import { accountOf, checkPassword, orgBySession, paymentsOf, rotateKey, setCredentials, statCalls } from "@/lib/callhelper/account-store";
 import { CALLHELPER_PAY_ON } from "@/lib/callhelper/billing";
@@ -157,6 +158,7 @@ export const apiStore: ApiStore = {
     list: (orgId, since) => repliesFor(orgId, since),
     byId: (orgId, id) => replyById(orgId, id),
   },
+  extErrors: { save: (org, report, now) => saveExtReport(org, report, now) },
   // Лямбды: billing-store сам берёт forgetOrg отсюда.
   billing: { on: CALLHELPER_PAY_ON, invoice: (org, ask, now) => createInvoice(org, ask, now), payment: (orgId, id, now) => paymentStatus(orgId, id, now) },
 

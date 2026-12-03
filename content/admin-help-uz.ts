@@ -1028,6 +1028,15 @@ export const uz: HelpCopy = {
           ],
         },
         {
+          id: "ext-errors",
+          title: "Mijozlardagi nosozliklar",
+          body: [
+            "«Mijozlardagi nosozliklar» blokini faqat siz ko‘rasiz. Operatorlardagi kengaytma biror narsa ishlamaganini bizga o‘zi xabar qiladi: varaq yoki kompyuter ovozi ochilmadi, mikrofon ochilmadi, kirib bo‘lmadi, jonli oqim ishga tushmadi va maslahatlar zaxira yo‘l bilan keldi, server xato bilan javob berdi. Hisobotda suhbat so‘zlari, ovoz, varaq manzillari va ismlar yo‘q: faqat nima buzilgani, qisqa kod, 160 belgigacha brauzer javobi, brauzer va kengaytma versiyasi.",
+            "Qatorlar 7 kun uchun, yangilari tepada: kompaniya, nima ishlamagani va sababi oddiy so‘zlar bilan, necha marta, brauzer va versiya, brauzer javobi o‘zicha. Bir kompaniyadagi bir xil nosozlik 10 daqiqada bir marta hisoblanadi, bitta kompaniyadan soatiga 20 tadan ortiq hisobot qabul qilmaymiz. Kengaytma versiyasi saytdagidan eski bo‘lsa, ostida «eski versiya» deb yoziladi: bunday mijoz arxivni qayta yuklab olishi kerak.",
+            "Ovoz, mikrofon, kirish va jonli oqim nosozliklari bo‘yicha bot sizga Telegramda ogohlantirish qatori yozadi, Toshkent vaqti bilan 08:00 dan 21:00 gacha va kompaniya hamda nosozlik turi bo‘yicha 6 soatda bir martadan ko‘p emas. Server xatolarini bot yubormaydi, ular faqat blokda.",
+          ],
+        },
+        {
           id: "call",
           title: "Suflyor bilan qo‘ng‘iroqni qanday olib borish",
           body: [

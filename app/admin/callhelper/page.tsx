@@ -2,12 +2,14 @@ import { AdminShell } from "@/components/admin/shell";
 import { CallHelperDesk } from "@/components/admin/callhelper-desk";
 import { CallHelperKeys } from "@/components/admin/callhelper-keys";
 import { CallHelperOrgs } from "@/components/admin/callhelper-orgs";
+import { CallHelperExtErrors } from "@/components/admin/callhelper-ext-errors";
 import { CallHelperStats } from "@/components/admin/callhelper-stats";
 import { CallHelperWaitlist } from "@/components/admin/callhelper-waitlist";
 import { requireSection } from "@/lib/admin/guard";
 import { CallHelperSignupSwitch } from "@/components/admin/callhelper-signup-switch";
 import { signupOpen } from "@/lib/callhelper/signup-store";
 import { listOrgs } from "@/lib/callhelper/orgs-admin";
+import { loadExtErrors } from "@/lib/callhelper/ext-errors-store";
 import { loadOwnerStats } from "@/lib/callhelper/owner-stats-store";
 import { sttState } from "@/lib/callhelper/stt-keys";
 import { listWait } from "@/lib/callhelper/waitlist-store";
@@ -31,12 +33,13 @@ export default async function CallHelperPage({ searchParams }: { searchParams: P
   const staff = await requireSection("/admin/callhelper");
   const { k, o } = await searchParams;
   const owner = staff.role === "admin";
-  const [state, wait, orgs, open, stats] = owner
-    ? await Promise.all([sttState(), listWait(), listOrgs(), signupOpen(), loadOwnerStats()])
-    : [null, [], [], false, null];
+  const [state, wait, orgs, open, stats, extErrors] = owner
+    ? await Promise.all([sttState(), listWait(), listOrgs(), signupOpen(), loadOwnerStats(), loadExtErrors()])
+    : [null, [], [], false, null, []];
   return (
     <AdminShell staff={staff}>
       {owner ? <CallHelperStats locale={staff.panel_locale} stats={stats} /> : null}
+      {owner ? <CallHelperExtErrors locale={staff.panel_locale} rows={extErrors} /> : null}
       <CallHelperDesk />
       {owner ? <CallHelperOrgs rows={orgs} result={o && ORG_RESULTS.has(o) ? o : null} docsHref="/ru/callhelper/api" extHref="/ru/callhelper/extension" /> : null}
       {owner ? <CallHelperSignupSwitch locale={staff.panel_locale} open={open} /> : null}
