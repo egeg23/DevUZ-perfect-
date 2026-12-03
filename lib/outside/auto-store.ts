@@ -4,7 +4,7 @@ import { AUTO_PLATFORMS, PLATFORM, type Platform } from "@/lib/outside/posts";
 import { POSTIZ_KEY, channelFor, postizChannels, type PostizChannel } from "@/lib/outside/postiz";
 import { markAutoFailed, markAutoPublished, mayChoosePublisher, readyPost } from "@/lib/outside/store";
 import { opens } from "@/lib/admin/roles";
-import { VCRU_LOGIN_KEY, VCRU_REFRESH_KEY, vcruMe, vcruPublish, vcruSignIn } from "@/lib/outside/vcru";
+import { VCRU_LOGIN_KEY, VCRU_REFRESH_KEY, draftIdOf, vcruMe, vcruPublish, vcruSignIn } from "@/lib/outside/vcru";
 import { TELEGRAPH_KEY } from "@/lib/outside/telegraph";
 import { TENCHAT_REFRESH_KEY, keepDue, sessionKeyOf, tenchatAccess, tenchatExchange, tenchatMe, tenchatPublish } from "@/lib/outside/tenchat";
 import { TG_CHANNEL_KEY, channelName, checkChannel } from "@/lib/outside/tgchannel";
@@ -214,13 +214,15 @@ export async function saveVcruLogin(staff: Staff, email: string, password: strin
 /**
  * «Опубликовать на vc.ru» у черновика vc.ru в «Ждут публикации»: любой, кому
  * открыт раздел, — как «Опубликовал», только публикует код. Не вышло —
- * причина у черновика, он остаётся ждать.
+ * причина у черновика, он остаётся ждать; повторное нажатие публикует тот же
+ * черновик на vc.ru (номер — в причине), а не заводит новый.
  */
 export async function publishVcruNow(staff: Staff, id: string, ip: string, now = new Date()): Promise<"vcruok" | "vcrubad" | "missing" | "failed"> {
   if (!opens(staff, "/admin/outside")) return "failed";
   const post = await readyPost(id);
   if (!post || post.platform !== "vcru") return "missing";
-  const res = await vcruPublish(post.title, post.body, post.platform, post.topic_key);
+  // Черновик прошлой попытки уже на vc.ru — публикуем его, а не заводим второй.
+  const res = await vcruPublish(post.title, post.body, post.platform, post.topic_key, draftIdOf(post.publish_error));
   if ("error" in res) {
     await markAutoFailed(id, res.error);
     return "vcrubad";

@@ -125,7 +125,35 @@ export function vcruAnswer(status: number, json: unknown): { data: Record<string
   if (status === 401 || r.code === 104) return { error: "vc.ru не принял вход: проверьте почту и пароль в «Статьях на площадках»" };
   if (status === 429) return { error: "vc.ru: слишком часто, повторим позже" };
   const message = typeof r.message === "string" ? r.message.slice(0, 160) : "";
-  return { error: `vc.ru ответил ${status}${message ? `: ${message}` : ""}` };
+  const detail = answerDetail(json, message);
+  return { error: `vc.ru ответил ${status}${message ? `: ${message}` : ""}${detail ? ` (${detail})` : ""}` };
+}
+
+/**
+ * Что ещё vc.ru написал в отказе, кроме `message`: код и строки из `error`,
+ * `errors`, `info`. Общее «Запрос не может быть выполнен» причины не называет,
+ * а без неё в следующий раз снова гадать.
+ */
+export function answerDetail(json: unknown, message = ""): string {
+  const r = (json ?? {}) as Record<string, unknown>;
+  const out: string[] = [];
+  const add = (v: unknown) => {
+    if (typeof v === "string" || typeof v === "number") {
+      const t = String(v).trim();
+      if (t && t !== message && !out.includes(t)) out.push(t);
+    } else if (Array.isArray(v)) v.slice(0, 4).forEach(add);
+    else if (v && typeof v === "object") for (const k of ["code", "message", "text", "info", "reason"]) add((v as Record<string, unknown>)[k]);
+  };
+  if (r.code !== undefined) add(`код ${String(r.code)}`);
+  for (const k of ["error", "errors", "info", "reason"]) add(r[k]);
+  return out.join("; ").slice(0, 160);
+}
+
+/** Номер черновика vc.ru из прошлой причины («черновик 123 создан, но не опубликован»). */
+export function draftIdOf(reason: string | null | undefined): number | null {
+  const m = /черновик (\d+) создан/.exec(reason ?? "");
+  const id = m ? Number(m[1]) : NaN;
+  return Number.isInteger(id) && id > 0 ? id : null;
 }
 
 async function call(path: string, fields: Record<string, string>, access?: string): Promise<{ data: Record<string, unknown> } | { error: string }> {
@@ -214,20 +242,29 @@ export function entryUrl(data: Record<string, unknown>, id: number): string {
   return /^https:\/\/vc\.ru\/.+/.test(url) ? url : `https://vc.ru/${id}`;
 }
 
-/** Черновик и публикация: адрес вышедшей статьи или почему не вышло. */
-export async function vcruPublish(title: string, body: string, platform: Platform, topicKey: string): Promise<{ url: string } | { error: string }> {
+/**
+ * Черновик и публикация: адрес вышедшей статьи или почему не вышло. С
+ * `draftId` (черновик прошлой попытки уже лежит на vc.ru) — только публикация
+ * его же: второй черновик той же статьи в аккаунте не заводим.
+ */
+export async function vcruPublish(title: string, body: string, platform: Platform, topicKey: string, draftId: number | null = null): Promise<{ url: string } | { error: string }> {
   const access = await vcruAccess();
   if (typeof access !== "string") return access;
-  const me = await vcruMe(access);
-  if ("error" in me) return me;
-  const saved = await call("editor", { entry: JSON.stringify(vcruEntry(me.id, title, body, platform, topicKey)) }, access);
-  if ("error" in saved) return saved;
-  const entry = (saved.data.entry ?? saved.data) as Record<string, unknown>;
-  const id = Number(entry.id);
-  if (!Number.isInteger(id) || id <= 0) return { error: "vc.ru не вернул номер черновика" };
+  let entry: Record<string, unknown> = {};
+  let id = draftId ?? 0;
+  if (!draftId) {
+    const me = await vcruMe(access);
+    if ("error" in me) return me;
+    const saved = await call("editor", { entry: JSON.stringify(vcruEntry(me.id, title, body, platform, topicKey)) }, access);
+    if ("error" in saved) return saved;
+    entry = (saved.data.entry ?? saved.data) as Record<string, unknown>;
+    id = Number(entry.id);
+    if (!Number.isInteger(id) || id <= 0) return { error: "vc.ru не вернул номер черновика" };
+  }
   const published = await call(`editor/${id}/publish`, {}, access);
   if ("error" in published) return { error: `черновик ${id} создан, но не опубликован: ${published.error}` };
-  return { url: entryUrl(entry, id) };
+  const after = (published.data.entry ?? published.data) as Record<string, unknown>;
+  return { url: entryUrl(typeof after.url === "string" ? after : entry, id) };
 }
 
 /** Есть ли что-то для входа. */
