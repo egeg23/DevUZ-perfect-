@@ -18,6 +18,7 @@ import { LaunchCountdown } from "@/components/callhelper/launch-countdown";
 import { isLocale } from "@/lib/i18n";
 import { faqSchema, jsonLdGraph } from "@/lib/schema";
 import { buildMetadata } from "@/lib/seo";
+import { CALLHELPER_ARTICLES, CALLHELPER_ARTICLES_COPY as A, CALLHELPER_ARTICLES_PATH, articlePath } from "@/content/callhelper-articles";
 
 export const dynamic = "force-dynamic";
 
@@ -294,6 +295,23 @@ export default async function CallHelperProductPage({ params }: { params: Promis
               </div>
             ))}
           </dl>
+        </section>
+
+        <section id="articles" className="scroll-mt-28">
+          <h2 className={h2}>{A.h1}</h2>
+          <ul className="mt-5 grid gap-4 md:grid-cols-2">
+            {CALLHELPER_ARTICLES.map((a) => (
+              <li key={a.slug}>
+                <Link href={`/ru/${articlePath(a.slug)}`} className={`${card} block h-full transition-colors hover:border-green/60`}>
+                  <b className="text-[1.05rem] text-white">{a.h1}</b>
+                  <span className="mt-1.5 block text-[0.92rem] leading-relaxed text-white/70">{a.description}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <Link href={`/ru/${CALLHELPER_ARTICLES_PATH}`} className="mt-4 inline-block text-[0.92rem] text-green underline-offset-4 hover:underline">
+            Все статьи
+          </Link>
         </section>
 
         <nav aria-label="Документы CallHelper" className="flex flex-wrap gap-x-6 gap-y-2 text-[0.92rem]">

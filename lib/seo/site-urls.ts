@@ -1,3 +1,4 @@
+import { CALLHELPER_ARTICLES, CALLHELPER_ARTICLES_PATH, articlePath } from "@/content/callhelper-articles";
 import { casesByDate } from "@/content/cases";
 import { LEADGEN_LOCALES } from "@/content/leadgen";
 import { LANDING_SLUGS } from "@/content/service-landings";
@@ -28,6 +29,7 @@ export function siteUrls(base: string): string[] {
     for (const slug of fresh) urls.push(`${root}/${l}/cases/${slug}`);
   }
   for (const l of LEADGEN_LOCALES) urls.push(`${root}/${l}/leadgen`);
-  urls.push(`${root}/ru/callhelper`);
+  urls.push(`${root}/ru/callhelper`, `${root}/ru/${CALLHELPER_ARTICLES_PATH}`);
+  for (const a of CALLHELPER_ARTICLES) urls.push(`${root}/ru/${articlePath(a.slug)}`);
   return [...new Set(urls)];
 }
