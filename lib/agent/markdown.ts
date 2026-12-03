@@ -6,6 +6,7 @@ import { CALLHELPER_AGENT } from "@/content/callhelper-agent";
 import { CALLHELPER_ARTICLES, CALLHELPER_ARTICLES_COPY, articleBySlug, articlePath, fillArticle, type ArticleBlock } from "@/content/callhelper-articles";
 import { CALLHELPER_EXT_PATH } from "@/content/callhelper-extension";
 import { CALLHELPER_CABINET_PATH, CALLHELPER_OFFER_PATH, CALLHELPER_PAGE, CALLHELPER_PAGE_PATH } from "@/content/callhelper-page";
+import { CALLHELPER_DPA_PATH } from "@/content/callhelper-dpa";
 import { CALLHELPER_PRIVACY_PATH } from "@/content/callhelper-privacy";
 import { CAREERS_PATH, careers } from "@/content/careers";
 import { caseBySlug, caseDate, casesOnSite, type Case } from "@/content/cases";
@@ -179,7 +180,7 @@ export function productsBlock(locale: Locale): string {
     const tariffs = CALLHELPER_TARIFFS.map((x) => `«${x.name}» ${rub(x.rub)} ${CALLHELPER_COPY.per}, ${x.minutes.toLocaleString("ru-RU").replace(/\s/g, " ")} ${CALLHELPER_COPY.minutes}`).join("; ") +
       `; «${CALLHELPER_WOW.name}» ${rub(CALLHELPER_WOW.rub)} ${CALLHELPER_COPY.per}, ${CALLHELPER_WOW.minutes.toLocaleString("ru-RU").replace(/\s/g, " ")} ${CALLHELPER_COPY.minutes}, подсказки с опытом операторов ниши (тариф готовится, купить пока нельзя), подключается после ${CALLHELPER_WOW.afterMinutes.toLocaleString("ru-RU").replace(/\s/g, " ")} минут разговоров компании`;
     lines.push(
-      `- ${CALLHELPER_COPY.title.replace("\u2011", "-")} (${htmlUrl("ru")}#${CALLHELPER_ANCHOR}), запуск ${launchText().replace("\u00a0", " ")}: ${CALLHELPER_COPY.lead.charAt(0).toLowerCase()}${CALLHELPER_COPY.lead.slice(1)} Кому: ${CALLHELPER_COPY.who.join(", ").toLowerCase()}. Тарифы: ${tariffs}; сверх пакета ${CALLHELPER_OVER_RUB} ₽ за минуту; пробный период ${CALLHELPER_TRIAL.days} дня и ${CALLHELPER_TRIAL.minutes} минут на компанию. ${CALLHELPER_COPY.privacy} Готовые сценарии звонка для ${NICHES.length} ниш (${NICHES.map((n) => n.name.toLowerCase()).join("; ")}) и три режима подсказок: «Наш скрипт» (готовый сценарий ниши), «Автоматический» (сценарий колл-центра, пробелы из ниши), «Ручной» (только сценарий колл-центра). До запуска открыт ${CALLHELPER_WAIT.title.toLowerCase()}: форма в этом блоке на главной, контакт клиент оставляет сам, первыми напишем тем, кто в листе. Для сервисов набора, телефонии и CRM есть API: ${absoluteUrl(`ru/${CALLHELPER_API_PATH}`)}. Оператору суфлёр ставится расширением для Chrome: ${absoluteUrl(`ru/${CALLHELPER_EXT_PATH}`)}. Страница продукта с регистрацией, пробным периодом и покупкой тарифа: ${absoluteUrl(`ru/${CALLHELPER_PAGE_PATH}`)}; личный кабинет руководителя (статистика звонков, ошибки операторов, минуты, оплата; вход по почте и паролю, после покупки заводится сам): ${absoluteUrl(`ru/${CALLHELPER_CABINET_PATH}`)}; оферта и условия обработки данных: ${absoluteUrl(`ru/${CALLHELPER_OFFER_PATH}`)}; политика конфиденциальности сервиса и расширения: ${absoluteUrl(`ru/${CALLHELPER_PRIVACY_PATH}`)}. Статьи: ${CALLHELPER_ARTICLES.map((a) => `«${a.h1}» ${absoluteUrl(`ru/${articlePath(a.slug)}`)}`).join("; ")}`,
+      `- ${CALLHELPER_COPY.title.replace("\u2011", "-")} (${htmlUrl("ru")}#${CALLHELPER_ANCHOR}), запуск ${launchText().replace("\u00a0", " ")}: ${CALLHELPER_COPY.lead.charAt(0).toLowerCase()}${CALLHELPER_COPY.lead.slice(1)} Кому: ${CALLHELPER_COPY.who.join(", ").toLowerCase()}. Тарифы: ${tariffs}; сверх пакета ${CALLHELPER_OVER_RUB} ₽ за минуту; пробный период ${CALLHELPER_TRIAL.days} дня и ${CALLHELPER_TRIAL.minutes} минут на компанию. ${CALLHELPER_COPY.privacy} Готовые сценарии звонка для ${NICHES.length} ниш (${NICHES.map((n) => n.name.toLowerCase()).join("; ")}) и три режима подсказок: «Наш скрипт» (готовый сценарий ниши), «Автоматический» (сценарий колл-центра, пробелы из ниши), «Ручной» (только сценарий колл-центра). До запуска открыт ${CALLHELPER_WAIT.title.toLowerCase()}: форма в этом блоке на главной, контакт клиент оставляет сам, первыми напишем тем, кто в листе. Для сервисов набора, телефонии и CRM есть API: ${absoluteUrl(`ru/${CALLHELPER_API_PATH}`)}. Оператору суфлёр ставится расширением для Chrome: ${absoluteUrl(`ru/${CALLHELPER_EXT_PATH}`)}. Страница продукта с регистрацией, пробным периодом и покупкой тарифа: ${absoluteUrl(`ru/${CALLHELPER_PAGE_PATH}`)}; личный кабинет руководителя (статистика звонков, ошибки операторов, минуты, оплата; вход по почте и паролю, после покупки заводится сам): ${absoluteUrl(`ru/${CALLHELPER_CABINET_PATH}`)}; оферта и условия обработки данных: ${absoluteUrl(`ru/${CALLHELPER_OFFER_PATH}`)}; политика конфиденциальности сервиса и расширения: ${absoluteUrl(`ru/${CALLHELPER_PRIVACY_PATH}`)}; договор поручения на обработку персональных данных для подписи: ${absoluteUrl(`ru/${CALLHELPER_DPA_PATH}`)}. Статьи: ${CALLHELPER_ARTICLES.map((a) => `«${a.h1}» ${absoluteUrl(`ru/${articlePath(a.slug)}`)}`).join("; ")}`,
     );
   } else {
     lines.push(`- ${agentCopy[locale].ruProducts}: ${mdUrl("ru")}`);
@@ -452,6 +453,7 @@ function callhelperDoc(): AgentDoc {
         `- Личный кабинет руководителя: ${chUrl(CALLHELPER_CABINET_PATH)}`,
         `- Оферта: ${chUrl(CALLHELPER_OFFER_PATH)}`,
         `- Политика конфиденциальности: ${chUrl(CALLHELPER_PRIVACY_PATH)}`,
+        `- Договор поручения на обработку данных (для подписи): ${chUrl(CALLHELPER_DPA_PATH)}`,
         `- Telegram: ${company.telegramUrl}`,
       ].join("\n"),
     ]),
@@ -559,6 +561,7 @@ export function callhelperLlms(now: number = Date.now()): string {
       `- ${A.links.shop}: ${abs(CALLHELPER_SHOP_PATH)}`,
       `- ${A.links.offer}: ${chUrl(CALLHELPER_OFFER_PATH)}`,
       `- ${A.links.privacy}: ${chUrl(CALLHELPER_PRIVACY_PATH)}`,
+      `- ${A.links.dpa}: ${chUrl(CALLHELPER_DPA_PATH)}`,
     ].join("\n"),
   ]);
 }

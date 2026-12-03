@@ -6,6 +6,7 @@ import { CALLHELPER_API_PATH } from "@/content/callhelper-api";
 import { CALLHELPER_ARTICLES, CALLHELPER_ARTICLES_PATH, articleImages, articlePath } from "@/content/callhelper-articles";
 import { CALLHELPER_EXT_PATH } from "@/content/callhelper-extension";
 import { CALLHELPER_OFFER_PATH, CALLHELPER_PAGE, CALLHELPER_PAGE_PATH } from "@/content/callhelper-page";
+import { CALLHELPER_DPA_PATH } from "@/content/callhelper-dpa";
 import { CALLHELPER_PRIVACY_PATH } from "@/content/callhelper-privacy";
 import { LEADGEN_PATH } from "@/content/leadgen";
 import { CAREERS_PATH } from "@/content/careers";
@@ -189,6 +190,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     },
     { url: absoluteUrl(`ru/${CALLHELPER_OFFER_PATH}`), changeFrequency: "yearly", priority: 0.3 },
     { url: absoluteUrl(`ru/${CALLHELPER_PRIVACY_PATH}`), changeFrequency: "yearly", priority: 0.3 },
+    { url: absoluteUrl(`ru/${CALLHELPER_DPA_PATH}`), changeFrequency: "yearly", priority: 0.3 },
     { url: absoluteUrl(`ru/${CALLHELPER_API_PATH}`), changeFrequency: "monthly", priority: 0.5 },
     { url: absoluteUrl(`ru/${CALLHELPER_EXT_PATH}`), changeFrequency: "monthly", priority: 0.5 },
     // Статьи CallHelper: список с обложками и каждая статья со всеми своими

@@ -9,6 +9,7 @@ import { CALLHELPER_ANCHOR, CALLHELPER_COPY as C } from "@/content/callhelper";
 import { CALLHELPER_API_PATH } from "@/content/callhelper-api";
 import { CALLHELPER_EXT_PATH } from "@/content/callhelper-extension";
 import { CALLHELPER_CABINET_PATH, CALLHELPER_OFFER_PATH, CALLHELPER_PAGE as P, CALLHELPER_PAGE_PATH } from "@/content/callhelper-page";
+import { CALLHELPER_DPA_LINK, dpaHref } from "@/content/callhelper-dpa";
 import { CALLHELPER_PRIVACY_PATH } from "@/content/callhelper-privacy";
 import { CALLHELPER_PAY_ON, CALLHELPER_SHOP_PATH } from "@/lib/callhelper/billing";
 import { NICHE_GROUPS, NICHES } from "@/lib/callhelper/niches";
@@ -256,6 +257,9 @@ export default async function CallHelperProductPage({ params }: { params: Promis
               </li>
             ))}
           </ul>
+          <Link href={dpaHref()} className="mt-4 inline-block text-[0.92rem] text-green underline-offset-4 hover:underline">
+            {CALLHELPER_DPA_LINK}
+          </Link>
         </section>
 
         <section id="start" className="scroll-mt-28 rounded-3xl border border-green/30 bg-surface/70 p-6 md:p-9">
@@ -321,6 +325,7 @@ export default async function CallHelperProductPage({ params }: { params: Promis
             [`/ru/${CALLHELPER_API_PATH}`, "Описание API"],
             [offerHref, "Оферта и обработка данных"],
             [`/ru/${CALLHELPER_PRIVACY_PATH}`, "Политика конфиденциальности"],
+            [dpaHref(), "Договор поручения на обработку данных"],
           ].map(([href, text]) => (
             <Link key={href} href={href} className="text-green underline-offset-4 hover:underline">
               {text}
