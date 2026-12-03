@@ -7,7 +7,8 @@ import { OFFER_PATH, orderView } from "@/lib/claudery/store";
 import { Footer, sellerData } from "../../docs";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Claudery — ваш заказ" };
+// Заказ одного человека по личной ссылке: поисковику здесь не место.
+export const metadata: Metadata = { title: "Claudery — ваш заказ", robots: { index: false, follow: false } };
 
 /**
  * Страница заказа Claudery: клиент выбирает подписку из витрины и платит.

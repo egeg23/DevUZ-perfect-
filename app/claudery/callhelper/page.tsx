@@ -11,7 +11,11 @@ import { ShopBuy } from "./buy";
 import { WowLeft } from "./wow-left";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "DevUz CallHelper: подписка для колл-центров · Claudery" };
+export const metadata: Metadata = {
+  title: "DevUz CallHelper: подписка для колл-центров · Claudery",
+  description: "Подписка на DevUz CallHelper, ИИ-суфлёр для операторов колл-центра: тарифы за оператора в месяц, оплата по СБП, кабинет руководителя открывается после оплаты.",
+  alternates: { canonical: "/claudery/callhelper" },
+};
 
 const rub = (n: number) => `${n.toLocaleString("ru-RU")} ₽`;
 

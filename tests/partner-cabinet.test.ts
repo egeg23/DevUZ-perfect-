@@ -327,7 +327,8 @@ test("презентации: четыре языка, те же пункты, �
 
   for (const deck of ["studio", "program"]) {
     const page = read(`app/[locale]/partners/deck/${deck}/page.tsx`);
-    assert.match(page, /noIndex: true/, `${deck}: презентация попадёт в поиск`);
+    // Владелец, 03.12.2026: клиентская часть сайта открыта поисковикам целиком.
+    assert.doesNotMatch(page, /noIndex: true/, `${deck}: презентация закрыта от поиска`);
   }
   // Пример в презентации считается по той же таблице, что и деньги.
   assert.match(read("app/[locale]/partners/deck/program/page.tsx"), /tierPercent\(amount, "turnover"\)/);

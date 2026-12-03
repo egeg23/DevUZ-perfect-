@@ -74,6 +74,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { path: "cases", priority: 0.9, changeFrequency: "monthly" as const },
     { path: "about", priority: 0.7, changeFrequency: "monthly" as const },
     { path: "partners", priority: 0.6, changeFrequency: "monthly" as const },
+    // Презентации партнёрам: программа, условия агентств, о студии.
+    { path: "partners/deck/program", priority: 0.4, changeFrequency: "monthly" as const },
+    { path: "partners/deck/agency", priority: 0.4, changeFrequency: "monthly" as const },
+    { path: "partners/deck/studio", priority: 0.4, changeFrequency: "monthly" as const },
     { path: "contact", priority: 0.8, changeFrequency: "monthly" as const },
     { path: "privacy", priority: 0.3, changeFrequency: "yearly" as const },
     // Оферта и лицензия индексируются намеренно: покупатель ищет их до
@@ -182,7 +186,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: absoluteUrl(`ru/${CALLHELPER_EXT_PATH}`), changeFrequency: "monthly", priority: 0.5 },
   ];
 
-  return [...leadgen, ...aiStaff, ...razborEntries, ...articleEntries, ...paths.flatMap((entry) =>
+  // Магазин Claudery: витрина и документы, только по-русски. Страницы заказа
+  // по личной ссылке в карту не идут.
+  const claudery: MetadataRoute.Sitemap = [
+    { url: absoluteUrl("claudery"), changeFrequency: "weekly", priority: 0.6 },
+    { url: absoluteUrl("claudery/callhelper"), changeFrequency: "monthly", priority: 0.6 },
+    { url: absoluteUrl("claudery/offer"), changeFrequency: "yearly", priority: 0.2 },
+    { url: absoluteUrl("claudery/terms"), changeFrequency: "yearly", priority: 0.2 },
+    { url: absoluteUrl("claudery/privacy"), changeFrequency: "yearly", priority: 0.2 },
+  ];
+
+  return [...leadgen, ...claudery, ...aiStaff, ...razborEntries, ...articleEntries, ...paths.flatMap((entry) =>
     locales.map((locale) => {
       const languages: Record<string, string> = {};
       for (const alt of locales) {

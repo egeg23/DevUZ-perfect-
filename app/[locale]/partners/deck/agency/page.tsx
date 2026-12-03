@@ -40,7 +40,6 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
     path: "partners/deck/agency",
     title: `${t.title} — ${company.name}`,
     description: t.lead,
-    noIndex: true,
   });
 }
 

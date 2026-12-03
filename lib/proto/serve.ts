@@ -4,7 +4,9 @@ import { tellManager } from "@/lib/admin/outreach-talk-store";
 import { SESSION_COOKIE } from "@/lib/admin/return-to";
 import { looksLikeAccessToken } from "@/lib/store/access";
 import { fromPanel, isPreviewFetch, openedText } from "@/lib/proto/opened";
+import { forSearch, protoIndexable } from "@/lib/proto/indexing";
 import { isQuietProtoPath, protoContentType } from "@/lib/proto/pages";
+import { absoluteUrl } from "@/lib/seo";
 import { logView, markOpened, protoPage } from "@/lib/proto/store";
 import { PIN_LIMIT, hasPinCookie, pinCookieHeader, pinMatches, pinPage, type PinState } from "@/lib/proto/lock";
 import { CODE_LIMIT, codeCookieHeader, readCodeCookie, type CodeKind } from "@/lib/proto/codes";
@@ -96,16 +98,22 @@ export async function serveProto(request: Request, token: string, path = ""): Pr
     });
   }
 
-  return new Response(page.html, {
+  // Поисковику — только макет, который отдаётся без пароля (lib/proto/indexing):
+  // страницу, открытую паролем или пропуском, видит один человек.
+  const type = protoContentType(path);
+  const indexed = protoIndexable({ path, locked: Boolean(page.lock || page.closed), html: type.startsWith("text/html") && !isQuietProtoPath(path), search: page.search });
+  const html = indexed ? forSearch(page.html, absoluteUrl(`proto/${token}${path ? `/${path}` : ""}`)) : page.html;
+
+  return new Response(html, {
     headers: {
-      "Content-Type": protoContentType(path),
+      "Content-Type": type,
       /*
-       * noindex стоит и в самой странице, и здесь. Мета-тег не спасает, если
-       * ссылку утащил агрегатор и отдаёт её содержимое у себя; заголовок
-       * действует и на такой случай, и на поисковик, который до html не
-       * дочитал.
+       * Закрытая страница: noindex стоит и в ней самой, и здесь. Мета-тег не
+       * спасает, если ссылку утащил агрегатор и отдаёт её содержимое у себя;
+       * заголовок действует и на такой случай, и на поисковик, который до
+       * html не дочитал.
        */
-      "X-Robots-Tag": "noindex, nofollow, noarchive",
+      ...(indexed ? {} : { "X-Robots-Tag": "noindex, nofollow, noarchive" }),
       // Прототип пересобирается, а ссылка остаётся прежней: закешированная
       // старая версия означала бы, что клиент смотрит на вчерашнюю правку.
       "Cache-Control": "no-store, max-age=0",

@@ -241,7 +241,8 @@ test("презентация на сайте: шесть языков, одни 
     assert.ok(text.includes(`${AGENCY_PERCENT}%`), `${locale}: ставка агентства не та, что в правилах`);
   }
   const page = read("app/[locale]/partners/deck/agency/page.tsx");
-  assert.match(page, /noIndex: true/, "презентация попадёт в поиск");
+  // Владелец, 03.12.2026: клиентская часть сайта открыта поисковикам целиком.
+  assert.doesNotMatch(page, /noIndex: true/, "презентация закрыта от поиска");
   assert.match(page, /Math\.round\(\(amount \* AGENCY_PERCENT\) \/ 100\)/, "пример не по правилам денег");
 });
 

@@ -5,7 +5,7 @@ import { rub } from "@/lib/claudery/scenario";
 import { Footer, PRIVACY_PATH, TERMS_PATH, sellerData } from "../docs";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Claudery — оферта на продажу подписок" };
+export const metadata: Metadata = { title: "Claudery — оферта на продажу подписок", alternates: { canonical: "/claudery/offer" } };
 
 /**
  * Публичная оферта Claudery. Владелец, 17.11.2026: «Клиенты в рублях —
