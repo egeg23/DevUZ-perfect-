@@ -2,6 +2,7 @@
 // со звонком, режет речь на реплики, шлёт их в API CallHelper и показывает
 // подсказку. Разговор живёт только в памяти этой панели до конца звонка.
 import { LIVE_AUDIO, LIVE_META, Segmenter, callIsOver, insertLine, keepHeld, lineReader, liveFrame, makeResampler, phraseParts, toPcm16 } from "./audio-core.mjs";
+import { captureHelp } from "./capture-help.mjs";
 import { API_PATH, CLOUD_ORIGIN, checkServer, isBox, permissionFor, quotaLine } from "./server.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -191,6 +192,7 @@ async function saveScript(event) {
 async function tabStream() {
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
   if (!tab || tab.id === undefined) throw new Error("no_tab");
+  if (/^(chrome|browser|edge|about|chrome-extension):/.test(tab.url || "")) throw new Error("system_page");
   const id = await chrome.tabCapture.getMediaStreamId({ targetTabId: tab.id });
   return navigator.mediaDevices.getUserMedia({ audio: { mandatory: { chromeMediaSource: "tab", chromeMediaSourceId: id } }, video: false });
 }
@@ -232,20 +234,14 @@ async function start() {
       // Первым делом, пока нажатие ещё «свежее»: окно выбора экрана Chrome открывает только по нажатию.
       tab = fromSystem ? await systemStream() : await tabStream();
     } catch (error) {
-      alertText(
-        !fromSystem
-          ? "Не слышу вкладку со звонком. Откройте её, нажмите на значок CallHelper на этой вкладке и снова нажмите кнопку."
-          : error?.message === "no_system_audio"
-            ? "Звук компьютера не включён. Нажмите кнопку ещё раз, выберите «Весь экран» и отметьте внизу окна «Также поделиться системным звуком»."
-            : "Звук компьютера не открылся. Нажмите кнопку ещё раз и в окне Chrome выберите «Весь экран» с системным звуком.",
-      );
+      alertText(captureHelp(error, fromSystem ? "system" : "tab"));
       return;
     }
     try {
       mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: false });
-    } catch {
-      alertText("Нужен доступ к микрофону. Мы открыли вкладку: разрешите там микрофон и нажмите кнопку ещё раз.");
-      chrome.tabs.create({ url: chrome.runtime.getURL("mic.html") });
+    } catch (error) {
+      alertText(captureHelp(error, "mic"));
+      if (!/NotFound|NotReadable|TrackStart|Could not start|Requested device/i.test(`${error?.name} ${error?.message}`)) chrome.tabs.create({ url: chrome.runtime.getURL("mic.html") });
       return;
     }
     const scriptId = $("script").value || null;
