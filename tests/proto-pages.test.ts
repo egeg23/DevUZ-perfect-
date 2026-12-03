@@ -78,7 +78,10 @@ test("сайт как приложение: манифест и service worker �
   for (const quiet of ["manifest", "uz/manifest", "sw", "offline", "uz/offline"]) assert.ok(isQuietProtoPath(quiet), quiet);
   for (const page of ["", "uz", "zapis", "kurs/python"]) assert.ok(!isQuietProtoPath(page), page);
   const serve = read("lib/proto/serve.ts");
-  assert.match(serve, /"Content-Type": protoContentType\(path\)/);
+  assert.match(serve, /const type = protoContentType\(path\);/);
+  assert.match(serve, /"Content-Type": type,/);
+  // Служебные файлы и офлайн-страница в поиск не идут (lib/proto/indexing).
+  assert.match(serve, /html: type\.startsWith\("text\/html"\) && !isQuietProtoPath\(path\)/);
   // «Открыть» из раздела «Макеты» (доступ команды) тоже не идёт в журнал.
   assert.match(serve, /const countable = !isQuietProtoPath\(path\) && access !== "team" && access !== "case";\s*if \(countable && !isPreviewFetch/);
 });

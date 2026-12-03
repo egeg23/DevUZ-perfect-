@@ -29,7 +29,6 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
     path: "partners/deck/studio",
     title: `${company.name} — ${deckCopy(locale).studio.kicker}`,
     description: company.description[locale],
-    noIndex: true,
   });
 }
 

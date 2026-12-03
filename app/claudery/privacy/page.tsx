@@ -4,7 +4,7 @@ import { Doc, Footer, Support, h2, sellerData, sellerLine } from "@/app/claudery
 import { siteUrl } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Claudery — политика конфиденциальности" };
+export const metadata: Metadata = { title: "Claudery — политика конфиденциальности", alternates: { canonical: "/claudery/privacy" } };
 
 /** Политика конфиденциальности Claudery — по шаблону Platega, с нашими данными. */
 export default async function ClauderyPrivacy() {

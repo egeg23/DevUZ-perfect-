@@ -172,7 +172,7 @@ export async function protoById(id: string): Promise<Proto | null> {
 export async function protoPage(
   token: string,
   path = "",
-): Promise<{ html: string; id: string; lock: string | null; closed: boolean } | null> {
+): Promise<{ html: string; id: string; lock: string | null; closed: boolean; search: boolean } | null> {
   const db = serviceClient();
   if (!db) return null;
   const { data } = await db
@@ -213,6 +213,10 @@ export async function protoPage(
         id,
         lock,
         closed: Boolean(data.closed_at),
+        // facts.search = false — макет в поиск не идёт, даже открытый: у клиента
+        // уже работает настоящий сайт, и копия на нашем адресе спорила бы с ним
+        // в выдаче (lib/proto/indexing).
+        search: (data.facts as { search?: unknown } | null)?.search !== false,
       }
     : null;
 }

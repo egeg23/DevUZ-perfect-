@@ -10,7 +10,11 @@ import { Footer, PRIVACY_PATH, TERMS_PATH, sellerData } from "./docs";
 import css from "./shop.module.css";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Claudery — подписки на нейросети" };
+export const metadata: Metadata = {
+  title: "Claudery — подписки на нейросети",
+  description: "Подписки на нейросети с оплатой в рублях по СБП: выбираете подписку на витрине, оплачиваете на сайте, доступ и ответы на вопросы приходят в Telegram.",
+  alternates: { canonical: "/claudery" },
+};
 
 /** Цвет и знак карточки по названию подписки: свой у Claude и ChatGPT, общий у остальных. */
 function look(title: string): { acc: string; mark: string } {

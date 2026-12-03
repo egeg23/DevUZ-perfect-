@@ -5,7 +5,7 @@ import { OFFER_PATH } from "@/lib/claudery/store";
 import { siteUrl } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Claudery — пользовательское соглашение" };
+export const metadata: Metadata = { title: "Claudery — пользовательское соглашение", alternates: { canonical: "/claudery/terms" } };
 
 /**
  * Пользовательское соглашение Claudery — по шаблону Platega, под продажу
