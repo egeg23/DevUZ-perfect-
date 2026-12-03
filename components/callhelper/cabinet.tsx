@@ -273,7 +273,7 @@ export function CallHelperCabinet({ productHref, extensionHref }: { productHref:
         </div>
       ) : null}
       {tab === "scripts" && canEditScripts(me.role) ? <CabinetScripts scripts={scripts} limit={me.limits.scripts} niches={niches} reload={loadAll} /> : null}
-      {tab === "billing" && isOwner(me.role) ? billing ? <CabinetBilling billing={billing} payments={payments} pay={pay} onPay={startPay} busy={busy} /> : <p className="text-white/60">…</p> : null}
+      {tab === "billing" && isOwner(me.role) ? billing ? <CabinetBilling billing={billing} payments={payments} pay={pay} onPay={startPay} busy={busy} account={account} reload={() => void cabinetApi("GET", "/payments").then((p) => setPayments((p.payments as Payment[]) ?? []), () => undefined)} /> : <p className="text-white/60">…</p> : null}
       {tab === "settings" && account ? (
         isOwner(me.role) ? (
           <CabinetSettings account={account} extensionHref={extensionHref} onSaved={loadAll} users={me.via === "session" && !!me.login} selfEmail={me.login} />

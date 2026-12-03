@@ -1,11 +1,19 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 
 import { messageWindow } from "@/lib/admin/tasks";
 import { forgetOrg } from "@/lib/callhelper/api-store";
 import {
   CALLHELPER_BACK_PATH,
   CALLHELPER_PAY_ON,
+  billLine,
   buyerEmail,
+  actDocPath,
+  invoiceDocPath,
+  invoiceNumber,
+  readBuyer,
+  type BankAsk,
+  type BillLine,
+  type Buyer,
   PAY_CHECK_MS,
   PAY_FRESH_MS,
   extendPaidUntil,
@@ -48,8 +56,13 @@ type PayRow = {
   kind?: "tariff" | "pack" | null;
   pack_minutes?: number | null;
   pack_month?: string | null;
+  method?: "sbp" | "invoice" | null;
+  buyer?: unknown;
+  invoice_no?: number | null;
+  doc_token?: string | null;
+  paid_at?: string | null;
 };
-const COLS = "id, org_id, plan, operators, months, amount_rub, status, pay_url, created_at, paid_until, signup, kind, pack_minutes, pack_month";
+const COLS = "id, org_id, plan, operators, months, amount_rub, status, pay_url, created_at, paid_until, signup, kind, pack_minutes, pack_month, method, buyer, invoice_no, doc_token, paid_at";
 
 /** Что куплено этим счётом — словами для Platega и строки владельцу. */
 const purposeOf = (row: Pick<PayRow, "plan" | "operators" | "months" | "kind" | "pack_minutes">): string =>
@@ -317,6 +330,8 @@ export async function paymentStatus(orgId: string, id: string, now: Date = new D
 async function check(row: PayRow, now: Date): Promise<PaymentView> {
   const view = (status: PayStatus, paidUntil: string | null): PaymentView => ({ id: row.id, status, amountRub: row.amount_rub, paidUntil });
   if (row.status !== "pending") return view(row.status, row.paid_until);
+  // Счёт юрлица Platega не знает: оплату отмечает владелец (confirmBankInvoice).
+  if (row.method === "invoice") return view("pending", null);
   const remote = await remoteStatus(row.id);
   if (remote === "paid") {
     const until = await settle(row, now);
@@ -375,6 +390,171 @@ async function tellOwnerPaid(now: Date): Promise<void> {
     const name = orgs?.find((o) => o.id === p.org_id)?.name ?? "колл-центр";
     const until = p.paid_until && p.kind !== "pack" ? new Date(p.paid_until).toLocaleDateString("ru-RU", { timeZone: "Europe/Moscow" }) : "";
     const text = `💳 CallHelper: оплата ${p.amount_rub.toLocaleString("ru-RU")} ₽\n${esc(String(name))}\n${esc(purposeOf(p as PayRow))}${until ? `\nОплачено до ${until}` : ""}\nСписок: ${absoluteUrl("admin/callhelper")}#orgs`;
+    for (const s of owners ?? []) {
+      const chat = Number(s.telegram_user_id);
+      if (chat) await sendMessage(chat, text);
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Оплата по счёту для юрлиц и ИП (правила — billing.ts, «Оплата по счёту»). */
+
+export type BankInvoiceResult = { id: string; number: string; docUrl: string; amountRub: number } | { error: "pay_failed" | "need_tariff" };
+
+/**
+ * Счёт юрлицу: строка `method = 'invoice'`, статус «ждёт оплаты», реквизиты
+ * покупателя в `buyer`. Номер даёт база (последовательность 0206). Platega не
+ * спрашиваем: оплату отмечает владелец. Владельцу — строка днём.
+ */
+export async function createBankInvoice(org: Org, ask: BankAsk, now: Date = new Date()): Promise<BankInvoiceResult> {
+  const db = serviceClient();
+  if (!db) return { error: "pay_failed" };
+  if (ask.order.kind === "pack" && (!packAllowed(org, now.getTime()) || org.plan === "trial")) return { error: "need_tariff" };
+  const id = randomUUID();
+  const docToken = randomBytes(24).toString("base64url");
+  const base = { id, org_id: org.id, method: "invoice", buyer: ask.buyer, doc_token: docToken };
+  const row: Record<string, unknown> & { amount_rub: number } =
+    ask.order.kind === "pack"
+      ? { ...base, plan: org.plan, operators: Math.min(Math.max(1, org.operators), 500), months: 1, amount_rub: ask.order.pack.rub, kind: "pack", pack_minutes: ask.order.pack.minutes, pack_month: usageMonth(now) }
+      : { ...base, plan: ask.order.ask.plan, operators: ask.order.ask.operators, months: ask.order.ask.months, amount_rub: invoiceRub(ask.order.ask) };
+  const { data, error } = await db.from("callhelper_payments").insert(row).select("invoice_no").single();
+  if (error || !data) {
+    console.error("callhelper: счёт юрлицу не записался", error?.code);
+    return { error: "pay_failed" };
+  }
+  void tellOwnerInvoices(now).catch(() => undefined);
+  return { id, number: invoiceNumber(data.invoice_no as number), docUrl: invoiceDocPath(docToken), amountRub: row.amount_rub };
+}
+
+export type BillDoc = {
+  id: string;
+  number: string;
+  createdAt: string;
+  paidAt: string | null;
+  status: PayStatus;
+  buyer: Buyer;
+  line: BillLine;
+  amountRub: number;
+  paidUntil: string | null;
+};
+
+/** Счёт или акт по ключу ссылки. Только счета юрлиц; нет такого — null. */
+export async function billDoc(token: string): Promise<BillDoc | null> {
+  if (!/^[A-Za-z0-9_-]{32,64}$/.test(token)) return null;
+  const db = serviceClient();
+  if (!db) return null;
+  const { data } = await db.from("callhelper_payments").select(COLS).eq("doc_token", token).eq("method", "invoice").maybeSingle();
+  const row = (data as PayRow | null) ?? null;
+  const buyer = readBuyer(row?.buyer);
+  if (!row || !buyer || !row.invoice_no) return null;
+  return {
+    id: row.id,
+    number: invoiceNumber(row.invoice_no),
+    createdAt: row.created_at,
+    paidAt: row.paid_at ?? null,
+    status: row.status,
+    buyer,
+    line: billLine(row),
+    amountRub: row.amount_rub,
+    paidUntil: row.kind === "pack" ? null : row.paid_until,
+  };
+}
+
+export type BankInvoiceRow = {
+  id: string;
+  number: string;
+  createdAt: string;
+  status: PayStatus;
+  orgName: string;
+  company: string;
+  inn: string;
+  what: string;
+  amountRub: number;
+  paidAt: string | null;
+  docUrl: string | null;
+  actUrl: string | null;
+};
+
+/** «Счета юрлиц» в панели владельца: ждущие оплаты первыми, всего до 40. */
+export async function listBankInvoices(): Promise<BankInvoiceRow[]> {
+  const db = serviceClient();
+  if (!db) return [];
+  const { data } = await db.from("callhelper_payments").select(COLS).eq("method", "invoice").order("created_at", { ascending: false }).limit(40);
+  const rows = (data ?? []) as PayRow[];
+  const ids = [...new Set(rows.map((r) => r.org_id).filter(Boolean))] as string[];
+  const { data: orgs } = ids.length ? await db.from("callhelper_orgs").select("id, name").in("id", ids) : { data: [] };
+  const list: BankInvoiceRow[] = rows.map((r) => {
+    const buyer = readBuyer(r.buyer);
+    return {
+      id: r.id,
+      number: invoiceNumber(r.invoice_no),
+      createdAt: r.created_at,
+      status: r.status,
+      orgName: String(orgs?.find((o) => o.id === r.org_id)?.name ?? ""),
+      company: buyer?.company ?? "",
+      inn: buyer?.inn ?? "",
+      what: purposeOf(r),
+      amountRub: r.amount_rub,
+      paidAt: r.paid_at ?? null,
+      docUrl: r.doc_token ? invoiceDocPath(r.doc_token) : null,
+      actUrl: r.doc_token && r.status === "paid" ? actDocPath(r.doc_token) : null,
+    };
+  });
+  return [...list.filter((r) => r.status === "pending"), ...list.filter((r) => r.status !== "pending")];
+}
+
+/**
+ * «Оплата пришла» владельца: тот же `settle`, что после подтверждения
+ * Platega (тариф и «оплачено до» или минуты пакета), один раз. Строку
+ * «💳 оплата» владельцу не шлём: отметил он сам.
+ */
+export async function confirmBankInvoice(id: string, now: Date = new Date()): Promise<{ ok: true; orgId: string | null; amountRub: number; paidUntil: string } | { ok: false }> {
+  const db = serviceClient();
+  if (!db) return { ok: false };
+  const { data } = await db.from("callhelper_payments").select(COLS).eq("id", id).eq("method", "invoice").eq("status", "pending").maybeSingle();
+  const row = (data as PayRow | null) ?? null;
+  if (!row) return { ok: false };
+  const until = await settle(row, now);
+  if (!until) return { ok: false };
+  await db.from("callhelper_payments").update({ told_at: now.toISOString() }).eq("id", id);
+  return { ok: true, orgId: row.org_id, amountRub: row.amount_rub, paidUntil: until };
+}
+
+/** «Отменить счёт»: ждущий оплаты счёт — «не прошла», доступ не меняется. */
+export async function cancelBankInvoice(id: string): Promise<boolean> {
+  const db = serviceClient();
+  if (!db) return false;
+  const { data } = await db.from("callhelper_payments").update({ status: "failed" }).eq("id", id).eq("method", "invoice").eq("status", "pending").select("id");
+  return !!data?.length;
+}
+
+/**
+ * Строка владельцу (роль admin) о новом счёте юрлица, раз на счёт, с 08:00
+ * до 21:00 по Ташкенту; попросили ночью — утром, свипом. Реквизитов в строке
+ * нет: название компании, сумма и что куплено.
+ */
+export async function tellOwnerInvoices(now: Date = new Date()): Promise<void> {
+  if (!messageWindow(now)) return;
+  const db = serviceClient();
+  if (!db) return;
+  const { data } = await db
+    .from("callhelper_payments")
+    .select(COLS)
+    .eq("method", "invoice")
+    .eq("status", "pending")
+    .is("invoice_told_at", null)
+    .order("created_at", { ascending: true })
+    .limit(10);
+  const rows = (data ?? []) as PayRow[];
+  if (!rows.length) return;
+  const { data: owners } = await db.from("staff").select("telegram_user_id").eq("is_active", true).eq("role", "admin");
+  for (const r of rows) {
+    // Отметка до сообщения: строка не повторится, даже если Telegram ответил ошибкой.
+    const { data: mine } = await db.from("callhelper_payments").update({ invoice_told_at: now.toISOString() }).eq("id", r.id).is("invoice_told_at", null).select("id");
+    if (!mine?.length) continue;
+    const company = readBuyer(r.buyer)?.company ?? "компания";
+    const text = `🧾 CallHelper: счёт ${invoiceNumber(r.invoice_no)} на ${r.amount_rub.toLocaleString("ru-RU")} ₽\n${esc(company)}\n${esc(purposeOf(r))}\nДеньги пришли: «Оплата пришла» в разделе ${absoluteUrl("admin/callhelper")}#invoices`;
     for (const s of owners ?? []) {
       const chat = Number(s.telegram_user_id);
       if (chat) await sendMessage(chat, text);

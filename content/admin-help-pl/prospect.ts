@@ -231,6 +231,15 @@ export const prospectSections: Record<string, HelpEntry> = {
         ],
       },
       {
+        id: "invoices",
+        title: "Faktury dla firm",
+        body: [
+          "Blok «Faktury dla firm» w sekcji. Call center działające jako firma lub przedsiębiorca często nie może płacić przez SBP: księgowość potrzebuje faktury, a potem protokołu. Dlatego w zakładce płatności panelu klienta jest «Оплатить по счёту (для юрлиц)»: kierownik wpisuje nazwę, INN (sprawdzana jest suma kontrolna), KPP, adres i opcjonalnie bank, wybiera taryfę z miejscami i okresem albo pakiet minut i od razu dostaje fakturę z numerem w rodzaju CH-0001. Faktura otwiera się pod linkiem, którego nie da się zgadnąć, można ją wydrukować lub zapisać jako PDF. Nasze dane do faktury są pobierane z sejfu, w kodzie ich nie ma; na fakturze jest napisane «НДС не облагается», jak na wcześniejszych fakturach.",
+          "W dzień, od 08:00 do 21:00 czasu taszkenckiego, bot pisze ci linijkę o każdej nowej fakturze: numer, kwota, firma. W nocy linijki nie ma, przyjdzie rano. Faktura stoi w tabeli na górze ze słowami «czeka na płatność». Gdy pieniądze wpłynęły na konto, kliknij «Płatność wpłynęła»: taryfa, miejsca i opłacony okres albo minuty pakietu włączą się tą samą drogą, co po płatności przez SBP, a w historii płatności panelu klienta pojawi się protokół do podpisu. Kliknąć można raz, drugie kliknięcie niczego nie przedłuży. Klient się rozmyślił albo podał złe dane: «Anuluj fakturę», dostęp call center się nie zmienia, a on wystawi nową.",
+          "Samego wpływu pieniędzy nie widzimy: bank nas o nim nie informuje, więc bez twojego kliknięcia taryfa się nie włączy. W dzienniku zapisuje się numer płatności, call center i kwota, dane nabywcy tam nie trafiają.",
+        ],
+      },
+      {
         id: "signup",
         title: "Rejestracja call center",
         body: [

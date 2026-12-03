@@ -6,6 +6,7 @@ import {
   sessionHash,
   verifyPassword,
 } from "@/lib/callhelper/account";
+import { actDocPath, invoiceDocPath, invoiceNumber } from "@/lib/callhelper/billing";
 import { keyHash, keyHint, newOrgKey, type Org } from "@/lib/callhelper/orgs";
 import type { StatCall } from "@/lib/callhelper/stats";
 import type { SessionUser } from "@/lib/callhelper/users";
@@ -152,14 +153,26 @@ export async function rotateKey(orgId: string): Promise<string | null> {
   return key;
 }
 
-export type PaymentRow = { id: string; createdAt: string; plan: string; operators: number; months: number; amountRub: number; status: string; paidUntil: string | null; packMinutes?: number | null };
+export type PaymentRow = {
+  id: string;
+  createdAt: string;
+  plan: string;
+  operators: number;
+  months: number;
+  amountRub: number;
+  status: string;
+  paidUntil: string | null;
+  packMinutes?: number | null;
+  /** Оплата по счёту юрлица (миграция 0206): номер и ссылки на счёт и акт. */
+  invoice?: { number: string; invoiceUrl: string; actUrl: string | null } | null;
+};
 
 export async function paymentsOf(orgId: string): Promise<PaymentRow[]> {
   const db = serviceClient();
   if (!db) return [];
   const { data } = await db
     .from("callhelper_payments")
-    .select("id, created_at, plan, operators, months, amount_rub, status, paid_until, kind, pack_minutes")
+    .select("id, created_at, plan, operators, months, amount_rub, status, paid_until, kind, pack_minutes, method, invoice_no, doc_token")
     .eq("org_id", orgId)
     .order("created_at", { ascending: false })
     .limit(50);
@@ -173,6 +186,10 @@ export async function paymentsOf(orgId: string): Promise<PaymentRow[]> {
     status: r.status,
     paidUntil: r.paid_until,
     packMinutes: r.kind === "pack" ? (r.pack_minutes ?? null) : null,
+    invoice:
+      r.method === "invoice" && r.doc_token
+        ? { number: invoiceNumber(r.invoice_no), invoiceUrl: invoiceDocPath(r.doc_token), actUrl: r.status === "paid" ? actDocPath(r.doc_token) : null }
+        : null,
   }));
 }
 

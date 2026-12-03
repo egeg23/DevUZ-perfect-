@@ -391,4 +391,38 @@ export const callhelperDict = defineDict({
   },
   orgExtDocs: { ru: "Как поставить расширение оператору", uz: "Operatorga kengaytmani qanday o‘rnatish", pl: "Jak zainstalować rozszerzenie operatorowi" },
   orgApiDocs: { ru: "Описание API для подключения", uz: "Ulanish uchun API tavsifi", pl: "Opis API do integracji" },
+  // Счета юрлиц (владелец, 03.12.2026, «Делай все пункты»): оплата переводом, отмечает владелец.
+  invTitle: { ru: "Счета юрлиц", uz: "Yuridik shaxslar hisoblari", pl: "Faktury dla firm" },
+  invLead: {
+    ru: "Колл-центр-юрлицо или ИП выставляет себе счёт в кабинете и платит переводом. Деньги пришли на расчётный счёт: нажмите «Оплата пришла», тариф и срок или пакет минут включатся сами, а в кабинете появится акт.",
+    uz: "Yuridik shaxs yoki YaTT bo‘lgan koll-markaz kabinetda o‘ziga hisob chiqaradi va o‘tkazma orqali to‘laydi. Pul hisob raqamiga tushdi: «To‘lov keldi» tugmasini bosing, tarif va muddat yoki daqiqalar paketi o‘zi yoqiladi, kabinetda esa dalolatnoma paydo bo‘ladi.",
+    pl: "Call center będące firmą lub przedsiębiorcą wystawia sobie fakturę w panelu i płaci przelewem. Pieniądze wpłynęły na konto: kliknij «Płatność wpłynęła», taryfa i okres albo pakiet minut włączą się same, a w panelu klienta pojawi się protokół.",
+  },
+  invEmpty: { ru: "Счетов пока нет.", uz: "Hozircha hisoblar yo‘q.", pl: "Na razie brak faktur." },
+  invNumber: { ru: "Счёт", uz: "Hisob", pl: "Faktura" },
+  invBuyer: { ru: "Покупатель", uz: "Xaridor", pl: "Nabywca" },
+  invInn: { ru: "ИНН", uz: "INN", pl: "INN" },
+  invWhat: { ru: "Что", uz: "Nima", pl: "Co" },
+  invSum: { ru: "Сумма", uz: "Summa", pl: "Kwota" },
+  invState: { ru: "Состояние", uz: "Holat", pl: "Stan" },
+  invStatus: {
+    ru: (s: string) => ({ pending: "ждёт оплаты", paid: "оплачен", failed: "отменён" } as Record<string, string>)[s] ?? "ждёт оплаты",
+    uz: (s: string) => ({ pending: "to‘lov kutilmoqda", paid: "to‘langan", failed: "bekor qilingan" } as Record<string, string>)[s] ?? "to‘lov kutilmoqda",
+    pl: (s: string) => ({ pending: "czeka na płatność", paid: "opłacona", failed: "anulowana" } as Record<string, string>)[s] ?? "czeka na płatność",
+  },
+  invDoc: { ru: "Счёт", uz: "Hisob", pl: "Faktura" },
+  invAct: { ru: "Акт", uz: "Dalolatnoma", pl: "Protokół" },
+  invPaid: { ru: "Оплата пришла", uz: "To‘lov keldi", pl: "Płatność wpłynęła" },
+  invPaidAsk: {
+    ru: "Деньги точно пришли на расчётный счёт? Тариф или пакет включится сразу.",
+    uz: "Pul haqiqatan hisob raqamiga tushdimi? Tarif yoki paket darhol yoqiladi.",
+    pl: "Pieniądze na pewno wpłynęły na konto? Taryfa lub pakiet włączy się od razu.",
+  },
+  invCancel: { ru: "Отменить счёт", uz: "Hisobni bekor qilish", pl: "Anuluj fakturę" },
+  invCancelAsk: { ru: "Отменить этот счёт? Доступ колл-центра не изменится.", uz: "Bu hisob bekor qilinsinmi? Koll-markaz kirishi o‘zgarmaydi.", pl: "Anulować tę fakturę? Dostęp call center się nie zmieni." },
+  invResult: {
+    ru: (code: string) => ({ paid: "Оплата отмечена, тариф включён.", cancelled: "Счёт отменён.", bad: "Счёт не найден.", failed: "Не получилось: счёт уже оплачен или отменён." } as Record<string, string>)[code] ?? "Готово.",
+    uz: (code: string) => ({ paid: "To‘lov belgilandi, tarif yoqildi.", cancelled: "Hisob bekor qilindi.", bad: "Hisob topilmadi.", failed: "Bo‘lmadi: hisob allaqachon to‘langan yoki bekor qilingan." } as Record<string, string>)[code] ?? "Tayyor.",
+    pl: (code: string) => ({ paid: "Płatność oznaczona, taryfa włączona.", cancelled: "Faktura anulowana.", bad: "Nie znaleziono faktury.", failed: "Nie udało się: faktura jest już opłacona lub anulowana." } as Record<string, string>)[code] ?? "Gotowe.",
+  },
 });
