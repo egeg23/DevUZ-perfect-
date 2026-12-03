@@ -9,6 +9,8 @@ import { resetPassword } from "@/lib/callhelper/account-store";
 import { createOrg, parseOrgPatch, reissueKey, updateOrg } from "@/lib/callhelper/orgs-admin";
 import { setSignupOpen } from "@/lib/callhelper/signup-store";
 import { STT_FOLDER, STT_KEY, checkStt, parseSttForm } from "@/lib/callhelper/stt-keys";
+import { BILLING_ACCOUNT, BILLING_SA_KEY, parseBillingForm } from "@/lib/callhelper/yandex-balance";
+import { fetchBalance, refreshStored, refreshWith } from "@/lib/callhelper/yandex-balance-store";
 import { appSecret, saveAppSecret } from "@/lib/secrets";
 
 const PAGE = "/admin/callhelper";
@@ -37,6 +39,34 @@ export async function recheckSttKey(): Promise<void> {
   const [key, folder] = await Promise.all([appSecret(STT_KEY), appSecret(STT_FOLDER)]);
   if (!key || !folder) redirect(`${PAGE}?k=empty#stt`);
   redirect(`${PAGE}?k=${await checkStt(key, folder)}#stt`);
+}
+
+/**
+ * «Баланс Яндекс Облака»: номер платёжного аккаунта и авторизованный ключ
+ * сервисного аккаунта с ролью billing.accounts.viewer. Только владелец
+ * (владелец, 03.12.2026: «спрашивать остаток раз в день и писать заранее»).
+ * В хранилище — только если Яндекс по этому ключу отдал остаток; в журнал —
+ * имена секретов без значений.
+ */
+export async function saveBillingKey(form: FormData): Promise<void> {
+  const staff = await requireRole("admin");
+  const parsed = parseBillingForm({ account: str(form, "account", 60), key: String(form.get("sakey") ?? "").slice(0, 10_000) });
+  if (!parsed.ok) redirect(`${PAGE}?b=bad-${parsed.field}#balance`);
+  const check = await fetchBalance(parsed.account, parsed.key);
+  if (!check.ok) redirect(`${PAGE}?b=${check.error}#balance`);
+  const saved = (await saveAppSecret(BILLING_ACCOUNT, parsed.account)) && (await saveAppSecret(BILLING_SA_KEY, parsed.json));
+  if (!saved) redirect(`${PAGE}?b=failed#balance`);
+  await record("callhelper.billing_key_saved", { actorStaffId: staff.id, ip: await requestIp(), meta: { keys: [BILLING_ACCOUNT, BILLING_SA_KEY] } });
+  await refreshWith(parsed.account, parsed.key);
+  redirect(`${PAGE}?b=ok#balance`);
+}
+
+/** «Проверить сейчас» — тем ключом, что в хранилище; строки в бот нет. */
+export async function recheckBalance(): Promise<void> {
+  await requireRole("admin");
+  const snap = await refreshStored();
+  if (!snap) redirect(`${PAGE}?b=empty#balance`);
+  redirect(`${PAGE}?b=${snap.error ?? "fresh"}#balance`);
 }
 
 /** Открыть или закрыть регистрацию колл-центров на странице продукта. Только владелец. */

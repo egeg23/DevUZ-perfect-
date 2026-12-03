@@ -1074,6 +1074,16 @@ export const uz: HelpCopy = {
           ],
         },
         {
+          id: "balance",
+          title: "Yandex Cloud balansi",
+          body: [
+            "Bo‘lim pastida «Yandex Cloud balansi» bloki. Avval Yandex’dagi hisob bo‘shaganini faqat Yandex rad etib, suflyor barcha mijozlarda to‘xtagandan keyin bilardingiz. Endi server kuniga bir marta, Toshkent vaqti bilan 08:00 dan 21:00 gacha, qoldiqni o‘zi so‘raydi va u necha kunga yetishini hisoblaydi: qoldiq o‘tgan 7 to‘liq kunlik o‘rtacha nutqni tanish xarajatiga bo‘linadi (statistikadagi Yandex nutqni tanish qatori bilan bir xil hisob).",
+            "Pul 3 kun yoki undan kamga qolsa yoki hisobda 300 rubl va undan kam bo‘lsa, bot faqat sizga yozadi: hisobda qancha pul borligi va taxminan necha kunga yetishi, kuniga bir martadan ko‘p emas va kechasi emas. Hafta davomida xarajat bo‘lmasa, kunlar hisoblanmaydi, faqat 300 rubl chegarasi ogohlantiradi.",
+            "Buning uchun faqat billingni ko‘ra oladigan alohida kalit kerak: to‘lov akkauntida billing.accounts.viewer roli bor servis akkaunti va uning avtorizatsiya kaliti (JSON fayl). Qadamlar blokning o‘zida yozilgan. To‘lov akkaunti ID va faylning butun matnini kiriting va «Saqlash va tekshirish» tugmasini bosing: server Yandex’dan qoldiqni so‘raydi va faqat javobdan keyin kalitni maxfiy omborga yozadi. Panel faqat «berilgan» yoki «bo‘sh» deb ko‘rsatadi, jurnalda kalitsiz kim saqlagani yoziladi.",
+            "«Hozir tekshirish» omborda turgan kalit bilan qoldiqni yangilaydi, bunda botga xabar ketmaydi. Yandex rad etsa (rol yo‘q, ID noto‘g‘ri, kalit o‘chirilgan), sababi blokda ko‘rinadi, bot bu haqda yozmaydi. Kalit berilmagan bo‘lsa, tekshiruv umuman yo‘q. Yandex’dagi qoldiq grant va bonuslarni hisobga olmasligi mumkin: birinchi raqamni konsol bilan solishtiring.",
+          ],
+        },
+        {
           id: "wait",
           title: "Kutish ro‘yxati",
           body: [

@@ -1,4 +1,5 @@
 import { AdminShell } from "@/components/admin/shell";
+import { CallHelperBalance } from "@/components/admin/callhelper-balance";
 import { CallHelperDesk } from "@/components/admin/callhelper-desk";
 import { CallHelperKeys } from "@/components/admin/callhelper-keys";
 import { CallHelperOrgs } from "@/components/admin/callhelper-orgs";
@@ -13,11 +14,13 @@ import { loadExtErrors } from "@/lib/callhelper/ext-errors-store";
 import { loadOwnerStats } from "@/lib/callhelper/owner-stats-store";
 import { sttState } from "@/lib/callhelper/stt-keys";
 import { listWait } from "@/lib/callhelper/waitlist-store";
+import { billingState, loadSnapshot } from "@/lib/callhelper/yandex-balance-store";
 
 export const dynamic = "force-dynamic";
 
 const ORG_RESULTS = new Set(["saved", "bad", "failed"]);
 const RESULTS = new Set(["ok", "bad-key", "bad-folder", "key", "folder", "down", "failed", "empty"]);
+const BAL_RESULTS = new Set(["ok", "fresh", "bad-account", "bad-key", "key", "access", "account", "down", "failed", "empty"]);
 
 /**
  * DevUz CallHelper — суфлёр для операторов колл-центра.
@@ -29,13 +32,13 @@ const RESULTS = new Set(["ok", "bad-key", "bad-folder", "key", "folder", "down",
  * владельца; лист ожидания и ключ распознавания речи — блоками под суфлёром,
  * тоже только ему.
  */
-export default async function CallHelperPage({ searchParams }: { searchParams: Promise<{ k?: string; o?: string }> }) {
+export default async function CallHelperPage({ searchParams }: { searchParams: Promise<{ k?: string; o?: string; b?: string }> }) {
   const staff = await requireSection("/admin/callhelper");
-  const { k, o } = await searchParams;
+  const { k, o, b } = await searchParams;
   const owner = staff.role === "admin";
-  const [state, wait, orgs, open, stats, extErrors] = owner
-    ? await Promise.all([sttState(), listWait(), listOrgs(), signupOpen(), loadOwnerStats(), loadExtErrors()])
-    : [null, [], [], false, null, []];
+  const [state, wait, orgs, open, stats, extErrors, billing, balance] = owner
+    ? await Promise.all([sttState(), listWait(), listOrgs(), signupOpen(), loadOwnerStats(), loadExtErrors(), billingState(), loadSnapshot()])
+    : [null, [], [], false, null, [], null, null];
   return (
     <AdminShell staff={staff}>
       {owner ? <CallHelperStats locale={staff.panel_locale} stats={stats} /> : null}
@@ -45,6 +48,7 @@ export default async function CallHelperPage({ searchParams }: { searchParams: P
       {owner ? <CallHelperSignupSwitch locale={staff.panel_locale} open={open} /> : null}
       {owner ? <CallHelperWaitlist locale={staff.panel_locale} rows={wait} /> : null}
       {owner && state ? <CallHelperKeys locale={staff.panel_locale} state={state} result={k && RESULTS.has(k) ? k : null} /> : null}
+      {owner && billing ? <CallHelperBalance locale={staff.panel_locale} state={billing} snap={balance} result={b && BAL_RESULTS.has(b) ? b : null} /> : null}
     </AdminShell>
   );
 }

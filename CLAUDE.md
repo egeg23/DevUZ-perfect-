@@ -1652,6 +1652,21 @@ CallHelper». План с конкурентами (Balto, Cresta, SIGURD IT, Ju
   (`stats_snapshots` «callhelper-stt-alert»); обрыв сети и таймаут не идут.
   Баланс Яндекс Облака код не видит: это сигнал после первого отказа, не
   заранее. Держит `tests/callhelper-stt-alert.test.ts`.
+- **Баланс Яндекса — заранее, раз в день** (владелец, 03.12.2026: «Делай все
+  пункты», пункт «спрашивать остаток раз в день и писать заранее „осталось
+  на 3 дня“»). Блок «Баланс Яндекс Облака» в `/admin/callhelper`, только
+  владельцу (`CallHelperBalance`): ID платёжного аккаунта и авторизованный
+  ключ сервисного аккаунта с ролью billing.accounts.viewer (JSON) → JWT PS256
+  на node:crypto → IAM-токен → `BillingAccount.Get`, напрямую (`sttFetch`);
+  в хранилище (`app.YANDEX_BILLING_ACCOUNT_ID`, `app.YANDEX_BILLING_SA_KEY`)
+  — только после ответа Яндекса, журнал `callhelper.billing_key_saved` без
+  значений. Свип раз в день по Ташкенту с 08:00 до 21:00 (`daily_claims`
+  «callhelper-balance», `checkYandexBalance`): остаток / средний расход
+  распознавания за 7 полных дней из `stt-meter` = дни; ≤ 3 дней или ≤ 300 ₽ —
+  «💳 Яндекс Облако…» только владельцу, раз в день. Снимок — `stats_snapshots`
+  «callhelper-yandex-balance», отказ Яндекса — словом в блоке, без строки в
+  бот; ключей нет — ничего. `lib/callhelper/yandex-balance.ts`,
+  `yandex-balance-store.ts`. Держит `tests/callhelper-yandex-balance.test.ts`.
 - **Запуск сам, по таймеру** (владелец, 02.12.2026: «Регистрацию открываем
   по плану, сделай таймер обратного отчета а и после таймера все должно
   заработал. Само»). Минута запуска — `CALLHELPER_LAUNCH_AT` (14.12.2026,

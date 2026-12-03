@@ -18,6 +18,7 @@ import { sendStaffReport } from "@/lib/admin/staff-report-store";
 import { sendBotSubsReport } from "@/lib/admin/bot-subs-report-store";
 import { deliverFriendGifts } from "@/lib/partners/friend-store";
 import { checkCallhelperPayments } from "@/lib/callhelper/billing-store";
+import { checkYandexBalance } from "@/lib/callhelper/yandex-balance-store";
 import { checkClauderyPayments } from "@/lib/claudery/store";
 import { checkSellerAiPayments } from "@/lib/seller-ai/shop-store";
 import { sendHelperStats } from "@/lib/admin/helper-stats-store";
@@ -344,6 +345,9 @@ async function sweep(): Promise<Response> {
     // магазина смотрят на AI-юриста (lib/claudery/store.ts).
     await checkClauderyPayments(new Date()).catch((error) => console.error("claudery, оплаты:", error));
     await checkCallhelperPayments(new Date()).catch((error) => console.error("callhelper, оплаты:", error));
+    // Остаток Яндекс Облака раз в день, днём; денег на 3 дня — строка владельцу
+    // (lib/callhelper/yandex-balance-store).
+    await checkYandexBalance(new Date()).catch((error) => console.error("callhelper, баланс Яндекса:", error));
     // Seller AI: оплата в магазине Claudery — спросить Platega и сказать Seller AI (lib/seller-ai/shop-store.ts).
     await checkSellerAiPayments(new Date()).catch((error) => console.error("seller-ai, оплаты:", error));
   });
