@@ -256,6 +256,27 @@ const findings = {
   ],
 };
 
+/** «Загрузить из файла» в демо: как будто разобрали скрипт клиники из Word. */
+export const DEMO_IMPORT = {
+  form: {
+    product: "Имплантация зубов в клинике «Улыбка», консультация и снимок бесплатно",
+    goal: "Записать на бесплатную консультацию к хирургу",
+    stages: [
+      "Приветствие | Здравствуйте! Клиника «Улыбка», меня зовут Анна. Разговор записывается. Вы оставляли заявку на консультацию? | клиника, меня зовут, записывается",
+      "Узнать задачу | Подскажите, какие зубы беспокоят и как давно? | беспокоят, как давно",
+      "Записать | Когда удобнее подойти: в будни вечером или в субботу? | удобнее, суббот",
+    ].join("\n"),
+    objections: [
+      "Дорого | дорого, денег нет | Понимаю. Точную сумму врач скажет на бесплатной консультации, по оплате есть рассрочка. Записать вас на субботу?",
+      "Подумаю | подумаю, посоветуюсь | Конечно. Давайте я придержу время у хирурга, если передумаете, просто отмените. Какой день удобен?",
+    ].join("\n"),
+    must: "Разговор записывается",
+    banned: "гарантируем, без боли",
+  },
+  found: { stages: 3, objections: 2, must: 1, banned: 2 },
+  dropped: ["Возражение «Боюсь боли»: ответа в файле не нашли"],
+};
+
 /** Ответ на GET кабинета в демо; `null` — запрос меняет данные, в демо нельзя. */
 export function demoReply(method: string, rawPath: string): Record<string, unknown> | null {
   const url = new URL(rawPath, "https://demo.local");
@@ -266,6 +287,8 @@ export function demoReply(method: string, rawPath: string): Record<string, unkno
   }
   // Чтение сайта ничего не сохраняет: в демо — факты вымышленной клиники, без сервера.
   if (method === "POST" && path === "/scripts/site") return { site: "https://ulybka-demo.example/", about: [...DEMO_ABOUT] };
+  // Сценарий из файла тоже ничего не сохраняет: в демо — разобранный скрипт вымышленной клиники.
+  if (method === "POST" && path === "/scripts/import") return { ...DEMO_IMPORT, form: { ...DEMO_IMPORT.form }, dropped: [...DEMO_IMPORT.dropped] };
   if (method !== "GET") return null;
   const paidUntil = new Date(Date.now() + 40 * DAY).toISOString();
   switch (path) {

@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import {
   cabinetApi,
+  cabinetUpload,
   card,
   cta,
   day,
@@ -23,6 +24,7 @@ import {
 } from "@/components/callhelper/cabinet-kit";
 import { CALLHELPER_CABINET as T } from "@/content/callhelper-page";
 import { company } from "@/content/company";
+import { IMPORT_ACCEPT, IMPORT_MAX_BYTES } from "@/lib/callhelper/script";
 
 /** Части кабинета CallHelper: сценарии, звонки, оплата с историей. */
 
@@ -50,6 +52,36 @@ export function CabinetScripts({
   const [busy, setBusy] = useState(false);
   const [reading, setReading] = useState(false);
   const [readCount, setReadCount] = useState<number | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [imported, setImported] = useState<{ name: string; stages: number; objections: number; dropped: string[] } | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  /**
+   * Сценарий из файла колл-центра: поля встают в форму, сохраняются только
+   * по «Сохранить». Пустое в файле не стирает то, что уже вписано.
+   */
+  async function importFile(file: File) {
+    if (!edit) return;
+    setError(null);
+    setImported(null);
+    if (file.size > IMPORT_MAX_BYTES) {
+      setError("too_big");
+      return;
+    }
+    setImporting(true);
+    try {
+      const got = (await cabinetUpload("/scripts/import", file)) as { form?: Partial<Form>; found?: { stages: number; objections: number }; dropped?: string[] };
+      const fresh = Object.fromEntries(Object.entries(got.form ?? {}).filter(([k, v]) => (FIELDS as readonly string[]).includes(k) && typeof v === "string" && v.trim())) as Partial<Form>;
+      const title = file.name.replace(/\.[a-z0-9]{1,5}$/i, "").slice(0, 120);
+      setEdit((cur) => (cur ? { ...cur, name: cur.name || title, form: { ...cur.form, ...fresh } } : cur));
+      setImported({ name: file.name, stages: got.found?.stages ?? 0, objections: got.found?.objections ?? 0, dropped: got.dropped ?? [] });
+    } catch (e) {
+      setError(errorKey((e as Error).message));
+    } finally {
+      setImporting(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  }
 
   /** Прочитать сайт компании: факты встают в поле «О компании», сохраняются вместе со сценарием. */
   async function readSite() {
@@ -88,7 +120,7 @@ export function CabinetScripts({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className={h2}>{T.scripts.title}</h2>
           {!edit && scripts.length < limit ? (
-            <button type="button" className={ghost} onClick={() => { setReadCount(null); setEdit({ id: null, name: "", form: EMPTY }); }}>
+            <button type="button" className={ghost} onClick={() => { setReadCount(null); setImported(null); setEdit({ id: null, name: "", form: EMPTY }); }}>
               {T.scripts.add}
             </button>
           ) : null}
@@ -107,6 +139,40 @@ export function CabinetScripts({
             }}
           >
             <input className={field} required minLength={2} maxLength={120} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} placeholder={T.scripts.name} aria-label={T.scripts.name} />
+            <div className="grid gap-1.5 text-[0.84rem] text-white/60">
+              <div className="flex flex-wrap items-center gap-2">
+                <button type="button" className={ghost} disabled={busy || importing} onClick={() => fileRef.current?.click()}>
+                  {importing ? T.scripts.fileLoading : T.scripts.fileLoad}
+                </button>
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept={IMPORT_ACCEPT}
+                  className="hidden"
+                  aria-label={T.scripts.fileLoad}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) void importFile(file);
+                  }}
+                />
+              </div>
+              <span className="text-[0.82rem] text-white/50">{T.scripts.fileHint}</span>
+              {imported ? (
+                <div role="status" className="grid gap-1 text-[0.82rem]">
+                  <span className="text-green">{T.scripts.fileRead(imported.name, imported.stages, imported.objections)}</span>
+                  {imported.dropped.length ? (
+                    <>
+                      <span className="text-gold">{T.scripts.fileDropped}</span>
+                      <ul className="list-disc pl-5 text-white/60">
+                        {imported.dropped.map((d) => (
+                          <li key={d}>{d}</li>
+                        ))}
+                      </ul>
+                    </>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
             <div className="grid gap-1.5 text-[0.84rem] text-white/60">
               {T.scripts.mode}
               <div className="flex flex-wrap gap-2">
@@ -243,7 +309,7 @@ export function CabinetScripts({
                   <span className="mt-1 block text-[0.88rem] text-white/60">{s.form.goal || s.form.product}</span>
                 </span>
                 <span className="flex gap-2">
-                  <button type="button" className={ghost} onClick={() => setEdit({ id: s.id, name: s.name, form: { ...EMPTY, ...s.form } })}>
+                  <button type="button" className={ghost} onClick={() => { setImported(null); setEdit({ id: s.id, name: s.name, form: { ...EMPTY, ...s.form } }); }}>
                     {T.scripts.edit}
                   </button>
                   <button

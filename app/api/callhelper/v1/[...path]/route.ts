@@ -1,5 +1,6 @@
 import { sessionFromCookie } from "@/lib/callhelper/account";
 import { handleApi } from "@/lib/callhelper/api";
+import { IMPORT_MAX_BYTES } from "@/lib/callhelper/script";
 import { apiStore } from "@/lib/callhelper/api-store";
 import { clientIp, rateLimit } from "@/lib/qualify/limiter";
 
@@ -33,6 +34,8 @@ const CORS = {
 
 const MAX_JSON = 200_000;
 const MAX_AUDIO = 700_000;
+/** Файл сценария (`scripts/import`): до 2 МБ, лишнее отклоняет разбор словами («too_big»). */
+const MAX_FILE = IMPORT_MAX_BYTES + 64 * 1024;
 
 async function run(request: Request, { params }: { params: Promise<{ path: string[] }> }) {
   // Перебор ключей с одного адреса: неверный ключ тоже стоит запроса в базу.
@@ -42,7 +45,8 @@ async function run(request: Request, { params }: { params: Promise<{ path: strin
   const { path } = await params;
   const url = new URL(request.url);
   const length = Number(request.headers.get("content-length") ?? 0);
-  if (length > MAX_AUDIO) return Response.json({ error: "too_big" }, { status: 413, headers: CORS });
+  const maxBody = path?.[0] === "scripts" && path?.[1] === "import" ? MAX_FILE : MAX_AUDIO;
+  if (length > maxBody) return Response.json({ error: "too_big" }, { status: 413, headers: CORS });
 
   const auth = request.headers.get("authorization");
   let session = auth ? null : sessionFromCookie(request.headers.get("cookie"));
@@ -63,7 +67,7 @@ async function run(request: Request, { params }: { params: Promise<{ path: strin
       stream: request.body ? () => request.body as unknown as AsyncIterable<Uint8Array> : undefined,
       async bytes() {
         const buf = new Uint8Array(await request.arrayBuffer());
-        return buf.byteLength > MAX_AUDIO ? new Uint8Array(MAX_AUDIO + 1) : buf;
+        return buf.byteLength > maxBody ? new Uint8Array(maxBody + 1) : buf;
       },
     },
     apiStore,
