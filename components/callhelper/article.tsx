@@ -2,7 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import type { ArticleBlock } from "@/content/callhelper-articles";
+import { COMPARE_SIZE, type ArticleBlock } from "@/content/callhelper-articles";
 
 /**
  * Блоки статьи CallHelper (content/callhelper-articles.ts). Текст — простая
@@ -30,7 +30,7 @@ function Side({ tone, label, side }: { tone: "before" | "after"; label: string; 
   return (
     <figure className={`overflow-hidden rounded-2xl border ${after ? "border-green/45 bg-green/[0.05]" : "border-line bg-surface/60"}`}>
       <div className="relative">
-        <Image src={side.img} alt={side.alt} width={1200} height={800} sizes="(min-width: 768px) 420px, 100vw" className="block h-auto w-full" />
+        <Image src={side.img} alt={side.alt} title={`${label}: ${side.title}`} width={COMPARE_SIZE.width} height={COMPARE_SIZE.height} unoptimized className="block h-auto w-full" />
         <span className={`absolute left-3 top-3 rounded-full px-3 py-1 font-mono text-[0.68rem] uppercase tracking-[0.2em] ${after ? "bg-green text-ink" : "bg-ink/80 text-white"}`}>{label}</span>
       </div>
       <figcaption className="p-5">
@@ -96,7 +96,7 @@ export function ArticleBlocks({ blocks, labels }: { blocks: readonly ArticleBloc
             return (
               <figure key={i} className="mt-7 overflow-hidden rounded-2xl border border-line bg-surface/60">
                 {/* Снимок панели оператора вертикальный: во всю ширину он занял бы два экрана. */}
-                <Image src={block.img} alt={block.alt} width={block.width} height={block.height} sizes={block.height > block.width ? "380px" : "(min-width: 768px) 720px, 100vw"} className={`block h-auto w-full ${block.height > block.width ? "mx-auto max-w-[380px]" : ""}`} />
+                <Image src={block.img} alt={block.alt} width={block.width} height={block.height} unoptimized className={`block h-auto w-full ${block.height > block.width ? "mx-auto max-w-[380px]" : ""}`} />
                 <figcaption className="px-5 py-3 text-[0.88rem] leading-relaxed text-white/60">{block.caption}</figcaption>
               </figure>
             );

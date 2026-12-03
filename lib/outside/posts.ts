@@ -1,3 +1,4 @@
+import { callhelperProblems, isCallhelperTopic } from "@/lib/outside/callhelper-topics";
 import { caseBySlug, type Case } from "@/content/cases";
 import { proof } from "@/content/company";
 import { OUTSIDE_TOPICS, type OutsideTopic } from "@/content/outside-topics";
@@ -205,6 +206,12 @@ export type AllowedLink = { url: string; about: string; names: readonly string[]
 
 /** Куда статье можно ссылаться: наш сайт, все работы, кейсы темы, статья темы на сайте. Только эти адреса. */
 export function allowedLinks(topic: OutsideTopic): AllowedLink[] {
+  // Статья про CallHelper ведёт на продукт и на его статью, а не в работы студии.
+  if (isCallhelperTopic(topic.key)) {
+    const product = { url: `${siteUrl}/ru/callhelper`, about: "страница ИИ-суфлёра DevUz CallHelper", names: [] };
+    const own = topic.link ? { url: topic.link.url.replace(/\/+$/, ""), about: topic.link.about, names: [] } : null;
+    return own && own.url !== product.url ? [own, product] : [product];
+  }
   return [
     { url: `${siteUrl}/ru`, about: "сайт студии DevUz Studio", names: [] },
     { url: `${siteUrl}/ru/cases`, about: "все работы студии", names: [] },
@@ -384,6 +391,8 @@ export function outsideProblems(topic: OutsideTopic, platform: Platform, text: O
   const allowed = allowedNumbers(topic);
   const extra = [...new Set(numbersIn(all))].filter((n) => n.length > 2 && !allowed.has(n));
   if (extra.length) problems.push(`Числа, которых нет в фактах: ${extra.join(", ")}. Пиши только числа из фактов.`);
+
+  if (isCallhelperTopic(topic.key)) problems.push(...callhelperProblems(all));
 
   problems.push(...linkProblems(topic, platform, text.body));
   return problems;
@@ -622,6 +631,22 @@ export const AUTO_DAYS: readonly number[] = [1, 3, 5];
 export function autoSlotOf(now: Date): string | null {
   const local = new Date(now.getTime() + TASHKENT_OFFSET_MS);
   return AUTO_DAYS.includes(local.getUTCDay()) ? local.toISOString().slice(0, 10) : null;
+}
+
+/**
+ * Статьи про CallHelper — каждый день, на всех площадках, которые сегодня
+ * публикуются сами (владелец, 03.12.2026: «Статьи про callhelper должны быть
+ * на всех площадках где есть авто постинг, каждый день, про сам девуз - и
+ * направления - тут как раньше»). Свой час — с 15:00 по Ташкенту: утренний
+ * проход пишет статьи студии, и два потока не встают в один проход свипа.
+ */
+export const CALLHELPER_FROM_HOUR = 15;
+
+/** День слота CallHelper по Ташкенту (ГГГГ-ММ-ДД) или null, если ещё не его час. */
+export function callhelperSlotOf(now: Date): string | null {
+  const hour = tashkentHour(now);
+  if (hour < CALLHELPER_FROM_HOUR || hour >= OUTSIDE_TO_HOUR) return null;
+  return new Date(now.getTime() + TASHKENT_OFFSET_MS).toISOString().slice(0, 10);
 }
 
 export type Written = { platform: Platform; topic_key: string };

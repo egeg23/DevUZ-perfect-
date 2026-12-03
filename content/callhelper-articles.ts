@@ -369,6 +369,31 @@ const OBJECTIONS: CallHelperArticle = {
 
 export const CALLHELPER_ARTICLES: readonly CallHelperArticle[] = [OBJECTIONS, ANALYTICS];
 
+export type ArticleImage = { src: string; alt: string; caption: string; width: number; height: number };
+
+/** Размер кадров «было» и «стало»: так их пишет scripts/callhelper/article-images.mjs. */
+export const COMPARE_SIZE = { width: 1200, height: 800 } as const;
+
+/**
+ * Все картинки статьи по порядку, без повторов: обложка, «было» и «стало»,
+ * снимки экрана. Из этого списка — разметка страницы (ImageObject), карта
+ * сайта и версия для ИИ-агентов: поисковик картинок получает один и тот же
+ * адрес файла, подпись и размер везде.
+ */
+export function articleImages(article: CallHelperArticle): ArticleImage[] {
+  const T = CALLHELPER_ARTICLES_COPY;
+  const list: ArticleImage[] = [{ src: article.cover.src, alt: article.cover.alt, caption: article.cover.alt, width: article.cover.width, height: article.cover.height }];
+  for (const b of article.blocks) {
+    if (b.kind === "compare") {
+      list.push({ src: b.before.img, alt: b.before.alt, caption: `${T.before}: ${b.before.title}`, ...COMPARE_SIZE });
+      list.push({ src: b.after.img, alt: b.after.alt, caption: `${T.after}: ${b.after.title}`, ...COMPARE_SIZE });
+    }
+    if (b.kind === "shot") list.push({ src: b.img, alt: b.alt, caption: b.caption, width: b.width, height: b.height });
+  }
+  const seen = new Set<string>();
+  return list.filter((x) => (seen.has(x.src) ? false : (seen.add(x.src), true)));
+}
+
 export function articleBySlug(slug: string): CallHelperArticle | null {
   return CALLHELPER_ARTICLES.find((a) => a.slug === slug) ?? null;
 }

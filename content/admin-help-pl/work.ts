@@ -526,6 +526,15 @@ export const workSections: Record<string, HelpEntry> = {
         ],
       },
       {
+        id: "callhelper",
+        title: "Artykuły o CallHelper: codziennie",
+        body: [
+          "Artykuły o CallHelper wychodzą codziennie, po 15:00 czasu taszkenckiego, na wszystkich platformach, które tego dnia publikują się same: Telegraph, kanał Telegram, VKontakte, a także vc.ru i Tenchat, jeśli mają skonfigurowane logowanie. Artykuły o studiu i jego kierunkach idą według dotychczasowego harmonogramu, te dwa strumienie sobie nie przeszkadzają.",
+          "Tematy pochodzą z samego produktu: ogólne pytania o rozmowy telefoniczne pod zapytania z Yandex i Google, a dalej po kolei 30 branż i obiekcje z gotowych scenariuszy. Tematów wystarczy na ponad rok. Jednego dnia różne platformy dostają różne tematy, link prowadzi na stronę CallHelper albo do jego artykułu na stronie.",
+          "Kontrola jest ta sama i jeszcze ostrzejsza: bez cen, procentów i obietnic, bez nazw usług i modeli AI. Platforma, na której czeka nieopublikowany szkic, nie dostaje nowego artykułu, dopóki szkic nie zostanie opublikowany albo pominięty.",
+        ],
+      },
+      {
         id: "publish",
         title: "Jak opublikować",
         body: [

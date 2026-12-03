@@ -3,9 +3,9 @@ import type { MetadataRoute } from "next";
 import { cases } from "@/content/cases";
 import { BOX_PATH } from "@/content/box";
 import { CALLHELPER_API_PATH } from "@/content/callhelper-api";
-import { CALLHELPER_ARTICLES, CALLHELPER_ARTICLES_PATH, articlePath } from "@/content/callhelper-articles";
+import { CALLHELPER_ARTICLES, CALLHELPER_ARTICLES_PATH, articleImages, articlePath } from "@/content/callhelper-articles";
 import { CALLHELPER_EXT_PATH } from "@/content/callhelper-extension";
-import { CALLHELPER_OFFER_PATH, CALLHELPER_PAGE_PATH } from "@/content/callhelper-page";
+import { CALLHELPER_OFFER_PATH, CALLHELPER_PAGE, CALLHELPER_PAGE_PATH } from "@/content/callhelper-page";
 import { CALLHELPER_PRIVACY_PATH } from "@/content/callhelper-privacy";
 import { LEADGEN_PATH } from "@/content/leadgen";
 import { CAREERS_PATH } from "@/content/careers";
@@ -180,19 +180,31 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // Лидогенерация — только по-русски (Россия, Беларусь, Казахстан).
   const leadgen: MetadataRoute.Sitemap = [
     { url: absoluteUrl(`ru/${LEADGEN_PATH}`), changeFrequency: "monthly", priority: 0.85 },
-    { url: absoluteUrl(`ru/${CALLHELPER_PAGE_PATH}`), changeFrequency: "monthly", priority: 0.85 },
+    {
+      url: absoluteUrl(`ru/${CALLHELPER_PAGE_PATH}`),
+      changeFrequency: "monthly",
+      priority: 0.85,
+      // Снимки «что видит оператор» и «что видит руководитель»: в поиск по картинкам.
+      images: [...CALLHELPER_PAGE.shots.op, ...CALLHELPER_PAGE.shots.lead].map((x) => absoluteUrl(`callhelper/how/${x.img}.webp`)),
+    },
     { url: absoluteUrl(`ru/${CALLHELPER_OFFER_PATH}`), changeFrequency: "yearly", priority: 0.3 },
     { url: absoluteUrl(`ru/${CALLHELPER_PRIVACY_PATH}`), changeFrequency: "yearly", priority: 0.3 },
     { url: absoluteUrl(`ru/${CALLHELPER_API_PATH}`), changeFrequency: "monthly", priority: 0.5 },
     { url: absoluteUrl(`ru/${CALLHELPER_EXT_PATH}`), changeFrequency: "monthly", priority: 0.5 },
-    // Статьи CallHelper: список и каждая статья с обложкой.
-    { url: absoluteUrl(`ru/${CALLHELPER_ARTICLES_PATH}`), changeFrequency: "weekly", priority: 0.7 },
+    // Статьи CallHelper: список с обложками и каждая статья со всеми своими
+    // картинками (обложка, «было», «стало», снимки экрана).
+    {
+      url: absoluteUrl(`ru/${CALLHELPER_ARTICLES_PATH}`),
+      changeFrequency: "weekly",
+      priority: 0.7,
+      images: CALLHELPER_ARTICLES.map((a) => absoluteUrl(a.cover.src.slice(1))),
+    },
     ...CALLHELPER_ARTICLES.map((a) => ({
       url: absoluteUrl(`ru/${articlePath(a.slug)}`),
       lastModified: new Date(a.updated),
       changeFrequency: "monthly" as const,
       priority: 0.8,
-      images: [absoluteUrl(a.cover.src.slice(1))],
+      images: articleImages(a).map((img) => absoluteUrl(img.src.slice(1))),
     })),
   ];
 

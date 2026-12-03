@@ -6,6 +6,7 @@ import {
   PLATFORMS,
   allTopics,
   autoSlotOf,
+  callhelperSlotOf,
   checkDue,
   isAuto,
   generationHour,
@@ -19,6 +20,8 @@ import {
   type CardLine,
   type Platform,
 } from "@/lib/outside/posts";
+import type { OutsideTopic } from "@/content/outside-topics";
+import { callhelperTopics, isCallhelperTopic } from "@/lib/outside/callhelper-topics";
 import { POSTIZ_KEY, channelFor, postizChannels, postizPosts, postizPublish, releaseOf, type PostizChannel } from "@/lib/outside/postiz";
 import {
   listPosts,
@@ -55,7 +58,13 @@ import { serviceClient } from "@/lib/supabase";
  * claim на день слота (job «outside-auto», день — сам день). Владелец,
  * 22.11.2026: «На всех открытых чтобы было максимальное число упоминаний нас».
  * Темы — статичные (content/outside-topics.ts), потом наши статьи сайта,
- * новые раньше (siteTopics): темы не кончаются. Каждой
+ * новые раньше (siteTopics): темы не кончаются. Статьи про CallHelper —
+ * отдельным потоком каждый день с 15:00 (job «outside-callhelper»): всем
+ * площадкам, которые сегодня публикуются сами, включая vc.ru и Tenchat с
+ * заведённым входом; темы — lib/outside/callhelper-topics.ts. Владелец,
+ * 03.12.2026: «Статьи про callhelper должны быть на всех площадках где есть
+ * авто постинг, каждый день, про сам девуз - и направления - тут как раньше».
+ * Каждой
  * площадке, у которой нет неопубликованного черновика, — тема (pickTopics),
  * запросы по России (Вордстат и Trends), черновик (writeDraft). Потом
  * карточка тому, кто публикует. Что не вышло — строкой владельцу через
@@ -77,6 +86,8 @@ import { serviceClient } from "@/lib/supabase";
 export const OUTSIDE_SHIFT = "outside-posts";
 /** Claim дня «сами» (Telegraph, Telegram, ВКонтакте): день — сам понедельник, среда или пятница. */
 export const OUTSIDE_AUTO_SHIFT = "outside-auto";
+/** Claim дня статей про CallHelper: каждый день, всем площадкам, которые публикуются сами. */
+export const OUTSIDE_CALLHELPER_SHIFT = "outside-callhelper";
 
 /** Сколько опубликованных статей проверять за проход свипа. */
 const CHECKS_PER_PASS = 2;
@@ -131,94 +142,70 @@ export async function runOutsidePosts(now = new Date()): Promise<OutsideRun> {
     const via = PLATFORM[p].via;
     return via === "hand" || (via === "telegraph" && TELEGRAPH_ON) || Boolean(routes[p]);
   };
+  const vcruOn = await vcruReady();
+  const tenchatOn = await tenchatReady();
+  const ctx: Ctx = { run, now, channels, routes, vcruOn, tenchatOn };
+  /** Площадка сегодня публикуется сама: Telegraph, подключённые канал и ВКонтакте, vc.ru и Tenchat с заведённым входом. */
+  const selfPublishes = (p: Platform) => (isAuto(p) ? ready(p) : (p === "vcru" && vcruOn) || (p === "tenchat" && tenchatOn));
 
-  // Ручные — неделя, сами — день слота. Каждый claim до модели.
+  // Ручные — неделя, сами — день слота, CallHelper — каждый день. Каждый claim до модели.
   const week = weekOf(now);
   const slot = autoSlotOf(now);
+  const chSlot = callhelperSlotOf(now);
   const handWeek = await claim(OUTSIDE_SHIFT, week);
   const autoDay = slot && PLATFORMS.some((p) => isAuto(p) && ready(p)) ? await claim(OUTSIDE_AUTO_SHIFT, slot) : "taken";
-  for (const c of [handWeek, autoDay]) if (c !== "ok" && c !== "taken") run.errors.push(c);
+  const chDay = chSlot && PLATFORMS.some(selfPublishes) ? await claim(OUTSIDE_CALLHELPER_SHIFT, chSlot) : "taken";
+  for (const c of [handWeek, autoDay, chDay]) if (c !== "ok" && c !== "taken") run.errors.push(c);
   const hand = handWeek === "ok";
   const autoOn = autoDay === "ok";
-  if (!hand && !autoOn) {
+  const chOn = chDay === "ok";
+  if (!hand && !autoOn && !chOn) {
     if (run.errors.length) await report(`Не все черновики готовы. ${run.errors.slice(0, 3).join("; ")}`);
     return run;
   }
-  run.week = hand ? week : slot;
+  run.week = hand ? week : (slot ?? chSlot);
 
+  const written = posts.map((p) => ({ platform: p.platform, topic_key: p.topic_key }));
   const waiting = posts.filter((p) => p.status === "ready" || p.status === "sent");
-  const active = PLATFORMS.filter((p) => ready(p) && (isAuto(p) ? autoOn : hand));
-  const site = await siteSources();
-  const vcruOn = await vcruReady();
-  const tenchatOn = await tenchatReady();
-  // Одна тема в один проход разным площадкам — разная (pickTopics).
-  const topics = pickTopics(
-    posts.map((p) => ({ platform: p.platform, topic_key: p.topic_key })),
-    waiting.map((p) => p.platform),
-    allTopics(siteTopics(site.articles, site.razbors)),
-    active,
-  );
   const made: CardLine[] = [];
   const auto: CardLine[] = [];
-  for (const platform of active) {
-    const topic = topics[platform];
-    if (!topic) continue;
-    try {
-      const research = await keywordResearch(topic.query, OUTSIDE_REGION);
-      const draft = await writeDraft(topic, platform, research.related);
-      if (typeof draft === "string") {
-        run.errors.push(`${platform}: ${draft}`);
-        continue;
-      }
-      const saved = await savePost({
-        platform,
-        topic_key: topic.key,
-        query: topic.query,
-        title: draft.title,
-        body: draft.body,
-        research,
-        model: OUTSIDE_MODEL,
-      });
-      if ("error" in saved) {
-        run.errors.push(`${platform}: не сохранилась: ${saved.error}`);
-        continue;
-      }
-      // vc.ru и Tenchat — сами, если заведён вход (API их редакторов: lib/outside/vcru.ts, tenchat.ts); нет или не вышло — человеку.
-      const self = platform === "vcru" && vcruOn ? "vcru" : platform === "tenchat" && tenchatOn ? "tenchat" : null;
-      if (self) {
-        const post = self === "vcru" ? await vcruPublish(draft.title, draft.body, platform, topic.key) : await tenchatPublish(draft.title, draft.body, platform, topic.key);
-        if (self === "tenchat") await touchTenchatCheck("error" in post ? post.error : null, now);
-        if ("url" in post && (await markAutoPublished(saved.id, platform, self, post.url, now))) {
-          run.auto.push(platform);
-          auto.push({ platform, title: draft.title });
-          continue;
-        }
-        const reason = "error" in post ? post.error : `адрес не ${PLATFORM[platform].name}: ${post.url.slice(0, 80)}`;
-        await markAutoFailed(saved.id, reason);
-        run.errors.push(`${platform}: сама не вышла: ${reason}`);
-      }
-      if (PLATFORM[platform].via === "hand") {
-        run.made.push(platform);
-        made.push({ platform, title: draft.title });
-        continue;
-      }
-      const failed = await publishAuto(saved.id, platform, topic.key, draft, channels, routes[platform] ?? null, now);
-      if (failed) {
-        run.errors.push(`${platform}: сама не вышла: ${failed}`);
-        made.push({ platform, title: draft.title });
-      } else {
-        run.auto.push(platform);
-        auto.push({ platform, title: draft.title });
-      }
-    } catch (error) {
-      run.errors.push(`${platform}: ${error instanceof Error ? error.message : String(error)}`);
+
+  // Студия и направления — как раньше: ручные раз в неделю, «сами» по понедельникам, средам и пятницам.
+  if (hand || autoOn) {
+    const active = PLATFORMS.filter((p) => ready(p) && (isAuto(p) ? autoOn : hand));
+    const site = await siteSources();
+    // Одна тема в один проход разным площадкам — разная (pickTopics).
+    const topics = pickTopics(
+      written.filter((w) => !isCallhelperTopic(w.topic_key)),
+      waiting.map((p) => p.platform),
+      allTopics(siteTopics(site.articles, site.razbors)),
+      active,
+    );
+    for (const platform of active) {
+      const topic = topics[platform];
+      if (topic) await produce(ctx, platform, topic, made, auto);
+    }
+    // Темы кончились у всех площадок без черновика — сказать, а не молчать.
+    const free = active.filter((p) => !waiting.some((w) => w.platform === p));
+    if (free.length && free.every((p) => !topics[p])) {
+      await report("Темы кончились: все темы из content/outside-topics.ts и все статьи сайта уже написаны для площадок. Новые появятся с новыми статьями сайта.");
     }
   }
 
-  // Темы кончились у всех площадок без черновика — сказать, а не молчать.
-  const free = active.filter((p) => !waiting.some((w) => w.platform === p));
-  if (free.length && free.every((p) => !topics[p])) {
-    await report("Темы кончились: все темы из content/outside-topics.ts и все статьи сайта уже написаны для площадок. Новые появятся с новыми статьями сайта.");
+  // CallHelper — каждый день, всем площадкам, которые публикуются сами. Площадка
+  // с неопубликованным черновиком новую не получает: черновики не копятся.
+  if (chOn) {
+    const active = PLATFORMS.filter(selfPublishes);
+    const topics = pickTopics(
+      written.filter((w) => isCallhelperTopic(w.topic_key)),
+      waiting.map((p) => p.platform),
+      callhelperTopics(),
+      active,
+    );
+    for (const platform of active) {
+      const topic = topics[platform];
+      if (topic) await produce(ctx, platform, topic, made, auto);
+    }
   }
 
   // Ждущие ручные — в карточке раз в неделю, не каждый слот «сами».
@@ -228,6 +215,73 @@ export async function runOutsidePosts(now = new Date()): Promise<OutsideRun> {
   }
   if (run.errors.length) await report(`Не все черновики готовы. ${run.errors.slice(0, 3).join("; ")}`);
   return run;
+}
+
+type Ctx = {
+  run: OutsideRun;
+  now: Date;
+  channels: readonly PostizChannel[];
+  routes: Partial<Record<Platform, Route>>;
+  vcruOn: boolean;
+  tenchatOn: boolean;
+};
+
+/**
+ * Одна статья одной площадке: запросы, черновик, запись и публикация, если
+ * площадка публикуется сама. Что вышло — в `auto`, что ждёт человека — в `made`.
+ */
+async function produce(ctx: Ctx, platform: Platform, topic: OutsideTopic, made: CardLine[], auto: CardLine[]): Promise<void> {
+  const { run, now, channels, routes, vcruOn, tenchatOn } = ctx;
+  try {
+    const research = await keywordResearch(topic.query, OUTSIDE_REGION);
+    const draft = await writeDraft(topic, platform, research.related);
+    if (typeof draft === "string") {
+      run.errors.push(`${platform}: ${draft}`);
+      return;
+    }
+    const saved = await savePost({
+      platform,
+      topic_key: topic.key,
+      query: topic.query,
+      title: draft.title,
+      body: draft.body,
+      research,
+      model: OUTSIDE_MODEL,
+    });
+    if ("error" in saved) {
+      run.errors.push(`${platform}: не сохранилась: ${saved.error}`);
+      return;
+    }
+    // vc.ru и Tenchat — сами, если заведён вход (API их редакторов: lib/outside/vcru.ts, tenchat.ts); нет или не вышло — человеку.
+    const self = platform === "vcru" && vcruOn ? "vcru" : platform === "tenchat" && tenchatOn ? "tenchat" : null;
+    if (self) {
+      const post = self === "vcru" ? await vcruPublish(draft.title, draft.body, platform, topic.key) : await tenchatPublish(draft.title, draft.body, platform, topic.key);
+      if (self === "tenchat") await touchTenchatCheck("error" in post ? post.error : null, now);
+      if ("url" in post && (await markAutoPublished(saved.id, platform, self, post.url, now))) {
+        run.auto.push(platform);
+        auto.push({ platform, title: draft.title });
+        return;
+      }
+      const reason = "error" in post ? post.error : `адрес не ${PLATFORM[platform].name}: ${post.url.slice(0, 80)}`;
+      await markAutoFailed(saved.id, reason);
+      run.errors.push(`${platform}: сама не вышла: ${reason}`);
+    }
+    if (PLATFORM[platform].via === "hand") {
+      run.made.push(platform);
+      made.push({ platform, title: draft.title });
+      return;
+    }
+    const failed = await publishAuto(saved.id, platform, topic.key, draft, channels, routes[platform] ?? null, now);
+    if (failed) {
+      run.errors.push(`${platform}: сама не вышла: ${failed}`);
+      made.push({ platform, title: draft.title });
+    } else {
+      run.auto.push(platform);
+      auto.push({ platform, title: draft.title });
+    }
+  } catch (error) {
+    run.errors.push(`${platform}: ${error instanceof Error ? error.message : String(error)}`);
+  }
 }
 
 /**

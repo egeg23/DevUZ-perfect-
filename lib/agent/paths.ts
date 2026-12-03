@@ -32,9 +32,17 @@ export type AgentPath = { locale: Locale; segments: string[] };
 
 const SLUG = /^[a-z0-9][a-z0-9-]{0,80}$/;
 
+/** CallHelper: страница продукта, список статей и статья. Только по-русски — другим языкам двойник ответит 404. */
+const CALLHELPER = "callhelper";
+const CALLHELPER_ARTICLES = "articles";
+
 function known(segments: string[], md: boolean): boolean {
   if (segments.length === 0) return true;
   const [head, slug, ...rest] = segments;
+  if (head === CALLHELPER) {
+    if (slug === undefined) return true;
+    return slug === CALLHELPER_ARTICLES && rest.length <= 1 && (rest[0] === undefined || SLUG.test(rest[0]));
+  }
   if (rest.length) return false;
   if (head === FULL_SEGMENT) return md && slug === undefined;
   if (LEAF.has(head)) return slug === undefined;
@@ -53,6 +61,8 @@ export function agentPath(pathname: string): (AgentPath & { md: boolean }) | nul
   const [, locale, ...segments] = clean.split("/");
   if (!isLocale(locale)) return null;
   if (!known(segments, md)) return null;
+  // CallHelper только по-русски: у других языков страница уводит на русскую.
+  if (segments[0] === CALLHELPER && locale !== "ru") return null;
   return { locale, segments, md };
 }
 

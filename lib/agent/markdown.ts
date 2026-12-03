@@ -2,9 +2,10 @@ import { agentCopy } from "@/content/agent-copy";
 import { BOX_NAME, BOX_PATH, named } from "@/content/box";
 import { CALLHELPER_ANCHOR, CALLHELPER_COPY, CALLHELPER_WAIT } from "@/content/callhelper";
 import { CALLHELPER_API_PATH } from "@/content/callhelper-api";
-import { CALLHELPER_ARTICLES, articlePath } from "@/content/callhelper-articles";
+import { CALLHELPER_AGENT } from "@/content/callhelper-agent";
+import { CALLHELPER_ARTICLES, CALLHELPER_ARTICLES_COPY, articleBySlug, articlePath, fillArticle, type ArticleBlock } from "@/content/callhelper-articles";
 import { CALLHELPER_EXT_PATH } from "@/content/callhelper-extension";
-import { CALLHELPER_CABINET_PATH, CALLHELPER_OFFER_PATH, CALLHELPER_PAGE_PATH } from "@/content/callhelper-page";
+import { CALLHELPER_CABINET_PATH, CALLHELPER_OFFER_PATH, CALLHELPER_PAGE, CALLHELPER_PAGE_PATH } from "@/content/callhelper-page";
 import { CALLHELPER_PRIVACY_PATH } from "@/content/callhelper-privacy";
 import { CAREERS_PATH, careers } from "@/content/careers";
 import { caseBySlug, caseDate, casesOnSite, type Case } from "@/content/cases";
@@ -18,7 +19,8 @@ import { calcPrice, landingMoney, landingText, weeksRange } from "@/content/serv
 import { serviceBySlug, services, type Service } from "@/content/services";
 import { QUIET_FROM_HOUR, QUIET_TO_HOUR } from "@/lib/admin/tasks";
 import { NICHES } from "@/lib/callhelper/niches";
-import { CALLHELPER_OVER_RUB, CALLHELPER_TARIFFS, CALLHELPER_TRIAL, CALLHELPER_WOW, launchText } from "@/lib/callhelper/tariffs";
+import { CALLHELPER_SHOP_PATH } from "@/lib/callhelper/billing";
+import { CALLHELPER_OVER_RUB, CALLHELPER_TARIFFS, CALLHELPER_TRIAL, CALLHELPER_WOW, launchMs, launchText } from "@/lib/callhelper/tariffs";
 import {
   AGENT_LEAD_PATH,
   AGENT_LOCALES,
@@ -397,6 +399,170 @@ function careersDoc(locale: Locale): AgentDoc {
   };
 }
 
+/* ── DevUz CallHelper: страница продукта и статьи (только по-русски) ───── */
+
+const num = (n: number) => n.toLocaleString("ru-RU").replace(/\s/g, " ");
+const chUrl = (path: string) => abs(`/ru/${path}`);
+/** Ссылки статьи «[текст](/ru/…)» — полным адресом: двойник читают вне сайта. */
+const absLinks = (text: string) => text.replace(/\]\((\/[^)\s]*)\)/g, (_, path: string) => `](${abs(path)})`);
+
+function callhelperTariffs(): string {
+  return [
+    ...CALLHELPER_TARIFFS.map((x) => `- «${x.name}»: ${num(x.rub)} ₽ ${CALLHELPER_COPY.per}, ${num(x.minutes)} ${CALLHELPER_COPY.minutes}`),
+    `- «${CALLHELPER_WOW.name}» (${CALLHELPER_PAGE.tariffs.wowSoon.toLowerCase()}): ${num(CALLHELPER_WOW.rub)} ₽ ${CALLHELPER_COPY.per}, ${num(CALLHELPER_WOW.minutes)} ${CALLHELPER_COPY.minutes}. ${CALLHELPER_PAGE.tariffs.wowNote(num(CALLHELPER_WOW.afterMinutes))}`,
+    `- Сверх пакета: ${CALLHELPER_OVER_RUB} ₽ за минуту`,
+    `- ${CALLHELPER_PAGE.tariffs.trial}: ${CALLHELPER_TRIAL.days} дня и ${CALLHELPER_TRIAL.minutes} минут на компанию. ${CALLHELPER_PAGE.tariffs.trialNote}`,
+  ].join("\n");
+}
+
+function callhelperDoc(): AgentDoc {
+  const P = CALLHELPER_PAGE;
+  const launched = Date.now() >= launchMs();
+  return {
+    title: P.metaTitle,
+    body: join([
+      `# ${P.h1}`,
+      note("ru", [CALLHELPER_PAGE_PATH]),
+      `${P.sub}. ${CALLHELPER_COPY.lead}`,
+      launched ? null : `Запуск ${launchText().replace(" ", " ")}. До запуска на странице открыт лист ожидания.`,
+      `## Кому подходит`,
+      CALLHELPER_COPY.who.map((w) => `- ${w}`).join("\n"),
+      `## ${P.how.title}`,
+      P.how.items.map((x, i) => `${i + 1}. ${x.t}. ${x.d}`).join("\n"),
+      `## ${P.fits.title}`,
+      `${P.fits.lead} ${P.fits.shift}`,
+      `## ${P.rules.title}`,
+      [...P.rules.items.map((x) => `- ${x}`), "", P.rules.note].join("\n"),
+      `## ${P.niches.title}`,
+      [P.niches.lead, NICHES.map((n) => `- ${n.name}`).join("\n"), `${P.niches.modesTitle}:`, P.niches.modes.map((m) => `- ${m.t}. ${m.d}`).join("\n")].join("\n\n"),
+      `## ${P.tariffs.title}`,
+      callhelperTariffs(),
+      `## ${P.data.title}`,
+      P.data.items.map((x) => `- ${x}`).join("\n"),
+      `## ${P.faq.title}`,
+      P.faq.items.map((f) => `### ${f.q}\n${f.a}`).join("\n\n"),
+      `## ${CALLHELPER_ARTICLES_COPY.title}`,
+      CALLHELPER_ARTICLES.map((a) => `- [${a.h1}](${abs(agentMdHref("ru", [CALLHELPER_PAGE_PATH, "articles", a.slug]))}): ${a.description}`).join("\n"),
+      `## Страницы`,
+      [
+        `- Страница продукта: ${chUrl(CALLHELPER_PAGE_PATH)}`,
+        `- Купить тариф: ${abs(CALLHELPER_SHOP_PATH)}`,
+        `- Установка расширения для Chrome: ${chUrl(CALLHELPER_EXT_PATH)}`,
+        `- Описание API: ${chUrl(CALLHELPER_API_PATH)}`,
+        `- Личный кабинет руководителя: ${chUrl(CALLHELPER_CABINET_PATH)}`,
+        `- Оферта: ${chUrl(CALLHELPER_OFFER_PATH)}`,
+        `- Политика конфиденциальности: ${chUrl(CALLHELPER_PRIVACY_PATH)}`,
+        `- Telegram: ${company.telegramUrl}`,
+      ].join("\n"),
+    ]),
+  };
+}
+
+function callhelperArticlesDoc(): AgentDoc {
+  const T = CALLHELPER_ARTICLES_COPY;
+  return {
+    title: T.metaTitle,
+    body: join([
+      `# ${T.h1}`,
+      note("ru", [CALLHELPER_PAGE_PATH, "articles"]),
+      T.lead,
+      CALLHELPER_ARTICLES.map((a) => `- [${a.h1}](${abs(agentMdHref("ru", [CALLHELPER_PAGE_PATH, "articles", a.slug]))}): ${a.description}`).join("\n"),
+      `Продукт: ${abs(agentMdHref("ru", [CALLHELPER_PAGE_PATH]))}`,
+    ]),
+  };
+}
+
+function articleBlockMd(block: ArticleBlock, labels: { before: string; after: string }): string {
+  switch (block.kind) {
+    case "h2":
+      return `## ${block.text}`;
+    case "p":
+      return absLinks(block.text);
+    case "list":
+      return block.items.map((x) => `- ${absLinks(x)}`).join("\n");
+    case "steps":
+      return block.items.map((x, i) => `${i + 1}. **${x.t}.** ${absLinks(x.d)}`).join("\n");
+    case "compare":
+      return [block.before, block.after]
+        .map((side, i) => [`**${i ? labels.after : labels.before}: ${side.title}**`, ...side.points.map((x) => `- ${x}`), `![${side.alt}](${abs(side.img)})`].join("\n"))
+        .join("\n\n");
+    case "shot":
+      return `![${block.alt}](${abs(block.img)})\n${block.caption}`;
+    case "table":
+      return table(block.head.map((h) => h || " "), block.rows.map((row) => row.map(absLinks)));
+    case "say":
+      return block.lines.map((l) => `> ${l.who === "client" ? block.client : block.operator}: ${l.text}`).join("\n");
+  }
+}
+
+function callhelperArticleDoc(slug: string): AgentDoc | null {
+  const found = articleBySlug(slug);
+  if (!found) return null;
+  const a = fillArticle(found);
+  const T = CALLHELPER_ARTICLES_COPY;
+  return {
+    title: a.title,
+    body: join([
+      `# ${a.h1}`,
+      note("ru", [CALLHELPER_PAGE_PATH, "articles", a.slug]),
+      absLinks(a.lead),
+      `![${a.cover.alt}](${abs(a.cover.src)})`,
+      ...a.blocks.map((b) => articleBlockMd(b, { before: T.before, after: T.after })),
+      `## ${T.faq}`,
+      a.faq.map((f) => `### ${f.q}\n${absLinks(f.a)}`).join("\n\n"),
+      `${a.ctaLead} ${chUrl(CALLHELPER_PAGE_PATH)}`,
+    ]),
+  };
+}
+
+/** Двойники CallHelper: есть только у русской версии. */
+export function callhelperSegments(): string[][] {
+  return [[CALLHELPER_PAGE_PATH], [CALLHELPER_PAGE_PATH, "articles"], ...CALLHELPER_ARTICLES.map((a) => [CALLHELPER_PAGE_PATH, "articles", a.slug])];
+}
+
+/** Раздел CallHelper в /llms.txt: по-английски, те же факты, что на странице продукта. */
+export function callhelperLlms(now: number = Date.now()): string {
+  const A = CALLHELPER_AGENT;
+  const [start, work] = CALLHELPER_TARIFFS;
+  const en = (n: number) => n.toLocaleString("en-US");
+  const [y, m, d] = "".concat(new Date(launchMs()).toISOString().slice(0, 10)).split("-");
+  const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const md = (segments: string[]) => abs(agentMdHref("ru", segments));
+  return join([
+    `## ${A.title}`,
+    `> ${A.summary}`,
+    `### ${A.whatTitle}`,
+    A.what.map((x) => `- ${x}`).join("\n"),
+    `### ${A.fitTitle}`,
+    A.fit.map((x) => `- ${x}`).join("\n"),
+    `### ${A.notFitTitle}`,
+    A.notFit.map((x) => `- ${x}`).join("\n"),
+    `### ${A.vsTitle}`,
+    A.vs,
+    `### ${A.setupTitle}`,
+    `${A.setup} ${A.scripts(NICHES.length)}`,
+    `### ${A.pricingTitle}`,
+    [
+      `- ${A.pricing(en(start.rub), en(start.minutes), en(work.rub), en(work.minutes), String(CALLHELPER_OVER_RUB))}`,
+      `- ${A.trial(String(CALLHELPER_TRIAL.days), String(CALLHELPER_TRIAL.minutes))}`,
+      `- ${now >= launchMs() ? A.launchAfter : A.launchBefore(`${Number(d)} ${months[Number(m) - 1]} ${y}`)}`,
+    ].join("\n"),
+    `### ${A.dataTitle}`,
+    A.data,
+    `### ${A.linksTitle}`,
+    [
+      `- [${A.links.product}](${md([CALLHELPER_PAGE_PATH])})`,
+      `- [${A.links.articles}](${md([CALLHELPER_PAGE_PATH, "articles"])})`,
+      ...CALLHELPER_ARTICLES.map((a) => `- [${a.h1}](${md([CALLHELPER_PAGE_PATH, "articles", a.slug])})`),
+      `- ${A.links.api}: ${chUrl(CALLHELPER_API_PATH)}`,
+      `- ${A.links.extension}: ${chUrl(CALLHELPER_EXT_PATH)}`,
+      `- ${A.links.shop}: ${abs(CALLHELPER_SHOP_PATH)}`,
+      `- ${A.links.offer}: ${chUrl(CALLHELPER_OFFER_PATH)}`,
+      `- ${A.links.privacy}: ${chUrl(CALLHELPER_PRIVACY_PATH)}`,
+    ].join("\n"),
+  ]);
+}
+
 /** Все двойники языка по порядку: главная, услуги, кейсы, контакты, работа. */
 export function agentSegments(): string[][] {
   return [
@@ -418,10 +584,13 @@ function withoutFooter(body: string, locale: Locale): string {
 
 function fullDoc(locale: Locale): AgentDoc {
   const copy = agentCopy[locale];
-  const parts = agentSegments()
+  const parts = [...agentSegments(), ...(locale === "ru" ? callhelperSegments() : [])]
     .map((segments) => pageDoc(locale, segments))
     .filter((doc): doc is AgentDoc => doc !== null)
     .map((doc) => withoutFooter(doc.body, locale));
+  // Английский файл (/llms-full.txt) страниц CallHelper не несёт: продукт
+  // русский. Вместо них тот же раздел, что в /llms.txt.
+  if (locale === "en") parts.push(callhelperLlms());
   return {
     title: `${company.name}: ${copy.fullFile}`,
     body: [...parts, footer(locale)].join("\n\n---\n\n"),
@@ -431,6 +600,13 @@ function fullDoc(locale: Locale): AgentDoc {
 function pageDoc(locale: Locale, segments: readonly string[]): AgentDoc | null {
   const [head, slug] = segments;
   if (head === undefined) return homeDoc(locale);
+  if (head === CALLHELPER_PAGE_PATH) {
+    // Продукт только по-русски: другим языкам двойника нет.
+    if (locale !== "ru") return null;
+    if (slug === undefined) return callhelperDoc();
+    if (slug !== "articles") return null;
+    return segments[2] === undefined ? callhelperArticlesDoc() : callhelperArticleDoc(segments[2]);
+  }
   if (head === "contact" && slug === undefined) return contactDoc(locale);
   if (head === CAREERS_PATH && slug === undefined) return careersDoc(locale);
   if (head === "services") {
@@ -480,6 +656,7 @@ export function llmsIndex(): string {
       `## ${copy.services}`,
       [...landings, ...rest].join("\n"),
       productsBlock(locale),
+      callhelperLlms(),
       `## ${ui.casesTitle}`,
       [`- [${ui.casesAll}](${mdUrl(locale, ["cases"])})`, ...casesOnSite.slice(0, 8).map((item) => caseLine(item, locale))].join("\n"),
       `## ${copy.contacts}`,

@@ -41,6 +41,11 @@ export type OutsideTopic = {
    * ссылки с «DevUz».
    */
   link?: { url: string; about: string };
+  /**
+   * Факты о продукте, по которым пишется тема (темы CallHelper,
+   * lib/outside/callhelper-topics.ts): единственное, что модель о нём знает.
+   */
+  facts?: readonly string[];
 };
 
 export const OUTSIDE_TOPICS: readonly OutsideTopic[] = [
