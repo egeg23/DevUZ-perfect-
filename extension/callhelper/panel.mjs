@@ -3,6 +3,7 @@
 // подсказку. Разговор живёт только в памяти этой панели до конца звонка.
 import { LIVE_AUDIO, LIVE_META, Segmenter, callIsOver, insertLine, keepHeld, lineReader, liveFrame, makeResampler, phraseParts, toPcm16 } from "./audio-core.mjs";
 import { captureHelp } from "./capture-help.mjs";
+import { floatHelp, floatSupported, openFloat } from "./float.mjs";
 import { API_PATH, CLOUD_ORIGIN, checkServer, isBox, permissionFor, quotaLine } from "./server.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -780,6 +781,7 @@ async function endCall() {
 
 /** Завершить всё: звонок, если идёт, и смену. */
 async function stopAll() {
+  closeFloat();
   if (!rig && !call) return;
   if (rig) rig.closing = true;
   if (call) return endCall();
@@ -881,6 +883,28 @@ $("example").addEventListener("click", async () => {
 $("start").addEventListener("click", start);
 $("stop").addEventListener("click", endCall);
 $("stop-shift").addEventListener("click", stopAll);
+
+// Окно поверх всех окон (Chrome 116+): копия подсказки над программой для звонков.
+let floatWin = null;
+function closeFloat() {
+  if (floatWin && !floatWin.closed) floatWin.close();
+  floatWin = null;
+  $("float").textContent = "Подсказки поверх всех окон";
+}
+$("float").hidden = !floatSupported(window);
+$("float").addEventListener("click", async () => {
+  if (floatWin && !floatWin.closed) return closeFloat();
+  try {
+    floatWin = await openFloat(window, { onStop: () => $("stop").click() });
+    $("float").textContent = "Убрать окно поверх всех окон";
+    floatWin.addEventListener("pagehide", () => {
+      floatWin = null;
+      $("float").textContent = "Подсказки поверх всех окон";
+    }, { once: true });
+  } catch (error) {
+    alertText(floatHelp(error));
+  }
+});
 const startLabel = () => ($("start").textContent = $("shift").checked ? "Начать смену" : "Начать звонок");
 $("shift").addEventListener("change", startLabel);
 const sourceSteps = () => {
