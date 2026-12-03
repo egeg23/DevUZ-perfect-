@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { CALLHELPER_PAY_ON, CALLHELPER_SHOP_PATH } from "@/lib/callhelper/billing";
 import { CALLHELPER_TARIFFS } from "@/lib/callhelper/tariffs";
+import { SELLER_AI_SHOP_PATH } from "@/lib/seller-ai/shop";
 import { buyStart } from "@/lib/claudery/flow";
 import { PRICE_MARK, rub } from "@/lib/claudery/scenario";
 import { OFFER_PATH } from "@/lib/claudery/store";
@@ -137,6 +138,24 @@ export default async function ClauderyShop() {
             </article>
           </section>
         ) : null}
+
+        <section className={css.section} aria-label="Для продавцов маркетплейсов">
+          <h2 className={css.h2}>Для продавцов маркетплейсов</h2>
+          <article className={css.card}>
+            <div className={css.cardHead}>
+              <span className={css.logo} aria-hidden>
+                SA
+              </span>
+              <h3 className={css.name}>Подписка Seller AI</h3>
+            </div>
+            <p className={css.note}>ИИ-сотрудники для Wildberries и Ozon: аналитика, цены, отзывы, реклама и карточки. Тарифы ECO, Pro и Business.</p>
+            <div className={css.chRow}>
+              <a className={css.buy} href={SELLER_AI_SHOP_PATH}>
+                Выбрать тариф
+              </a>
+            </div>
+          </article>
+        </section>
 
         {t.steps.length ? (
           <section className={css.section}>
