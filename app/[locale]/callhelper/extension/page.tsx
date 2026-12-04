@@ -100,6 +100,16 @@ export default async function CallHelperExtensionPage({ params }: { params: Prom
           </section>
         </div>
 
+        <h2 id="more" className="mt-12 font-display text-[1.5rem] font-bold text-white">Что ещё умеет суфлёр</h2>
+        <ul className="mt-4 grid gap-3 md:grid-cols-2">
+          {E.more.map((m) => (
+            <li key={m.t} className="box-glass rounded-2xl p-4">
+              <b className="text-white">{m.t}</b>
+              <p className="mt-1.5 text-[0.92rem] leading-relaxed text-white/75">{m.d}</p>
+            </li>
+          ))}
+        </ul>
+
         <h2 className="mt-12 font-display text-[1.5rem] font-bold text-white">Важно знать</h2>
         <ul className="mt-4 grid gap-3 md:grid-cols-2">
           {E.notes.map((n) => (

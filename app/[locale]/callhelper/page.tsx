@@ -7,7 +7,7 @@ import { Container } from "@/components/ui/container";
 import { company } from "@/content/company";
 import { CALLHELPER_ANCHOR, CALLHELPER_COPY as C } from "@/content/callhelper";
 import { CALLHELPER_API_PATH } from "@/content/callhelper-api";
-import { CALLHELPER_EXT_PATH } from "@/content/callhelper-extension";
+import { CALLHELPER_EXT_PATH, CALLHELPER_EXT_STORE } from "@/content/callhelper-extension";
 import { CALLHELPER_CABINET_PATH, CALLHELPER_OFFER_PATH, CALLHELPER_PAGE as P, CALLHELPER_PAGE_PATH } from "@/content/callhelper-page";
 import { CALLHELPER_DPA_LINK, dpaHref } from "@/content/callhelper-dpa";
 import { CALLHELPER_PRIVACY_PATH } from "@/content/callhelper-privacy";
@@ -63,6 +63,11 @@ export default async function CallHelperProductPage({ params }: { params: Promis
             <Link href={`/ru/${CALLHELPER_EXT_PATH}`} className="inline-flex items-center rounded-full border border-white/20 px-6 py-3 text-[0.95rem] font-semibold text-white hover:border-white/50">
               Как поставить расширение
             </Link>
+            {CALLHELPER_EXT_STORE ? (
+              <a href={CALLHELPER_EXT_STORE} target="_blank" rel="noopener noreferrer" className="inline-flex items-center rounded-full border border-white/20 px-6 py-3 text-[0.95rem] font-semibold text-white hover:border-white/50">
+                Установить из Chrome Web Store
+              </a>
+            ) : null}
           </div>
           <p className="mt-4 text-[0.85rem] text-white/55">
             Пробный период: {CALLHELPER_TRIAL.days} дня и {CALLHELPER_TRIAL.minutes} минут разговора. {C.privacy}

@@ -418,6 +418,7 @@ export const CALLHELPER_CABINET = {
     copy: "Скопировать",
     copied: "Скопировано",
     extension: "Как поставить расширение",
+    extensionStore: "Установить из Chrome Web Store",
     me: "Мой вход",
     myName: "Имя",
     myRole: "Права",
