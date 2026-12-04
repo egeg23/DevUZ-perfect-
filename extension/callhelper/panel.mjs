@@ -5,6 +5,7 @@ import { LIVE_AUDIO, LIVE_META, Segmenter, callIsOver, insertLine, keepHeld, lin
 import { EXT_ID_PROBLEM, OUTCOMES, extIdOf, toggleAction } from "./call-extras.mjs";
 import { captureCode, captureHelp } from "./capture-help.mjs";
 import { floatHelp, floatSupported, openFloat } from "./float.mjs";
+import { Takes, folderReady, folderSupported, pickFolder, recName, saveFile, savedFolder, transcriptText } from "./recorder.mjs";
 import { EXT_PAGE, apiCode, browserOf, extReport, versionNotice } from "./report.mjs";
 import { API_PATH, CLOUD_ORIGIN, checkServer, isBox, permissionFor, quotaLine } from "./server.mjs";
 
@@ -50,6 +51,9 @@ let shownForObjection = false;
 // Живой поток реплик: звук идёт на сервер, пока человек говорит. Сервер или
 // браузер не умеют (коробка по http, старая версия) — работаем кусками, как раньше.
 let liveOff = false;
+// Запись разговора на компьютер оператора: включает руководитель в кабинете (record_local), файлы — в папку оператора.
+let recordOn = false;
+let recDir = null;
 
 function show(view) {
   for (const v of VIEWS) $(v).hidden = v !== view;
@@ -141,6 +145,9 @@ async function enter() {
   $("start").disabled = !access.ok;
   if (!access.ok) alertText(ERRORS[access.reason] || "Доступ закрыт.");
   $("quota").textContent = quotaLine(me);
+  recordOn = Boolean(me.record_local);
+  if (recordOn && !recDir) recDir = await savedFolder();
+  showRec();
   await loadScripts();
   show("v-ready");
 }
@@ -224,6 +231,62 @@ async function saveScript(event) {
   }
 }
 
+// --- запись разговора на компьютер оператора ---
+
+/** Строка над «Начать звонок»: запись включена руководителем, куда ляжут файлы. */
+function showRec() {
+  $("rec-row").hidden = !recordOn;
+  if (!recordOn) return;
+  if (!Takes.supported()) {
+    $("rec-text").textContent = "Руководитель включил запись звонков, но этот браузер не умеет записывать звук. Обновите Chrome.";
+    $("rec-pick").hidden = true;
+    return;
+  }
+  const where = recDir ? `в папку «${recDir.name}»` : folderSupported() ? "в «Загрузки», пока не выбрана папка" : "в «Загрузки»";
+  $("rec-text").textContent = `Запись звонков включена руководителем. Файлы сохраняются на этом компьютере ${where}, к нам не уходят.`;
+  $("rec-pick").hidden = !folderSupported();
+  $("rec-pick").textContent = recDir ? "Другая папка" : "Выбрать папку";
+}
+
+async function choose() {
+  try {
+    recDir = await pickFolder();
+  } catch (error) {
+    if (error?.name !== "AbortError") alertText("Папку выбрать не получилось. Записи сохранятся в «Загрузки».");
+  }
+  showRec();
+}
+
+/** Звонок кончился: файл записи и текст разговора рядом. Возвращает имя или null. */
+async function saveRecording(take, mine, summary) {
+  if (!take) {
+    report("record", "rec_empty");
+    return null;
+  }
+  const meta = { at: new Date(take.at), operator: cfg.operator, externalId: mine.externalId };
+  const name = recName(meta);
+  try {
+    const where = await saveFile(recDir, `${name}.webm`, take.blob);
+    const seconds = summary?.summary?.seconds ?? Math.round((Date.now() - mine.startedAt) / 1000);
+    const text = { ...meta, seconds, lines: mine.lines, summary: summary?.summary || null };
+    await saveFile(recDir, `${name}.txt`, transcriptText(text));
+    return { name, where, text };
+  } catch (error) {
+    report("record", "rec_save", error);
+    return null;
+  }
+}
+
+/** Оператор отметил исход: дописываем его в текст рядом с записью (только в выбранной папке, «Загрузки» не перезаписать). */
+async function noteOutcome(saved, outcome) {
+  if (!saved || saved.where !== "folder") return;
+  try {
+    await saveFile(recDir, `${saved.name}.txt`, transcriptText({ ...saved.text, outcome }));
+  } catch {
+    // текст без исхода тоже годится
+  }
+}
+
 // --- звук и звонок ---
 // rig — открытый звук (микрофон и вкладка): на один звонок или на всю смену.
 // call — идущий звонок. В смене звонков за один rig много.
@@ -264,6 +327,7 @@ const FATAL = ["trial_over", "unpaid", "minutes_over", "inactive", "unauthorized
 const newCall = async () => {
   const externalId = extIdOf($("ext-id").value) || "";
   const made = await api("POST", "/calls", { script_id: rig.scriptId, operator: cfg.operator, source: "extension", ...(externalId ? { external_id: externalId } : {}) });
+  made.externalId = externalId;
   $("ext-id").value = "";
   $("call-ext").textContent = externalId ? `№ ${externalId}` : "";
   $("call-ext").hidden = !externalId;
@@ -299,6 +363,8 @@ async function start() {
       if (!/NotFound|NotReadable|TrackStart|Could not start|Requested device/i.test(`${error?.name} ${error?.message}`)) chrome.tabs.create({ url: chrome.runtime.getURL("mic.html") });
       return;
     }
+    // Право писать в папку браузер спрашивает только по нажатию: спрашиваем здесь, не дали — запись уйдёт в «Загрузки».
+    if (recordOn && recDir) await folderReady(recDir, true);
     const scriptId = $("script").value || null;
     cfg.scriptId = scriptId || "";
     cfg.shift = $("shift").checked;
@@ -326,15 +392,37 @@ async function openRig(tab, mic, scriptId, shift, playback = true) {
   // Вкладку играем обратно в наушники: захваченный звук иначе пропадает у оператора.
   // Звук компьютера оператор и так слышит: второй раз играть его нельзя, будет эхо.
   rig.ears.push(listen(tab, "client", playback), listen(mic, "operator", false));
+  if (recordOn) rig.takes = openTakes(rig);
   tab.getAudioTracks()[0]?.addEventListener("ended", () => stopAll());
   $("stop-shift").hidden = !shift;
   $("last-box").hidden = true;
+}
+
+/** Запись разговора: оператор в левом канале, клиент в правом. Не вышло — звонок идёт без записи. */
+function openTakes(mine) {
+  if (!Takes.supported()) {
+    report("record", "rec_unsupported");
+    return null;
+  }
+  try {
+    const merger = mine.ctx.createChannelMerger(2);
+    for (const ear of mine.ears) ear.source.connect(merger, 0, ear.who === "operator" ? 0 : 1);
+    const dest = mine.ctx.createMediaStreamDestination();
+    merger.connect(dest);
+    const takes = new Takes(dest.stream);
+    if (mine.shift) takes.startIdle();
+    return takes;
+  } catch (error) {
+    report("record", "rec_start", error);
+    return null;
+  }
 }
 
 function closeRig() {
   const mine = rig;
   if (!mine) return;
   rig = null;
+  mine.takes?.close();
   for (const ear of mine.ears) {
     ear.node.port.onmessage = null;
     ear.stream.getTracks().forEach((t) => t.stop());
@@ -361,7 +449,7 @@ function listen(stream, who, playback) {
     if (!rig || rig.closing) return;
     for (const piece of segmenter.feed(resample(event.data))) route(who, piece);
   };
-  return { stream, node, segmenter, who };
+  return { stream, node, segmenter, who, source };
 }
 
 /** Куда идёт реплика: в идущий звонок, а в смене между звонками — на проверку «это клиент заговорил?». */
@@ -428,9 +516,12 @@ function beginCall(made) {
     hintBusy: false,
     hintAgain: false,
     ending: false,
+    externalId: made.externalId || "",
     gone,
     finish,
   };
+  rig?.takes?.begin();
+  $("rec-dot").hidden = !rig?.takes;
   $("lines").textContent = "";
   $("warn").textContent = "";
   $("stages").textContent = "";
@@ -813,6 +904,9 @@ async function endCall() {
   mine.ending = true;
   clearInterval(mine.timer);
   $("stop").disabled = true;
+  $("rec-dot").hidden = true;
+  // Запись останавливаем первой, пока звук ещё открыт: иначе хвост разговора не попадёт в файл.
+  const takeDone = rig?.takes ? rig.takes.finish() : null;
   // В смене звук не закрываем, поэтому ждём только уже отправленное, но не дольше трёх секунд.
   if (!rig?.shift || rig.closing) closeRig();
   await Promise.race([Promise.allSettled([mine.queue.client, mine.queue.operator]), new Promise((r) => setTimeout(r, 3000))]);
@@ -824,14 +918,16 @@ async function endCall() {
     summary = null;
   }
   call = null;
+  if (rig && !rig.closing && rig.shift) rig.takes?.startIdle();
+  const saved = takeDone ? await saveRecording(await takeDone, mine, summary) : undefined;
   if (rig && !rig.closing) {
-    renderSummary(summary, $("last"));
+    renderSummary(summary, $("last"), saved);
     $("last-box").hidden = false;
     showIdle();
   } else {
     $("stop").disabled = false;
     $("start").disabled = false;
-    renderSummary(summary, $("summary"));
+    renderSummary(summary, $("summary"), saved);
     show("v-summary");
   }
   mine.finish();
@@ -857,10 +953,20 @@ function block(title, text, bad) {
   return div;
 }
 
-function renderSummary(ended, box) {
+/** Где запись звонка: `undefined` — запись выключена, null — не сохранилась. */
+function recBlock(saved) {
+  if (saved === undefined) return null;
+  if (!saved) return block("Запись звонка", "Не сохранилась. Звонок и итог при этом в порядке.", true);
+  const where = saved.where === "folder" ? `в папку «${recDir?.name || ""}»` : "в «Загрузки»";
+  return block("Запись звонка", `Сохранена ${where}: ${saved.name}.webm и текст разговора ${saved.name}.txt`);
+}
+
+function renderSummary(ended, box, saved) {
   box.textContent = "";
+  const rec = recBlock(saved);
   const s = ended?.summary;
   if (!s) {
+    if (rec) box.append(rec);
     box.append(block("Итог не сохранился", "Звонок завершён, но сервер не ответил. Минуты посчитаны по времени звонка."));
     return;
   }
@@ -872,11 +978,12 @@ function renderSummary(ended, box) {
   if (s.banned.length) box.append(block("Запрещённые слова", s.banned.join(", "), true));
   if (s.missingMust.length) box.append(block("Не прозвучало обязательное", s.missingMust.join("; "), true));
   if (!s.recordNotice) box.append(block("Запись разговора", "Вы не предупредили клиента о записи.", true));
-  if (ended.id) box.append(outcomeBlock(ended));
+  if (rec) box.append(rec);
+  if (ended.id) box.append(outcomeBlock(ended, saved));
 }
 
 /** «Чем кончился звонок»: отметка оператора главнее итога по этапам в статистике. */
-function outcomeBlock(ended) {
+function outcomeBlock(ended, saved) {
   const div = document.createElement("div");
   div.className = "sum";
   const b = document.createElement("b");
@@ -899,6 +1006,7 @@ function outcomeBlock(ended) {
       try {
         const got = await api("POST", `/calls/${ended.id}/outcome`, { outcome: o.key });
         paint(got.call?.summary?.outcome || o.key);
+        noteOutcome(saved, o.key);
       } catch (error) {
         alertText(explain(error));
       } finally {
@@ -979,6 +1087,7 @@ $("example").addEventListener("click", async () => {
   }
 });
 $("start").addEventListener("click", start);
+$("rec-pick").addEventListener("click", choose);
 // Alt+Shift+S из service worker: начать или завершить звонок.
 chrome.runtime.onMessage.addListener((msg) => {
   if (msg?.type !== "call-toggle") return;

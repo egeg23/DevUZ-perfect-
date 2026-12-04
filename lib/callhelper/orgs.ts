@@ -77,6 +77,8 @@ export type Org = {
    * сверх него подсказки встают (`minutes_over`). Нет — пакет тарифа × места.
    */
   minutesCap?: number | null;
+  /** Запись разговора на компьютер оператора (миграция 0208): включает руководитель кабинета, звук к нам не приходит. */
+  recordLocal?: boolean;
 };
 
 export type GateReason = "inactive" | "trial_over" | "unpaid" | "minutes_over";

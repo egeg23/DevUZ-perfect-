@@ -172,6 +172,12 @@ export type ApiStore = {
     save(orgId: string, url: string | null): Promise<{ secret: string | null } | "blocked" | "failed">;
     send(orgId: string, event: CrmEvent): Promise<CrmLast | null>;
   };
+  /**
+   * Запись разговора на компьютер оператора (миграция 0208): руководитель
+   * включает на всю компанию, расширение пишет файл у оператора. Нет — адреса
+   * `recording` нет.
+   */
+  recording?: { set(orgId: string, on: boolean): Promise<boolean> };
   /** Оплата тарифа (billing-store.ts). Нет — оплаты нет, как при выключенной. */
   billing?: {
     on: boolean;
@@ -511,6 +517,8 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
         ? { ok: true, minutes_left: gate.minutesLeft, hours_left: gate.hoursLeft, minutes_included: gate.minutesIncluded }
         : { ok: false, reason: gate.reason },
       used_minutes: Math.floor(used / 60),
+      // Запись разговора на компьютер оператора: включает руководитель, расширение пишет файл у себя.
+      record_local: Boolean(org.recordLocal),
       wow: await wowOf(),
       // Версия расширения на сайте: старое расширение показывает оператору «вышла новая версия».
       ext_latest: CALLHELPER_EXT_VERSION,
@@ -550,8 +558,8 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
     return ok({ who: req.query.get("who") === "operator" ? "operator" : "client", text: heard.text });
   }
 
-  if (head === "stats" || head === "account" || head === "key" || head === "payments" || head === "operators" || head === "findings" || head === "users" || head === "export" || head === "crm") {
-    if (!store.account || (head === "operators" && !store.operators) || (head === "findings" && !store.learn) || (head === "users" && !store.users) || (head === "crm" && !store.crm)) return fail(404, "not_found");
+  if (head === "stats" || head === "account" || head === "key" || head === "payments" || head === "operators" || head === "findings" || head === "users" || head === "export" || head === "crm" || head === "recording") {
+    if (!store.account || (head === "operators" && !store.operators) || (head === "findings" && !store.learn) || (head === "users" && !store.users) || (head === "crm" && !store.crm) || (head === "recording" && !store.recording)) return fail(404, "not_found");
     if (!leader) return fail(403, "use_password");
   }
 
@@ -784,6 +792,24 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
       if (!store.limit(`crm-test:${org.id}`, 5)) return fail(429, "rate");
       const last = await crm.send(org.id, crmTestEvent(now));
       return last ? ok({ last }) : fail(409, "crm_off");
+    }
+    return fail(404, "not_found");
+  }
+
+  // Запись разговора на компьютер оператора — галочка руководителя на всю компанию (старшему смены и контролю качества — 403).
+  if (head === "recording") {
+    if (route === "GET recording") return ok({ on: Boolean(org.recordLocal) });
+    if (route === "PUT recording") {
+      let body: Record<string, unknown> = {};
+      try {
+        body = ((await req.json()) ?? {}) as Record<string, unknown>;
+      } catch {
+        return fail(400, "bad_json");
+      }
+      if (typeof body.on !== "boolean") return fail(400, "bad_request");
+      if (!store.limit(`recording:${org.id}`, 10)) return fail(429, "rate");
+      if (!(await store.recording!.set(org.id, body.on))) return fail(502, "save_failed");
+      return ok({ on: body.on });
     }
     return fail(404, "not_found");
   }

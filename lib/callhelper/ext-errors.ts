@@ -13,7 +13,7 @@
  * tests/callhelper-ext-errors.test.ts.
  */
 
-export const EXT_ERR_KINDS = ["audio", "mic", "login", "live", "api"] as const;
+export const EXT_ERR_KINDS = ["audio", "mic", "login", "live", "api", "record"] as const;
 export type ExtErrKind = (typeof EXT_ERR_KINDS)[number];
 
 /** stats_snapshots «callhelper-ext-err:<день по Ташкенту>:<колл-центр>». */
@@ -103,9 +103,14 @@ const WHAT: Record<ExtErrKind, string> = {
   login: "не получилось войти в расширение",
   live: "живой поток не завёлся, подсказки шли запасным путём",
   api: "сервер ответил ошибкой",
+  record: "не записался разговор на компьютер оператора",
 };
 
 const REASONS: Record<string, string> = {
+  rec_unsupported: "браузер не умеет записывать звук в WebM",
+  rec_start: "запись не запустилась",
+  rec_empty: "запись вышла пустой",
+  rec_save: "файл записи не сохранился",
   no_tab: "не нашлась вкладка со звонком",
   system_page: "была открыта служебная страница браузера",
   not_allowed: "браузер не разрешил слушать вкладку: оператор не нажал значок CallHelper на ней",

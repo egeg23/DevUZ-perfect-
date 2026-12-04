@@ -60,6 +60,10 @@
         <input id="shift" type="checkbox" />
         <span>Смена: звонки идут подряд. Суфлёр сам начнёт звонок, когда услышит клиента, и сам завершит после тишины.</span>
       </label>
+      <div id="rec-row" class="rec" hidden>
+        <span id="rec-text"></span>
+        <button id="rec-pick" class="btn ghost" type="button">Выбрать папку</button>
+      </div>
       <button id="start" class="btn primary big" type="button">Начать звонок</button>
       <p id="keys" class="note">Горячие клавиши: <b>Alt+Shift+H</b> открыть суфлёр, <b>Alt+Shift+S</b> начать или завершить звонок. Поменять: chrome://extensions/shortcuts</p>
       <ol id="steps-tab" class="steps">
@@ -121,6 +125,7 @@
         <span id="timer">0:00</span>
         <span id="ears" class="ears"></span>
         <span id="call-ext" class="note" hidden></span>
+        <span id="rec-dot" class="rec-dot" title="Звонок записывается на этот компьютер" hidden>запись</span>
         <button id="stop" class="btn danger" type="button">Завершить</button>
       </div>
       <button id="stop-shift" class="btn ghost wide" type="button" hidden>Завершить смену</button>
