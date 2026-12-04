@@ -104,6 +104,9 @@ function world(over: Partial<Org> = {}) {
       call.summary = summary;
       call.seconds = summary.seconds;
     },
+    setSummary: async (_o, id, summary) => {
+      calls.find((c) => c.id === id)!.summary = summary;
+    },
     calls: async () => calls,
     recognize: async () => ({ text: "а сколько это стоит" }),
     suggest: async (script, lines) => ({ hint: {} as never, phrase: `этапов ${script.stages.length}, реплик ${lines.length}`, source: "code" }),
@@ -274,7 +277,19 @@ test("звонок от начала до итога: сценарий, звук
   assert.deepEqual(summary.summary.objections, ["Дорого"]);
   assert.equal(summary.summary.lines, 2);
   assert.equal((await w.ask("POST", `calls/${id}/stt`)).status, 409, "после итога звук не принимается");
-  assert.equal((await w.ask("POST", "calls", {})).status, 201, "место освободилось");
+  // Итог оператора после звонка (расширение 0.9.0).
+  assert.equal((await w.ask("POST", `calls/${id}/outcome`, { outcome: "won" })).status, 400);
+  const marked = await w.ask("POST", `calls/${id}/outcome`, { outcome: "callback" });
+  assert.equal(marked.status, 200);
+  assert.equal((marked.body as { call: { summary: { outcome: string } } }).call.summary.outcome, "callback");
+  assert.equal(w.calls.find((c) => c.id === id)!.summary!.outcome, "callback");
+  const next = await w.ask("POST", "calls", {});
+  assert.equal(next.status, 201, "место освободилось");
+  const nextId = (next.body as { call: { id: string } }).call.id;
+  assert.equal((await w.ask("POST", `calls/${nextId}/outcome`, { outcome: "booked" })).status, 409, "не завершён — итог не ставится");
+  assert.equal((await w.ask("POST", `calls/${nextId}/end`, { lines, outcome: "nope" })).status, 400);
+  const endBooked = await w.ask("POST", `calls/${nextId}/end`, { lines, outcome: "booked" });
+  assert.equal((endBooked.body as { call: { summary: { outcome: string } } }).call.summary.outcome, "booked");
   assert.equal(((await w.ask("GET", "calls?limit=5")).body as { calls: unknown[] }).calls.length, 2);
 });
 

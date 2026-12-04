@@ -122,7 +122,7 @@ test("CSV: BOM, «;», шапка, формулы обезврежены, оце
   const rows = csv.slice(1).trimEnd().split("\r\n");
   assert.equal(rows[0], CSV_HEAD.join(";"));
   assert.match(rows[1], /^13\.12\.2026 10:00;"Анна; Ким";1:00;разбор откроется после оплаты/, "старые первыми, время по Москве");
-  assert.match(rows[2], /^14\.12\.2026 10:05;'=HYPERLINK\(1\);3:04;1;2;Дорого;нет;гарантирую;;42;call-1$/);
+  assert.match(rows[2], /^14\.12\.2026 10:05;'=HYPERLINK\(1\);3:04;1;2;Дорого;нет;гарантирую;;42;call-1;$/);
   assert.equal(csvCell('a"b'), '"a""b"');
   assert.equal(csvCell("-5"), "'-5");
 });

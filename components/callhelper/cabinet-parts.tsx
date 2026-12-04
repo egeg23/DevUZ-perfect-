@@ -26,6 +26,7 @@ import {
 import { CALLHELPER_CABINET as T } from "@/content/callhelper-page";
 import { CALLHELPER_EXPORT_COPY as X } from "@/content/callhelper-export";
 import { company } from "@/content/company";
+import { OUTCOME_WORDS } from "@/lib/callhelper/export";
 import { IMPORT_ACCEPT, IMPORT_MAX_BYTES } from "@/lib/callhelper/script";
 
 /** Части кабинета CallHelper: сценарии, звонки, оплата с историей. */
@@ -364,6 +365,7 @@ export function CabinetCalls({ calls }: { calls: Call[] }) {
                           <span className="mt-1 block">
                             {T.calls.stages}: {s.stagesDone} из {s.stages.length}
                             {s.objections.length ? ` · ${T.calls.objections}: ${s.objections.join(", ")}` : ""}
+                            {s.outcome ? ` · ${X.outcome}: ${OUTCOME_WORDS[s.outcome]}` : ""}
                           </span>
                           {flags.length ? <span className="mt-1 block text-[#ffb59f]">{flags.join(" · ")}</span> : null}
                         </>
