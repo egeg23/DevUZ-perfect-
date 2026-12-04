@@ -216,3 +216,58 @@ export function CabinetCrm({ docsHref }: { docsHref: string }) {
     </section>
   );
 }
+
+/**
+ * «Запись разговоров на компьютере оператора» в «Настройках» (владелец,
+ * 04.12.2026: «Запись разговора бы сделать чтобы сохранялся на компьютер
+ * локально у пользователя. Мы не храним данные»). Галочка на всю компанию:
+ * файл пишет расширение у оператора, к нам звук не приходит.
+ */
+export function CabinetRecording() {
+  const [on, setOn] = useState<boolean | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    cabinetApi("GET", "/recording").then(
+      (r) => setOn(Boolean(r.on)),
+      () => setOn(false),
+    );
+  }, []);
+
+  async function put(next: boolean) {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const r = await cabinetApi("PUT", "/recording", { on: next });
+      setOn(Boolean(r.on));
+      setMsg({ ok: true, text: T.record.saved });
+    } catch (e) {
+      setMsg({ ok: false, text: failText(e) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className={`${card} grid content-start gap-4 lg:col-span-2`}>
+      <h2 className={h2}>{T.record.title}</h2>
+      <p className="text-[0.92rem] leading-relaxed text-white/75">{T.record.text}</p>
+      <div className="flex flex-wrap items-center gap-3" role="group" aria-label={T.record.title}>
+        <button type="button" className={on ? cta : ghost} aria-pressed={on === true} disabled={busy || on === null} onClick={() => void put(true)}>
+          {T.record.on}
+        </button>
+        <button type="button" className={on === false ? cta : ghost} aria-pressed={on === false} disabled={busy || on === null} onClick={() => void put(false)}>
+          {T.record.off}
+        </button>
+      </div>
+      {on !== null ? <p className="text-[0.88rem] text-white/70">{on ? T.record.stateOn : T.record.stateOff}</p> : null}
+      {msg ? <p className={`text-[0.9rem] ${msg.ok ? "text-green" : "text-[#ff9b8a]"}`}>{msg.text}</p> : null}
+      <ul className="grid gap-1.5 text-[0.84rem] leading-relaxed text-white/55">
+        {T.record.points.map((p) => (
+          <li key={p}>{p}</li>
+        ))}
+      </ul>
+    </section>
+  );
+}

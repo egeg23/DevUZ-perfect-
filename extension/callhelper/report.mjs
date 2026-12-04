@@ -12,7 +12,7 @@
 import { rawOf } from "./capture-help.mjs";
 
 export const EXT_PAGE = "https://devuz.studio/ru/callhelper/extension";
-export const KINDS = ["audio", "mic", "login", "live", "api"];
+export const KINDS = ["audio", "mic", "login", "live", "api", "record"];
 
 /** Браузер коротко: «Google Chrome 131», «YaBrowser 25», «Microsoft Edge 131». */
 export function browserOf(nav) {

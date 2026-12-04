@@ -54,8 +54,8 @@ export function forgetOrg(orgId: string): void {
   for (const k of packCache.keys()) if (k.startsWith(`${orgId}:`)) packCache.delete(k);
 }
 
-type OrgRow = { id: string; name: string; plan: string; operators: number; trial_started_at: string | null; paid_until: string | null; active: boolean; login?: string | null; learn_off?: boolean | null; minutes_cap?: number | null };
-export const ORG_COLS = "id, name, plan, operators, trial_started_at, paid_until, active, login, learn_off, minutes_cap";
+type OrgRow = { id: string; name: string; plan: string; operators: number; trial_started_at: string | null; paid_until: string | null; active: boolean; login?: string | null; learn_off?: boolean | null; minutes_cap?: number | null; record_local?: boolean | null };
+export const ORG_COLS = "id, name, plan, operators, trial_started_at, paid_until, active, login, learn_off, minutes_cap, record_local";
 export const orgOf = (r: OrgRow): Org => ({
   id: r.id,
   name: r.name,
@@ -67,6 +67,7 @@ export const orgOf = (r: OrgRow): Org => ({
   active: r.active,
   login: r.login ?? null,
   learnOff: Boolean(r.learn_off),
+  recordLocal: Boolean(r.record_local),
 });
 
 type CallRow = {
@@ -175,6 +176,17 @@ export const apiStore: ApiStore = {
     byId: (orgId, id) => replyById(orgId, id),
   },
   extErrors: { save: (org, report, now) => saveExtReport(org, report, now) },
+  // Запись разговора на компьютер оператора: только флаг кабинета, звук к нам не приходит.
+  recording: {
+    async set(orgId, on) {
+      const db = serviceClient();
+      if (!db) return false;
+      const { error } = await db.from("callhelper_orgs").update({ record_local: on }).eq("id", orgId);
+      if (error) return false;
+      forgetOrg(orgId);
+      return true;
+    },
+  },
   crm: { get: (orgId) => crmSettings(orgId), save: (orgId, url) => saveCrm(orgId, url), send: (orgId, event) => sendCrm(orgId, event) },
   // Лямбды: billing-store сам берёт forgetOrg отсюда.
   billing: { on: CALLHELPER_PAY_ON, invoice: (org, ask, now) => createInvoice(org, ask, now), pack: (org, pack, now) => createPackInvoice(org, pack, now), payment: (orgId, id, now) => paymentStatus(orgId, id, now), bank: (org, ask, now) => createBankInvoice(org, ask, now) },

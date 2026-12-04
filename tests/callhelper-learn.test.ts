@@ -74,7 +74,7 @@ test("обучение: таблица закрыта, тексты честны
   assert.match(sql, /learn_off boolean not null default false/);
   assert.doesNotMatch(sql, /client|клиента текст/i);
 
-  assert.equal(CALLHELPER_PRIVACY_DATE, "03.12.2026");
+  assert.equal(CALLHELPER_PRIVACY_DATE, "04.12.2026");
   const privacy = JSON.stringify(CALLHELPER_PRIVACY);
   assert.match(privacy, /что оператор ответил на возражение/);
   assert.match(privacy, /без слов клиента/);

@@ -32,7 +32,7 @@ import { CabinetFindings } from "@/components/callhelper/cabinet-findings";
 import { CabinetTeam } from "@/components/callhelper/cabinet-team";
 import { CabinetUsers } from "@/components/callhelper/cabinet-users";
 import { ROLE_NAMES, canEditScripts, canManageOperators, isOwner, tabsFor } from "@/lib/callhelper/roles";
-import { CabinetCrm, CabinetExport } from "@/components/callhelper/cabinet-export";
+import { CabinetCrm, CabinetExport, CabinetRecording } from "@/components/callhelper/cabinet-export";
 import { CALLHELPER_CABINET as T } from "@/content/callhelper-page";
 import { CALLHELPER_DPA_LINK, dpaHref } from "@/content/callhelper-dpa";
 import { company } from "@/content/company";
@@ -576,6 +576,7 @@ function CabinetSettings({ account, extensionHref, onSaved, users, selfEmail }: 
       </section>
 
       <CabinetCrm docsHref="/ru/callhelper/api#crm" />
+      <CabinetRecording />
       {users ? <CabinetUsers selfEmail={selfEmail} /> : null}
     </div>
   );

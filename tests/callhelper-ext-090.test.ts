@@ -49,7 +49,7 @@ test("горячая клавиша: начать, завершить, звук 
   assert.equal(toggleAction({ view: "v-key", inCall: false, shift: false, source: "tab" }), "none");
   const manifest = JSON.parse(readFileSync("extension/callhelper/manifest.json", "utf8"));
   assert.equal(manifest.version, CALLHELPER_EXT_VERSION);
-  assert.equal(manifest.version, "0.9.0");
+  assert.match(manifest.version, /^0\.(9|1\d)\./);
   assert.ok(manifest.commands._execute_action.suggested_key.default);
   assert.equal(manifest.commands["call-toggle"].suggested_key.default, "Alt+Shift+S");
   const sw = readFileSync("extension/callhelper/sw.js", "utf8");

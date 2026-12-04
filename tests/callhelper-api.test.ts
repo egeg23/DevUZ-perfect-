@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { roleAllows } from "@/lib/callhelper/roles";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
@@ -148,6 +149,12 @@ function world(over: Partial<Org> = {}) {
       rotateKey: async () => "chk_" + "N".repeat(40),
       payments: async () => [],
       statCalls: async () => calls.map((c) => ({ startedAt: c.startedAt, operator: c.operator, seconds: c.seconds, summary: c.summary })),
+    },
+    recording: {
+      set: async (_o, on) => {
+        org.recordLocal = on;
+        return true;
+      },
     },
     crm: {
       get: async () => ({ url: null, mode: null, last: null }),
@@ -684,4 +691,19 @@ test("до тарифа WOW: минуты компании за всё врем�
   const again = (await w.ask("GET", "me")).body as { wow: { left: number; open: boolean } };
   assert.equal(again.wow.left, 0);
   assert.equal(again.wow.open, true);
+});
+
+test("запись на компьютер оператора: галочка руководителя, /me говорит расширению, старшему смены нельзя", async () => {
+  const w = world({ plan: "work", operators: 3 });
+  assert.equal(((await w.ask("GET", "me")).body as { record_local: boolean }).record_local, false);
+  assert.equal(((await w.ask("GET", "recording")).body as { on: boolean }).on, false);
+  assert.equal((await w.ask("PUT", "recording", { on: "да" })).status, 400);
+  const put = await w.ask("PUT", "recording", { on: true });
+  assert.equal(put.status, 200);
+  assert.equal(((await w.ask("GET", "me")).body as { record_local: boolean }).record_local, true);
+  assert.equal(roleAllows("supervisor", "PUT recording"), false);
+  assert.equal(roleAllows("qa", "GET recording"), false);
+  assert.equal(roleAllows("owner", "PUT recording"), true);
+  // С паролем у кабинета ключ меняет только кабинет.
+  assert.equal((await world({ login: "boss@example.ru" }).ask("PUT", "recording", { on: true })).status, 403);
 });
