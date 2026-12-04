@@ -9,3 +9,18 @@ chrome.action.onClicked.addListener(async (tab) => {
     console.error("CallHelper: панель не открылась", error);
   }
 });
+
+// Горячие клавиши (0.9.0): «начать или завершить звонок» — панели. Нажатие
+// сочетания, как и значок, даёт право слушать звук этой вкладки.
+chrome.commands.onCommand.addListener(async (command, tab) => {
+  if (command !== "call-toggle") return;
+  try {
+    if (tab && tab.id !== undefined) {
+      await chrome.sidePanel.open({ tabId: tab.id }).catch(() => {});
+      await chrome.storage.session.set({ callTab: tab.id });
+    }
+    await chrome.runtime.sendMessage({ type: "call-toggle" });
+  } catch (error) {
+    console.error("CallHelper: горячая клавиша не дошла до панели", error);
+  }
+});

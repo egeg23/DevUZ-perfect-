@@ -2,6 +2,7 @@
 // со звонком, режет речь на реплики, шлёт их в API CallHelper и показывает
 // подсказку. Разговор живёт только в памяти этой панели до конца звонка.
 import { LIVE_AUDIO, LIVE_META, Segmenter, callIsOver, insertLine, keepHeld, lineReader, liveFrame, makeResampler, phraseParts, toPcm16 } from "./audio-core.mjs";
+import { EXT_ID_PROBLEM, OUTCOMES, extIdOf, toggleAction } from "./call-extras.mjs";
 import { captureCode, captureHelp } from "./capture-help.mjs";
 import { floatHelp, floatSupported, openFloat } from "./float.mjs";
 import { EXT_PAGE, apiCode, browserOf, extReport, versionNotice } from "./report.mjs";
@@ -259,10 +260,23 @@ async function systemStream() {
 }
 
 const FATAL = ["trial_over", "unpaid", "minutes_over", "inactive", "unauthorized"];
-const newCall = () => api("POST", "/calls", { script_id: rig.scriptId, operator: cfg.operator, source: "extension" });
+// Номер сделки — на один звонок: после начала поле очищается.
+const newCall = async () => {
+  const externalId = extIdOf($("ext-id").value) || "";
+  const made = await api("POST", "/calls", { script_id: rig.scriptId, operator: cfg.operator, source: "extension", ...(externalId ? { external_id: externalId } : {}) });
+  $("ext-id").value = "";
+  $("call-ext").textContent = externalId ? `№ ${externalId}` : "";
+  $("call-ext").hidden = !externalId;
+  return made;
+};
 
 async function start() {
   alertText("");
+  if (extIdOf($("ext-id").value) === null) {
+    alertText(EXT_ID_PROBLEM);
+    $("ext-id").focus();
+    return;
+  }
   $("start").disabled = true;
   let tab = null;
   let mic = null;
@@ -858,6 +872,44 @@ function renderSummary(ended, box) {
   if (s.banned.length) box.append(block("Запрещённые слова", s.banned.join(", "), true));
   if (s.missingMust.length) box.append(block("Не прозвучало обязательное", s.missingMust.join("; "), true));
   if (!s.recordNotice) box.append(block("Запись разговора", "Вы не предупредили клиента о записи.", true));
+  if (ended.id) box.append(outcomeBlock(ended));
+}
+
+/** «Чем кончился звонок»: отметка оператора главнее итога по этапам в статистике. */
+function outcomeBlock(ended) {
+  const div = document.createElement("div");
+  div.className = "sum";
+  const b = document.createElement("b");
+  b.textContent = "Чем кончился звонок";
+  const row = document.createElement("div");
+  row.className = "outcome";
+  const note = document.createElement("span");
+  note.className = "note";
+  const paint = (current) => {
+    for (const btn of row.children) btn.setAttribute("aria-pressed", String(btn.dataset.key === current));
+    note.textContent = current ? "Отмечено. Руководитель увидит это в статистике." : "Отметьте исход: так статистика «записался» будет точной.";
+  };
+  for (const o of OUTCOMES) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.dataset.key = o.key;
+    btn.textContent = o.label;
+    btn.addEventListener("click", async () => {
+      for (const x of row.children) x.disabled = true;
+      try {
+        const got = await api("POST", `/calls/${ended.id}/outcome`, { outcome: o.key });
+        paint(got.call?.summary?.outcome || o.key);
+      } catch (error) {
+        alertText(explain(error));
+      } finally {
+        for (const x of row.children) x.disabled = false;
+      }
+    });
+    row.append(btn);
+  }
+  paint(ended.summary?.outcome || "");
+  div.append(b, row, note);
+  return div;
 }
 
 // --- запуск ---
@@ -927,6 +979,16 @@ $("example").addEventListener("click", async () => {
   }
 });
 $("start").addEventListener("click", start);
+// Alt+Shift+S из service worker: начать или завершить звонок.
+chrome.runtime.onMessage.addListener((msg) => {
+  if (msg?.type !== "call-toggle") return;
+  const view = VIEWS.find((v) => !$(v).hidden) || "";
+  const action = toggleAction({ view, inCall: Boolean(call && !call.ending), shift: Boolean(rig?.shift), source: $("source").value });
+  if (action === "end") endCall();
+  else if (action === "stop-shift") stopAll();
+  else if (action === "start") (view === "v-summary" ? enter().then(start) : start()).catch((error) => alertText(explain(error)));
+  else if (action === "press-button") alertText("Звонок в программе на компьютере начните кнопкой «Начать звонок»: звук компьютера Chrome открывает только по нажатию.");
+});
 $("stop").addEventListener("click", endCall);
 $("stop-shift").addEventListener("click", stopAll);
 

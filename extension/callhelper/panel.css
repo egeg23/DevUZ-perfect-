@@ -62,3 +62,8 @@ form .btn.primary { margin-top: 12px; }
 .sum b { color: var(--ink); }
 .sum.bad { border-color: rgb(255 143 122 / 0.4); }
 @media (prefers-reduced-motion: reduce) { .dot { animation: none; } }
+
+.outcome { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.outcome button { padding: 6px 10px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
+.outcome button[aria-pressed="true"] { border-color: var(--gold, #e9c77f); background: rgb(233 199 127 / 0.16); }
+.outcome button:disabled { opacity: 0.6; cursor: default; }

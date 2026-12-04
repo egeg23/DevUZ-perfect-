@@ -7,6 +7,8 @@ import { EXPORT_MAX_DAYS, EXTERNAL_ID_MAX, callsCsv, csvName, exportRange, exter
 import {
   AUDIO_MAX_BYTES,
   AUDIO_MIN_BYTES,
+  CALL_OUTCOMES,
+  bookedOf,
   callSecondsLimit,
   callSummary,
   keyFromHeader,
@@ -16,6 +18,7 @@ import {
   planRub,
   operatorKeyLooksRight,
   orgGate,
+  outcomeOf,
   scriptsLimitOf,
   seatsOf,
   type CallSummary,
@@ -87,6 +90,8 @@ export type ApiStore = {
   /** Звонок жив: отметка времени и секунды в счёт минут, не чаще раза в полминуты. */
   tick(orgId: string, callId: string, now: Date): Promise<void>;
   endCall(orgId: string, callId: string, summary: CallSummary, now: Date): Promise<void>;
+  /** Итог оператора у завершённого звонка: тот же summary с полем outcome. */
+  setSummary?(orgId: string, callId: string, summary: CallSummary): Promise<void>;
   calls(orgId: string, since: Date | null, limit: number): Promise<StoredCall[]>;
   recognize(pcm: Uint8Array): Promise<{ text: string } | { error: "stt_off" | "stt_down" }>;
   /** `org` — для тарифа WOW: подсказка берёт общий опыт ниши (niche-experience-store.ts). */
@@ -1095,14 +1100,16 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
       } catch {
         body = {};
       }
+      const outcome = outcomeOf(body.outcome);
+      if (outcome === null) return fail(400, "bad_outcome", { allowed: CALL_OUTCOMES });
       const seconds = Math.min((now.getTime() - Date.parse(call.startedAt)) / 1000, callSecondsLimit(org));
       const script = await scriptFor(store, org.id, call.scriptId);
       const lines = cleanLines(body.lines, 400);
-      const summary = callSummary(script, lines, seconds);
+      const summary: CallSummary = { ...callSummary(script, lines, seconds), ...(outcome ? { outcome } : {}) };
       await store.endCall(org.id, call.id, summary, now);
       // Обучение: только ответы оператора на возражения, без слов клиента. Сбой здесь звонок не роняет.
       if (store.learn && !org.learnOff) {
-        const booked = summary.stages.length > 0 && summary.stagesDone === summary.stages.length;
+        const booked = bookedOf(summary) === true;
         await store.learn.save(org.id, call.id, { operator: call.operator, niche: script.niche ?? null, booked }, repliesOf(script, lines)).catch(() => {});
       }
       const ended: StoredCall = { ...call, endedAt: now.toISOString(), seconds: summary.seconds, summary };
@@ -1113,6 +1120,22 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
         void store.crm.send(org.id, event).catch(() => null);
       }
       return ok({ call: callOut(shown) });
+    }
+
+    // Итог оператора после звонка: смена закрыла звонок сама или кнопку не успели нажать.
+    if (route === "POST calls/:id/outcome") {
+      if (!call.endedAt || !call.summary) return fail(409, "not_ended");
+      let body: Record<string, unknown> = {};
+      try {
+        body = ((await req.json()) ?? {}) as Record<string, unknown>;
+      } catch {
+        body = {};
+      }
+      const outcome = outcomeOf(body.outcome);
+      if (!outcome) return fail(400, "bad_outcome", { allowed: CALL_OUTCOMES });
+      const summary: CallSummary = { ...call.summary, outcome };
+      if (store.setSummary) await store.setSummary(org.id, call.id, summary);
+      return ok({ call: callOut(shownCall({ ...call, summary }, await trialSummaryOwner(store, org))) });
     }
   }
 

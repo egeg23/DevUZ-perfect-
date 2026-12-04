@@ -153,7 +153,29 @@ export type CallSummary = {
   banned: string[];
   missingMust: string[];
   recordNotice: boolean;
+  /** Итог словами оператора (расширение 0.9.0): главнее итога по этапам. */
+  outcome?: CallOutcome;
 };
+
+/**
+ * Итог звонка, который отмечает сам оператор (владелец, 04.12.2026: «Делаем
+ * 1-2-3», пункт «Итог звонка от оператора»): «записался» по этапам сценария
+ * код угадывает, а оператор знает. Есть отметка — статистика берёт её.
+ */
+export const CALL_OUTCOMES = ["booked", "callback", "refused"] as const;
+export type CallOutcome = (typeof CALL_OUTCOMES)[number];
+
+/** Отметка из запроса: пусто — `undefined`, чужое значение — `null`. */
+export function outcomeOf(value: unknown): CallOutcome | null | undefined {
+  if (value === undefined || value === null || value === "") return undefined;
+  return typeof value === "string" && (CALL_OUTCOMES as readonly string[]).includes(value) ? (value as CallOutcome) : null;
+}
+
+/** Записался ли клиент: отметка оператора, без неё — все этапы пройдены. */
+export function bookedOf(summary: Pick<CallSummary, "stages" | "stagesDone" | "outcome">): boolean | null {
+  if (summary.outcome) return summary.outcome === "booked";
+  return summary.stages.length ? summary.stagesDone === summary.stages.length : null;
+}
 
 /**
  * Итог звонка — кодом, без модели и без хранения разговора: что из сценария

@@ -51,11 +51,17 @@
           <option value="system">В программе на компьютере (Zoiper, MicroSIP и другие)</option>
         </select>
       </label>
+      <label class="field">
+        Номер сделки или звонка в АТС (необязательно)
+        <input id="ext-id" maxlength="120" autocomplete="off" spellcheck="false" placeholder="deal:45 или номер звонка" />
+        <span class="note">Попадёт в итог звонка и в CRM: в Битрикс24 итог ляжет комментарием в эту сделку. Телефон клиента сюда не пишите. После начала звонка поле очищается.</span>
+      </label>
       <label class="check">
         <input id="shift" type="checkbox" />
         <span>Смена: звонки идут подряд. Суфлёр сам начнёт звонок, когда услышит клиента, и сам завершит после тишины.</span>
       </label>
       <button id="start" class="btn primary big" type="button">Начать звонок</button>
+      <p id="keys" class="note">Горячие клавиши: <b>Alt+Shift+H</b> открыть суфлёр, <b>Alt+Shift+S</b> начать или завершить звонок. Поменять: chrome://extensions/shortcuts</p>
       <ol id="steps-tab" class="steps">
         <li>Откройте вкладку, где идёт звонок.</li>
         <li>Нажмите на значок CallHelper на этой вкладке.</li>
@@ -114,6 +120,7 @@
         <span class="dot" aria-hidden="true"></span>
         <span id="timer">0:00</span>
         <span id="ears" class="ears"></span>
+        <span id="call-ext" class="note" hidden></span>
         <button id="stop" class="btn danger" type="button">Завершить</button>
       </div>
       <button id="stop-shift" class="btn ghost wide" type="button" hidden>Завершить смену</button>

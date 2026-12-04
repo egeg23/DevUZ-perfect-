@@ -345,6 +345,12 @@ export const apiStore: ApiStore = {
     await addUsage(orgId, Math.min((at - last) / 1000, TICK_MAX_S), now);
   },
 
+  async setSummary(orgId, callId, summary) {
+    const db = serviceClient();
+    if (!db) return;
+    await db.from("callhelper_calls").update({ summary }).eq("id", callId).eq("org_id", orgId);
+  },
+
   async endCall(orgId, callId, summary, now) {
     const last = ticks.get(callId);
     if (last !== undefined) await addUsage(orgId, Math.min((now.getTime() - last) / 1000, TICK_MAX_S), now);

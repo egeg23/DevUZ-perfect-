@@ -290,7 +290,7 @@ function dayCall(c: StatCall): DayCall {
     operator: (c.operator ?? "").trim() || UNNAMED,
     seconds: Math.max(0, c.seconds || s?.seconds || 0),
     score: s ? callScore(s) : null,
-    goal: s ? (s.stages.length ? !stop : null) : null,
+    goal: s ? (s.outcome ? s.outcome === "booked" : s.stages.length ? !stop : null) : null,
     stoppedAt: stop,
     objections: s?.objections ?? [],
     flags,

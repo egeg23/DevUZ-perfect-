@@ -66,7 +66,11 @@ export const CSV_HEAD = [
   "Не сказал обязательное",
   "Оценка",
   "Номер в АТС",
+  "Итог оператора",
 ] as const;
+
+/** Итог, который отметил оператор (расширение 0.9.0), словами для таблицы. */
+export const OUTCOME_WORDS: Record<NonNullable<CallSummary["outcome"]>, string> = { booked: "записался", callback: "перезвонить", refused: "отказ" };
 
 const LOCKED = "разбор откроется после оплаты";
 
@@ -94,7 +98,7 @@ export function csvRow(c: ExportCall): string[] {
   const s = c.summary;
   const seconds = Math.max(0, c.seconds || s?.seconds || 0);
   const base = [when(c.startedAt), c.operator || "Без имени", mmss(seconds)];
-  if (!s) return [...base, c.locked ? LOCKED : "", "", "", "", "", "", "", c.externalId ?? ""];
+  if (!s) return [...base, c.locked ? LOCKED : "", "", "", "", "", "", "", c.externalId ?? "", ""];
   return [
     ...base,
     String(s.stagesDone),
@@ -105,6 +109,7 @@ export function csvRow(c: ExportCall): string[] {
     (s.missingMust ?? []).join(", "),
     String(callScore(s)),
     c.externalId ?? "",
+    s.outcome ? OUTCOME_WORDS[s.outcome] : "",
   ];
 }
 
