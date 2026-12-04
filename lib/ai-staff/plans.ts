@@ -117,7 +117,7 @@ export function modelFor(tier: "standard" | "premium"): string {
 }
 
 /** Модель разбора сайта клиента в базу знаний — недорогая. */
-export const IMPORT_MODEL = process.env.AI_STAFF_IMPORT_MODEL || "claude-haiku-4-5";
+export const IMPORT_MODEL = process.env.AI_STAFF_IMPORT_MODEL || "claude-haiku-5-5";
 
 /**
  * Цены моделей, $ за миллион токенов: вход, выход, запись кэша, чтение кэша.

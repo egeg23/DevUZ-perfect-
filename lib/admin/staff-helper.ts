@@ -41,7 +41,7 @@ import { aiMarkers, withoutDashes } from "@/lib/proto/plain-text";
  * не ходит в базу.
  */
 
-export const HELPER_MODEL = process.env.STAFF_HELPER_MODEL || "claude-haiku-4-5";
+export const HELPER_MODEL = process.env.STAFF_HELPER_MODEL || "claude-haiku-5-5";
 /** Ответ сотруднику — не длиннее (слово владельца). */
 export const HELPER_MAX_CHARS = 500;
 /** 500 знаков — это 150-250 токенов; запас на узбекский и польский. */

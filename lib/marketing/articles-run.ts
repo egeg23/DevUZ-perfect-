@@ -40,7 +40,7 @@ import { serviceClient } from "@/lib/supabase";
  * человека. Владельцу пишется только о том, что не вышло.
  */
 
-const MODEL = process.env.ARTICLE_MODEL || "claude-haiku-4-5";
+const MODEL = process.env.ARTICLE_MODEL || "claude-haiku-5-5";
 
 /** Часы выхода статей по Ташкенту. */
 export const ARTICLE_HOURS = [10, 16] as const;

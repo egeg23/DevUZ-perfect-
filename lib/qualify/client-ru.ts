@@ -15,7 +15,7 @@ import { detectLang } from "@/lib/talk/language";
  * прошёл проверку — строки нет, команда видит оригинал, как раньше.
  */
 
-export const CLIENT_RU_MODEL = process.env.CLIENT_RU_MODEL || "claude-haiku-4-5";
+export const CLIENT_RU_MODEL = process.env.CLIENT_RU_MODEL || "claude-haiku-5-5";
 const SOURCE_MAX = 1200;
 const CACHE_MAX = 200;
 

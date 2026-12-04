@@ -7,7 +7,7 @@
  * Пропуск и срок — те же, что у перевода (CF_TRANSLATE_UNTIL).
  */
 
-export const CF_COLUMNS_MODEL = "claude-haiku-4-5";
+export const CF_COLUMNS_MODEL = "claude-haiku-5-5";
 export const CF_FIELDS = ["name", "org", "phone", "email", "country", "city", "tg", "group", "note"] as const;
 export type CfField = (typeof CF_FIELDS)[number];
 export type CfColumnsRequest = { headers: string[]; sample: string[][] };

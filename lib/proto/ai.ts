@@ -33,7 +33,7 @@ import { serviceClient } from "@/lib/supabase";
  * заготовок и честно пишет, что это демо (сама страница, не здесь).
  */
 
-const MODEL = process.env.PROTO_AI_MODEL || "claude-haiku-4-5";
+const MODEL = process.env.PROTO_AI_MODEL || "claude-haiku-5-5";
 
 export const PROTO_AI_TOOLS = ["match", "brief", "ugc"] as const;
 export type ProtoAiTool = (typeof PROTO_AI_TOOLS)[number];

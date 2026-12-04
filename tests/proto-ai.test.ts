@@ -63,7 +63,7 @@ test("UGC: лишние поля выкидываются, хэштеги — с
 
 test("модель — дешёвая, ключ — только на сервере, прототип включает ИИ явно", () => {
   const lib = read("lib/proto/ai.ts");
-  assert.match(lib, /process\.env\.PROTO_AI_MODEL \|\| "claude-haiku-4-5"/, "ИИ на макете съехал с Haiku");
+  assert.match(lib, /process\.env\.PROTO_AI_MODEL \|\| "claude-haiku-5-5"/, "ИИ на макете съехал с Haiku");
   assert.match(lib, /facts as \{ ai\?: unknown \}/, "инструменты включаются не списком в фактах прототипа");
   assert.match(lib, /status === "draft"/, "черновику модель доступна");
 

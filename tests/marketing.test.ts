@@ -149,7 +149,7 @@ test("две статьи в день: в 10:00 и 16:00 по Ташкенту",
 
 test("недорогая модель по умолчанию, переменная доезжает до контейнера", () => {
   const run = read("lib/marketing/articles-run.ts");
-  assert.match(run, /process\.env\.ARTICLE_MODEL \|\| "claude-haiku-4-5"/);
+  assert.match(run, /process\.env\.ARTICLE_MODEL \|\| "claude-haiku-5-5"/);
   assert.match(read("docker-compose.yml"), /ARTICLE_MODEL: \$\{ARTICLE_MODEL:-\}/);
   assert.match(read("app/api/reminders/sweep/route.ts"), /runMarketingArticles\(new Date\(\)\)/);
 });

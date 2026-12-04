@@ -26,7 +26,7 @@ import { SECTIONS, canSee, type Role } from "@/lib/admin/roles";
  * (`titleHit`): человек сам назвал пункт.
  */
 
-const MODEL = process.env.HELP_SEARCH_MODEL || "claude-haiku-4-5";
+const MODEL = process.env.HELP_SEARCH_MODEL || "claude-haiku-5-5";
 
 /** Сколько пунктов показать: первый открывается, остальные — «Ещё может подойти». */
 export const HELP_SEARCH_HITS = 3;

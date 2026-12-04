@@ -197,7 +197,7 @@ test("проводка: скаут, очередь бота, свип, вебх�
   assert.match(read("lib/admin/mockup-offer-store.ts"), /error\.code !== "23505"/);
   // Напоминания — недорогой моделью, со своей переменной.
   const run = read("lib/admin/mockup-offer-run.ts");
-  assert.match(run, /process\.env\.PROMO_MODEL \|\| "claude-haiku-4-5"/);
+  assert.match(run, /process\.env\.PROMO_MODEL \|\| "claude-haiku-5-5"/);
   assert.match(run, /reminderProblems\(text, o\.expires_at, now, o\.lang, o\.own\)/);
   // Условия — готовым текстом, не моделью.
   assert.match(run, /await queue\(o, announceText\(o\.lang, o\.expires_at, o\.own, show\)\)/);

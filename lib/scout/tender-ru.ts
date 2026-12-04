@@ -11,7 +11,7 @@ import { anthropic } from "@/lib/model-road";
  * так короткое, модели не отдаём.
  */
 
-export const TENDER_RU_MODEL = process.env.TENDER_RU_MODEL || "claude-haiku-4-5";
+export const TENDER_RU_MODEL = process.env.TENDER_RU_MODEL || "claude-haiku-5-5";
 export const RU_MAX = 220;
 
 const SYSTEM = `Ты переводишь названия государственных закупок Узбекистана для менеджеров веб-студии.

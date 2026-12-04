@@ -71,7 +71,7 @@ test("без перевода уведомления как раньше", () =>
 
 test("перевод — недорогой моделью, переменная в compose и .env.example, клиенту не уходит", () => {
   const src = read("lib/qualify/client-ru.ts");
-  assert.match(src, /CLIENT_RU_MODEL \|\| "claude-haiku-4-5"/);
+  assert.match(src, /CLIENT_RU_MODEL \|\| "claude-haiku-5-5"/);
   assert.match(read("docker-compose.yml"), /CLIENT_RU_MODEL: \$\{CLIENT_RU_MODEL:-\}/);
   assert.match(read(".env.example"), /^CLIENT_RU_MODEL=$/m);
   assert.doesNotMatch(src, /sendMessage|copyMessage/, "модуль только переводит, сам ничего не шлёт");

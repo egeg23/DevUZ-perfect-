@@ -20,7 +20,7 @@ import { anthropic } from "@/lib/model-road";
  * разведка «ИИ → код»): это один короткий ответ по готовой схеме, а Sonnet
  * остаётся статьям. Не справится — вернуть Sonnet через RAZBOR_NICHE_MODEL.
  */
-const MODEL = process.env.RAZBOR_NICHE_MODEL || "claude-haiku-4-5";
+const MODEL = process.env.RAZBOR_NICHE_MODEL || "claude-haiku-5-5";
 
 const TOOL = {
   name: "nisha",

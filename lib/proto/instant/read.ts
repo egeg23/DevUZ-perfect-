@@ -17,7 +17,7 @@ import { anthropic } from "@/lib/model-road";
 import { modelTroubleSays } from "@/lib/model-trouble";
 import { emptySite, type InstantLocale, type InstantNiche, type InstantService, type InstantSite } from "@/lib/proto/instant/types";
 
-export const INSTANT_READ_MODEL = process.env.INSTANT_READ_MODEL || "claude-haiku-4-5";
+export const INSTANT_READ_MODEL = process.env.INSTANT_READ_MODEL || "claude-haiku-5-5";
 
 /** Сколько текста сайта уходит модели: хватает на услуги и врачей, стоит копейки. */
 export const READ_TEXT_MAX = 9000;

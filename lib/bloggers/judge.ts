@@ -12,7 +12,7 @@ import { effortFor } from "@/lib/model-limits";
  * код (lib/bloggers/rules.ts → scoreBlogger), модель их не трогает.
  */
 
-export const BLOGGER_MODEL = process.env.BLOGGER_MODEL || "claude-haiku-4-5";
+export const BLOGGER_MODEL = process.env.BLOGGER_MODEL || "claude-haiku-5-5";
 /** Метка расхода в model_usage: агент блогеров виден отдельной строкой. */
 export const BLOGGER_SITE = "bloggers";
 
