@@ -27,7 +27,7 @@ import { anthropic } from "@/lib/model-road";
  * незачем.
  */
 /** Разборы переписок — Хайку и дальше: в копилку уроков, не клиенту. */
-const MODEL = process.env.ANTHROPIC_REVIEW_MODEL || "claude-haiku-4-5";
+const MODEL = process.env.ANTHROPIC_REVIEW_MODEL || "claude-haiku-5-5";
 
 export type ReviewRun = { looked: number; saved: number; errors: string[] };
 

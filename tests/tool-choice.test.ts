@@ -184,3 +184,13 @@ test("узлы на Соннете — на Sonnet 5.5, и переделка с
   const road = read("lib/model-road.ts");
   assert.match(road, /softToolChoice\(once\)/, "клиент anthropic() без переделки запроса");
 });
+
+test("Haiku 5.5: размышление выключено, как было на 4.5, если узел не выбрал сам", async () => {
+  const { quietHaiku } = await import("@/lib/model-limits");
+  const body = { model: "claude-haiku-5-5", tool_choice: { type: "tool", name: "x" }, messages: [] };
+  assert.deepEqual(quietHaiku(body)?.thinking, { type: "disabled" });
+  assert.equal(quietHaiku({ ...body, thinking: { type: "adaptive" } }), null);
+  assert.equal(quietHaiku({ ...body, output_config: { effort: "max" } }), null);
+  assert.equal(quietHaiku({ ...body, model: "claude-haiku-4-5" }), null);
+  assert.equal(quietHaiku({ ...body, model: "claude-sonnet-5-5" }), null);
+});

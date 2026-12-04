@@ -21,7 +21,7 @@ import { anthropic } from "@/lib/model-road";
  * Расход пишется в model_usage с метками `ads-negatives` и `ads-copy`.
  */
 
-export const ADS_MODEL = process.env.ADS_MODEL || "claude-haiku-4-5";
+export const ADS_MODEL = process.env.ADS_MODEL || "claude-haiku-5-5";
 export const BATCH = 60;
 
 const CLASSIFY_SYSTEM = `Ты проверяешь поисковые запросы, по которым показывалась реклама бизнеса в Узбекистане.

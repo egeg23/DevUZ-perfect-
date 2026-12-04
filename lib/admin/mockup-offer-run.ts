@@ -39,7 +39,7 @@ import { serviceClient } from "@/lib/supabase";
  * же клиенту не пошлют.
  */
 
-const MODEL = process.env.PROMO_MODEL || "claude-haiku-4-5";
+const MODEL = process.env.PROMO_MODEL || "claude-haiku-5-5";
 
 type Row = OfferRow & OfferState & { lang: OfferLang };
 

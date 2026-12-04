@@ -24,7 +24,7 @@ import { checkSitemap, sitemapLine } from "@/lib/seo/sitemap-check";
 // (владелец, 04.10.2026: «не используй сильно дорогую модель»). Короткий
 // ответ «как это назвать на другом языке» — Хайку, как статьи о маркетинге.
 const MODEL = process.env.RAZBOR_MODEL || "claude-sonnet-5-5";
-const NAME_MODEL = process.env.ARTICLE_MODEL || "claude-haiku-4-5";
+const NAME_MODEL = process.env.ARTICLE_MODEL || "claude-haiku-5-5";
 
 /**
  * Английские и польские версии разборов — на сервере, по одной на язык за

@@ -151,7 +151,7 @@ test("правила ниши не тащат SDK в сборку публичн
 
 test("ниша определяется дешёвой моделью, а не той, что пишет статью", () => {
   const ask = read("lib/razbor/niche-ask.ts");
-  assert.match(ask, /RAZBOR_NICHE_MODEL \|\| "claude-haiku-4-5"/);
+  assert.match(ask, /RAZBOR_NICHE_MODEL \|\| "claude-haiku-5-5"/);
   // Переменная должна быть и там, откуда её читает боевой контейнер.
   assert.match(read("docker-compose.yml"), /RAZBOR_NICHE_MODEL/);
   assert.match(read(".env.example"), /RAZBOR_NICHE_MODEL=/);

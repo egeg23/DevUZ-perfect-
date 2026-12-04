@@ -16,7 +16,7 @@ import { effortFor } from "@/lib/model-limits";
  * Сами скриншоты не храним: в базе остаётся только вывод (bloggers.audience).
  */
 
-export const VISION_MODEL = process.env.BLOGGER_VISION_MODEL || "claude-haiku-4-5";
+export const VISION_MODEL = process.env.BLOGGER_VISION_MODEL || "claude-haiku-5-5";
 /** Больше — не картинка статистики, а что-то другое; и модель такое не примет. */
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 export const MAX_IMAGES = 4;

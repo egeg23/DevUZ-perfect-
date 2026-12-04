@@ -30,7 +30,7 @@ import {
  * что дешёвая не справляется, — и только на правке, три черновика в неделю.
  */
 
-export const OUTSIDE_MODEL = process.env.OUTSIDE_MODEL || process.env.ARTICLE_MODEL || "claude-haiku-4-5";
+export const OUTSIDE_MODEL = process.env.OUTSIDE_MODEL || process.env.ARTICLE_MODEL || "claude-haiku-5-5";
 export const OUTSIDE_FIX_MODEL = process.env.OUTSIDE_FIX_MODEL || process.env.RAZBOR_MODEL || "claude-sonnet-5-5";
 
 /** Модель попытки: 0 и 1 — недорогая, дальше — та, что правит надёжнее. */
