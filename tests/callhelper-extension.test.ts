@@ -200,7 +200,9 @@ test("установка: из Chrome Web Store и архивом, магази�
   const page = readFileSync("app/[locale]/callhelper/extension/page.tsx", "utf8");
   assert.match(page, /CALLHELPER_EXT_STORE \?/, "без адреса магазина — «скоро»");
   assert.match(page, /download/, "архив скачивается");
-  for (const t of [JSON.stringify(CALLHELPER_EXT.ways), JSON.stringify(CALLHELPER_EXT.storeSteps)]) assert.doesNotMatch(t, /[—–]| - /);
+  for (const t of [JSON.stringify(CALLHELPER_EXT.ways), JSON.stringify(CALLHELPER_EXT.storeSteps), JSON.stringify(CALLHELPER_EXT.use), JSON.stringify(CALLHELPER_EXT.more), JSON.stringify(CALLHELPER_EXT.notes)]) assert.doesNotMatch(t, /[—–]| - /);
+  assert.ok(CALLHELPER_EXT.more.some((m) => /Запись/.test(m.t)) && CALLHELPER_EXT.more.some((m) => /клавиши/.test(m.t)), "новое — в «Что ещё умеет»");
+  assert.match(readFileSync("app/[locale]/callhelper/page.tsx", "utf8"), /CALLHELPER_EXT_STORE/, "магазин — и на странице продукта");
 });
 
 test("подсказка: ответ сценария сразу, фраза ИИ следом и не выбивает его из-под глаз", () => {

@@ -35,6 +35,7 @@ import { ROLE_NAMES, canEditScripts, canManageOperators, isOwner, tabsFor } from
 import { CabinetCrm, CabinetExport, CabinetRecording } from "@/components/callhelper/cabinet-export";
 import { CALLHELPER_CABINET as T } from "@/content/callhelper-page";
 import { CALLHELPER_DPA_LINK, dpaHref } from "@/content/callhelper-dpa";
+import { CALLHELPER_EXT_STORE } from "@/content/callhelper-extension";
 import { company } from "@/content/company";
 
 /**
@@ -572,6 +573,11 @@ function CabinetSettings({ account, extensionHref, onSaved, users, selfEmail }: 
           <Link href={extensionHref} className="self-center text-[0.9rem] text-green underline-offset-4 hover:underline">
             {T.settings.extension}
           </Link>
+          {CALLHELPER_EXT_STORE ? (
+            <a href={CALLHELPER_EXT_STORE} target="_blank" rel="noopener noreferrer" className="self-center text-[0.9rem] text-green underline-offset-4 hover:underline">
+              {T.settings.extensionStore}
+            </a>
+          ) : null}
         </div>
       </section>
 
