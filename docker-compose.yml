@@ -44,7 +44,7 @@ services:
     environment:
       # Читается в рантайме, в образ не попадает.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
-      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-opus-5}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-opus-5-5}
       # Разбор переписки моделью попроще: он не пишет клиенту, а вычитывает
       # факты из уже законченной ленты — переплачивать тут не за что.
       ANTHROPIC_REVIEW_MODEL: ${ANTHROPIC_REVIEW_MODEL:-claude-haiku-5-5}

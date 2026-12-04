@@ -26,7 +26,7 @@ import { qualifyLeadTool } from "@/lib/qualify/tool";
 import type { ChatMessage, QualifyToolInput, ScoredLead } from "@/lib/qualify/types";
 import { anthropic } from "@/lib/model-road";
 
-const MODEL = process.env.ANTHROPIC_MODEL || "claude-opus-5";
+const MODEL = process.env.ANTHROPIC_MODEL || "claude-opus-5-5";
 
 /** Запасной канал, который ассистент называет, если доставка не удалась. */
 const SUPPORT_TELEGRAM = company.telegram;

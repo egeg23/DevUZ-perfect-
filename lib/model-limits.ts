@@ -84,6 +84,21 @@ export function softenToolChoice(body: Body): { body: Body; want: WantedTool } |
   };
 }
 
+/**
+ * Haiku 5.5 думает по умолчанию, Haiku 4.5 не думал. Узлы считали
+ * `max_tokens` без размышлений, а принудительный инструмент с размышлением
+ * несовместим. Поэтому, если вызывающий сам не выбрал `thinking` и усилие
+ * не выше high, — размышление выключено, как было на 4.5 (владелец,
+ * 04.12.2026: все узлы Haiku на 5.5). `null` — запрос не трогаем.
+ */
+export function quietHaiku(body: Body): Body | null {
+  const model = typeof body.model === "string" ? body.model : "";
+  if (!/claude-haiku-5\b/.test(model) || body.thinking !== undefined) return null;
+  const effort = (body.output_config as { effort?: string } | undefined)?.effort;
+  if (effort === "xhigh" || effort === "max") return null;
+  return { ...body, thinking: { type: "disabled" } };
+}
+
 /** Модель позвала тот инструмент, который ждали. */
 export function calledTool(message: { content?: unknown }, want: WantedTool): boolean {
   const content = Array.isArray(message.content) ? (message.content as Block[]) : [];

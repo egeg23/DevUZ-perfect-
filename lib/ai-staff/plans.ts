@@ -112,7 +112,7 @@ export function extendPaid(paidUntil: string | null, months: number, now: Date):
 /** Модель по уровню тарифа. Opus — только «Про»: он дороже вчетверо. */
 export function modelFor(tier: "standard" | "premium"): string {
   return tier === "premium"
-    ? process.env.AI_STAFF_PREMIUM_MODEL || "claude-opus-5"
+    ? process.env.AI_STAFF_PREMIUM_MODEL || "claude-opus-5-5"
     : process.env.AI_STAFF_MODEL || "claude-sonnet-5-5";
 }
 
@@ -124,6 +124,7 @@ export const IMPORT_MODEL = process.env.AI_STAFF_IMPORT_MODEL || "claude-haiku-5
  * Для себестоимости в панели владельца; через ProxyAPI выходит дороже.
  */
 const PRICES: Array<{ match: RegExp; input: number; output: number }> = [
+  { match: /opus-5-5/i, input: 4, output: 20 },
   { match: /opus/i, input: 5, output: 25 },
   { match: /sonnet/i, input: 2, output: 10 },
   { match: /haiku-4/i, input: 1, output: 5 },

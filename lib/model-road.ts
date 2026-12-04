@@ -2,7 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 
 import { directDispatcher } from "@/lib/egress.mjs";
 import { qwenFetch, qwenFor } from "@/lib/llm/route";
-import { calledTool, nudgedBody, softenToolChoice } from "@/lib/model-limits";
+import { calledTool, nudgedBody, quietHaiku, softenToolChoice } from "@/lib/model-limits";
 import { appSecret } from "@/lib/secrets";
 import { serviceClient } from "@/lib/supabase";
 
@@ -430,8 +430,10 @@ export function softToolChoice(fetcher: Fetch): Fetch {
     } catch {
       return fetcher(input, init);
     }
+    const quiet = quietHaiku(body);
+    if (quiet) body = quiet;
     const soft = softenToolChoice(body);
-    if (!soft) return fetcher(input, init);
+    if (!soft) return quiet ? fetcher(input, { ...init, body: JSON.stringify(body) }) : fetcher(input, init);
 
     const first = await fetcher(input, { ...init, body: JSON.stringify(soft.body) });
     if (!first.ok || soft.body.stream === true || path.endsWith("/count_tokens")) return first;

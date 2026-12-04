@@ -166,7 +166,10 @@ export async function classify(batch: ScoutCandidate[]): Promise<ScoutVerdict[]>
         {
           type: "text" as const,
           text: SYSTEM,
-          cache_control: { type: "ephemeral" as const },
+          // Час, а не 5 минут: пачки идут реже раза в 5 минут, и кэш
+          // записывался вдвое чаще, чем читался (замер 04.12.2026: 409
+          // записей против 214 чтений за 14 дней).
+          cache_control: { type: "ephemeral" as const, ttl: "1h" as const },
         },
       ],
       messages: [{ role: "user" as const, content: payload }],
