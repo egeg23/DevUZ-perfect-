@@ -176,6 +176,11 @@ test("тарифы владельца: цены прежние, минут ме�
   for (const p of t.CALLHELPER_PACKS) assert.ok(p.rub / p.minutes > t.CALLHELPER_MINUTE_COST.high * 1.5, `пакет ${p.minutes}`);
   const perMin = t.CALLHELPER_PACKS.map((p) => p.rub / p.minutes);
   assert.deepEqual([...perMin].sort((a, b) => b - a), perMin, "чем больше пакет, тем дешевле минута");
+  // Владелец, 03.12.2026: «30%, не ниже» — чистыми при дорогой минуте и полном расходе пакета.
+  for (const p of t.CALLHELPER_PACKS) {
+    const net = t.studioNet(p.rub, p.minutes, t.CALLHELPER_MINUTE_COST.high);
+    assert.ok(net / p.rub >= 0.3, `пакет ${p.minutes}: чистыми ${net} из ${p.rub}`);
+  }
 });
 
 test("пробный: 3 дня и 50 минут на компанию; ИНН, телефон, Telegram — один раз; адрес и браузер — раз в 30 дней", async () => {

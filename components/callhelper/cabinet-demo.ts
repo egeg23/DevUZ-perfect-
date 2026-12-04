@@ -315,7 +315,7 @@ export function demoReply(method: string, rawPath: string): Record<string, unkno
     case "/scripts/example":
       return { form: FORM };
     case "/billing":
-      return { on: true, plan: "work", operators: 5, paid_until: paidUntil, tariffs: [{ key: "start", name: "Старт", rub: 4900, minutes: 1000 }, { key: "work", name: "Рабочий", rub: 9900, minutes: 2500 }], months: [1, 3, 6, 12], packs: [{ key: "p500", minutes: 500, rub: 1490 }, { key: "p1000", minutes: 1000, rub: 2790 }, { key: "p3000", minutes: 3000, rub: 7490 }], packs_allowed: true };
+      return { on: true, plan: "work", operators: 5, paid_until: paidUntil, tariffs: [{ key: "start", name: "Старт", rub: 4900, minutes: 1000 }, { key: "work", name: "Рабочий", rub: 9900, minutes: 2500 }], months: [1, 3, 6, 12], packs: [{ key: "p500", minutes: 500, rub: 1490 }, { key: "p1000", minutes: 1000, rub: 2950 }, { key: "p3000", minutes: 3000, rub: 8790 }], packs_allowed: true };
     case "/payments":
       return { payments: [{ id: "p1", created_at: ago(24 * 20), plan: "work", operators: 5, months: 1, amount_rub: 49500, status: "paid", paid_until: paidUntil }] };
     case "/stats":

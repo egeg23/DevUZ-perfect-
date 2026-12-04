@@ -49,8 +49,8 @@ export function wowProgress(seconds: number): { name: string; after: number; use
  */
 export const CALLHELPER_PACKS = [
   { key: "p500", minutes: 500, rub: 1_490 },
-  { key: "p1000", minutes: 1_000, rub: 2_790 },
-  { key: "p3000", minutes: 3_000, rub: 7_490 },
+  { key: "p1000", minutes: 1_000, rub: 2_950 },
+  { key: "p3000", minutes: 3_000, rub: 8_790 },
 ] as const;
 export type CallPack = (typeof CALLHELPER_PACKS)[number];
 export const packOf = (key: unknown): CallPack | null => CALLHELPER_PACKS.find((p) => p.key === key) ?? null;
