@@ -39,7 +39,7 @@ const SCRIPT_PROBLEMS = {
 };
 const FORM_KEYS = ["mode", "niche", "company", "product", "goal", "stages", "objections", "must", "banned"];
 
-let cfg = { key: "", operator: "", scriptId: "", shift: false, server: CLOUD_ORIGIN, source: "tab" };
+let cfg = { key: "", operator: "", scriptId: "", shift: false, server: CLOUD_ORIGIN, source: "tab", showLines: false };
 let box = false;
 let scripts = [];
 let editing = null;
@@ -723,8 +723,23 @@ function renderLines() {
     li.append(who, line.text);
     list.append(li);
   }
-  list.lastElementChild?.scrollIntoView({ block: "nearest" });
+  // Прокручиваем только сам список: подсказка наверху не двигается.
+  list.scrollTop = list.scrollHeight;
 }
+
+/** Распознанный текст по кнопке: по умолчанию скрыт, выбор запоминается. */
+function showLines(on) {
+  cfg.showLines = on;
+  $("lines").hidden = !on;
+  const btn = $("lines-toggle");
+  btn.textContent = on ? "Скрыть разговор" : "Показать разговор";
+  btn.setAttribute("aria-expanded", String(on));
+  if (on) $("lines").scrollTop = $("lines").scrollHeight;
+}
+$("lines-toggle").addEventListener("click", () => {
+  showLines(!cfg.showLines);
+  chrome.storage.local.set({ showLines: cfg.showLines });
+});
 
 /** Реплика для сервера: с названием возражения, если ИИ его узнал. */
 const wire = (l) => (l.tag ? { who: l.who, text: l.text, tag: l.tag } : { who: l.who, text: l.text });
@@ -1140,10 +1155,11 @@ $("again").addEventListener("click", async () => {
 });
 
 (async () => {
-  const saved = await chrome.storage.local.get(["key", "operator", "scriptId", "shift", "server", "source"]);
+  const saved = await chrome.storage.local.get(["key", "operator", "scriptId", "shift", "server", "source", "showLines"]);
   // Сохранённый адрес проверяем заново: в память могли положить что угодно.
   const server = checkServer(saved.server || CLOUD_ORIGIN);
-  cfg = { key: saved.key || "", operator: saved.operator || "", scriptId: saved.scriptId || "", shift: !!saved.shift, server: server.ok ? server.origin : CLOUD_ORIGIN, source: saved.source === "system" ? "system" : "tab" };
+  cfg = { key: saved.key || "", operator: saved.operator || "", scriptId: saved.scriptId || "", shift: !!saved.shift, server: server.ok ? server.origin : CLOUD_ORIGIN, source: saved.source === "system" ? "system" : "tab", showLines: saved.showLines === true };
+  showLines(cfg.showLines);
   $("server").value = cfg.server;
   $("source").value = cfg.source;
   sourceSteps();
