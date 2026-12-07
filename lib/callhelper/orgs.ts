@@ -79,6 +79,12 @@ export type Org = {
   minutesCap?: number | null;
   /** Запись разговора на компьютер оператора (миграция 0208): включает руководитель кабинета, звук к нам не приходит. */
   recordLocal?: boolean;
+  /** Куда пишутся записи (rec-storage.ts): нет — компьютер оператора. */
+  recordTarget?: "local" | "gdrive" | "ydisk" | "devuz";
+  /** Срок хранения в DevUz, дней. */
+  recordDays?: number;
+  /** Когда руководитель согласился хранить записи у DevUz. */
+  recordDevuzAt?: string | null;
 };
 
 export type GateReason = "inactive" | "trial_over" | "unpaid" | "minutes_over";

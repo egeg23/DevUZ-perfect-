@@ -13,6 +13,8 @@ import { STT_FOLDER, STT_KEY, checkStt, parseSttForm } from "@/lib/callhelper/st
 import { BILLING_ACCOUNT, BILLING_SA_KEY, parseBillingForm } from "@/lib/callhelper/yandex-balance";
 import { fetchBalance, refreshStored, refreshWith } from "@/lib/callhelper/yandex-balance-store";
 import { appSecret, saveAppSecret } from "@/lib/secrets";
+import { YANDEX_CLIENT } from "@/lib/callhelper/rec-storage";
+import { DEVUZ_TOKEN, YANDEX_ID, YANDEX_SECRET, linkUrl } from "@/lib/callhelper/rec-storage-store";
 
 const PAGE = "/admin/callhelper";
 const str = (form: FormData, name: string, max: number) => String(form.get(name) ?? "").trim().slice(0, max);
@@ -168,4 +170,33 @@ export async function cancelInvoiceAction(form: FormData): Promise<void> {
   const done = await cancelBankInvoice(id);
   if (done) await record("callhelper.invoice_cancelled", { actorStaffId: staff.id, ip: await requestIp(), meta: { payment: id } });
   redirect(`${PAGE}?i=${done ? "cancelled" : "failed"}#invoices`);
+}
+
+/**
+ * Хранилище записей DevUz (rec-storage.ts): ключи приложения Яндекс, подключение
+ * и отключение нашего Яндекс Диска. Только владелец; в журнал — имена без значений.
+ */
+export async function saveDiskKeys(form: FormData): Promise<void> {
+  const staff = await requireRole("admin");
+  const id = str(form, "client_id", 64).toLowerCase();
+  const secret = str(form, "client_secret", 64).toLowerCase();
+  if (!YANDEX_CLIENT.test(id) || !YANDEX_CLIENT.test(secret)) redirect(`${PAGE}?d=bad#storage`);
+  const saved = (await saveAppSecret(YANDEX_ID, id)) && (await saveAppSecret(YANDEX_SECRET, secret));
+  if (!saved) redirect(`${PAGE}?d=failed#storage`);
+  await record("callhelper.disk_keys_saved", { actorStaffId: staff.id, ip: await requestIp(), meta: { keys: [YANDEX_ID, YANDEX_SECRET] } });
+  redirect(`${PAGE}?d=saved#storage`);
+}
+
+export async function connectDevuzDisk(): Promise<void> {
+  const staff = await requireRole("admin");
+  const url = await linkUrl("yandex", { kind: "devuz", staffId: staff.id });
+  if (!url) redirect(`${PAGE}?d=nokeys#storage`);
+  redirect(url);
+}
+
+export async function dropDevuzDisk(): Promise<void> {
+  const staff = await requireRole("admin");
+  if (!(await saveAppSecret(DEVUZ_TOKEN, null))) redirect(`${PAGE}?d=failed#storage`);
+  await record("callhelper.disk_dropped", { actorStaffId: staff.id, ip: await requestIp(), meta: {} });
+  redirect(`${PAGE}?d=dropped#storage`);
 }

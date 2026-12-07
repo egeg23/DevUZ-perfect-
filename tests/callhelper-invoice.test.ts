@@ -159,7 +159,7 @@ test("тексты клиенту: без длинных тире и без им
   const texts = [JSON.stringify(CALLHELPER_CABINET.invoice, (_k, v) => (typeof v === "function" ? v("CH-0001", 1, 1, "1 ₽") : v)), CALLHELPER_OFFER.sections.flatMap((s) => s.items).join("\n"), read("components/callhelper/bill-doc.tsx").replace(/\/\*[\s\S]*?\*\//g, "")];
   for (const t of texts) {
     assert.doesNotMatch(t, /[—–]| - /, "без длинных тире");
-    assert.doesNotMatch(t, /speechkit|яндекс/i);
+    assert.doesNotMatch(t, /speechkit|яндекс(?! диск)/i);
   }
   assert.match(CALLHELPER_OFFER.sections.flatMap((s) => s.items).join("\n"), /оплатить тариф или пакет минут по счёту безналичным переводом/);
 });

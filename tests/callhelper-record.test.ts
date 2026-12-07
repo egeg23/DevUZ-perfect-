@@ -101,11 +101,12 @@ test("включает руководитель, файлы не уходят к
   assert.match(panel, /recordOn = Boolean\(me\.record_local\)/);
   assert.match(panel, /ear\.who === "operator" \? 0 : 1/, "оператор слева, клиент справа");
   const rec = readFileSync("extension/callhelper/recorder.mjs", "utf8");
-  assert.doesNotMatch(rec, /fetch\(|XMLHttpRequest|sendBeacon/, "запись никуда не отправляется");
+  // Запись уходит только по одноразовой ссылке, которую выдал наш сервер (облако, 0.11.0): fetch — только в putFile.
+  assert.doesNotMatch(rec.replace(/export async function putFile[\s\S]*?\n}\n/, ""), /fetch\(|XMLHttpRequest|sendBeacon/, "запись никуда больше не отправляется");
   const flat = (doc: { sections: readonly { items: readonly string[] }[] }) => doc.sections.flatMap((s) => s.items).join(" ");
-  assert.match(flat(CALLHELPER_PRIVACY), /Запись звонка на компьютер оператора/);
+  assert.match(flat(CALLHELPER_PRIVACY), /в папку на компьютере оператора или в «Загрузки»/);
   assert.doesNotMatch(flat(CALLHELPER_PRIVACY), /ни в расширении/);
-  assert.match(flat(CALLHELPER_OFFER), /Запись звонков на компьютер оператора включает Заказчик/);
+  assert.match(flat(CALLHELPER_OFFER), /Запись звонков включает Заказчик в личном кабинете и выбирает/);
   assert.match(flat(CALLHELPER_DPA), /не по поручению/);
   const all = [flat(CALLHELPER_PRIVACY), flat(CALLHELPER_OFFER), flat(CALLHELPER_DPA), readFileSync("content/callhelper-export.ts", "utf8")].join(" ");
   assert.doesNotMatch(all, /[—–]/, "без длинных тире");

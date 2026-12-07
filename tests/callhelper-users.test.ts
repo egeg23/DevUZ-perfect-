@@ -307,7 +307,7 @@ test("кабинет: вкладки по роли, раздел «Входы в
   const texts = [T.users.title, T.users.lead, ...Object.values(T.users.roles), T.users.passwordOnce, T.settings.tempNotice, T.login.forgotMember, T.errors.forbidden, T.errors.users_limit];
   for (const t of texts) {
     assert.doesNotMatch(t, /[—–]| - /, t);
-    assert.doesNotMatch(t, /Яндекс|SpeechKit|Yandex/i, t);
+    assert.doesNotMatch(t, /Яндекс(?! Диск)|SpeechKit|Yandex(?! Disk)/i, t);
   }
   const privacy = JSON.stringify(CALLHELPER_PRIVACY);
   assert.match(privacy, /Входы в кабинет/);

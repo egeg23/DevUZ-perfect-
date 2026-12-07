@@ -250,3 +250,19 @@ export async function saveFile(dir, name, data) {
   download(name, data);
   return "downloads";
 }
+
+// --- облако (0.11.0): диск компании или хранилище DevUz ---
+
+/** Где лежит запись в облаке — для строки оператору. */
+export const CLOUD_WHERE = { gdrive: "на Google Диск компании", ydisk: "на Яндекс Диск компании", devuz: "в хранилище DevUz" };
+
+/** Ссылкам Яндекс Диска (компании и хранилища DevUz) нужен доступ расширения к их адресу: спрашиваем по нажатию «Начать звонок». */
+export const DISK_UPLOAD_HOST = "https://*.disk.yandex.net/*";
+export const needsDiskHost = (target) => target === "ydisk" || target === "devuz";
+
+/** Положить файл по одноразовой ссылке Google или Яндекса. Бросает ошибку, если облако не приняло. */
+export async function putFile(url, data, type) {
+  const body = data instanceof Blob ? data : new Blob([data], { type });
+  const res = await fetch(url, { method: "PUT", headers: { "Content-Type": type }, body });
+  if (!res.ok) throw new Error(`cloud_${res.status}`);
+}

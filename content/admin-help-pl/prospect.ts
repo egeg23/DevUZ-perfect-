@@ -203,6 +203,16 @@ export const prospectSections: Record<string, HelpEntry> = {
         ],
       },
       {
+        id: "storage",
+        title: "Magazyn nagrań rozmów",
+        body: [
+          "Blok «Magazyn nagrań rozmów» na dole sekcji. Kierownik call center w panelu włącza nagrywanie rozmów i wybiera, gdzie rozszerzenie zapisuje pliki: na komputerze operatora, na Dysku Google lub Yandex Disk samej firmy (kierownik sam podłącza dysk w panelu) albo w magazynie DevUz. Magazyn DevUz to nasz Yandex Disk: nagrania leżą w folderach «CallHelper / call center / dzień» i usuwają się same po terminie wybranym przez call center (30, 90, 180 lub 365 dni). Słucha się ich i pobiera w zakładce rozmów w panelu call center.",
+          "W żadnym wariancie dźwięk nie przechodzi przez nasz serwer: serwer daje rozszerzeniu tylko jednorazowy link do wgrania, plik idzie z przeglądarki operatora prosto do Google lub Yandex. Jeśli chmura nie odpowie, rozszerzenie zapisze nagranie na komputerze operatora i wyśle raport o awarii (widać go w bloku awarii u klientów).",
+          "Żeby magazyn DevUz działał: utwórz aplikację na oauth.yandex.ru (kroki i adres powrotu są w samym bloku, nazwij aplikację «DevUz CallHelper» — tak będzie się nazywał folder u klientów na ich Yandex Disk), wklej ClientID i Client secret i kliknij «Zapisz klucze», potem «Podłącz Yandex Disk DevUz» i zaloguj się kontem, na którym jest nasz terabajt. W bloku widać, ile zajęte z ilu oraz ile plików i gigabajtów trzymają call center; zajęte ponad 90% — żółty wiersz.",
+          "Żeby call center mogły podłączyć Dysk Google: w projekcie Google Cloud, w którym działa już Reklama, włącz Google Drive API, dodaj adres powrotu i uprawnienie drive.file (krok 3 w bloku). Call center widzi tylko folder utworzony przez CallHelper, my tylko zaszyfrowany klucz dostępu. Klucze i podłączenia zostają w dzienniku bez wartości. Przechowywanie u DevUz call center włącza tylko z zaznaczoną zgodą na umowę powierzenia (wersja z 07.12.2026).",
+        ],
+      },
+      {
         id: "wait",
         title: "Lista oczekujących",
         body: [

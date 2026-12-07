@@ -1084,6 +1084,16 @@ export const uz: HelpCopy = {
           ],
         },
         {
+          id: "storage",
+          title: "Suhbat yozuvlari ombori",
+          body: [
+            "Bo‘lim pastida «Suhbat yozuvlari ombori» bloki. Koll-markaz rahbari kabinetda qo‘ng‘iroqlarni yozishni yoqadi va kengaytma fayllarni qayerga qo‘yishini tanlaydi: operator kompyuteri, kompaniyaning o‘z Google Diski yoki Yandex Diski (rahbar diskni kabinetda o‘zi ulaydi) yoki DevUz ombori. DevUz ombori — bizning Yandex Diskimiz: yozuvlar «CallHelper / koll-markaz / kun» papkalarida yotadi va koll-markaz tanlagan muddatdan keyin (30, 90, 180 yoki 365 kun) o‘zi o‘chadi. Ularni kabinetdagi qo‘ng‘iroqlar yorlig‘ida tinglashadi va yuklab olishadi.",
+            "Hech bir variantda ovoz serverimiz orqali o‘tmaydi: server kengaytmaga faqat bir martalik yuklash havolasini beradi, fayl operator brauzeridan to‘g‘ridan-to‘g‘ri Google yoki Yandex’ga ketadi. Bulut javob bermasa, kengaytma yozuvni operator kompyuteriga saqlaydi va nosozlik hisobotini yuboradi (u mijozlardagi nosozliklar blokida ko‘rinadi).",
+            "DevUz ombori ishlashi uchun: oauth.yandex.ru’da ilova yarating (qadamlar va qaytish manzili blokning o‘zida yozilgan, ilovani «DevUz CallHelper» deb nomlang — mijozlarning Yandex Diskidagi papka shunday nomlanadi), ClientID va Client secret’ni kiriting va «Kalitlarni saqlash»ni bosing, keyin «DevUz Yandex Diskini ulash»ni bosing va terabaytimiz turgan akkaunt bilan kiring. Blokda qanchasi band ekani va koll-markazlar nechta fayl va gigabayt saqlayotgani ko‘rinadi; 90% dan ko‘p band bo‘lsa — sariq qator.",
+            "Koll-markazlar Google Diskni ulay olishi uchun: Reklama allaqachon ishlayotgan Google Cloud loyihasida Google Drive API’ni yoqing, qaytish manzili va drive.file huquqini qo‘shing (blokdagi 3-qadam). Koll-markaz faqat CallHelper yaratgan papkani ko‘radi, biz esa faqat shifrlangan kirish kalitini. Kalitlar va ulanishlar jurnalda qiymatsiz qoladi. DevUz’da saqlashni koll-markaz faqat topshiriq shartnomasi bo‘yicha rozilik belgisi bilan yoqadi (07.12.2026 tahriri).",
+          ],
+        },
+        {
           id: "wait",
           title: "Kutish ro‘yxati",
           body: [

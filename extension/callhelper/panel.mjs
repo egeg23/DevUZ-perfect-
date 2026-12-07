@@ -5,7 +5,7 @@ import { LIVE_AUDIO, LIVE_META, Segmenter, callIsOver, insertLine, keepHeld, lin
 import { EXT_ID_PROBLEM, OUTCOMES, extIdOf, toggleAction } from "./call-extras.mjs";
 import { captureCode, captureHelp } from "./capture-help.mjs";
 import { floatHelp, floatSupported, openFloat } from "./float.mjs";
-import { Takes, folderReady, folderSupported, pickFolder, recName, saveFile, savedFolder, transcriptText } from "./recorder.mjs";
+import { CLOUD_WHERE, Takes, DISK_UPLOAD_HOST, folderReady, folderSupported, needsDiskHost, pickFolder, putFile, recName, saveFile, savedFolder, transcriptText } from "./recorder.mjs";
 import { EXT_PAGE, apiCode, browserOf, extReport, versionNotice } from "./report.mjs";
 import { API_PATH, CLOUD_ORIGIN, checkServer, isBox, permissionFor, quotaLine } from "./server.mjs";
 
@@ -54,6 +54,9 @@ let liveOff = false;
 // Запись разговора на компьютер оператора: включает руководитель в кабинете (record_local), файлы — в папку оператора.
 let recordOn = false;
 let recDir = null;
+// Куда класть записи (0.11.0): "local" — компьютер, иначе облако, что выбрал руководитель.
+let recTarget = "local";
+const recCloud = () => recordOn && recTarget !== "local";
 
 function show(view) {
   for (const v of VIEWS) $(v).hidden = v !== view;
@@ -146,6 +149,7 @@ async function enter() {
   if (!access.ok) alertText(ERRORS[access.reason] || "Доступ закрыт.");
   $("quota").textContent = quotaLine(me);
   recordOn = Boolean(me.record_local);
+  recTarget = CLOUD_WHERE[me.record_target] ? me.record_target : "local";
   if (recordOn && !recDir) recDir = await savedFolder();
   showRec();
   await loadScripts();
@@ -242,6 +246,11 @@ function showRec() {
     $("rec-pick").hidden = true;
     return;
   }
+  if (recCloud()) {
+    $("rec-text").textContent = `Запись звонков включена руководителем. Файлы уходят ${CLOUD_WHERE[recTarget]}; если облако не ответит, сохраним на этом компьютере.`;
+    $("rec-pick").hidden = true;
+    return;
+  }
   const where = recDir ? `в папку «${recDir.name}»` : folderSupported() ? "в «Загрузки», пока не выбрана папка" : "в «Загрузки»";
   $("rec-text").textContent = `Запись звонков включена руководителем. Файлы сохраняются на этом компьютере ${where}, к нам не уходят.`;
   $("rec-pick").hidden = !folderSupported();
@@ -265,16 +274,33 @@ async function saveRecording(take, mine, summary) {
   }
   const meta = { at: new Date(take.at), operator: cfg.operator, externalId: mine.externalId };
   const name = recName(meta);
+  const seconds = summary?.summary?.seconds ?? Math.round((Date.now() - mine.startedAt) / 1000);
+  const text = { ...meta, seconds, lines: mine.lines, summary: summary?.summary || null };
+  if (recCloud()) {
+    try {
+      await cloudSave(`${name}.webm`, take.blob, "audio/webm", mine.id);
+      await cloudSave(`${name}.txt`, new Blob([transcriptText(text)], { type: "text/plain;charset=utf-8" }), "text/plain;charset=utf-8", mine.id);
+      return { name, where: "cloud", text };
+    } catch (error) {
+      // Облако не приняло — запись не теряем: на этот компьютер, как раньше.
+      report("record", "rec_upload", error);
+    }
+  }
   try {
     const where = await saveFile(recDir, `${name}.webm`, take.blob);
-    const seconds = summary?.summary?.seconds ?? Math.round((Date.now() - mine.startedAt) / 1000);
-    const text = { ...meta, seconds, lines: mine.lines, summary: summary?.summary || null };
     await saveFile(recDir, `${name}.txt`, transcriptText(text));
     return { name, where, text };
   } catch (error) {
     report("record", "rec_save", error);
     return null;
   }
+}
+
+/** Файл в облако: сервер даёт одноразовую ссылку облака, файл уходит туда прямо из браузера. */
+async function cloudSave(name, blob, type, callId) {
+  const target = await api("POST", "/rec-upload", { name, size: blob.size, call_id: callId || null, origin: location.origin });
+  await putFile(target.url, blob, type);
+  if (target.id) await api("POST", `/rec-upload/${target.id}`, {});
 }
 
 /** Оператор отметил исход: дописываем его в текст рядом с записью (только в выбранной папке, «Загрузки» не перезаписать). */
@@ -336,6 +362,8 @@ const newCall = async () => {
 
 async function start() {
   alertText("");
+  // Ссылки Яндекс Диска: доступ расширения к их адресу браузер даёт только по нажатию, поэтому спрашиваем первым делом.
+  if (recCloud() && needsDiskHost(recTarget)) chrome.permissions.request({ origins: [DISK_UPLOAD_HOST] }).catch(() => false);
   if (extIdOf($("ext-id").value) === null) {
     alertText(EXT_ID_PROBLEM);
     $("ext-id").focus();
@@ -364,7 +392,7 @@ async function start() {
       return;
     }
     // Право писать в папку браузер спрашивает только по нажатию: спрашиваем здесь, не дали — запись уйдёт в «Загрузки».
-    if (recordOn && recDir) await folderReady(recDir, true);
+    if (recordOn && recDir && !recCloud()) await folderReady(recDir, true);
     const scriptId = $("script").value || null;
     cfg.scriptId = scriptId || "";
     cfg.shift = $("shift").checked;
@@ -972,6 +1000,7 @@ function block(title, text, bad) {
 function recBlock(saved) {
   if (saved === undefined) return null;
   if (!saved) return block("Запись звонка", "Не сохранилась. Звонок и итог при этом в порядке.", true);
+  if (saved.where === "cloud") return block("Запись звонка", `Отправлена ${CLOUD_WHERE[recTarget] || "в облако"}: ${saved.name}.webm и текст разговора ${saved.name}.txt`);
   const where = saved.where === "folder" ? `в папку «${recDir?.name || ""}»` : "в «Загрузки»";
   return block("Запись звонка", `Сохранена ${where}: ${saved.name}.webm и текст разговора ${saved.name}.txt`);
 }

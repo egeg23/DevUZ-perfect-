@@ -307,7 +307,9 @@ export function demoReply(method: string, rawPath: string): Record<string, unkno
     case "/crm":
       return { crm: { url: "https://ulybka-demo.bitrix24.ru/rest/1/demo/", mode: "bitrix24", last: { at: ago(0.95), status: 200, ok: true } } };
     case "/recording":
-      return { on: true };
+      return { on: true, target: "devuz", days: 90, devuz_accepted: true, devuz_ready: true, cloud: true, link: null };
+    case "/recordings":
+      return { recordings: [] };
     case "/account":
       return { account: { login: DEMO_LOGIN, company: "Клиника «Улыбка»", inn: null, phone: null, owner_name: "Ольга", key_hint: "demo", via: "session" } };
     case "/templates":
