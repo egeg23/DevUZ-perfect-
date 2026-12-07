@@ -100,7 +100,7 @@
         <label class="field">Цель звонка<textarea name="goal" rows="2"></textarea></label>
         <label class="field">
           Этапы: по строке на этап
-          <small>Название | что сказать | слова, по которым этап пройден</small>
+          <small>Название | что сказать | слова, по которым этап пройден | «по ситуации», если этап нужен не всегда</small>
           <textarea name="stages" rows="6"></textarea>
         </label>
         <label class="field">
@@ -120,6 +120,9 @@
 
     <!-- 4. Звонок -->
     <section id="v-call" class="view" hidden>
+      <!-- Голова звонка стоит на месте (тестовый прогон 07.12.2026: «текст который он распознает
+           всегда показывается и сам суфлер уходит наверх, зафиксируй часть суфлера»). -->
+      <div class="callhead">
       <div id="live" class="live">
         <span class="dot" aria-hidden="true"></span>
         <span id="timer">0:00</span>
@@ -136,9 +139,10 @@
         <p id="alt" class="alt" hidden></p>
       </div>
       <ul id="warn" class="warn"></ul>
+      </div>
       <ol id="stages" class="stages"></ol>
-      <h2>Разговор</h2>
-      <ul id="lines" class="lines" aria-live="polite"></ul>
+      <button id="lines-toggle" class="btn ghost wide" type="button" aria-controls="lines" aria-expanded="false">Показать разговор</button>
+      <ul id="lines" class="lines" hidden></ul>
       <div id="last-box" hidden>
         <h2>Прошлый звонок</h2>
         <div id="last"></div>

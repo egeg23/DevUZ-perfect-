@@ -153,21 +153,50 @@ export function objectionOfLine(line: CallLine, script: CallScript, base = true)
   return objectionIn(line.text, script, base) ?? objectionByName(line.tag, script, base);
 }
 
-/** Предупредили ли о записи: без этого звонок в России записывать нельзя (152-ФЗ). */
-const RECORD_WORDS = ["записывается", "запись разговора", "ведется запись", "записываем разговор", "разговор записыва"];
+/**
+ * Предупредили ли о записи: без этого звонок в России записывать нельзя (152-ФЗ).
+ * Тестовый прогон 07.12.2026: ни в одном из 18 звонков предупреждение не
+ * засчиталось, хотя этап «Приветствие и запись» проходили. Люди говорят «звонок
+ * может быть записан», «разговор будет записываться», «запись звонка». Просто
+ * «записываю» и «вы записаны» — это запись к врачу, не предупреждение.
+ */
+const RECORD_RE =
+  /(?:^|[^\p{L}])(?:записывается|записываются|записываться|ведется запись|идет запись|запись (?:разговора|звонка|беседы)|(?:разговор|звонок|беседа|беседу|разговоры|звонки)(?:\s+\p{L}+){0,3}\s+(?:записывается|записываются|записываться|записан|записана|записано|записаны|запишется)|(?:записываем|записывается|записываются)(?:\s+\p{L}+){0,2}\s+(?:разговор|звонок|беседу|звонки|разговоры))/u;
+
+/** Текст без знаков препинания: распознавание речи ставит запятые не там, где они стоят в сценарии. */
+const plain = (text: string) => norm(text).replace(/[,.!?;:«»"“”()\-–—]+/g, " ").replace(/\s+/g, " ").trim();
+
+/** Оператор предупредил о записи разговора. */
+export function saidRecordNotice(operator: string): boolean {
+  return RECORD_RE.test(plain(operator));
+}
+
+/**
+ * Обязательная фраза сказана: слова фразы по порядку, между ними — до двух
+ * чужих слов («Белинского, 63» = «на Белинского дом 63», «консультация
+ * бесплатная» = «консультация у нас бесплатная»).
+ */
+export function saidMust(operator: string, must: string): boolean {
+  const words = plain(must).split(" ").filter(Boolean);
+  if (!words.length) return true;
+  const body = words.map(escape).join("(?:\\s+\\S+){0,2}\\s+");
+  return new RegExp(`(?:^|[^\\p{L}\\p{N}])${body}`, "u").test(plain(operator));
+}
 
 export type CallHint = {
   /** Возражение в последней реплике клиента, если она последняя в разговоре. */
   objection: FoundObjection | null;
   /** Запрещённые слова, которые оператор сказал за звонок. */
   banned: string[];
-  stages: { name: string; done: boolean }[];
-  /** Номер первого непройденного этапа или null, если пройдены все. */
+  stages: { name: string; done: boolean; optional?: true }[];
+  /** Номер первого непройденного обязательного этапа или null, если пройдены все. */
   current: number | null;
   /** Обязательные фразы, которых ещё не было. */
   missingMust: string[];
-  /** Оператор уже говорил, а о записи не предупредил. */
+  /** Оператор уже говорил, а о записи не предупредил (только если сценарий этого требует). */
   noRecordNotice: boolean;
+  /** Сценарий требует предупредить о записи: среди обязательных фраз есть предупреждение. */
+  recordRequired: boolean;
   /** Что сказать сейчас: ответ на возражение или фраза текущего этапа. */
   next: string;
 };
@@ -184,14 +213,17 @@ export function analyzeResolved(resolved: Resolved, lines: readonly CallLine[]):
   const last = lines[lines.length - 1];
   const objection = last && last.who === "client" ? objectionOfLine(last, script, base) : null;
 
-  const stages = script.stages.map((s) => ({ name: s.name, done: s.words.some((w) => hasWord(operator, w)) }));
-  const firstOpen = stages.findIndex((s) => !s.done);
+  const stages = script.stages.map((s) => ({ name: s.name, done: s.words.some((w) => hasWord(operator, w)), ...(s.optional ? { optional: true as const } : {}) }));
+  const firstOpen = stages.findIndex((s) => !s.done && !s.optional);
   const current = firstOpen === -1 ? null : firstOpen;
 
   const banned = script.banned.filter((w) => hasWord(operator, w));
-  const missingMust = script.must.filter((m) => !norm(operator).includes(norm(m)));
-  const noRecordNotice = said.length > 0 && !RECORD_WORDS.some((w) => norm(operator).includes(w));
+  const missingMust = script.must.filter((m) => !saidMust(operator, m));
+  // Колл-центр убрал «разговор записывается» из обязательных (звонки не пишет) — не напоминаем
+  // (тестовый прогон 07.12.2026: «убрать пункт где нужно сказать о том, что разговор записывается»).
+  const recordRequired = script.must.some((m) => saidRecordNotice(m));
+  const noRecordNotice = recordRequired && said.length > 0 && !saidRecordNotice(operator);
 
   const next = objection?.answer ?? (current !== null ? script.stages[current].say : "") ?? "";
-  return { objection, banned, stages, current, missingMust, noRecordNotice, next };
+  return { objection, banned, stages, current, missingMust, noRecordNotice, recordRequired, next };
 }
