@@ -36,7 +36,7 @@ export function recName({ at, operator, externalId }) {
   return parts.join("_");
 }
 
-const OUTCOME_WORDS = { booked: "записался", callback: "перезвонить", refused: "отказ" };
+const OUTCOME_WORDS = { booked: "записался", callback: "перезвонить", refused: "отказ", voicemail: "автоответчик" };
 
 /** Текст разговора рядом с записью: шапка, итог по этапам, отметка оператора и реплики. */
 export function transcriptText({ at, operator, externalId, seconds, lines, summary, outcome }) {

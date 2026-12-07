@@ -70,7 +70,7 @@ export const CSV_HEAD = [
 ] as const;
 
 /** Итог, который отметил оператор (расширение 0.9.0), словами для таблицы. */
-export const OUTCOME_WORDS: Record<NonNullable<CallSummary["outcome"]>, string> = { booked: "записался", callback: "перезвонить", refused: "отказ" };
+export const OUTCOME_WORDS: Record<NonNullable<CallSummary["outcome"]>, string> = { booked: "записался", callback: "перезвонить", refused: "отказ", voicemail: "автоответчик" };
 
 const LOCKED = "разбор откроется после оплаты";
 
@@ -104,7 +104,7 @@ export function csvRow(c: ExportCall): string[] {
     String(s.stagesDone),
     String(s.stages.length),
     s.objections.join(", "),
-    s.recordNotice ? "да" : "нет",
+    s.recordRequired === false ? "не требуется" : s.recordNotice ? "да" : "нет",
     s.banned.join(", "),
     (s.missingMust ?? []).join(", "),
     String(callScore(s)),

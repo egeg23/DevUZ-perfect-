@@ -148,13 +148,18 @@ export const AUDIO_MIN_BYTES = AUDIO_RATE * 2 * 0.2;
 export type CallSummary = {
   seconds: number;
   lines: number;
+  /** Обязательные этапы: по ним «пройдено N из M», оценка и где звонок остановился. */
   stages: { name: string; done: boolean }[];
   stagesDone: number;
+  /** Этапы «по ситуации»: какие прозвучали, без ошибки за остальные. */
+  extra?: { name: string; done: boolean }[];
   /** Возражения клиента за звонок, каждое один раз, по порядку. */
   objections: string[];
   banned: string[];
   missingMust: string[];
   recordNotice: boolean;
+  /** false — сценарий не требует предупреждать о записи; тогда recordNotice = true и ошибки нет. */
+  recordRequired?: false;
   /** Итог словами оператора (расширение 0.9.0): главнее итога по этапам. */
   outcome?: CallOutcome;
 };
@@ -164,7 +169,7 @@ export type CallSummary = {
  * 1-2-3», пункт «Итог звонка от оператора»): «записался» по этапам сценария
  * код угадывает, а оператор знает. Есть отметка — статистика берёт её.
  */
-export const CALL_OUTCOMES = ["booked", "callback", "refused"] as const;
+export const CALL_OUTCOMES = ["booked", "callback", "refused", "voicemail"] as const;
 export type CallOutcome = (typeof CALL_OUTCOMES)[number];
 
 /** Отметка из запроса: пусто — `undefined`, чужое значение — `null`. */
@@ -173,8 +178,16 @@ export function outcomeOf(value: unknown): CallOutcome | null | undefined {
   return typeof value === "string" && (CALL_OUTCOMES as readonly string[]).includes(value) ? (value as CallOutcome) : null;
 }
 
+/**
+ * Автоответчик (тестовый прогон 07.12.2026: «Автоответчики не распознаёт… Их
+ * отмечаю как "перезвонить", нужно бы добавить кнопку "автоответчик"»): звонок
+ * и минуты считаются, разговора не было — ни оценки, ни ошибок, ни «записался».
+ */
+export const isVoicemail = (summary: Pick<CallSummary, "outcome"> | null | undefined) => summary?.outcome === "voicemail";
+
 /** Записался ли клиент: отметка оператора, без неё — все этапы пройдены. */
 export function bookedOf(summary: Pick<CallSummary, "stages" | "stagesDone" | "outcome">): boolean | null {
+  if (summary.outcome === "voicemail") return null;
   if (summary.outcome) return summary.outcome === "booked";
   return summary.stages.length ? summary.stagesDone === summary.stages.length : null;
 }
@@ -192,14 +205,18 @@ export function callSummary(script: CallScript, lines: readonly CallLine[], seco
     const found = objectionOfLine(line, resolved.script, resolved.base);
     if (found && !objections.includes(found.name)) objections.push(found.name);
   }
+  const required = hint.stages.filter((s) => !s.optional).map(({ name, done }) => ({ name, done }));
+  const extra = hint.stages.filter((s) => s.optional).map(({ name, done }) => ({ name, done }));
   return {
     seconds: Math.max(0, Math.round(seconds)),
     lines: lines.length,
-    stages: hint.stages,
-    stagesDone: hint.stages.filter((s) => s.done).length,
+    stages: required,
+    stagesDone: required.filter((s) => s.done).length,
+    ...(extra.length ? { extra } : {}),
     objections,
     banned: hint.banned,
     missingMust: hint.missingMust,
-    recordNotice: !hint.noRecordNotice && lines.some((l) => l.who === "operator"),
+    recordNotice: hint.recordRequired ? !hint.noRecordNotice && lines.some((l) => l.who === "operator") : true,
+    ...(hint.recordRequired ? {} : { recordRequired: false as const }),
   };
 }

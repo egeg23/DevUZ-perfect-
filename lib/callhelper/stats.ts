@@ -1,5 +1,8 @@
 import type { CallSummary } from "@/lib/callhelper/orgs";
 
+/** Автоответчик: звонок и минуты считаются, разговора не было (тот же смысл, что `isVoicemail` в orgs.ts; файл берёт и кабинет в браузере). */
+const isVoicemail = (s: CallSummary | null | undefined) => s?.outcome === "voicemail";
+
 /**
  * DevUz CallHelper — статистика руководителю (владелец, 29.11.2026: «вся
  * статистика по звонкам для руководителя, главные ошибки по сотрудникам»).
@@ -99,7 +102,7 @@ function add(a: Acc, c: StatCall) {
   a.calls += 1;
   a.seconds += Math.max(0, c.seconds || c.summary?.seconds || 0);
   const s = c.summary;
-  if (!s) return;
+  if (!s || isVoicemail(s)) return;
   a.withSummary += 1;
   a.stagesDone += s.stagesDone;
   a.stagesAll += s.stages.length;
@@ -279,7 +282,7 @@ export type DayStats = {
 const moscowHour = (ms: number) => Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Moscow", hour: "2-digit", hourCycle: "h23" }).format(new Date(ms)));
 
 function dayCall(c: StatCall): DayCall {
-  const s = c.summary;
+  const s = isVoicemail(c.summary) ? null : c.summary;
   const flags: string[] = [];
   if (s && !s.recordNotice) flags.push("не предупредил о записи");
   if (s?.banned.length) flags.push(`запрещённое: ${s.banned.join(", ")}`);
@@ -334,10 +337,12 @@ function adviceOf(errors: StatError[], objections: ObjectionOutcome[]): string[]
 }
 
 export function dayStats(all: readonly StatCall[], day: string): DayStats {
-  const list = all.filter((c) => {
-    const at = Date.parse(c.startedAt);
-    return Number.isFinite(at) && moscowDay(at) === day;
-  });
+  const list = all
+    .filter((c) => {
+      const at = Date.parse(c.startedAt);
+      return Number.isFinite(at) && moscowDay(at) === day;
+    })
+    .map((c) => (isVoicemail(c.summary) ? { ...c, summary: null } : c));
   const calls = list.map(dayCall).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   const a = acc();
   for (const c of list) add(a, c);

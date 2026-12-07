@@ -499,3 +499,50 @@ test("предупреждение о записи и обязательные �
   assert.ok(!saidMust("Мы на Ленина 63", "Белинского, 63"));
   assert.ok(!saidMust("Белинского 36", "Белинского, 63"));
 });
+
+test("отзыв тестировщицы 07.12.2026: автоответчик, этап «по ситуации», сценарий без записи", async () => {
+  const { orgStats, callScore, dayStats } = await import("@/lib/callhelper/stats");
+  const { CALL_OUTCOMES, bookedOf } = await import("@/lib/callhelper/orgs");
+  const { OUTCOMES } = await import("@/extension/callhelper/call-extras.mjs");
+  assert.ok((CALL_OUTCOMES as readonly string[]).includes("voicemail"));
+  assert.ok(OUTCOMES.some((o: { key: string; label: string }) => o.key === "voicemail" && o.label === "Автоответчик"));
+
+  const base = scriptFromForm({
+    product: "Консультация",
+    goal: "Записать",
+    stages: "Приветствие | Здравствуйте | здравствуйте\nЧто беспокоит | Что вас беспокоит? | беспокоит | по ситуации\nАдрес | Мы на Белинского, 63 | белинского | по ситуации\nЗаписать | На какое время? | время",
+    objections: "Дорого | дорого | Понимаю",
+    must: "консультация бесплатная",
+    banned: "",
+  });
+  assert.equal(base.stages[1].optional, true);
+  assert.equal(base.stages[0].optional, undefined);
+  assert.match(formFromScript(base).stages, /Что беспокоит \| .* \| по ситуации/);
+
+  const lines = [
+    { who: "operator" as const, text: "Здравствуйте, клиника. Консультация у нас бесплатная." },
+    { who: "client" as const, text: "Хочу перенести запись" },
+    { who: "operator" as const, text: "На какое время вам удобно?" },
+  ];
+  const hint = analyze(base, lines);
+  assert.equal(hint.current, null, "необязательные этапы не держат подсказку");
+  assert.equal(hint.noRecordNotice, false, "сценарий не требует предупреждать о записи");
+  const s = callSummary(base, lines, 60);
+  assert.equal(s.stages.length, 2);
+  assert.equal(s.stagesDone, 2);
+  assert.deepEqual(s.extra?.map((e) => e.name), ["Что беспокоит", "Адрес"]);
+  assert.equal(s.recordNotice, true);
+  assert.equal(s.recordRequired, false);
+  assert.equal(callScore(s), 100);
+
+  const vm = { ...callSummary(base, [{ who: "operator", text: "Алло" }], 20), outcome: "voicemail" as const };
+  assert.equal(bookedOf(vm), null);
+  const now = new Date("2026-12-07T12:00:00Z");
+  const st = orgStats([{ startedAt: "2026-12-07T09:00:00Z", operator: "Вероника", seconds: 20, summary: vm }], now, 7);
+  assert.equal(st.calls, 1);
+  assert.equal(st.errors.length, 0, "автоответчик — не ошибка оператора");
+  const day = dayStats([{ startedAt: "2026-12-07T09:00:00Z", operator: "Вероника", seconds: 20, summary: vm }], "2026-12-07");
+  assert.equal(day.calls, 1);
+  assert.equal(day.withSummary, 0);
+  assert.equal(day.score, null);
+});

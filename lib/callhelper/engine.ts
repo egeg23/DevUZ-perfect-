@@ -188,13 +188,15 @@ export type CallHint = {
   objection: FoundObjection | null;
   /** Запрещённые слова, которые оператор сказал за звонок. */
   banned: string[];
-  stages: { name: string; done: boolean }[];
-  /** Номер первого непройденного этапа или null, если пройдены все. */
+  stages: { name: string; done: boolean; optional?: true }[];
+  /** Номер первого непройденного обязательного этапа или null, если пройдены все. */
   current: number | null;
   /** Обязательные фразы, которых ещё не было. */
   missingMust: string[];
-  /** Оператор уже говорил, а о записи не предупредил. */
+  /** Оператор уже говорил, а о записи не предупредил (только если сценарий этого требует). */
   noRecordNotice: boolean;
+  /** Сценарий требует предупредить о записи: среди обязательных фраз есть предупреждение. */
+  recordRequired: boolean;
   /** Что сказать сейчас: ответ на возражение или фраза текущего этапа. */
   next: string;
 };
@@ -211,14 +213,17 @@ export function analyzeResolved(resolved: Resolved, lines: readonly CallLine[]):
   const last = lines[lines.length - 1];
   const objection = last && last.who === "client" ? objectionOfLine(last, script, base) : null;
 
-  const stages = script.stages.map((s) => ({ name: s.name, done: s.words.some((w) => hasWord(operator, w)) }));
-  const firstOpen = stages.findIndex((s) => !s.done);
+  const stages = script.stages.map((s) => ({ name: s.name, done: s.words.some((w) => hasWord(operator, w)), ...(s.optional ? { optional: true as const } : {}) }));
+  const firstOpen = stages.findIndex((s) => !s.done && !s.optional);
   const current = firstOpen === -1 ? null : firstOpen;
 
   const banned = script.banned.filter((w) => hasWord(operator, w));
   const missingMust = script.must.filter((m) => !saidMust(operator, m));
-  const noRecordNotice = said.length > 0 && !saidRecordNotice(operator);
+  // Колл-центр убрал «разговор записывается» из обязательных (звонки не пишет) — не напоминаем
+  // (тестовый прогон 07.12.2026: «убрать пункт где нужно сказать о том, что разговор записывается»).
+  const recordRequired = script.must.some((m) => saidRecordNotice(m));
+  const noRecordNotice = recordRequired && said.length > 0 && !saidRecordNotice(operator);
 
   const next = objection?.answer ?? (current !== null ? script.stages[current].say : "") ?? "";
-  return { objection, banned, stages, current, missingMust, noRecordNotice, next };
+  return { objection, banned, stages, current, missingMust, noRecordNotice, recordRequired, next };
 }

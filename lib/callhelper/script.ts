@@ -23,6 +23,13 @@ export type CallStage = {
   say: string;
   /** Слова оператора, по которым этап считается пройденным. */
   words: string[];
+  /**
+   * Этап «по ситуации» (тестовый прогон «Сияния Севера», 07.12.2026: «при
+   * перезаписи мы тоже не будем спрашивать что беспокоит… и адрес мы там не
+   * всегда говорим»): пройден — видно в итоге, не пройден — не ошибка и не
+   * «звонок остановился здесь». В форме — четвёртым полем «по ситуации».
+   */
+  optional?: boolean;
 };
 
 export type CallObjection = {
@@ -147,6 +154,12 @@ export function splitWords(raw: unknown, max: number = LIMITS.words): string[] {
 }
 
 /** Сценарий из чего угодно (тело запроса, память браузера): лишнее отброшено, длинное обрезано. */
+/** Пометка этапа «по ситуации»: true из базы или слово в четвёртом поле формы. */
+export function optionalOf(value: unknown): boolean {
+  if (value === true) return true;
+  return typeof value === "string" && /^\s*(?:по ситуации|необязательн|не всегда|optional|\?)/i.test(value);
+}
+
 export function cleanScript(raw: unknown): CallScript {
   const src = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const arr = (value: unknown): Record<string, unknown>[] =>
@@ -155,7 +168,7 @@ export function cleanScript(raw: unknown): CallScript {
     product: clip(src.product, LIMITS.text),
     goal: clip(src.goal, LIMITS.text),
     stages: arr(src.stages)
-      .map((s) => ({ name: clip(s.name, 80), say: clip(s.say, LIMITS.text), words: splitWords(s.words) }))
+      .map((s) => ({ name: clip(s.name, 80), say: clip(s.say, LIMITS.text), words: splitWords(s.words), ...(optionalOf(s.optional) ? { optional: true } : {}) }))
       .filter((s) => s.name)
       .slice(0, LIMITS.stages),
     objections: arr(src.objections)
@@ -228,8 +241,8 @@ export function scriptFromForm(form: Partial<ScriptForm>): CallScript {
     product: form.product,
     goal: form.goal,
     stages: lines(form.stages).map((line) => {
-      const [name = "", say = "", words = ""] = parts(line);
-      return { name, say, words };
+      const [name = "", say = "", words = "", optional = ""] = parts(line);
+      return { name, say, words, optional };
     }),
     objections: lines(form.objections).map((line) => {
       const [name = "", words = "", ...answer] = parts(line);
@@ -249,7 +262,7 @@ export function formFromScript(script: CallScript): ScriptForm {
   return {
     product: script.product,
     goal: script.goal,
-    stages: script.stages.map((s) => [s.name, s.say, s.words.join(", ")].join(" | ")).join("\n"),
+    stages: script.stages.map((s) => [s.name, s.say, s.words.join(", "), ...(s.optional ? ["по ситуации"] : [])].join(" | ")).join("\n"),
     objections: script.objections.map((o) => [o.name, o.words.join(", "), o.answer].join(" | ")).join("\n"),
     must: script.must.join("\n"),
     banned: script.banned.join(", "),

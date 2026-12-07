@@ -21,6 +21,7 @@ export const OUTCOMES = [
   { key: "booked", label: "Записался" },
   { key: "callback", label: "Перезвонить" },
   { key: "refused", label: "Отказ" },
+  { key: "voicemail", label: "Автоответчик" },
 ];
 
 /**
