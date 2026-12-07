@@ -64,6 +64,8 @@ export const AUDIT_ACTIONS = [
   "callhelper.stt_key_saved",
   // Ключ баланса Яндекс Облака (только имена, без значений).
   "callhelper.billing_key_saved",
+  "callhelper.disk_keys_saved",
+  "callhelper.disk_dropped",
   // Колл-центры CallHelper: выдали ключ, перевыпустили, поменяли тариф (без самого ключа).
   "callhelper.org_created",
   "callhelper.org_key_reissued",

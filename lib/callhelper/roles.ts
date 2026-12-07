@@ -38,6 +38,8 @@ const READ = [
   "GET scripts/:id",
   "GET templates",
   "GET templates/:id",
+  "GET recordings",
+  "GET recordings/:id",
 ];
 const SUPERVISOR = [
   ...READ,

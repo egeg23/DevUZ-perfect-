@@ -32,7 +32,7 @@ test("договор поручения: без длинных тире и ти�
 
 test("договор поручения: поставщики не названы, своей модели нет", () => {
   for (const text of [allText, read(PAGE)]) {
-    assert.doesNotMatch(text, /yandex|яндекс|speechkit|anthropic|claude|openai|supabase|haiku|sonnet/i);
+    assert.doesNotMatch(text, /yandex(?! disk)|яндекс(?! диск)|speechkit|anthropic|claude|openai|supabase|haiku|sonnet/i);
     assert.doesNotMatch(text, /собственн\S* модел|сво\S* модел/i);
   }
   assert.match(allText, /сервис\S* распознавания речи, расположенн\S* в России/i);

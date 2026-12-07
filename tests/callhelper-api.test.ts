@@ -28,6 +28,7 @@ function world(over: Partial<Org> = {}) {
   const org: Org = { id: "org-1", name: "Тест", plan: "trial", operators: 1, trialStartedAt: null, paidUntil: null, active: true, ...over };
   const scripts: StoredScript[] = [];
   const calls: StoredCall[] = [];
+  const rec = { link: null as { provider: "google" | "yandex"; account: string | null; connectedAt: string } | null, devuz: true, asks: [] as { name: string; origin: string | null; operator: string | null }[], done: [] as string[] };
   const replies: (ReplyRow & { callId?: string })[] = [];
   const state = { used: 0, total: 0, ticks: 0, limited: false, trialStarted: false, session: "", password: "", heard: 0, aborted: 0, liveText: "это дорого", asked: 0, onPartial: null as ((text: string) => void) | null, gaps: [] as (() => void | Promise<void>)[], words: ["Понимаю, ", "давайте ", "посчитаем ", "точно, ", "это ", "бесплатно?"] };
   let n = 0;
@@ -151,10 +152,30 @@ function world(over: Partial<Org> = {}) {
       statCalls: async () => calls.map((c) => ({ startedAt: c.startedAt, operator: c.operator, seconds: c.seconds, summary: c.summary })),
     },
     recording: {
-      set: async (_o, on) => {
-        org.recordLocal = on;
+      set: async (_o, change) => {
+        org.recordLocal = change.on;
+        if (change.target) org.recordTarget = change.target;
+        if (change.days) org.recordDays = change.days;
+        if (change.devuzAt) org.recordDevuzAt = change.devuzAt;
         return true;
       },
+      link: async () => rec.link,
+      connectUrl: async (_o, provider) => `https://auth.example/${provider}`,
+      unlink: async () => {
+        rec.link = null;
+        return true;
+      },
+      devuzReady: async () => rec.devuz,
+      upload: async (_o, ask) => {
+        rec.asks.push(ask);
+        return org.recordTarget === "devuz" ? { url: "https://uploader.example/put", id: RID, needsHost: "https://*.disk.yandex.net/*" } : { url: "https://upload.example/session" };
+      },
+      uploaded: async (_o, id) => {
+        rec.done.push(id);
+        return true;
+      },
+      list: async () => [{ id: RID, callId: null, operator: "Анна", name: "2026-12-15_10-00-00_Анна.webm", kind: "audio", size: 1000, createdAt: NOW.toISOString(), deleteAfter: NOW.toISOString() }],
+      fileLink: async (_o, id) => (id === RID ? "https://downloader.example/file" : null),
     },
     crm: {
       get: async () => ({ url: null, mode: null, last: null }),
@@ -189,7 +210,7 @@ function world(over: Partial<Org> = {}) {
     };
     return handleApi(req, store, opts.now ?? NOW);
   };
-  return { org, scripts, calls, replies, state, ops, ask };
+  return { org, scripts, calls, replies, state, ops, ask, rec };
 }
 
 test("ключ колл-центра: вид, отпечаток, заголовок", () => {
@@ -706,4 +727,56 @@ test("запись на компьютер оператора: галочка р
   assert.equal(roleAllows("owner", "PUT recording"), true);
   // С паролем у кабинета ключ меняет только кабинет.
   assert.equal((await world({ login: "boss@example.ru" }).ask("PUT", "recording", { on: true })).status, 403);
+});
+
+test("записи в облако: диск компании, хранилище DevUz с согласием, ссылка загрузки расширению, список и прослушивание", async () => {
+  const w = world({ plan: "work", operators: 3 });
+  const st = (await w.ask("GET", "recording")).body as { target: string; cloud: boolean; devuz_ready: boolean; link: unknown };
+  assert.equal(st.target, "local");
+  assert.equal(st.cloud, true);
+  // Диск не подключён — выбрать его нельзя.
+  assert.equal((await w.ask("PUT", "recording", { on: true, target: "gdrive" })).status, 409);
+  const connect = await w.ask("POST", "recording/connect", { provider: "google" });
+  assert.equal((connect.body as { url: string }).url, "https://auth.example/google");
+  assert.equal((await w.ask("POST", "recording/connect", { provider: "dropbox" })).status, 400);
+  w.rec.link = { provider: "google", account: "boss@example.ru", connectedAt: NOW.toISOString() };
+  assert.equal((await w.ask("PUT", "recording", { on: true, target: "ydisk" })).status, 409, "подключён Google, а выбран Яндекс Диск");
+  assert.equal((await w.ask("PUT", "recording", { on: true, target: "gdrive" })).status, 200);
+  assert.equal(((await w.ask("GET", "me")).body as { record_target: string }).record_target, "gdrive");
+
+  // Расширение просит ссылку: имя проверяется, адрес расширения передаётся Google.
+  assert.equal((await w.ask("POST", "rec-upload", { name: "../x.webm", size: 10 })).status, 400);
+  assert.equal((await w.ask("POST", "rec-upload", { name: "2026-12-15_10-00-00_Анна.webm", size: 300 * 1024 * 1024 })).status, 400, "больше 200 МБ");
+  const up = await w.ask("POST", "rec-upload", { name: "2026-12-15_10-00-00_Анна.webm", size: 1000, origin: "chrome-extension://ngkpojnedlpoefaehigmmddpllapgdop" });
+  assert.equal((up.body as { url: string }).url, "https://upload.example/session");
+  assert.equal(w.rec.asks[0].origin, "chrome-extension://ngkpojnedlpoefaehigmmddpllapgdop");
+  assert.equal((await w.ask("POST", "rec-upload", { name: "2026-12-15_10-00-00_Анна.txt", size: 10, origin: "https://evil.example" })).status, 200);
+  assert.equal(w.rec.asks[1].origin, null, "чужой адрес Google не передаём");
+
+  // Хранилище DevUz — только с согласием, срок из списка.
+  assert.equal((await w.ask("PUT", "recording", { on: true, target: "devuz" })).status, 409);
+  assert.equal((await w.ask("PUT", "recording", { on: true, target: "devuz", accept_devuz: true, days: 45 })).status, 400, "срок не из списка");
+  const devuz = await w.ask("PUT", "recording", { on: true, target: "devuz", accept_devuz: true, days: 180 });
+  assert.equal(devuz.status, 200);
+  assert.equal((devuz.body as { days: number; devuz_accepted: boolean }).days, 180);
+  assert.equal(w.org.recordDevuzAt, NOW.toISOString());
+  const put = (await w.ask("POST", "rec-upload", { name: "2026-12-15_10-00-00_Анна.webm", size: 1000 })).body as { id: string; needs_host: string };
+  assert.equal(put.id, RID);
+  assert.equal(put.needs_host, "https://*.disk.yandex.net/*");
+  assert.equal((await w.ask("POST", `rec-upload/${RID}`, {})).status, 200);
+  assert.deepEqual(w.rec.done, [RID]);
+  assert.equal(((await w.ask("GET", "recordings")).body as { recordings: unknown[] }).recordings.length, 1);
+  assert.equal(((await w.ask("GET", `recordings/${RID}`)).body as { url: string }).url, "https://downloader.example/file");
+  // Слушать могут старший смены и контроль качества, менять — только руководитель.
+  assert.equal(roleAllows("qa", "GET recordings"), true);
+  assert.equal(roleAllows("qa", "GET recordings/:id"), true);
+  assert.equal(roleAllows("supervisor", "POST recording/:id"), false);
+
+  // Отключили диск компании, когда он выбран, — дальше пишет компьютер оператора.
+  await w.ask("PUT", "recording", { on: true, target: "gdrive" });
+  assert.equal((await w.ask("DELETE", "recording/link")).status, 200);
+  assert.equal(w.org.recordTarget, "local");
+  // Запись выключена — ссылки нет.
+  await w.ask("PUT", "recording", { on: false });
+  assert.equal((await w.ask("POST", "rec-upload", { name: "2026-12-15_10-00-00_Анна.webm", size: 1000 })).status, 409);
 });

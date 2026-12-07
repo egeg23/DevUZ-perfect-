@@ -32,7 +32,7 @@ import { CabinetFindings } from "@/components/callhelper/cabinet-findings";
 import { CabinetTeam } from "@/components/callhelper/cabinet-team";
 import { CabinetUsers } from "@/components/callhelper/cabinet-users";
 import { ROLE_NAMES, canEditScripts, canManageOperators, isOwner, tabsFor } from "@/lib/callhelper/roles";
-import { CabinetCrm, CabinetExport, CabinetRecording } from "@/components/callhelper/cabinet-export";
+import { CabinetCrm, CabinetExport, CabinetRecording, CabinetRecordings } from "@/components/callhelper/cabinet-export";
 import { CALLHELPER_CABINET as T } from "@/content/callhelper-page";
 import { CALLHELPER_DPA_LINK, dpaHref } from "@/content/callhelper-dpa";
 import { CALLHELPER_EXT_STORE } from "@/content/callhelper-extension";
@@ -75,6 +75,10 @@ export function CallHelperCabinet({ productHref, extensionHref }: { productHref:
     };
     window.addEventListener(UPGRADE_EVENT, go);
     return () => window.removeEventListener(UPGRADE_EVENT, go);
+  }, []);
+  // Возврат после «Подключить диск» (Google или Яндекс): сразу в «Настройки», к записи разговоров.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).has("storage")) setTab("settings");
   }, []);
   const [busy, setBusy] = useState(false);
 
@@ -270,6 +274,7 @@ export function CallHelperCabinet({ productHref, extensionHref }: { productHref:
       {tab === "calls" ? (
         <div className="grid min-w-0 gap-6 [&>*]:min-w-0">
           <CabinetExport trial={me.org.plan === "trial"} />
+          <CabinetRecordings />
           <CabinetCalls calls={calls} />
         </div>
       ) : null}

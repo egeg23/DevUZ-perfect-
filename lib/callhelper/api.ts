@@ -36,6 +36,8 @@ import { STAT_DAYS, dayStats, orgStats, trialOpen, type StatCall } from "@/lib/c
 import { CALLHELPER_PACKS, CALLHELPER_TARIFFS, wowProgress, type CallPack } from "@/lib/callhelper/tariffs";
 import { TRIAL, TRIAL_LIMITS } from "@/lib/callhelper/trial";
 import { CALLHELPER_EXT_VERSION } from "@/content/callhelper-extension";
+import { extOriginOf, isRecordTarget, providerOf, recFileOf, recordDaysOf, type DiskProvider, type RecordTarget, type StoredRecording } from "@/lib/callhelper/rec-storage";
+import type { UploadAsk, UploadTarget } from "@/lib/callhelper/rec-storage-store";
 
 /**
  * DevUz CallHelper API v1 — разбор запроса без Next и без базы: всё, что
@@ -177,7 +179,18 @@ export type ApiStore = {
    * включает на всю компанию, расширение пишет файл у оператора. Нет — адреса
    * `recording` нет.
    */
-  recording?: { set(orgId: string, on: boolean): Promise<boolean> };
+  recording?: {
+    set(orgId: string, change: { on: boolean; target?: RecordTarget; days?: number; devuzAt?: string }): Promise<boolean>;
+    /** Записи в облако (rec-storage-store.ts). Нет — только компьютер оператора. */
+    link?(orgId: string): Promise<{ provider: DiskProvider; account: string | null; connectedAt: string } | null>;
+    connectUrl?(orgId: string, provider: DiskProvider): Promise<string | null>;
+    unlink?(orgId: string): Promise<boolean>;
+    devuzReady?(): Promise<boolean>;
+    upload?(org: Org, ask: UploadAsk, now: Date): Promise<UploadTarget | null>;
+    uploaded?(orgId: string, id: string): Promise<boolean>;
+    list?(orgId: string, since: Date): Promise<StoredRecording[]>;
+    fileLink?(orgId: string, id: string): Promise<string | null>;
+  };
   /** Оплата тарифа (billing-store.ts). Нет — оплаты нет, как при выключенной. */
   billing?: {
     on: boolean;
@@ -519,6 +532,8 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
       used_minutes: Math.floor(used / 60),
       // Запись разговора на компьютер оператора: включает руководитель, расширение пишет файл у себя.
       record_local: Boolean(org.recordLocal),
+      // Куда класть записи: компьютер оператора или облако (rec-storage.ts).
+      record_target: org.recordLocal ? (org.recordTarget ?? "local") : "local",
       wow: await wowOf(),
       // Версия расширения на сайте: старое расширение показывает оператору «вышла новая версия».
       ext_latest: CALLHELPER_EXT_VERSION,
@@ -558,8 +573,34 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
     return ok({ who: req.query.get("who") === "operator" ? "operator" : "client", text: heard.text });
   }
 
-  if (head === "stats" || head === "account" || head === "key" || head === "payments" || head === "operators" || head === "findings" || head === "users" || head === "export" || head === "crm" || head === "recording") {
-    if (!store.account || (head === "operators" && !store.operators) || (head === "findings" && !store.learn) || (head === "users" && !store.users) || (head === "crm" && !store.crm) || (head === "recording" && !store.recording)) return fail(404, "not_found");
+  // Запись разговора в облако: расширение просит одноразовую ссылку и само кладёт файл в Google или Яндекс.
+  if (head === "rec-upload" && req.method === "POST") {
+    const rec = store.recording;
+    if (!rec?.upload || !rec.uploaded) return fail(404, "not_found");
+    if (!org.recordLocal || !org.recordTarget || org.recordTarget === "local") return fail(409, "record_local");
+    if (!org.active) return fail(402, "inactive");
+    if (await sharedBlocked()) return fail(403, "use_operator_key");
+    if (id) {
+      if (!UUID.test(id)) return fail(404, "not_found");
+      return (await rec.uploaded(org.id, id)) ? ok({ ok: true }) : fail(404, "not_found");
+    }
+    let body: Record<string, unknown> = {};
+    try {
+      body = ((await req.json()) ?? {}) as Record<string, unknown>;
+    } catch {
+      return fail(400, "bad_json");
+    }
+    const file = recFileOf(body);
+    if (!file) return fail(400, "bad_file");
+    if (!store.limit(`rec-upload:${org.id}`, 60 * seatsOf(org))) return fail(429, "rate");
+    const callId = typeof body.call_id === "string" && UUID.test(body.call_id) ? body.call_id : null;
+    const target = await rec.upload(org, { ...file, callId, operator: operator?.name ?? null, origin: extOriginOf(body.origin) }, now);
+    if (!target) return fail(502, "storage_failed");
+    return ok({ url: target.url, ...(target.id ? { id: target.id } : {}), ...(target.needsHost ? { needs_host: target.needsHost } : {}) });
+  }
+
+  if (head === "stats" || head === "account" || head === "key" || head === "payments" || head === "operators" || head === "findings" || head === "users" || head === "export" || head === "crm" || head === "recording" || head === "recordings") {
+    if (!store.account || (head === "operators" && !store.operators) || (head === "findings" && !store.learn) || (head === "users" && !store.users) || (head === "crm" && !store.crm) || (head === "recording" && !store.recording) || (head === "recordings" && !store.recording?.list)) return fail(404, "not_found");
     if (!leader) return fail(403, "use_password");
   }
 
@@ -797,19 +838,86 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
   }
 
   // Запись разговора на компьютер оператора — галочка руководителя на всю компанию (старшему смены и контролю качества — 403).
+  // Куда класть: компьютер, диск колл-центра (Google или Яндекс) или хранилище DevUz со сроком.
   if (head === "recording") {
-    if (route === "GET recording") return ok({ on: Boolean(org.recordLocal) });
+    const rec = store.recording!;
+    const cloud = Boolean(rec.link && rec.connectUrl && rec.upload);
+    const state = async () => {
+      const link = cloud ? await rec.link!(org.id) : null;
+      return {
+        on: Boolean(org.recordLocal),
+        target: org.recordTarget ?? "local",
+        days: org.recordDays ?? 90,
+        devuz_accepted: Boolean(org.recordDevuzAt),
+        devuz_ready: cloud && rec.devuzReady ? await rec.devuzReady() : false,
+        cloud,
+        link: link ? { provider: link.provider, account: link.account, connected_at: link.connectedAt } : null,
+      };
+    };
+    if (route === "GET recording") return ok(await state());
+    let body: Record<string, unknown> = {};
+    try {
+      body = ((await req.json()) ?? {}) as Record<string, unknown>;
+    } catch {
+      return fail(400, "bad_json");
+    }
+    if (!store.limit(`recording:${org.id}`, 10)) return fail(429, "rate");
+    if (route === "POST recording/:id" && id === "connect") {
+      if (!cloud) return fail(404, "not_found");
+      const provider = body.provider === "google" || body.provider === "yandex" ? body.provider : null;
+      if (!provider) return fail(400, "bad_request");
+      const url = await rec.connectUrl!(org.id, provider);
+      return url ? ok({ url }) : fail(503, "storage_keys");
+    }
+    if (route === "DELETE recording/:id" && id === "link") {
+      if (!cloud || !rec.unlink) return fail(404, "not_found");
+      if (!(await rec.unlink(org.id))) return fail(502, "save_failed");
+      // Диск отключили — дальше пишет компьютер оператора, а не в никуда.
+      if (org.recordTarget === "gdrive" || org.recordTarget === "ydisk") await rec.set(org.id, { on: Boolean(org.recordLocal), target: "local" });
+      return ok({ ok: true });
+    }
     if (route === "PUT recording") {
-      let body: Record<string, unknown> = {};
-      try {
-        body = ((await req.json()) ?? {}) as Record<string, unknown>;
-      } catch {
-        return fail(400, "bad_json");
-      }
       if (typeof body.on !== "boolean") return fail(400, "bad_request");
-      if (!store.limit(`recording:${org.id}`, 10)) return fail(429, "rate");
-      if (!(await store.recording!.set(org.id, body.on))) return fail(502, "save_failed");
-      return ok({ on: body.on });
+      const change: { on: boolean; target?: RecordTarget; days?: number; devuzAt?: string } = { on: body.on };
+      if (body.target !== undefined) {
+        if (!isRecordTarget(body.target)) return fail(400, "bad_request");
+        if (body.target !== "local" && !cloud) return fail(400, "bad_request");
+        const provider = providerOf(body.target);
+        if (provider) {
+          const link = await rec.link!(org.id);
+          if (link?.provider !== provider) return fail(409, "storage_not_linked");
+        }
+        if (body.target === "devuz") {
+          if (!(rec.devuzReady && (await rec.devuzReady()))) return fail(409, "storage_devuz_off");
+          // Хранение у DevUz — обработка по поручению: без согласия руководителя не включаем.
+          if (!org.recordDevuzAt && body.accept_devuz !== true) return fail(409, "storage_terms");
+          if (!org.recordDevuzAt) change.devuzAt = now.toISOString();
+        }
+        change.target = body.target;
+      }
+      if (body.days !== undefined) {
+        const days = recordDaysOf(body.days);
+        if (!days) return fail(400, "bad_request");
+        change.days = days;
+      }
+      if (!(await rec.set(org.id, change))) return fail(502, "save_failed");
+      Object.assign(org, { recordLocal: change.on, ...(change.target ? { recordTarget: change.target } : {}), ...(change.days ? { recordDays: change.days } : {}), ...(change.devuzAt ? { recordDevuzAt: change.devuzAt } : {}) });
+      return ok(await state());
+    }
+    return fail(404, "not_found");
+  }
+
+  // Записи в хранилище DevUz: список и временная ссылка послушать (кабинет).
+  if (head === "recordings") {
+    const rec = store.recording!;
+    if (route === "GET recordings") {
+      const days = Math.min(365, Math.max(1, Number(req.query.get("days")) || 30));
+      return ok({ recordings: (await rec.list!(org.id, new Date(now.getTime() - days * 86400_000))).map((r) => ({ id: r.id, call_id: r.callId, operator: r.operator, name: r.name, kind: r.kind, size: r.size, created_at: r.createdAt, delete_after: r.deleteAfter })) });
+    }
+    if (route === "GET recordings/:id" && UUID.test(id)) {
+      if (!store.limit(`rec-link:${org.id}`, 120)) return fail(429, "rate");
+      const url = rec.fileLink ? await rec.fileLink(org.id, id) : null;
+      return url ? ok({ url }) : fail(404, "not_found");
     }
     return fail(404, "not_found");
   }

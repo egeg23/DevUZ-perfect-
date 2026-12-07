@@ -185,10 +185,10 @@ test("политика конфиденциальности: что собира
   }
   assert.doesNotMatch(text, /[—–]/, "длинных тире нет");
   assert.doesNotMatch(text, /anthropic|claude|антропик|клод/i, "поставщик ИИ по имени не называется");
-  assert.doesNotMatch(text, /speechkit|яндекс|yandex/i, "сервис распознавания по имени не называется");
+  assert.doesNotMatch(text, /speechkit|яндекс(?! диск)|yandex(?! disk)/i, "сервис распознавания по имени не называется");
   // То, что видят клиенты и поисковики: страницы продукта, оферта, описание API, расширение.
   for (const file of ["content/callhelper.ts", "content/callhelper-page.ts", "content/callhelper-offer.ts", "content/callhelper-api.ts", "content/callhelper-extension.ts", "content/callhelper-privacy.ts", "extension/callhelper/panel.html", "extension/callhelper/panel.mjs", "extension/callhelper/manifest.json"]) {
-    assert.doesNotMatch(readFileSync(file, "utf8"), /speechkit|яндекс(?! браузер)|yandex(?! browser)/i, `${file}: сервис распознавания по имени не называется`);
+    assert.doesNotMatch(readFileSync(file, "utf8"), /speechkit|яндекс(?! браузер| диск)|yandex(?! browser| disk)/i, `${file}: сервис распознавания по имени не называется`);
   }
   assert.equal(CALLHELPER_PAY_ON ? /Platega/.test(text) : !/Platega/.test(text), true, "раздел об оплате — вместе с оплатой");
   const titles = CALLHELPER_PRIVACY.sections.map((s) => Number.parseInt(s.title, 10));

@@ -21,6 +21,8 @@ import { rateLimit } from "@/lib/qualify/limiter";
 import { appSecret } from "@/lib/secrets";
 import { noteStt, pcmSeconds } from "@/lib/callhelper/stt-meter";
 import { serviceClient } from "@/lib/supabase";
+import { RECORD_DAYS_DEFAULT, isRecordTarget } from "@/lib/callhelper/rec-storage";
+import { devuzReady, dropOrgLink, linkUrl, listRecordings, markUploaded, orgLink, recordingLink, uploadTarget } from "@/lib/callhelper/rec-storage-store";
 
 /**
  * База и чужие сервисы для API CallHelper (lib/callhelper/api.ts).
@@ -54,8 +56,8 @@ export function forgetOrg(orgId: string): void {
   for (const k of packCache.keys()) if (k.startsWith(`${orgId}:`)) packCache.delete(k);
 }
 
-type OrgRow = { id: string; name: string; plan: string; operators: number; trial_started_at: string | null; paid_until: string | null; active: boolean; login?: string | null; learn_off?: boolean | null; minutes_cap?: number | null; record_local?: boolean | null };
-export const ORG_COLS = "id, name, plan, operators, trial_started_at, paid_until, active, login, learn_off, minutes_cap, record_local";
+type OrgRow = { id: string; name: string; plan: string; operators: number; trial_started_at: string | null; paid_until: string | null; active: boolean; login?: string | null; learn_off?: boolean | null; minutes_cap?: number | null; record_local?: boolean | null; record_target?: string | null; record_days?: number | null; record_devuz_at?: string | null };
+export const ORG_COLS = "id, name, plan, operators, trial_started_at, paid_until, active, login, learn_off, minutes_cap, record_local, record_target, record_days, record_devuz_at";
 export const orgOf = (r: OrgRow): Org => ({
   id: r.id,
   name: r.name,
@@ -68,6 +70,9 @@ export const orgOf = (r: OrgRow): Org => ({
   login: r.login ?? null,
   learnOff: Boolean(r.learn_off),
   recordLocal: Boolean(r.record_local),
+  recordTarget: isRecordTarget(r.record_target) ? r.record_target : "local",
+  recordDays: r.record_days ?? RECORD_DAYS_DEFAULT,
+  recordDevuzAt: r.record_devuz_at ?? null,
 });
 
 type CallRow = {
@@ -178,14 +183,29 @@ export const apiStore: ApiStore = {
   extErrors: { save: (org, report, now) => saveExtReport(org, report, now) },
   // Запись разговора на компьютер оператора: только флаг кабинета, звук к нам не приходит.
   recording: {
-    async set(orgId, on) {
+    async set(orgId, change) {
       const db = serviceClient();
       if (!db) return false;
-      const { error } = await db.from("callhelper_orgs").update({ record_local: on }).eq("id", orgId);
+      const row: Record<string, unknown> = { record_local: change.on };
+      if (change.target) row.record_target = change.target;
+      if (change.days) row.record_days = change.days;
+      if (change.devuzAt) row.record_devuz_at = change.devuzAt;
+      const { error } = await db.from("callhelper_orgs").update(row).eq("id", orgId);
       if (error) return false;
       forgetOrg(orgId);
       return true;
     },
+    async link(orgId) {
+      const l = await orgLink(orgId);
+      return l ? { provider: l.provider, account: l.account, connectedAt: l.connectedAt } : null;
+    },
+    connectUrl: (orgId, provider) => linkUrl(provider, { kind: "org", orgId }),
+    unlink: (orgId) => dropOrgLink(orgId),
+    devuzReady: () => devuzReady(),
+    upload: (org, ask, now) => uploadTarget({ id: org.id, name: org.name, recordTarget: org.recordTarget ?? "local", recordDays: org.recordDays ?? RECORD_DAYS_DEFAULT }, ask, now),
+    uploaded: (orgId, id) => markUploaded(orgId, id),
+    list: (orgId, since) => listRecordings(orgId, since),
+    fileLink: (orgId, id) => recordingLink(orgId, id),
   },
   crm: { get: (orgId) => crmSettings(orgId), save: (orgId, url) => saveCrm(orgId, url), send: (orgId, event) => sendCrm(orgId, event) },
   // Лямбды: billing-store сам берёт forgetOrg отсюда.

@@ -238,14 +238,14 @@ test("safePost: внутренние адреса и http не пускает", 
 });
 
 test("тексты: документы с новой датой, без имени распознавания и без длинных тире", () => {
-  assert.equal(CALLHELPER_PRIVACY_DATE, "04.12.2026");
-  assert.equal(CALLHELPER_OFFER_DATE, "04.12.2026");
+  assert.equal(CALLHELPER_PRIVACY_DATE, "07.12.2026");
+  assert.equal(CALLHELPER_OFFER_DATE, "07.12.2026");
   const privacy = JSON.stringify(CALLHELPER_PRIVACY);
   assert.match(privacy, /адрес для итогов/);
   const offer = JSON.stringify(CALLHELPER_OFFER);
   assert.match(offer, /итоги звонков на адрес, который Заказчик сам задал/);
   const all = [JSON.stringify(CALLHELPER_EXPORT_COPY), JSON.stringify(CALLHELPER_API_WEBHOOK), privacy, offer, ...CALLHELPER_API_DOCS.map((d) => d.title + d.what)].join("\n");
-  assert.doesNotMatch(all, /Яндекс|Yandex|SpeechKit/i);
+  assert.doesNotMatch(all, /Яндекс(?! Диск)|Yandex(?! Disk)|SpeechKit/i);
   assert.doesNotMatch(all, /[—–]/);
   assert.doesNotMatch(JSON.stringify(CALLHELPER_EXPORT_COPY), / - /);
   assert.match(JSON.stringify(CALLHELPER_EXPORT_COPY), /Albato/, "amoCRM — через сервис связки");
