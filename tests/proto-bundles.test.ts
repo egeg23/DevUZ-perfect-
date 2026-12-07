@@ -3328,3 +3328,75 @@ test("ASAPHARM Academy: лендинг 500 $ вместо 1 700 $, допы ро
   const site = bundlePages("asapharm")!;
   assert.ok(site.html.includes("1\u00a0700\u00a0$") && site.html.includes("500\u00a0$"), "в конструкторе не та цена");
 });
+
+test("MEDICANA: выбор, сайт и панель на ru и uz — условия, noindex, видео DevUz, пролёт шифром, запись и оплата, панель, только факты с их сайта", async () => {
+  const { existsSync, readdirSync } = await import("node:fs");
+  const site = bundlePages("medicana");
+  assert.ok(site);
+  const all: Record<string, string> = { "": site.html, ...site.pages };
+  assert.deepEqual(Object.keys(all).sort(), ["", "panel", "site", "uz", "uz/panel", "uz/site"]);
+  const data = await import("../scripts/protos/medicana/data.mjs");
+  const plan = await import("../scripts/protos/medicana/plan.mjs");
+  for (const [path, page] of Object.entries(all)) {
+    const lang = path.startsWith("uz") ? "uz" : "ru";
+    const kind = path.replace(/^uz\/?/, "") || "land";
+    assert.doesNotMatch(page, /@@[A-Z]+@@/, `${path}: метка сборки осталась в странице`);
+    assert.ok(page.includes(`<html lang="${lang}">`), `${path}: язык страницы`);
+    assert.ok(page.includes(`https://devuz.studio/${lang}/mockup-terms`), `${path}: нет условий на языке страницы`);
+    assert.match(page, /<meta name="robots" content="noindex/, `${path}: нет noindex`);
+    assert.match(page, /prefers-reduced-motion/, `${path}: анимацию нечем выключить`);
+    assert.doesNotMatch(page, /stamp|watermark|fingerprint|отпечат|seed=|data-mark/i, `${path}: слово, по которому находят отпечаток`);
+    assert.doesNotMatch(page, /proto-ai|proxyapi|higgsfield\.ai|firecrawl/i, `${path}: макет не зовёт модель и чужие сервисы`);
+    assert.doesNotMatch(page, /href="#"/, `${path}: ссылка в никуда`);
+    assert.doesNotMatch(page, /scroll-behavior|passive:\s*false|preventDefault\(\)[^;]*wheel/, `${path}: перехват прокрутки`);
+    for (const img of page.match(/<img [^>]+>/g) ?? []) assert.match(img, /alt="/, `${path}: картинка без alt`);
+    for (const src of page.match(/\/protos\/medicana\/[\w./-]+\.(?:webp|png|svg|js)/g) ?? []) assert.ok(existsSync("public" + src), `${path}: нет файла ${src}`);
+    for (const id of (page.match(/href="#([\w-]+)"/g) ?? []).map((h) => h.slice(7, -1))) assert.ok(page.includes(`id="${id}"`), `${path}: ссылка на #${id}, а блока нет`);
+    if (lang === "uz") assert.doesNotMatch(page.replace(/<script[\s\S]*?<\/script>/g, "").replace(/<style>[\s\S]*?<\/style>/g, ""), /[А-Яа-яЁё]/, `${path}: кириллица на узбекской странице`);
+    if (kind === "panel") {
+      for (const sec of ["sum", "rec", "pay", "sch", "price", "ward", "log"]) assert.ok(page.includes(`["${sec}",`), `${path}: нет раздела панели ${sec}`);
+      for (const k of ["md-book-1", "md-status-1", "md-prices-1"]) assert.ok(page.includes(k), `${path}: панель не связана с сайтом (${k})`);
+      assert.match(page, /chief\(\)\?/, `${path}: администратору видна выручка`);
+      continue;
+    }
+    assert.match(page, /\bIDLE=3000\b/, `${path}: шапка не по правилу 3 секунд`);
+    assert.match(page, /classList\.add\('hide'\)[\s\S]*IDLE\)/, `${path}: шапка не прячется`);
+    if (kind === "land") {
+      assert.ok(page.indexOf('id="dzi"') > 0 && page.indexOf('id="dzi"') < page.indexOf('class="top'), `${path}: видео DevUz не первым`);
+      assert.ok(page.includes('class="hs"') && page.includes("/promo/scene") && page.includes("/seq/m.bin"), `${path}: нет пролёта шифром с видео телефону`);
+      assert.match(page, /hs\.style\.height=Math\.round\(9\*innerHeight\)/, `${path}: высота сцены не пикселями`);
+      assert.equal((page.match(/class="choice rise"/g) ?? []).length, 2, `${path}: не два выбора, сайт и панель`);
+      for (const a of plan.ADDONS) assert.ok(page.includes(`data-add="${a.id}"`), `${path}: нет тумблера ${a.id}`);
+      assert.ok(page.includes("2 500 $") && page.includes("1 000 $") && page.includes("3 000 $"), `${path}: нет цен конструктора`);
+      continue;
+    }
+    assert.ok(page.includes(`tel:${data.CLINIC.tel}`) && page.includes(data.CLINIC.mail), `${path}: нет их контактов`);
+    for (const d of data.DIRS) assert.ok(page.includes(`data-book-dir="${d.id}"`), `${path}: нет направления ${d.ru[0]}`);
+    for (const d of data.DOCTORS) assert.ok(page.includes(`data-book-doc="${d.id}"`), `${path}: нет врача ${d.ru[0]}`);
+    for (const id of ["dirs", "book", "team", "ward", "why", "faq", "visit"]) assert.ok(page.includes(`id="${id}"`), `${path}: нет блока #${id}`);
+    for (const w of ["Click", "Payme", "Uzum", "Humo"]) assert.ok(page.includes(w), `${path}: нет способа оплаты ${w}`);
+    assert.ok(page.includes('autocomplete="one-time-code"') && page.includes("md-book-1"), `${path}: нет кода из SMS или записи для панели`);
+    for (const a of plan.ADDONS) if (a.id !== "pay") assert.ok(page.includes(`data-addon="${a.id}"`), `${path}: тумблер ${a.id} не ведёт к блоку на сайте`);
+    assert.ok(page.includes("cfg.pay!==false"), `${path}: тумблер оплаты не выключает оплату на сайте`);
+  }
+  /* Фото врачей — только их; у двоих с чужим водяным знаком — инициалы. */
+  for (const d of data.DOCTORS) assert.equal(existsSync(`public/protos/medicana/dr-${d.id}.webp`), d.photo, `${d.id}: фото не по правилу`);
+  /* В public кадры пролёта только шифром. */
+  for (const set of ["d", "m"]) for (const f of readdirSync(`public/protos/medicana/seq/${set}`)) assert.match(f, /^f\d{3}\.bin$/, `открытый кадр ${f}`);
+  const stamped = stampedBundle("medicana", SEED)!;
+  assert.notEqual(stamped.pages["uz/site"], site.pages["uz/site"], "отпечаток не поставился на узбекском сайте");
+});
+
+test("MEDICANA: сайт 1 000 $ вместо 2 500 $, все допы вместе 2 000 $, итог не больше 3 000 $, пример цены приёма подписан", async () => {
+  const plan = await import("../scripts/protos/medicana/plan.mjs");
+  assert.equal(plan.BASE.promo, 1000);
+  assert.equal(plan.BASE.price, 2500);
+  const adds = plan.ADDONS.reduce((s: number, a: { price: number }) => s + a.price, 0);
+  assert.equal(adds, 2000);
+  assert.equal(plan.ALL, 3000);
+  for (const id of ["pay", "admin", "fly", "cabinet", "remind", "ward", "pages"]) assert.ok(plan.ADDONS.some((a: { id: string }) => a.id === id), `нет допа ${id}`);
+  for (const a of plan.ADDONS) for (const l of ["ru", "uz"] as const) assert.ok(a[l].t && a[l].e && a[l].who, `${a.id}: нет текста на ${l}`);
+  for (const a of plan.ADDONS) assert.doesNotMatch(a.uz.t + a.uz.e + a.uz.who, /[А-Яа-яЁё]/, `${a.id}: кириллица в узбекском`);
+  const site = bundlePages("medicana")!;
+  assert.match(site.pages.site, /Цены клиника не публикует: здесь пример по рынку Ташкента/, "пример цены приёма не подписан");
+});
