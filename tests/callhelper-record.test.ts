@@ -85,6 +85,32 @@ test("смена: между звонками две записи со сдви�
   assert.equal(await takes.finish(), null);
 });
 
+test("смена с таймером браузера: setInterval не зовётся от имени записи (Illegal invocation)", () => {
+  // Chrome бросает «Illegal invocation», если setInterval вызван как метод чужого объекта.
+  const real = { set: globalThis.setInterval, clear: globalThis.clearInterval };
+  const ticks: unknown[] = [];
+  function strictSet(this: unknown, fn: () => void, ms: number) {
+    if (this !== undefined && this !== globalThis) throw new TypeError("Illegal invocation");
+    ticks.push(ms);
+    return 7 as unknown as ReturnType<typeof setInterval>;
+  }
+  function strictClear(this: unknown) {
+    if (this !== undefined && this !== globalThis) throw new TypeError("Illegal invocation");
+  }
+  (globalThis as { setInterval: unknown }).setInterval = strictSet;
+  (globalThis as { clearInterval: unknown }).clearInterval = strictClear;
+  try {
+    FakeRec.made = [];
+    const takes = new Takes({}, { Recorder: FakeRec, now: () => 1 });
+    takes.startIdle();
+    takes.begin();
+    assert.deepEqual(ticks, [ROTATE_MS]);
+  } finally {
+    globalThis.setInterval = real.set;
+    globalThis.clearInterval = real.clear;
+  }
+});
+
 test("звонок без смены: запись от начала до конца", async () => {
   FakeRec.made = [];
   const takes = new Takes({}, { Recorder: FakeRec, now: () => 5 });
