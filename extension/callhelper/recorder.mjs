@@ -73,7 +73,7 @@ export class Takes {
    * @param {any} stream
    * @param {{ Recorder?: any, now?: () => number, setTimer?: (fn: () => void, ms: number) => any, clearTimer?: (t: any) => void }} [opts]
    */
-  constructor(stream, { Recorder = globalThis.MediaRecorder, now = () => Date.now(), setTimer = setInterval, clearTimer = clearInterval } = {}) {
+  constructor(stream, { Recorder = globalThis.MediaRecorder, now = () => Date.now(), setTimer = (fn, ms) => setInterval(fn, ms), clearTimer = (t) => clearInterval(t) } = {}) {
     this.stream = stream;
     this.Recorder = Recorder;
     this.now = now;

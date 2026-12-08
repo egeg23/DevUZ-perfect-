@@ -10,7 +10,7 @@
  * GET /api/callhelper/v1/me отдаёт её как ext_latest, и старое расширение
  * просит оператора обновиться.
  */
-export const CALLHELPER_EXT_VERSION = "0.11.0";
+export const CALLHELPER_EXT_VERSION = "0.11.1";
 export const CALLHELPER_EXT_PATH = "callhelper/extension";
 export const CALLHELPER_EXT_ZIP = "/callhelper-ext/devuz-callhelper.zip";
 /**
