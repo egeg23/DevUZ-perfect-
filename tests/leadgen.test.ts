@@ -80,3 +80,9 @@ test("лидогенерация: ползунок берёт цену толь�
   assert.match(readFileSync("components/home/leadgen-block.tsx", "utf8"), /LEADGEN_PROOF\.monthlyLeads/);
   assert.match(readFileSync("components/leadgen/calc.module.css", "utf8"), /prefers-reduced-motion/);
 });
+
+test("лидогенерация — кнопкой в шапке русской версии, на других языках пункта нет", () => {
+  const src = readFileSync(new URL("../components/layout/header.tsx", import.meta.url), "utf8");
+  assert.match(src, /LEADGEN_LOCALES as readonly string\[\]\)\.includes\(locale\)\s*\?\s*\[\{ href: localeHref\(locale, LEADGEN_PATH\), label: "Лидогенерация"/, "нет кнопки «Лидогенерация» в шапке");
+  assert.match(src, /nav-tight/, "русская шапка с кнопкой не ужата: «Обсудить проект» уедет за край на 1280 px");
+});

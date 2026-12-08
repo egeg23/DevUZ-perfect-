@@ -8,6 +8,7 @@ import { LanguageSwitcher } from "@/components/layout/language-switcher";
 import { Container } from "@/components/ui/container";
 import { company } from "@/content/company";
 import { BOX_PATH } from "@/content/box";
+import { LEADGEN_LOCALES, LEADGEN_PATH } from "@/content/leadgen";
 import type { Dictionary } from "@/content/dictionaries";
 import { cn } from "@/lib/cn";
 import { telUrl } from "@/lib/phone-links";
@@ -39,10 +40,17 @@ export function Header({ locale, dict }: { locale: Locale; dict: Dictionary }) {
     };
   }, [open]);
 
+  const tight = (LEADGEN_LOCALES as readonly string[]).includes(locale);
   const links = [
     // DevUz Box: промо /box первым пунктом и своим видом (владелец, 02.11.2026:
     // «Вынеси в новую кнопку сверху в меню: Ai офис»).
     { href: localeHref(locale, BOX_PATH), label: dict.nav.box, box: true },
+    // Лидогенерация — кнопкой в шапке (владелец, 08.12.2026: «выведи кнопкой
+    // в верхнее меню»). Страница только по-русски (LEADGEN_LOCALES), поэтому
+    // и пункт только в русской шапке: на других языках он вёл бы на русскую.
+    ...((LEADGEN_LOCALES as readonly string[]).includes(locale)
+      ? [{ href: localeHref(locale, LEADGEN_PATH), label: "Лидогенерация", lead: true }]
+      : []),
     { href: localeHref(locale, "services"), label: dict.nav.services },
     { href: localeHref(locale, "marketing"), label: dict.nav.marketing },
     { href: localeHref(locale, "calculator"), label: dict.nav.calculator },
@@ -86,7 +94,7 @@ export function Header({ locale, dict }: { locale: Locale; dict: Dictionary }) {
           : "border-b border-transparent",
       )}
     >
-      <Container className="flex h-[4.5rem] items-center gap-6">
+      <Container className={cn("flex h-[4.5rem] items-center", tight ? "gap-3" : "gap-6")}>
         <Link href={localeHref(locale)} className="shrink-0" aria-label="DevUz Studio">
           <Logo size={34} animated />
         </Link>
@@ -99,8 +107,11 @@ export function Header({ locale, dict }: { locale: Locale; dict: Dictionary }) {
             с зазором 12 px, а «Обсудить проект» не переносится (по-узбекски
             он и раньше ломался в две строки). Контейнер шапки шире 1280 px
             не растёт, поэтому размер один на всех ширинах. */}
+        {/* По-русски с «Лидогенерацией» строке не хватало ~140 px на 1280:
+            там пункты на 0.8rem с зазором 6 px и шапка с зазором 12 px (класс
+            nav-tight): контейнер шире 1280 px не растёт, размер один. */}
         <nav
-          className="hidden items-center gap-3 xl:flex"
+          className={cn("hidden items-center xl:flex", tight ? "nav-tight gap-1.5" : "gap-3")}
           aria-label={dict.nav.services}
         >
           {links.filter((link) => !("mobileOnly" in link && link.mobileOnly)).map((link) => (
@@ -110,6 +121,8 @@ export function Header({ locale, dict }: { locale: Locale; dict: Dictionary }) {
               className={
                 "box" in link && link.box
                   ? "nav-box inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[0.86rem] font-medium text-text"
+                  : "lead" in link && link.lead
+                  ? "nav-lead whitespace-nowrap rounded-full border border-gold/40 px-2.5 py-1 text-[0.86rem] font-medium text-gold transition-colors hover:bg-gold/10"
                   : "live" in link && link.live
                   ? // «Кейсы» — единственный пункт с подсветкой: свет волной ходит
                     // вокруг слова. Только transform и opacity, при
