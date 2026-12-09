@@ -78,6 +78,8 @@ export async function loadStaffDay(day: string): Promise<StaffDay[]> {
     .from("staff")
     .select("id, display_name, role")
     .eq("is_active", true)
+    // «Не в отчётах» (staff.reports_off): владелец убрал человека из отчётов.
+    .eq("reports_off", false)
     .in("role", [...QUEUE_ROLES]);
   const team = (staff ?? []).map((s) => ({ id: s.id as string, name: s.display_name as string, role: s.role as string }));
   if (!team.length) return [];

@@ -1,4 +1,4 @@
-import { addStaff, assignHead, changeRole, claim, disable, refreshMenu, resend, saveDetails, saveLeadKinds, saveNotices, saveSections, setGrade, setPlan, setUnlimited } from "./actions";
+import { addStaff, assignHead, changeRole, claim, disable, refreshMenu, resend, saveDetails, saveLeadKinds, saveNotices, saveSections, setGrade, setPlan, setReports, setUnlimited } from "./actions";
 import { AdminShell } from "@/components/admin/shell";
 import { AppPush } from "@/components/admin/app-push";
 import { appDict } from "@/content/admin-panel/app";
@@ -38,6 +38,7 @@ function resultOf(code: string, t: T): { text: string; tone: Tone } | null {
     details: t.r_details,
     sections: t.r_sections,
     unlimited: t.r_unlimited,
+    reports: t.r_reports,
   };
   const warn: Record<string, string> = {
     menu_failed: t.r_menu_failed,
@@ -414,6 +415,9 @@ export default async function TeamPage({
                     {viewer.role === "admin" && (member.role === "manager" || member.role === "head") ? (
                       <UnlimitedBlock member={member} t={t} />
                     ) : null}
+                    {viewer.role === "admin" && (member.role === "manager" || member.role === "head") ? (
+                      <ReportsBlock member={member} t={t} />
+                    ) : null}
                     {member.id === viewer.id || !disables(viewer.role, member.role) ? null : (
                       <DisableBlock
                         id={member.id}
@@ -622,6 +626,26 @@ function UnlimitedBlock({ member, t }: { member: TeamMember; t: T }) {
         {member.lead_unlimited ? t.unlimitedRemove : t.unlimitedSet}
       </button>
       <HelpHint topic={helpAnchor("/admin/team", "unlimited")} label={t.unlimitedHelp} />
+    </form>
+  );
+}
+
+/**
+ * «Не в отчётах» — только владельцу: человек пропадает из отчётов по
+ * сотрудникам (lib/admin/team.ts, setReportsOff). Работа в панели та же.
+ */
+function ReportsBlock({ member, t }: { member: TeamMember; t: T }) {
+  return (
+    <form action={setReports} className="flex flex-wrap items-center gap-2">
+      <input type="hidden" name="staff" value={member.id} />
+      <input type="hidden" name="off" value={member.reports_off ? "0" : "1"} />
+      <span className={`text-xs ${member.reports_off ? "text-gold" : "text-muted"}`}>
+        {member.reports_off ? t.reportsOffOn : t.reportsOffOff}
+      </span>
+      <button type="submit" className="text-xs text-faint hover:text-green">
+        {member.reports_off ? t.reportsOffRemove : t.reportsOffSet}
+      </button>
+      <HelpHint topic={helpAnchor("/admin/team", "reports-off")} label={t.reportsOffHelp} />
     </form>
   );
 }

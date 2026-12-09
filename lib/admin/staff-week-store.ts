@@ -74,6 +74,8 @@ export async function loadStaffWeek(range: WeekRange, now: Date = new Date()): P
     .from("staff")
     .select("id, display_name, role")
     .eq("is_active", true)
+    // «Не в отчётах» (staff.reports_off): владелец убрал человека из отчётов.
+    .eq("reports_off", false)
     .in("role", [...QUEUE_ROLES]);
   const team = (staff ?? []).map((s) => ({ id: String(s.id), name: String(s.display_name ?? "без имени") }));
   if (!team.length) return [];

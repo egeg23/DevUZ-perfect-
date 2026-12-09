@@ -105,6 +105,8 @@ export const AUDIT_ACTIONS = [
   "staff.sections",
   // «Без лимита лидов» — владелец снял или вернул ночной потолок равной доли.
   "staff.lead_unlimited",
+  // «Не в отчётах» — владелец убрал человека из отчётов по сотрудникам или вернул.
+  "staff.reports_off",
   "staff.updated",
   "partner.model_changed",
   "partner.agency_requested",

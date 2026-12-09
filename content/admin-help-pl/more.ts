@@ -155,6 +155,15 @@ export const moreSections: Record<string, HelpEntry> = {
         ],
       },
       {
+        id: "reports-off",
+        title: "«Usuń z raportów»: kogo nie pokazywać w raportach",
+        roles: ["admin"],
+        body: [
+          "Przycisk **«Usuń z raportów»** pod imieniem usuwa osobę z raportów o pracownikach: dziennego, tygodniowego, dwutygodniowego, wierszy o milczeniu i o tygodniu bez pokazów oraz kart ludzi na stronie głównej. Wiersz zmieni się na «Raporty: nie pokazujemy». Tak robi się na przykład dla kogoś, kto pracuje z nami jako partner, a nie menedżer.",
+          "Dostęp do panelu, jego leady i kontakty się nie zmieniają: pracuje jak wcześniej, tylko nie pojawia się w raportach dla Ciebie i kierownika. **«Przywróć do raportów»** pokazuje go znowu. Przycisk widzisz tylko Ty, każde kliknięcie widać w [dzienniku](/admin/audit).",
+        ],
+      },
+      {
         id: "details",
         title: "Dane pracownika: imię i nazwisko, imię w panelu, username, telefon",
         roles: ["admin", "head"],

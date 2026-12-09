@@ -371,7 +371,7 @@ export async function runNoShowWeek(now: Date = new Date()): Promise<number> {
   if (!db) return 0;
   const key = noShowKey(now);
   const [{ data: staff }, { data: done }] = await Promise.all([
-    db.from("staff").select("id, role, display_name, telegram_user_id, notify_off").eq("is_active", true),
+    db.from("staff").select("id, role, display_name, telegram_user_id, notify_off, reports_off").eq("is_active", true),
     db.from("team_news_sent").select("staff_id").eq("news_id", key),
   ]);
   const already = new Set((done ?? []).map((r) => String(r.staff_id)));
@@ -384,7 +384,8 @@ export async function runNoShowWeek(now: Date = new Date()): Promise<number> {
   );
   if (!readers.length) return 0;
   const team = (staff ?? [])
-    .filter((s) => (QUEUE_ROLES as readonly string[]).includes(String(s.role)))
+    // «Не в отчётах» (staff.reports_off) — владелец убрал человека из отчётов.
+    .filter((s) => (QUEUE_ROLES as readonly string[]).includes(String(s.role)) && !s.reports_off)
     .map((s) => ({ id: String(s.id), name: esc(String(s.display_name ?? "без имени")) }));
   const deals = await loadDeals(now, 21);
   const rowsAll = noShowRows(deals, team, now);

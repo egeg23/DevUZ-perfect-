@@ -340,6 +340,17 @@ export const teamDict = defineDict({
   unlimitedSet: { ru: "Снять лимит", uz: "Cheklovni olib tashlash", pl: "Zdejmij limit" },
   unlimitedRemove: { ru: "Вернуть лимит", uz: "Cheklovni qaytarish", pl: "Przywróć limit" },
   unlimitedHelp: { ru: "Как работает лимит лидов", uz: "Lidlar cheklovi qanday ishlaydi", pl: "Jak działa limit leadów" },
+  // «Не в отчётах» (владелец, 09.12.2026): человек не попадает в отчёты по сотрудникам.
+  reportsOffOn: { ru: "Отчёты: не показываем", uz: "Hisobotlar: ko‘rsatilmaydi", pl: "Raporty: nie pokazujemy" },
+  reportsOffOff: { ru: "Отчёты: показываем", uz: "Hisobotlar: ko‘rsatiladi", pl: "Raporty: pokazujemy" },
+  reportsOffSet: { ru: "Убрать из отчётов", uz: "Hisobotlardan olib tashlash", pl: "Usuń z raportów" },
+  reportsOffRemove: { ru: "Вернуть в отчёты", uz: "Hisobotlarga qaytarish", pl: "Przywróć do raportów" },
+  reportsOffHelp: { ru: "Что значит «не в отчётах»", uz: "«Hisobotlarda emas» nimani anglatadi", pl: "Co znaczy «nie w raportach»" },
+  r_reports: {
+    ru: "Сохранено: со следующего отчёта сотрудник в нём показывается так, как вы выбрали.",
+    uz: "Saqlandi: keyingi hisobotdan boshlab xodim siz tanlagandek ko‘rsatiladi.",
+    pl: "Zapisano: od następnego raportu pracownik jest pokazywany tak, jak wybrałeś.",
+  },
   r_unlimited: {
     ru: "Сохранено: лимит лидов у сотрудника уже поменялся.",
     uz: "Saqlandi: xodimning lidlar cheklovi allaqachon o‘zgardi.",
