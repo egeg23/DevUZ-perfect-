@@ -1620,6 +1620,16 @@ export const uz: HelpCopy = {
             ],
           },
         },
+        {
+          id: "maps-import",
+          title: "Exceldan kampaniyalar: birdaniga ko‘p soha va shahar",
+          roles: ["head", "admin"],
+          body: [
+            "Kampaniya formasi ostida **«Exceldan yuklash»** bor. Jadvalda «Soha» va «Shahar» ustunlari (ruscha nomlari ham bo‘ladi), «Davlat» ham qo‘shish mumkin: shunda qidiruv aynan shu davlatda boradi, masalan «Almati, Qozog‘iston». Bitta qator — bitta kampaniya, 1000 qatorgacha. **«Shablonni yuklab olish»** namunali tayyor jadvalni beradi.",
+            "Fayldagi takrorlar va allaqachon ochilgan «soha · shahar» juftliklari o‘tkazib yuboriladi. Yuklagandan keyin tepada nechta kampaniya yangi, nechtasi avvaldan bor va nechta qator o‘tkazib yuborilgani ko‘rinadi. .xlsx va .csv fayllar mos keladi. Eski .xls ni Excelda .xlsx qilib saqlang.",
+            "Fayldagi kampaniyalar darhol qidirmaydi: birinchi qidiruv ertalab 06:00 da bo‘ladi. Kuniga 25 tadan ko‘p so‘rov ketmaydi, bitta kampaniya uchtagacha oladi, shuning uchun har ertalab taxminan 8 ta kampaniya ishlaydi, eng uzoq kutganlari birinchi. Yuzta kampaniya taxminan ikki haftada aylanib chiqadi.",
+          ],
+        },
       ],
     },
 

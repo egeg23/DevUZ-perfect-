@@ -33,15 +33,49 @@ export type Campaign = {
   added: number;
 };
 
+const CAMPAIGN_COLUMNS = "id, created_at, niche, city, active, variant, exhausted, last_run_at, found, added";
+
+/**
+ * Все кампании, новые сверху. Из Excel их заводят сотнями (lib/maps/import.ts),
+ * поэтому потолок — 2000, а не прежние 100: иначе старые выпадали бы и из
+ * списка, и из проверки на повтор.
+ */
 export async function listCampaigns(): Promise<Campaign[]> {
   const db = serviceClient();
   if (!db) return [];
   const { data } = await db
     .from("maps_campaigns")
-    .select("id, created_at, niche, city, active, variant, exhausted, last_run_at, found, added")
+    .select(CAMPAIGN_COLUMNS)
     .order("created_at", { ascending: false })
-    .limit(100);
+    .limit(2000);
   return (data as Campaign[] | null) ?? [];
+}
+
+const pairKey = (niche: string, city: string) => `${niche.trim().toLowerCase()}|${city.trim().toLowerCase()}`;
+
+/**
+ * Кампании из таблицы (lib/maps/import.ts): только новые пары «ниша · город»,
+ * одним запросом. Первый поиск — утром в 06:00, по очереди с остальными:
+ * сотня кампаний разом съела бы дневной лимит запросов за минуту.
+ */
+export async function importCampaigns(
+  items: readonly { niche: string; city: string }[],
+  staff: Staff,
+): Promise<{ ok: true; added: number; existed: number } | { ok: false }> {
+  const db = serviceClient();
+  if (!db) return { ok: false };
+  const have = new Set((await listCampaigns()).map((c) => pairKey(c.niche, c.city)));
+  const fresh = items.filter((i) => !have.has(pairKey(i.niche, i.city)));
+  if (fresh.length) {
+    const { error } = await db
+      .from("maps_campaigns")
+      .insert(fresh.map((i) => ({ niche: i.niche, city: i.city, created_by: staff.id })));
+    if (error) {
+      console.error("карты: не записал кампании из таблицы", error.message);
+      return { ok: false };
+    }
+  }
+  return { ok: true, added: fresh.length, existed: items.length - fresh.length };
 }
 
 export async function usageToday(now: Date = new Date()): Promise<number> {
@@ -189,9 +223,12 @@ async function savePlaces(campaignId: string, places: readonly FoundPlace[]): Pr
 export async function runDailySearches(now: Date = new Date()): Promise<SearchRun[]> {
   if (tashkentHour(now) < SEARCH_HOUR || !(await placesConfigured())) return [];
   const today = todayInTashkent(now);
-  const due = (await listCampaigns()).filter(
-    (c) => c.active && !c.exhausted && (!c.last_run_at || todayInTashkent(new Date(c.last_run_at)) < today),
-  );
+  // Кто дольше ждал — первым (ни разу не искавшие — самыми первыми): кампаний
+  // бывает больше, чем дневной лимит запросов, и очередь должна ходить по кругу,
+  // а не упираться каждое утро в одни и те же новые.
+  const due = (await listCampaigns())
+    .filter((c) => c.active && !c.exhausted && (!c.last_run_at || todayInTashkent(new Date(c.last_run_at)) < today))
+    .sort((a, b) => (a.last_run_at ?? "").localeCompare(b.last_run_at ?? "") || a.created_at.localeCompare(b.created_at));
   const runs: SearchRun[] = [];
   for (const campaign of due) {
     const run = await runSearch(campaign, now);

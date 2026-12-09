@@ -739,6 +739,16 @@ export const prospectSections: Record<string, HelpEntry> = {
           ],
         },
       },
+      {
+        id: "maps-import",
+        title: "Kampanie z Excela: od razu wiele branż i miast",
+        roles: ["head", "admin"],
+        body: [
+          "Pod formularzem kampanii jest **«Wgraj z Excela»**. W tabeli kolumny «Niche» i «City» (rosyjskie nazwy też działają), można dodać «Country»: wtedy wyszukiwanie idzie właśnie w tym kraju, na przykład «Almaty, Kazachstan». Jeden wiersz to jedna kampania, do 1000 wierszy. **«Pobierz szablon»** daje gotową tabelę z przykładem.",
+          "Powtórzenia w pliku i pary «branża · miasto», które już są założone, są pomijane. Po wgraniu u góry widać, ile kampanii jest nowych, ile już było i ile wierszy pominięto. Pasują pliki .xlsx i .csv. Stary .xls zapisz w Excelu jako .xlsx.",
+          "Kampanie z pliku nie szukają od razu: pierwsze wyszukiwanie będzie rano o 06:00. Dziennie wychodzi najwyżej 25 zapytań, a jedna kampania bierze do trzech, więc każdego ranka idzie około 8 kampanii, najdłużej czekające jako pierwsze. Setka kampanii obejdzie się w kółko w około dwa tygodnie.",
+        ],
+      },
     ],
   },
 };

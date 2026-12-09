@@ -113,6 +113,42 @@ export const touchLegendDict = defineDict({
 
 /** Автопоиск компаний по картам (components/admin/maps-campaigns.tsx). */
 export const mapsDict = defineDict({
+  // Загрузка кампаний из Excel (владелец, 09.12.2026, lib/maps/import.ts).
+  importTitle: { ru: "Загрузить из Excel", uz: "Exceldan yuklash", pl: "Wgraj z Excela" },
+  importNote: {
+    ru: "Столбцы «Ниша» и «Город», можно ещё «Страна». Одна строка — одна кампания, до 1000 строк. Повторы и уже заведённые пропускаются. Поиск по ним начнётся утром в 06:00, по очереди с остальными.",
+    uz: "«Soha» va «Shahar» ustunlari (ruscha nomlari ham bo‘ladi), «Davlat» ham mumkin. Bitta qator — bitta kampaniya, 1000 qatorgacha. Takrorlar va allaqachon borlari o‘tkazib yuboriladi. Ular bo‘yicha qidiruv ertalab 06:00 da, boshqalar bilan navbat bilan boshlanadi.",
+    pl: "Kolumny «Niche» i «City» (rosyjskie nazwy też działają), można też «Country». Jeden wiersz to jedna kampania, do 1000 wierszy. Powtórzenia i już założone są pomijane. Wyszukiwanie ruszy rano o 06:00, po kolei z innymi.",
+  },
+  importButton: { ru: "Загрузить", uz: "Yuklash", pl: "Wgraj" },
+  importing: { ru: "Загружаем…", uz: "Yuklanmoqda…", pl: "Wgrywamy…" },
+  template: { ru: "Скачать шаблон", uz: "Shablonni yuklab olish", pl: "Pobierz szablon" },
+  imported: {
+    ru: (added: number, existed: number, skipped: number) =>
+      `Загружено: новых кампаний ${added}${existed ? `, уже были ${existed}` : ""}${skipped ? `, пропущено строк ${skipped}` : ""}. Поиск начнётся утром.`,
+    uz: (added: number, existed: number, skipped: number) =>
+      `Yuklandi: yangi kampaniyalar ${added}${existed ? `, avvaldan bor ${existed}` : ""}${skipped ? `, o‘tkazib yuborilgan qatorlar ${skipped}` : ""}. Qidiruv ertalab boshlanadi.`,
+    pl: (added: number, existed: number, skipped: number) =>
+      `Wgrano: nowych kampanii ${added}${existed ? `, już były ${existed}` : ""}${skipped ? `, pominięto wierszy ${skipped}` : ""}. Wyszukiwanie ruszy rano.`,
+  },
+  fileEmpty: { ru: "Файл не выбран или пустой.", uz: "Fayl tanlanmagan yoki bo‘sh.", pl: "Nie wybrano pliku albo jest pusty." },
+  fileBig: { ru: "Файл больше 2 МБ.", uz: "Fayl 2 MB dan katta.", pl: "Plik jest większy niż 2 MB." },
+  fileKind: {
+    ru: "Нужен файл .xlsx или .csv. Старый .xls сохраните в Excel как .xlsx.",
+    uz: ".xlsx yoki .csv fayl kerak. Eski .xls ni Excelda .xlsx qilib saqlang.",
+    pl: "Potrzebny plik .xlsx albo .csv. Stary .xls zapisz w Excelu jako .xlsx.",
+  },
+  fileBad: { ru: "Файл не открылся. Сохраните его в Excel заново как .xlsx.", uz: "Fayl ochilmadi. Uni Excelda qaytadan .xlsx qilib saqlang.", pl: "Pliku nie udało się otworzyć. Zapisz go ponownie w Excelu jako .xlsx." },
+  fileNone: {
+    ru: "В файле не нашлось строк с нишей и городом. Проверьте столбцы «Ниша» и «Город».",
+    uz: "Faylda soha va shahar bilan qatorlar topilmadi. «Soha» va «Shahar» ustunlarini tekshiring.",
+    pl: "W pliku nie ma wierszy z branżą i miastem. Sprawdź kolumny «Niche» i «City».",
+  },
+  showAll: {
+    ru: (n: number) => `Показать все кампании (${n})`,
+    uz: (n: number) => `Barcha kampaniyalarni ko‘rsatish (${n})`,
+    pl: (n: number) => `Pokaż wszystkie kampanie (${n})`,
+  },
   created: {
     ru: "Кампания заведена, первый поиск уже прошёл — найденное проверяется в фоне.",
     uz: "Kampaniya yaratildi, birinchi qidiruv o‘tdi — topilganlar fonda tekshirilmoqda.",

@@ -26,7 +26,9 @@ import { deliverReplacement, portionOwner, topUpPortion } from "@/lib/admin/port
 import { nudgeStream } from "@/lib/admin/stream-store";
 import { isCloseReason } from "@/lib/admin/touch-close";
 import { touchErrorParam } from "@/lib/admin/touch-errors";
-import { createCampaign, listCampaigns, processPlaces, runSearch, setCampaignActive } from "@/lib/maps/store";
+import { createCampaign, importCampaigns, listCampaigns, processPlaces, runSearch, setCampaignActive } from "@/lib/maps/store";
+import { IMPORT_MAX_BYTES, campaignsFromRows, csvRows, importNotice } from "@/lib/maps/import";
+import { xlsxRows } from "@/lib/admin/xlsx";
 import { setAutopilot } from "@/lib/admin/autopilot-store";
 import { pitchLocales, type PitchLocale } from "@/lib/audit/pitch";
 import {
@@ -310,6 +312,44 @@ export async function createMapsCampaignAction(formData: FormData) {
   }
   revalidatePath("/admin/prospect");
   redirect(`/admin/prospect?maps=${created.ok ? "created" : "invalid"}#maps`);
+}
+
+/**
+ * Кампании из Excel или CSV (lib/maps/import.ts). Владелец, 09.12.2026:
+ * «чтобы поиск по нишам / странам можно было добавлять через эксель». Те же
+ * права, что у кампании руками; первый поиск — утром, по очереди.
+ */
+export async function importMapsCampaignsAction(formData: FormData) {
+  const staff = await requireRole("admin", "head");
+  const file = formData.get("file");
+  const back = (code: string) => {
+    revalidatePath("/admin/prospect");
+    redirect(`/admin/prospect?maps=${encodeURIComponent(code)}#maps`);
+  };
+  if (!(file instanceof File) || !file.size) return back("file_empty");
+  if (file.size > IMPORT_MAX_BYTES) return back("file_big");
+  const name = file.name.toLowerCase();
+  let rows: string[][];
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (name.endsWith(".xlsx")) rows = xlsxRows(bytes);
+    else if (name.endsWith(".csv") || name.endsWith(".txt")) rows = csvRows(new TextDecoder("utf-8").decode(bytes));
+    else return back("file_kind");
+  } catch {
+    return back("file_bad");
+  }
+  const parsed = campaignsFromRows(rows);
+  if (!parsed.items.length) return back("file_none");
+  const saved = await importCampaigns(parsed.items, staff);
+  if (!saved.ok) return back("failed");
+  await record("maps.campaigns_imported", {
+    actorStaffId: staff.id,
+    targetType: "maps",
+    targetId: null,
+    ip: await requestIp(),
+    meta: { file: file.name.slice(0, 120), rows: parsed.items.length, added: saved.added, existed: saved.existed, skipped: parsed.skipped },
+  });
+  back(importNotice(saved.added, saved.existed, parsed.skipped));
 }
 
 export async function toggleMapsCampaignAction(formData: FormData) {

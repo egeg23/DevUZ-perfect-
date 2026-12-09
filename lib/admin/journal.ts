@@ -56,6 +56,7 @@ export const ACTION_LABEL: Record<AuditAction, Tr> = {
   "staff.notices": { ru: "изменил, какие сообщения бота приходят сотруднику", uz: "xodimga botdan qaysi xabarlar kelishini o‘zgartirdi", pl: "zmienił, jakie wiadomości bota dostaje pracownik" },
   "staff.touch_niches": { ru: "изменил ниши компаний в порции дня", uz: "kunlik ulushdagi kompaniyalar sohalarini o‘zgartirdi", pl: "zmienił branże firm w porcji dnia" },
   "staff.lead_kinds": { ru: "изменил, какие лиды присылать сотруднику", uz: "xodimga qaysi lidlar yuborilishini o‘zgartirdi", pl: "zmienił, jakie leady dostaje pracownik" },
+  "maps.campaigns_imported": { ru: "загрузил кампании автопоиска из Excel", uz: "avtoqidiruv kampaniyalarini Exceldan yukladi", pl: "wgrał kampanie autowyszukiwania z Excela" },
   "staff.reports_off": { ru: "убрал сотрудника из отчётов или вернул", uz: "xodimni hisobotlardan olib tashladi yoki qaytardi", pl: "usunął pracownika z raportów lub przywrócił" },
   "staff.lead_unlimited": { ru: "снял или вернул сотруднику лимит лидов", uz: "xodimga lidlar cheklovini olib tashladi yoki qaytardi", pl: "zdjął lub przywrócił pracownikowi limit leadów" },
   "staff.sections": { ru: "изменил, какие разделы панели открыты сотруднику", uz: "xodimga panelning qaysi bo‘limlari ochiqligini o‘zgartirdi", pl: "zmienił, które działy panelu są otwarte dla pracownika" },
