@@ -2613,12 +2613,12 @@ export const uz: HelpCopy = {
           roles: ["admin", "head"],
           body: {
             head: [
-              "Oxirgi ustunda sizda va menejerlaringizda **«Bildirishnomalar»** qatori bor. Uni bosing, keraksiz belgilarni oling va **«Saqlash»** ni bosing. Menejerlar o‘z belgilarini ko‘rmaydi.",
+              "Oxirgi ustunda sizda va menejerlaringizda **«Bildirishnomalar»** qatori bor. Uni bosing, keraksiz belgilarni oling va **«Saqlash»** ni bosing. 09.12.2026 dan menejerlar o‘z belgilarini o‘zlari ham [Sozlamalar](/admin/settings)da qo‘yadi; agar kimdir o‘ziga navbatni olib tashlasa, botda sizga xabar keladi.",
               "Bu yerda asosiy belgi **«Navbat bo‘yicha yangi buyurtmalar»**. Usiz odam [navbatdan](#leads-queue) chiqadi, lidlar (mijoz buyurtmalari) keyingisiga ketadi. Ta’til yoki kasallik vaqtida bu qulay.",
               "Qolgan belgilar faqat Telegramdagi xabarni olib tashlaydi, ish panelda qoladi. Javoblarni boshqa odam olib bormasa, «Mijozlarning aloqalarga javoblari» ni olmang: mijoz kutib qoladi.",
             ],
             admin: [
-              "Oxirgi ustunda har bir xodimda va sizda **«Bildirishnomalar»** qatori bor. Uni bosing, keraksiz belgilarni oling va **«Saqlash»** ni bosing. Rahbar ham belgilarni o‘zgartiradi, lekin faqat o‘ziga va o‘z menejerlariga.",
+              "Oxirgi ustunda har bir xodimda va sizda **«Bildirishnomalar»** qatori bor. Uni bosing, keraksiz belgilarni oling va **«Saqlash»** ni bosing. Rahbar ham belgilarni o‘zgartiradi, lekin faqat o‘ziga va o‘z menejerlariga. 09.12.2026 dan har kim o‘z belgilarini o‘zi ham [Sozlamalar](/admin/settings)da qo‘yadi; agar kimdir o‘ziga navbatni olib tashlasa, botda sizga xabar keladi.",
               "Asosiy belgi **«Navbat bo‘yicha yangi buyurtmalar»**. Usiz odam [navbatdan](#leads-queue) chiqadi, lidlar (mijoz buyurtmalari) keyingisiga ketadi. Qolgan belgilar faqat Telegramdagi xabarni olib tashlaydi.",
               "Siz navbatda turmaysiz, lekin sizda «Navbat takliflari nusxalari» bor: lid kimga va qachon taklif qilingani. Belgilarni kim va qachon o‘zgartirgani [jurnalda](/admin/audit) ko‘rinadi.",
             ],
@@ -3380,21 +3380,52 @@ export const uz: HelpCopy = {
               "**«Meniki»** bloki faqat sizga tegishlisini o‘zgartiradi, darhol barcha qurilmalaringizda. **«Panel va yo‘riqnoma tili»** RU, UZ yoki PL ni almashtiradi. Bot xabarlari hozircha rus tilida keladi.",
               "**«Menyu ko‘rinishi»** chapda belgilar bilan «Yangi menyu»ni yoki bitta qatorli eski menyuni tanlaydi. Yonidagi tugmalar panel bilan tanishuvni va [«Bozorlar»](/admin/markets) bo‘limi bo‘yicha ta’limni qayta ko‘rsatadi.",
               "**«Shu qurilmadagi bildirishnomalar»** pushni (ekranda chiqadigan xabar) yoqadi, unda bot Telegramda yozadigan matnning o‘zi bo‘ladi. Har bir qurilmada alohida yoqing.",
-              "**«Bot menga nimalarni yuboradi»** botning nechta turdagi xabari sizga kelishini ko‘rsatadi. Belgilarni rahbar yoki egasi «Jamoa»da qo‘yadi. Biror narsa ortiqcha yoki yetishmasa, ulardan so‘rang.",
+              "**«Bot menga nimalarni yuboradi»**: botning har bir turdagi xabari uchun belgi, masalan «Navbat bo‘yicha yangi buyurtmalar», «Aloqalarning kunlik to‘plami», «Mijozlarning aloqalarga javoblari». Belgi turibdi: bot yuboradi. Olib tashlab **«Saqlash»** ni bosdingiz: yubormaydi. Har bir belgi ostida usiz nima bo‘lishi yozilgan. Batafsil: [bot nima yuboradi](#settings-bot).",
             ],
             head: [
               "**«Meniki»** bloki faqat sizga tegishlisini o‘zgartiradi, darhol barcha qurilmalaringizda. **«Panel va yo‘riqnoma tili»** RU, UZ yoki PL ni almashtiradi. Bot xabarlari hozircha rus tilida keladi.",
               "**«Menyu ko‘rinishi»** chapda belgilar bilan «Yangi menyu»ni yoki bitta qatorli eski menyuni tanlaydi. Yonidagi tugmalar panel bilan tanishuvni va [«Bozorlar»](/admin/markets) bo‘limi bo‘yicha ta’limni qayta ko‘rsatadi.",
               "**«Shu qurilmadagi bildirishnomalar»** pushni (ekranda chiqadigan xabar) yoqadi, unda bot Telegramda yozadigan matnning o‘zi bo‘ladi. Har bir qurilmada alohida yoqing.",
-              "**«Bot menga nimalarni yuboradi»** botning nechta turdagi xabari sizga kelishini ko‘rsatadi. Yonidagi havola [Jamoa](/admin/team) bo‘limiga, ismingiz ostidagi belgilarga olib boradi.",
+              "**«Bot menga nimalarni yuboradi»**: botning har bir turdagi xabari uchun belgi. Belgi turibdi: bot yuboradi. Olib tashlab **«Saqlash»** ni bosdingiz: yubormaydi. Batafsil: [bot nima yuboradi](#settings-bot).",
             ],
             admin: [
               "**«Meniki»** bloki faqat sizga tegishlisini o‘zgartiradi, darhol barcha qurilmalaringizda. **«Panel va yo‘riqnoma tili»** RU, UZ yoki PL ni almashtiradi. Bot xabarlari hozircha rus tilida keladi.",
               "**«Menyu ko‘rinishi»** chapda belgilar bilan «Yangi menyu»ni yoki bitta qatorli eski menyuni tanlaydi. Yonidagi tugmalar panel bilan tanishuvni va [«Bozorlar»](/admin/markets) bo‘limi bo‘yicha ta’limni qayta ko‘rsatadi.",
               "**«Shu qurilmadagi bildirishnomalar»** pushni (ekranda chiqadigan xabar) yoqadi, unda bot Telegramda yozadigan matnning o‘zi bo‘ladi. Har bir qurilmada alohida yoqing.",
-              "**«Bot menga nimalarni yuboradi»** botning nechta turdagi xabari sizga kelishini ko‘rsatadi. Yonidagi havola [Jamoa](/admin/team) bo‘limiga, ismingiz ostidagi belgilarga olib boradi.",
+              "**«Bot menga nimalarni yuboradi»**: botning har bir turdagi xabari uchun belgi. Belgi turibdi: bot yuboradi. Olib tashlab **«Saqlash»** ni bosdingiz: yubormaydi. Batafsil: [bot nima yuboradi](#settings-bot).",
             ],
           },
+        },
+        {
+          id: "bot",
+          title: "«Bot menga nimalarni yuboradi»: belgilarni o‘zingiz qo‘yasiz",
+          body: {
+            manager: [
+              "09.12.2026 dan boshlab har kim bot belgilarini o‘zi, shu «Sozlamalar»da qo‘yadi. Ro‘yxat: «Navbat bo‘yicha yangi buyurtmalar», «Aloqalarning kunlik to‘plami», «Mijozlarning aloqalarga javoblari», eslatmalar, vazifalar, ertalabki xabar va boshqalar. Avvaliga hammasi belgilangan.",
+              "Keraksizini olib tashlang va **«Saqlash»** ni bosing. Olib tashlanganini bot endi yubormaydi, ish esa panelda qoladi: kunlik ulush [Sovuq aloqalar](/admin/prospect)da, vazifalar [Vazifalar](/admin/tasks)da. Har bir belgi ostida usiz nima bo‘lishi yozilgan.",
+              "Asosiy belgi **«Navbat bo‘yicha yangi buyurtmalar»**. Uni olib tashlasangiz, [navbat](#leads-queue) sizga issiq lidlarni taklif qilmaydi: ular keyingisiga ketadi. Egasi va rahbarga botda bu haqda xabar boradi.",
+              "Taklif, rol va rahbar o‘zgarishi, lidni berishni tasdiqlash so‘rovi har doim keladi: ularsiz amal bajarilmaydi.",
+            ],
+            head: [
+              "O‘z bot belgilaringizni shu yerda qo‘yasiz: xabar turlari ro‘yxati, avvaliga hammasi belgilangan. Keraksizini olib tashlang va **«Saqlash»** ni bosing. Ish panelda qoladi, faqat Telegramdagi xabar ketadi.",
+              "09.12.2026 dan menejerlar ham o‘z belgilarini o‘zlari, o‘z «Sozlamalar»ida qo‘yadi. Siz ularni avvalgidek [Jamoa](/admin/team)da odam uchun o‘zgartira olasiz. Menejer o‘ziga «Navbat bo‘yicha yangi buyurtmalar»ni olib tashlasa, botda «Hisobotlar» ostida sizga xabar keladi.",
+            ],
+            admin: [
+              "O‘z bot belgilaringizni shu yerda qo‘yasiz: xabar turlari ro‘yxati, avvaliga hammasi belgilangan. Keraksizini olib tashlang va **«Saqlash»** ni bosing. Ish panelda qoladi, faqat Telegramdagi xabar ketadi.",
+              "09.12.2026 dan har bir xodim o‘z belgilarini o‘zi, o‘z «Sozlamalar»ida qo‘yadi. Siz va rahbar ularni [Jamoa](/admin/team)da odam uchun o‘zgartira olasiz. Xodim o‘ziga «Navbat bo‘yicha yangi buyurtmalar»ni olib tashlasa, botda «Hisobotlar» ostida sizga xabar keladi. Kim nimani o‘zgartirgani [jurnal](/admin/audit)da ko‘rinadi.",
+            ],
+          },
+        },
+        {
+          id: "niches",
+          title: "Kompaniyalar sohalari: o‘zingiz tanlaysiz",
+          roles: ["manager", "head"],
+          body: [
+            "Sohalar bo‘yicha belgilar: «Tibbiyot markazi», «Stomatologiya», «Mebel-ta’mir», «Restoran», «Avtoservis», «Internet-do‘kon» va boshqalar, hamda sohasi aniqlanmaganlar uchun «Boshqa kompaniyalar». Avvaliga hammasi belgilangan.",
+            "Keraksizini olib tashlang va **«Saqlash»** ni bosing. Ertalabki [kunlik ulush](/admin/prospect) va lidlar oqimi sizga faqat belgilangan sohalardagi kompaniyalarni beradi. «To‘g‘ri kelmaydi» uchun almashtirishlar ham ulardan.",
+            "Soha kompaniya sohasi, nomi va sayti bo‘yicha aniqlanadi, aloqa uchun dumaloq video kabi. Hech kim tanlamagan sohalardagi kompaniyalar umumiy hovuzda qoladi: ularni avtoprogon yoki kimdir qo‘lda oladi.",
+            "Hamma sohalarni olib tashladingiz: ulush va oqim hech narsa bermaydi. Issiq lidlar va tenderlar alohida, [«Qaysi lidlarni yuborish»](#settings-leads)da sozlanadi.",
+          ],
         },
         {
           id: "leads",

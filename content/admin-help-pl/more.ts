@@ -115,12 +115,12 @@ export const moreSections: Record<string, HelpEntry> = {
         roles: ["admin", "head"],
         body: {
           head: [
-            "W ostatniej kolumnie Ty i Twoi menedżerowie macie wiersz **«Powiadomienia»**. Kliknij go, odznacz zbędne pola i kliknij **«Zapisz»**. Menedżerowie nie widzą swoich pól.",
+            "W ostatniej kolumnie Ty i Twoi menedżerowie macie wiersz **«Powiadomienia»**. Kliknij go, odznacz zbędne pola i kliknij **«Zapisz»**. Od 09.12.2026 menedżerowie zaznaczają swoje pola także sami, w [Ustawieniach](/admin/settings); gdy ktoś odznaczy sobie kolejkę, dostaniesz wiadomość w bocie.",
             "Najważniejsze pole to **«Nowe zgłoszenia z kolejki»**. Bez niego osoba wychodzi z [kolejki](#leads-queue), a leady (zgłoszenia klientów) idą do następnej osoby. Przydaje się na czas urlopu albo choroby.",
             "Pozostałe pola usuwają tylko wiadomość w Telegramie, praca zostaje w panelu. Nie odznaczaj «Odpowiedzi klientów na kontakty», jeśli odpowiedzi nie prowadzi ktoś inny: klient będzie czekał.",
           ],
           admin: [
-            "W ostatniej kolumnie każdy pracownik i Ty macie wiersz **«Powiadomienia»**. Kliknij go, odznacz zbędne pola i kliknij **«Zapisz»**. Kierownik też zmienia pola, ale tylko sobie i swoim menedżerom.",
+            "W ostatniej kolumnie każdy pracownik i Ty macie wiersz **«Powiadomienia»**. Kliknij go, odznacz zbędne pola i kliknij **«Zapisz»**. Kierownik też zmienia pola, ale tylko sobie i swoim menedżerom. Od 09.12.2026 każdy zaznacza swoje pola także sam, w [Ustawieniach](/admin/settings); gdy ktoś odznaczy sobie kolejkę, dostaniesz wiadomość w bocie.",
             "Najważniejsze pole to **«Nowe zgłoszenia z kolejki»**. Bez niego osoba wychodzi z [kolejki](#leads-queue), a leady (zgłoszenia klientów) idą do następnej osoby. Pozostałe pola usuwają tylko wiadomość w Telegramie.",
             "Nie stoisz w kolejce, ale masz «Kopie propozycji z kolejki»: komu i kiedy zaproponowano lead. Kto i kiedy zmieniał pola, widać w [dzienniku](/admin/audit).",
           ],
@@ -882,21 +882,52 @@ export const moreSections: Record<string, HelpEntry> = {
             "Blok **«Moje»** zmienia tylko twoje ustawienia, od razu na wszystkich twoich urządzeniach. **«Język panelu i instrukcji»** przełącza RU, UZ albo PL. Wiadomości bota na razie przychodzą po rosyjsku.",
             "**«Wygląd menu»** wybiera «Nowe menu» z ikonami po lewej albo stare menu w jednym wierszu. Przyciski obok pokażą jeszcze raz poznawanie panelu i szkolenie z sekcji [«Rynki»](/admin/markets).",
             "**«Powiadomienia na tym urządzeniu»** włączają push (wyskakującą wiadomość) z tym samym tekstem, co wiadomość bota w Telegramie. Włącz je osobno na każdym urządzeniu.",
-            "**«Co bot mi wysyła»** pokazuje, ile rodzajów wiadomości bota do ciebie przychodzi. Zaznaczenia ustawia kierownik albo właściciel w «Zespół». Jeśli czegoś jest za dużo albo brakuje, poproś ich.",
+            "**«Co bot mi wysyła»**: pole dla każdego rodzaju wiadomości bota, na przykład «Nowe zgłoszenia z kolejki», «Porcja kontaktów na dzień», «Odpowiedzi klientów na kontakty». Zaznaczone: bot wysyła. Odznaczone i kliknięte **«Zapisz»**: nie wysyła. Pod każdym polem jest napisane, co będzie bez niego. Szczegóły: [co bot wysyła](#settings-bot).",
           ],
           head: [
             "Blok **«Moje»** zmienia tylko twoje ustawienia, od razu na wszystkich twoich urządzeniach. **«Język panelu i instrukcji»** przełącza RU, UZ albo PL. Wiadomości bota na razie przychodzą po rosyjsku.",
             "**«Wygląd menu»** wybiera «Nowe menu» z ikonami po lewej albo stare menu w jednym wierszu. Przyciski obok pokażą jeszcze raz poznawanie panelu i szkolenie z sekcji [«Rynki»](/admin/markets).",
             "**«Powiadomienia na tym urządzeniu»** włączają push (wyskakującą wiadomość) z tym samym tekstem, co wiadomość bota w Telegramie. Włącz je osobno na każdym urządzeniu.",
-            "**«Co bot mi wysyła»** pokazuje, ile rodzajów wiadomości bota do ciebie przychodzi. Link obok prowadzi do sekcji [Zespół](/admin/team), do zaznaczeń pod twoim imieniem.",
+            "**«Co bot mi wysyła»**: pole dla każdego rodzaju wiadomości bota. Zaznaczone: bot wysyła. Odznaczone i kliknięte **«Zapisz»**: nie wysyła. Szczegóły: [co bot wysyła](#settings-bot).",
           ],
           admin: [
             "Blok **«Moje»** zmienia tylko twoje ustawienia, od razu na wszystkich twoich urządzeniach. **«Język panelu i instrukcji»** przełącza RU, UZ albo PL. Wiadomości bota na razie przychodzą po rosyjsku.",
             "**«Wygląd menu»** wybiera «Nowe menu» z ikonami po lewej albo stare menu w jednym wierszu. Przyciski obok pokażą jeszcze raz poznawanie panelu i szkolenie z sekcji [«Rynki»](/admin/markets).",
             "**«Powiadomienia na tym urządzeniu»** włączają push (wyskakującą wiadomość) z tym samym tekstem, co wiadomość bota w Telegramie. Włącz je osobno na każdym urządzeniu.",
-            "**«Co bot mi wysyła»** pokazuje, ile rodzajów wiadomości bota do ciebie przychodzi. Link obok prowadzi do sekcji [Zespół](/admin/team), do zaznaczeń pod twoim imieniem.",
+            "**«Co bot mi wysyła»**: pole dla każdego rodzaju wiadomości bota. Zaznaczone: bot wysyła. Odznaczone i kliknięte **«Zapisz»**: nie wysyła. Szczegóły: [co bot wysyła](#settings-bot).",
           ],
         },
+      },
+      {
+        id: "bot",
+        title: "«Co bot mi wysyła»: pola zaznaczasz sam",
+        body: {
+          manager: [
+            "Od 09.12.2026 każdy zaznacza swoje pola bota sam, tutaj w «Ustawieniach». Lista: «Nowe zgłoszenia z kolejki», «Porcja kontaktów na dzień», «Odpowiedzi klientów na kontakty», przypomnienia, zadania, poranna wiadomość i inne. Na początku zaznaczone są wszystkie.",
+            "Odznacz zbędne i kliknij **«Zapisz»**. Odznaczonego bot już nie wysyła, a praca zostaje w panelu: porcja dnia leży w [Zimnych kontaktach](/admin/prospect), zadania w [Zadaniach](/admin/tasks). Pod każdym polem jest napisane, co będzie bez niego.",
+            "Najważniejsze pole to **«Nowe zgłoszenia z kolejki»**. Odznaczysz je, a [kolejka](#leads-queue) przestanie proponować ci ciepłe leady: pójdą do następnej osoby. Właściciel i kierownik dostaną o tym wiadomość w bocie.",
+            "Zaproszenie, zmiana roli i kierownika oraz prośba o potwierdzenie przekazania leada przychodzą zawsze: bez nich akcja się nie odbędzie.",
+          ],
+          head: [
+            "Swoje pola bota zaznaczasz tutaj: lista rodzajów wiadomości, na początku zaznaczone są wszystkie. Odznacz zbędne i kliknij **«Zapisz»**. Praca zostaje w panelu, znika tylko wiadomość w Telegramie.",
+            "Od 09.12.2026 menedżerowie też zaznaczają swoje pola sami, w swoich «Ustawieniach». Nadal możesz zmienić je za kogoś w [Zespole](/admin/team). Gdy menedżer odznaczy sobie «Nowe zgłoszenia z kolejki», dostaniesz wiadomość w bocie pod «Raportami».",
+          ],
+          admin: [
+            "Swoje pola bota zaznaczasz tutaj: lista rodzajów wiadomości, na początku zaznaczone są wszystkie. Odznacz zbędne i kliknij **«Zapisz»**. Praca zostaje w panelu, znika tylko wiadomość w Telegramie.",
+            "Od 09.12.2026 każdy pracownik zaznacza swoje pola sam, w swoich «Ustawieniach». Ty i kierownik możecie zmienić je za kogoś w [Zespole](/admin/team). Gdy pracownik odznaczy sobie «Nowe zgłoszenia z kolejki», dostaniesz wiadomość w bocie pod «Raportami». Kto i co zmieniał, widać w [dzienniku](/admin/audit).",
+          ],
+        },
+      },
+      {
+        id: "niches",
+        title: "Branże firm: wybierasz sam",
+        roles: ["manager", "head"],
+        body: [
+          "Pola według branż: «Centrum medyczne», «Stomatologia», «Meble-remont», «Restauracja», «Warsztat samochodowy», «Sklep internetowy» i inne, plus «Pozostałe firmy» dla tych, których branży nie rozpoznano. Na początku zaznaczone są wszystkie.",
+          "Odznacz zbędne i kliknij **«Zapisz»**. Poranna [porcja dnia](/admin/prospect) i strumień leadów dadzą ci firmy tylko z zaznaczonych branż. Zamiany za «Nie pasuje» też są z nich.",
+          "Branża jest rozpoznawana po profilu firmy, nazwie i stronie, tak samo jak kółko do kontaktu. Firmy z branż, których nikt nie wybrał, zostają we wspólnej puli: weźmie je autopilot albo ktoś ręcznie.",
+          "Odznaczyłeś wszystkie branże: porcja i strumień nic nie dają. Ciepłe leady i przetargi ustawia się osobno, w [«Jakie leady wysyłać»](#settings-leads).",
+        ],
       },
       {
         id: "leads",

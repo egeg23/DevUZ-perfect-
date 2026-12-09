@@ -10,15 +10,20 @@ import { LeadKindsForm, leadKindsSummary } from "@/components/admin/lead-kinds-f
 import { leadKindsDict } from "@/content/admin-panel/lead-kinds";
 import { settingsDict } from "@/content/admin-panel/settings";
 import { requireSection } from "@/lib/admin/guard";
-import { pick } from "@/lib/admin/i18n";
-import { notifyOffOf, offSummary } from "@/lib/admin/notify-prefs";
-import { opens, tunesNotices } from "@/lib/admin/roles";
+import { pick, type Picked } from "@/lib/admin/i18n";
+import { NOTICES, kindsFor, notifyOffOf, offSummary, wants } from "@/lib/admin/notify-prefs";
+import { inQueue } from "@/lib/admin/lead-queue";
+import { opens } from "@/lib/admin/roles";
+import { TOUCH_NICHES, nicheOffCount, wantsNiche } from "@/lib/admin/touch-niches";
+import { circleNicheNames } from "@/content/admin-panel/accounts";
 import { settingsFor, type SettingLink } from "@/lib/admin/settings";
-import { saveMyLeadKinds } from "./actions";
+import { saveMyLeadKinds, saveMyNiches, saveMyNotices } from "./actions";
 
 export const dynamic = "force-dynamic";
 
 const BOX = "rounded-xl border border-line px-5 py-4";
+const BUTTON =
+  "rounded-lg border border-line bg-surface-2 px-3 py-1.5 text-xs transition hover:border-green/40 hover:text-green";
 const ROW = "flex flex-wrap items-start justify-between gap-x-6 gap-y-2 border-t border-line py-3 first:border-t-0 first:pt-0 last:pb-0";
 
 /**
@@ -32,6 +37,7 @@ export default async function SettingsPage() {
   const locale = staff.panel_locale;
   const t = pick(settingsDict, locale);
   const lk = pick(leadKindsDict, locale);
+  const names = pick(circleNicheNames, locale);
   const off = await notifyOffOf(staff.id);
   const links = settingsFor(staff);
   const touch = links.filter((l) => l.group === "touch");
@@ -85,20 +91,81 @@ export default async function SettingsPage() {
             </div>
             <AppPush variant="row" />
           </li>
+          {/* Владелец, 09.12.2026: «галочку поставил - приходит, не
+              поставил - бот не присылает. Чтобы каждый настраивал все под
+              себя» — себе каждый, прямо здесь (lib/admin/notify-prefs.ts). */}
           <li id="bot" className={ROW}>
             <div className="min-w-0 max-w-xl">
               <p className="text-sm text-text">{t.botTitle}</p>
               <p className="mt-0.5 text-xs leading-snug text-faint">
-                {off === undefined ? t.botUnknown : t.botSummary(offSummary(off, staff.role, locale))}{" "}
-                {tunesNotices(staff.role, staff.role, true) ? null : t.botByHead}
+                {off === undefined ? t.botUnknown : `${t.botSummary(offSummary(off, staff.role, locale))} ${t.botNote}`}
               </p>
+              {off === undefined ? null : (
+                <form action={saveMyNotices} className="mt-2">
+                  <ul className="flex flex-col gap-2">
+                    {kindsFor(staff.role).map((kind) => (
+                      <li key={kind}>
+                        <label className="flex cursor-pointer items-start gap-2 text-xs">
+                          <input
+                            type="checkbox"
+                            name="on"
+                            value={kind}
+                            defaultChecked={wants(off, kind)}
+                            className="mt-0.5 accent-green"
+                          />
+                          <span>
+                            <span className="text-text">{NOTICES[kind].title[locale]}</span>
+                            <span className="block leading-snug text-faint">{t.botWithout(NOTICES[kind].off[locale])}</span>
+                          </span>
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+                  {kindsFor(staff.role).includes("queue") ? (
+                    <p className="mt-3 text-xs leading-snug text-faint">{t.botQueueWarn}</p>
+                  ) : null}
+                  <p className="mt-2 text-xs leading-snug text-faint">{t.botAlways}</p>
+                  <button type="submit" className={`${BUTTON} mt-3`}>
+                    {t.save}
+                  </button>
+                </form>
+              )}
             </div>
-            {tunesNotices(staff.role, staff.role, true) ? (
-              <Link href="/admin/team" className="shrink-0 text-sm text-green hover:underline">
-                {t.botEdit}
-              </Link>
-            ) : null}
           </li>
+          {/* Ниши порции дня и потока — себе каждый (lib/admin/touch-niches.ts). */}
+          {inQueue(staff.role) ? (
+            <li id="niches" className={ROW}>
+              <div className="min-w-0 max-w-xl">
+                <p className="text-sm text-text">{t.nicheTitle}</p>
+                <p className="mt-0.5 text-xs leading-snug text-faint">
+                  {off === undefined ? t.botUnknown : `${nicheLine(off, t)} ${t.nicheNote}`}
+                </p>
+                {off === undefined ? null : (
+                  <form action={saveMyNiches} className="mt-2">
+                    <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      {TOUCH_NICHES.map((niche) => (
+                        <li key={niche}>
+                          <label className="flex cursor-pointer items-start gap-2 text-xs">
+                            <input
+                              type="checkbox"
+                              name="on"
+                              value={niche}
+                              defaultChecked={wantsNiche(off, niche)}
+                              className="mt-0.5 accent-green"
+                            />
+                            <span className="text-text">{niche === "general" ? t.nicheOther : names[niche]}</span>
+                          </label>
+                        </li>
+                      ))}
+                    </ul>
+                    <button type="submit" className={`${BUTTON} mt-3`}>
+                      {t.save}
+                    </button>
+                  </form>
+                )}
+              </div>
+            </li>
+          ) : null}
           {/* Владелец, 13.11.2026: «сотрудник мог выбирать, какие
               уведомления по лидам ему шлет бот… Пусть будет возможность
               самим настроить» — себе каждый (lib/admin/lead-kinds.ts). */}
@@ -131,4 +198,12 @@ export default async function SettingsPage() {
       ) : null}
     </AdminShell>
   );
+}
+
+/** «Сейчас: все ниши» / «7 из 15» / «ни одной» — строкой над галочками ниш. */
+function nicheLine(off: readonly string[] | null, t: Picked<typeof settingsDict>): string {
+  const muted = nicheOffCount(off);
+  if (!muted) return t.nicheAll;
+  if (muted === TOUCH_NICHES.length) return t.nicheNone;
+  return t.nicheSome(TOUCH_NICHES.length - muted, TOUCH_NICHES.length);
 }

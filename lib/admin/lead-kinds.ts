@@ -79,9 +79,13 @@ export function mergeLeadOff(current: readonly string[] | null | undefined, lead
   return [...rest, ...leadOff.filter((v) => v.startsWith(LEAD_KIND_PREFIX) && isLeadKind(v.slice(LEAD_KIND_PREFIX.length)))];
 }
 
-/** Обратное: галочки бота поменялись, снятые виды лидов остаются. */
+/**
+ * Обратное: галочки бота поменялись, снятые виды лидов и ниши касаний
+ * (`niche:`, lib/admin/touch-niches.ts) остаются. У галочек бота двоеточия
+ * нет, у обоих списков — есть.
+ */
 export function keepLeadOff(current: readonly string[] | null | undefined, noticeOff: readonly string[]): string[] {
-  return [...noticeOff, ...(current ?? []).filter((v) => v.startsWith(LEAD_KIND_PREFIX))];
+  return [...noticeOff, ...(current ?? []).filter((v) => v.startsWith(LEAD_KIND_PREFIX) || v.startsWith("niche:"))];
 }
 
 /**

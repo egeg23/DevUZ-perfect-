@@ -1,5 +1,6 @@
 import { EDIT_BUTTON, editCallback } from "@/lib/admin/bot-text-edit";
 import { wants } from "@/lib/admin/notify-prefs";
+import { distributeByNiche, skippedNiches, touchNicheOf, type TouchNiche } from "@/lib/admin/touch-niches";
 import { QUEUE_ROLES } from "@/lib/admin/lead-queue";
 import { canContact, routeFor, whatsappLink } from "@/lib/admin/outreach";
 import { contactsFrom } from "@/lib/audit/contacts";
@@ -83,14 +84,31 @@ export async function dayRow(day: string): Promise<{ assigned_at: string | null;
  * Пул: новые, ничьи, с кем есть как связаться. Худшие сайты — первыми:
  * чем больше находок, тем честнее повод написать.
  */
-export async function pool(limit: number, exclude: ReadonlySet<string> = new Set()): Promise<string[]> {
+export async function pool(
+  limit: number,
+  exclude: ReadonlySet<string> = new Set(),
+  skip: ReadonlySet<TouchNiche> = new Set(),
+): Promise<string[]> {
+  return (await poolItems(limit, exclude, skip)).map((item) => item.id);
+}
+
+/**
+ * Пул с нишей каждой компании (lib/admin/touch-niches.ts). `skip` — ниши,
+ * которые человек снял: такие компании ему не выдаются, а запрос берёт
+ * больше строк, чтобы хватило на остальные.
+ */
+export async function poolItems(
+  limit: number,
+  exclude: ReadonlySet<string> = new Set(),
+  skip: ReadonlySet<TouchNiche> = new Set(),
+): Promise<{ id: string; niche: TouchNiche }[]> {
   const db = serviceClient();
   if (!db) return [];
   const { data } = await db
     .from("prospects")
     // Находки нужны только «есть или нет»: код первой вместо всего разбора
     // (трафик базы, 23.10.2026: 84 чтения пула — 29 МБ за день).
-    .select("id, host, contacts, status, f0:findings->0->>code")
+    .select("id, host, label, niche, contacts, status, f0:findings->0->>code")
     .eq("status", "new")
     .is("claimed_by", null)
     // Карточку взял автопрогон (lib/admin/autopilot-store) — её письмо
@@ -98,7 +116,7 @@ export async function pool(limit: number, exclude: ReadonlySet<string> = new Set
     .or("autopilot_at.is.null,autopilot_note.not.is.null")
     .order("score", { ascending: true, nullsFirst: false })
     .order("created_at", { ascending: true })
-    .limit(limit * 3 + exclude.size);
+    .limit(limit * (skip.size ? 8 : 3) + exclude.size);
   return (data ?? [])
     // Уже в чьей-то сегодняшней порции: письмо ещё не готово, и компания
     // числится ничьей, но выдать её второму — значит написать дважды.
@@ -109,7 +127,8 @@ export async function pool(limit: number, exclude: ReadonlySet<string> = new Set
       if (!row.host) return Boolean(routeFor(contacts));
       return canContact({ contacts, findings, status: "new" }) === "ok";
     })
-    .map((row) => row.id as string)
+    .map((row) => ({ id: row.id as string, niche: touchNicheOf(row) }))
+    .filter((item) => !skip.has(item.niche))
     .slice(0, limit);
 }
 
@@ -146,7 +165,16 @@ export async function assignPortions(now: Date = new Date()): Promise<PortionAss
   const total = quotas.reduce((sum, p) => sum + p.quota, 0);
   if (!total) return { people: 0, items: 0 };
 
-  const split = distribute(quotas, await pool(total));
+  // Ниши, которые человек снял в «Настройках» (lib/admin/touch-niches.ts),
+  // ему не выдаются. Никто не снял — пул тот же и раздача та же.
+  const skipOf = new Map(people.map((p) => [p.id, skippedNiches(p.off)]));
+  const anySkip = [...skipOf.values()].some((s) => s.size);
+  const split = anySkip
+    ? distributeByNiche(
+        quotas.map((p) => ({ ...p, skip: skipOf.get(p.id) ?? new Set() })),
+        await poolItems(total * 3),
+      )
+    : distribute(quotas, await pool(total));
   const rows = [...split.entries()].flatMap(([staffId, ids]) =>
     ids.map((prospectId) => ({ day, staff_id: staffId, prospect_id: prospectId })),
   );
@@ -595,7 +623,8 @@ export async function topUpPortion(staffId: string, now: Date = new Date()): Pro
 
   const replacedIds = new Set(rows.map((r) => r.replaces).filter(Boolean));
   const waiting = outcomes.filter((r) => r.outcome === "skipped" && !replacedIds.has(r.id)).slice(0, due);
-  const candidates = await pool(due + 3, new Set(everyone.map((r) => r.prospect_id)));
+  const skip = skippedNiches((await team()).find((p) => p.id === staffId)?.off);
+  const candidates = await pool(due + 3, new Set(everyone.map((r) => r.prospect_id)), skip);
 
   const made: TopUp["made"] = [];
   for (const skipped of waiting) {

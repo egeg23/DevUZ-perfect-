@@ -61,7 +61,13 @@ test("свои переключатели — теми же действиями
   assert.match(page, /<LocaleSwitch \/>/);
   assert.match(page, /<NavToggle classic=/);
   assert.match(page, /<AppPush variant="row" \/>/);
-  // Галочки бота менеджеру не правятся — только показ (saveNotices у владельца и руководителя).
-  assert.match(page, /tunesNotices\(staff\.role, staff\.role, true\)/);
-  assert.doesNotMatch(page, /saveNotices/);
+  // Галочки бота и ниши — себе каждый, прямо здесь (владелец, 09.12.2026:
+  // «Чтобы каждый настраивал все под себя»), своими действиями, id из сессии.
+  assert.match(page, /<form action=\{saveMyNotices\}/);
+  assert.match(page, /<form action=\{saveMyNiches\}/);
+  assert.doesNotMatch(page, /saveNotices\b/);
+  const actions = read("app/admin/settings/actions.ts");
+  assert.match(actions, /setNotices\(staff\.id, off, staff,/);
+  assert.match(actions, /setTouchNiches\(staff\.id, nicheOffFromForm\(checked\), staff,/);
+  assert.doesNotMatch(actions, /formData\.get\("staff"\)/, "чужие галочки отсюда не меняются");
 });

@@ -100,6 +100,8 @@ export const AUDIT_ACTIONS = [
   "staff.touch_plan_set",
   "staff.notices",
   "staff.lead_kinds",
+  // Ниши порции и потока (lib/admin/touch-niches.ts) — себе в «Настройках».
+  "staff.touch_niches",
   "staff.sections",
   // «Без лимита лидов» — владелец снял или вернул ночной потолок равной доли.
   "staff.lead_unlimited",

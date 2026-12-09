@@ -181,7 +181,7 @@ test("пул порции: находки — только «есть или н�
   // 23.10.2026: 84 чтения пула с полным разбором — 29 МБ за день.
   const store = read("lib/admin/portion-store.ts");
   const pool = store.slice(store.indexOf("export async function pool("), store.indexOf("export type PortionAssign"));
-  assert.match(pool, /\.select\("id, host, contacts, status, f0:findings->0->>code"\)/);
+  assert.match(pool, /\.select\("id, host, label, niche, contacts, status, f0:findings->0->>code"\)/);
   assert.doesNotMatch(pool, /select\("[^"]*(^|, )findings(,|")/);
 });
 
