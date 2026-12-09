@@ -193,7 +193,7 @@ test("порция считает только свои строки, поток
   const top = between(store, "export async function topUpPortion(", "export async function topUpPortions(");
   assert.match(top, /r\.staff_id === staffId && !r\.closed && r\.source === "portion"/);
   // Исключение из пула — по всем сегодняшним строкам, и порции, и потока.
-  assert.match(top, /pool\(due \+ 3, new Set\(everyone\.map\(\(r\) => r\.prospect_id\)\)\)/);
+  assert.match(top, /pool\(due \+ 3, new Set\(everyone\.map\(\(r\) => r\.prospect_id\)\), skip\)/);
   const tops = between(store, "export async function topUpPortions(", "export async function deliverReplacement(");
   assert.match(tops, /r\.source === "portion"/);
   const report = between(store, "export async function reportPortions(");

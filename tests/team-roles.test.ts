@@ -65,7 +65,7 @@ test("руководитель отключает менеджеров, но н�
   assert.equal(disables("manager", "manager"), false);
 });
 
-test("галочки уведомлений: владелец — всем, руководитель — менеджерам и себе", () => {
+test("галочки уведомлений: себе — каждый, владелец — всем, руководитель — менеджерам", () => {
   assert.equal(tunesNotices("admin", "manager", false), true);
   assert.equal(tunesNotices("admin", "head", false), true);
   assert.equal(tunesNotices("admin", "admin", true), true);
@@ -73,9 +73,11 @@ test("галочки уведомлений: владелец — всем, ру
   assert.equal(tunesNotices("head", "head", true), true);
   assert.equal(tunesNotices("head", "head", false), false, "руководитель правит чужому руководителю");
   assert.equal(tunesNotices("head", "admin", false), false);
-  // Менеджер себе не выключает очередь: иначе выйти из неё можно было бы
-  // одним щелчком, никого не спросив.
-  assert.equal(tunesNotices("manager", "manager", true), false);
+  // Владелец, 09.12.2026: «Чтобы каждый настраивал все под себя» — менеджер
+  // ставит себе галочки сам; чужие — нет.
+  assert.equal(tunesNotices("manager", "manager", true), true);
+  assert.equal(tunesNotices("manager", "manager", false), false);
+  assert.equal(tunesNotices("manager", "head", false), false);
 });
 
 test("команду видят владелец и руководитель, менеджер — нет", () => {

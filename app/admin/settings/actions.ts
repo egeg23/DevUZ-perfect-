@@ -5,7 +5,11 @@ import { redirect } from "next/navigation";
 
 import { requestIp, requireSection } from "@/lib/admin/guard";
 import { leadOffFromForm } from "@/lib/admin/lead-kinds";
-import { setLeadKinds } from "@/lib/admin/notify-prefs";
+import { notifyOffOf, offFromForm, setLeadKinds, setNotices, setTouchNiches, wants } from "@/lib/admin/notify-prefs";
+import { messageWindow } from "@/lib/admin/tasks";
+import { nicheOffFromForm } from "@/lib/admin/touch-niches";
+import { esc, sendMessage } from "@/lib/qualify/telegram";
+import { serviceClient } from "@/lib/supabase";
 
 /**
  * Свои «Какие лиды присылать» (lib/admin/lead-kinds.ts). Владелец,
@@ -18,4 +22,50 @@ export async function saveMyLeadKinds(formData: FormData) {
   const result = await setLeadKinds(staff.id, leadOffFromForm(checked), staff, await requestIp());
   revalidatePath("/admin/settings");
   redirect(`/admin/settings?done=${result.ok ? "lead_kinds" : "fail_lead_kinds"}#leads`);
+}
+
+/**
+ * Свои галочки «Что бот присылает» (lib/admin/notify-prefs.ts). Владелец,
+ * 09.12.2026: «галочку поставил - приходит, не поставил - бот не присылает.
+ * Чтобы каждый настраивал все под себя». Себе каждый, id — из сессии.
+ *
+ * Снял себе «Новые заявки по очереди» — он больше не в очереди тёплых
+ * лидов. Это его выбор, но владелец и руководитель должны об этом знать:
+ * им строка под «Отчётами», днём.
+ */
+export async function saveMyNotices(formData: FormData) {
+  const staff = await requireSection("/admin/settings");
+  const before = await notifyOffOf(staff.id);
+  const off = offFromForm(formData.getAll("on").map(String), staff.role);
+  const result = await setNotices(staff.id, off, staff, await requestIp());
+  if (result.ok && before !== undefined && wants(before, "queue") && off.includes("queue") && staff.role !== "admin") {
+    await tellBosses(`🔕 ${staff.display_name}: в «Настройках» снята галочка «Новые заявки по очереди», тёплые лиды по очереди больше не предлагаются.`);
+  }
+  revalidatePath("/admin/settings");
+  redirect(`/admin/settings?done=${result.ok ? "notices" : "fail_notices"}#bot`);
+}
+
+/** Свои ниши порции дня и потока (lib/admin/touch-niches.ts). */
+export async function saveMyNiches(formData: FormData) {
+  const staff = await requireSection("/admin/settings");
+  const checked = formData.getAll("on").map(String);
+  const result = await setTouchNiches(staff.id, nicheOffFromForm(checked), staff, await requestIp());
+  revalidatePath("/admin/settings");
+  redirect(`/admin/settings?done=${result.ok ? "niches" : "fail_niches"}#niches`);
+}
+
+/** Владельцу и руководителю — под галочкой «Отчёты», только днём. */
+async function tellBosses(text: string): Promise<void> {
+  if (!messageWindow(new Date())) return;
+  const db = serviceClient();
+  if (!db) return;
+  const { data } = await db
+    .from("staff")
+    .select("telegram_user_id, notify_off")
+    .eq("is_active", true)
+    .in("role", ["admin", "head"]);
+  for (const r of data ?? []) {
+    if (!Number(r.telegram_user_id) || !wants((r.notify_off as string[] | null) ?? [], "reports")) continue;
+    await sendMessage(Number(r.telegram_user_id), esc(text)).catch((e) => console.error("настройки: строка владельцу не ушла", e));
+  }
 }

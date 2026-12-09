@@ -5,6 +5,7 @@ import { record } from "@/lib/admin/audit";
 import type { Role } from "@/lib/admin/roles";
 import { serviceClient } from "@/lib/supabase";
 import { keepLeadOff, mergeLeadOff } from "@/lib/admin/lead-kinds";
+import { NICHE_PREFIX, mergeNicheOff } from "@/lib/admin/touch-niches";
 
 /**
  * Какие сообщения бота кому приходят.
@@ -359,6 +360,48 @@ export async function setLeadKinds(
     targetId: staffId,
     ip,
     meta: { before, after: next.filter((v) => v.startsWith("lead:")), self: actor.id === staffId },
+  });
+  return { ok: true };
+}
+
+/**
+ * Записать снятые ниши порции и потока (lib/admin/touch-niches.ts). Галочки
+ * бота и виды лидов — как были. Себе каждый, из «Настроек»; журнал — что
+ * было и что стало.
+ */
+export async function setTouchNiches(
+  staffId: string,
+  nicheOff: readonly string[],
+  actor: Staff,
+  ip: string,
+): Promise<NoticesResult> {
+  const db = serviceClient();
+  if (!db) return { ok: false, reason: "offline" };
+  const { data: current, error: readError } = await db
+    .from("staff")
+    .select("notify_off")
+    .eq("id", staffId)
+    .maybeSingle();
+  if (readError) return { ok: false, reason: "failed" };
+  if (!current) return { ok: false, reason: "gone" };
+  const before = ((current.notify_off as string[] | null) ?? []).filter((v) => v.startsWith(NICHE_PREFIX));
+  const next = mergeNicheOff((current.notify_off as string[] | null) ?? null, nicheOff);
+
+  const { data, error } = await db
+    .from("staff")
+    .update({ notify_off: next })
+    .eq("id", staffId)
+    .select("id")
+    .maybeSingle();
+  if (error) return { ok: false, reason: "failed" };
+  if (!data) return { ok: false, reason: "gone" };
+
+  await record("staff.touch_niches", {
+    actorStaffId: actor.id,
+    targetType: "staff",
+    targetId: staffId,
+    ip,
+    meta: { before, after: next.filter((v) => v.startsWith(NICHE_PREFIX)), self: actor.id === staffId },
   });
   return { ok: true };
 }

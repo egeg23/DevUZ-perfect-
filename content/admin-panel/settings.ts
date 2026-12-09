@@ -44,13 +44,45 @@ export const settingsDict = defineDict({
     uz: "Baza javob bermadi: sizga hozir nima kelayotganini bilmayman.",
     pl: "Baza nie odpowiedziała: nie wiem, co teraz do ciebie przychodzi.",
   },
-  botByHead: {
-    ru: "Галочки ставит руководитель или владелец в «Команде». Попросите, если что-то лишнее или не хватает.",
-    uz: "Belgilarni rahbar yoki egasi «Jamoa»da qo‘yadi. Ortiqcha yoki yetishmayotgan narsa bo‘lsa, so‘rang.",
-    pl: "Zaznaczenia ustawia kierownik albo właściciel w «Zespół». Poproś, jeśli czegoś jest za dużo albo brakuje.",
+  botNote: {
+    ru: "Галочка стоит: бот присылает. Сняли: не присылает. Под каждой написано, что будет без неё. Сохраняется кнопкой «Сохранить» под списком.",
+    uz: "Belgi turibdi: bot yuboradi. Olib tashlandi: yubormaydi. Har birining ostida usiz nima bo‘lishi yozilgan. Ro‘yxat ostidagi «Saqlash» tugmasi bilan saqlanadi.",
+    pl: "Zaznaczone: bot wysyła. Odznaczone: nie wysyła. Pod każdym jest napisane, co będzie bez niego. Zapisuje się przyciskiem «Zapisz» pod listą.",
   },
-  botEdit: { ru: "Изменить в «Команде»", uz: "«Jamoa»da o‘zgartirish", pl: "Zmień w «Zespół»" },
-
+  botWithout: {
+    ru: (what: string) => `Без галочки: ${what}.`,
+    uz: (what: string) => `Belgisiz: ${what}.`,
+    pl: (what: string) => `Bez zaznaczenia: ${what}.`,
+  },
+  botAlways: {
+    ru: "Приглашение, смена роли и руководителя, просьба подтвердить передачу лида приходят всегда: без них действие не состоится.",
+    uz: "Taklif, rol va rahbar o‘zgarishi, lidni berishni tasdiqlash so‘rovi har doim keladi: ularsiz amal bajarilmaydi.",
+    pl: "Zaproszenie, zmiana roli i kierownika oraz prośba o potwierdzenie przekazania leada przychodzą zawsze: bez nich akcja się nie odbędzie.",
+  },
+  botQueueWarn: {
+    ru: "Снимете «Новые заявки по очереди»: тёплые лиды по очереди вам больше не предлагаются, и владелец с руководителем получат об этом строку.",
+    uz: "«Navbat bo‘yicha yangi buyurtmalar»ni olib tashlasangiz, navbat bo‘yicha issiq lidlar sizga taklif qilinmaydi, egasi va rahbarga bu haqda xabar boradi.",
+    pl: "Jeśli odznaczysz «Nowe zgłoszenia z kolejki», ciepłe leady z kolejki nie będą ci proponowane, a właściciel i kierownik dostaną o tym wiadomość.",
+  },
+  save: { ru: "Сохранить", uz: "Saqlash", pl: "Zapisz" },
+  nicheTitle: { ru: "Ниши компаний в порции дня", uz: "Kunlik ulushdagi kompaniyalar sohalari", pl: "Branże firm w porcji dnia" },
+  nicheNote: {
+    ru: "Утренняя порция касаний и поток «Получать лиды» дают компании только отмеченных ниш. Ниша узнаётся по сфере компании, названию и сайту. Сняли все: порция и поток ничего не выдают.",
+    uz: "Ertalabki aloqalar ulushi va lidlar oqimi faqat belgilangan sohalardagi kompaniyalarni beradi. Soha kompaniya sohasi, nomi va sayti bo‘yicha aniqlanadi. Hammasi olib tashlansa: ulush va oqim hech narsa bermaydi.",
+    pl: "Poranna porcja kontaktów i strumień leadów dają firmy tylko z zaznaczonych branż. Branża jest rozpoznawana po profilu firmy, nazwie i stronie. Wszystkie odznaczone: porcja i strumień nic nie dają.",
+  },
+  nicheOther: { ru: "Остальные компании (ниша не узнана)", uz: "Boshqa kompaniyalar (soha aniqlanmadi)", pl: "Pozostałe firmy (branża nierozpoznana)" },
+  nicheAll: { ru: "Сейчас: все ниши.", uz: "Hozir: barcha sohalar.", pl: "Teraz: wszystkie branże." },
+  nicheSome: {
+    ru: (on: number, all: number) => `Сейчас: ${on} из ${all} ниш.`,
+    uz: (on: number, all: number) => `Hozir: ${all} tadan ${on} ta soha.`,
+    pl: (on: number, all: number) => `Teraz: ${on} z ${all} branż.`,
+  },
+  nicheNone: {
+    ru: "Сейчас: ни одной ниши, порция и поток ничего не выдают.",
+    uz: "Hozir: birorta soha yo‘q, ulush va oqim hech narsa bermaydi.",
+    pl: "Teraz: żadnej branży, porcja i strumień nic nie dają.",
+  },
   touch: { ru: "Касания", uz: "Aloqalar", pl: "Kontakty" },
   team: { ru: "Команда и доступ", uz: "Jamoa va kirish", pl: "Zespół i dostęp" },
   open: { ru: "Открыть", uz: "Ochish", pl: "Otwórz" },

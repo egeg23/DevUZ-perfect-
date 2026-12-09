@@ -20,6 +20,8 @@ import { STREAM_BUFFER, STREAM_OFF, STREAM_ON, streamHours, streamNeed, streamWa
 import { APP_CODE_BUTTON } from "@/lib/admin/app-login";
 import { sendKeyboard, sendMessage, sendWithRows, type Button } from "@/lib/qualify/telegram";
 import { serviceClient } from "@/lib/supabase";
+import { skippedNiches, type TouchNiche } from "@/lib/admin/touch-niches";
+import { notifyOffOf } from "@/lib/admin/notify-prefs";
 
 /**
  * Поток «Получать лиды» — база и Telegram. Правила — в lib/admin/stream.
@@ -162,7 +164,7 @@ export async function feedStream(staffId: string, now: Date = new Date()): Promi
 
     const need = streamNeed(waiting.length);
     if (need > 0) {
-      const added = await addFromPool(staffId, day, need, new Set(everyone.map((r) => r.prospect_id)));
+      const added = await addFromPool(staffId, day, need, new Set(everyone.map((r) => r.prospect_id)), skippedNiches(await notifyOffOf(staffId)));
       if (added.length) {
         rows = [...rows, ...added];
         byId = new Map((await prospectsByIds(rows.map((r) => r.prospect_id))).map((p) => [p.id, p]));
@@ -178,10 +180,17 @@ export async function feedStream(staffId: string, now: Date = new Date()): Promi
 }
 
 /** Взять из пула `need` компаний строками потока. Занятые параллельно — пропускаются. */
-async function addFromPool(staffId: string, day: string, need: number, exclude: Set<string>): Promise<DayRow[]> {
+async function addFromPool(
+  staffId: string,
+  day: string,
+  need: number,
+  exclude: Set<string>,
+  skip: ReadonlySet<TouchNiche>,
+): Promise<DayRow[]> {
   const db = serviceClient();
   if (!db) return [];
-  const candidates = await pool(need + 3, exclude);
+  // Ниши, снятые в «Настройках» (lib/admin/touch-niches.ts), не наливаются.
+  const candidates = await pool(need + 3, exclude, skip);
   const added: DayRow[] = [];
   for (const prospectId of candidates) {
     if (added.length >= need) break;

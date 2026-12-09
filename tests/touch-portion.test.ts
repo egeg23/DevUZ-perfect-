@@ -141,7 +141,7 @@ test("замена: выдаётся сразу и в боте, и в панел
   assert.match(top, /isWorkday\(now\) \|\| tashkentHour\(now\) >= REPORT_HOUR/);
   assert.match(top, /insert\(\{ day, staff_id: staffId, prospect_id: prospectId, replaces: skipped\.id \}\)/);
   // Компания из чьей-то сегодняшней порции — не кандидат в замену.
-  assert.match(top, /pool\(due \+ 3, new Set\(everyone\.map\(\(r\) => r\.prospect_id\)\)\)/);
+  assert.match(top, /pool\(due \+ 3, new Set\(everyone\.map\(\(r\) => r\.prospect_id\)\), skip\)/);
   assert.match(store, /\.filter\(\(row\) => !exclude\.has\(row\.id as string\)\)/);
   // Двойное нажатие не даёт двух замен: уникальный индекс на replaces.
   assert.match(read("supabase/migrations/0067_portion_replacements.sql"), /create unique index if not exists touch_portions_replaces_key\s+on public\.touch_portions \(replaces\) where replaces is not null/);

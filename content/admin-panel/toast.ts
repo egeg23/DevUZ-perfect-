@@ -17,6 +17,26 @@ export const toastDict = defineDict({
     uz: "Saqlanmadi: baza javob bermadi, yana urinib ko‘ring",
     pl: "Nie zapisano: baza nie odpowiedziała, spróbuj ponownie",
   },
+  done_notices: {
+    ru: "Сохранили: бот присылает только отмеченное",
+    uz: "Saqlandi: bot faqat belgilanganini yuboradi",
+    pl: "Zapisano: bot wysyła tylko zaznaczone",
+  },
+  done_fail_notices: {
+    ru: "Не сохранилось: база не ответила, попробуйте ещё раз",
+    uz: "Saqlanmadi: baza javob bermadi, yana urinib ko‘ring",
+    pl: "Nie zapisano: baza nie odpowiedziała, spróbuj ponownie",
+  },
+  done_niches: {
+    ru: "Сохранили: в порции дня и потоке будут только отмеченные ниши",
+    uz: "Saqlandi: kunlik ulush va oqimda faqat belgilangan sohalar bo‘ladi",
+    pl: "Zapisano: w porcji dnia i strumieniu będą tylko zaznaczone branże",
+  },
+  done_fail_niches: {
+    ru: "Не сохранилось: база не ответила, попробуйте ещё раз",
+    uz: "Saqlanmadi: baza javob bermadi, yana urinib ko‘ring",
+    pl: "Nie zapisano: baza nie odpowiedziała, spróbuj ponownie",
+  },
   done_taken: { ru: "Лид ваш — он в работе", uz: "Lid sizniki — ishda", pl: "Lead jest twój — w toku" },
   done_trashed: { ru: "Удалён как мусор, из очереди убран", uz: "Axlat sifatida o‘chirildi, navbatdan olindi", pl: "Usunięty jako śmieć, zdjęty z kolejki" },
   done_won: { ru: "Отмечено: выиграли", uz: "Belgilandi: yutdik", pl: "Zaznaczono: wygrane" },
