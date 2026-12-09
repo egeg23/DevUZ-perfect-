@@ -107,6 +107,8 @@ export const AUDIT_ACTIONS = [
   "staff.lead_unlimited",
   // «Не в отчётах» — владелец убрал человека из отчётов по сотрудникам или вернул.
   "staff.reports_off",
+  // Кампании автопоиска по картам загружены из Excel (lib/maps/import.ts).
+  "maps.campaigns_imported",
   "staff.updated",
   "partner.model_changed",
   "partner.agency_requested",
