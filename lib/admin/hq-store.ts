@@ -176,7 +176,7 @@ export async function loadHq(viewer: Pick<Staff, "role">, now: Date = new Date()
     xp,
     book,
   ] = await Promise.all([
-    db.from("staff").select("id, display_name, role, bot_seen_at, grade, rate_percent").eq("is_active", true).limit(200),
+    db.from("staff").select("id, display_name, role, bot_seen_at, grade, rate_percent, reports_off").eq("is_active", true).limit(200),
     db
       .from("leads")
       .select("id, created_at, status, priority, assigned_staff_id, company, contact_name, request_no, source")
@@ -262,6 +262,7 @@ export async function loadHq(viewer: Pick<Staff, "role">, now: Date = new Date()
     bot_seen_at: str(r.bot_seen_at),
     grade: (str(r.grade) ?? "manager") as Grade,
     rate_percent: r.rate_percent == null ? null : Number(r.rate_percent),
+    reports_off: r.reports_off === true,
   }));
   const leads: HqLead[] = ((leadsRes.data ?? []) as Record<string, unknown>[]).map((r) => ({
     id: String(r.id),
@@ -298,7 +299,8 @@ export async function loadHq(viewer: Pick<Staff, "role">, now: Date = new Date()
   const tasksNow = tasksPulse(tasks, now);
 
   // Люди — те, кто в очереди касаний и лидов: руководители и менеджеры.
-  const team = staffRows.filter((s) => (QUEUE_ROLES as readonly string[]).includes(s.role));
+  // «Не в отчётах» (staff.reports_off) — владелец убрал человека из отчётов.
+  const team = staffRows.filter((s) => (QUEUE_ROLES as readonly string[]).includes(s.role) && !s.reports_off);
   const ids = team.map((s) => s.id);
   // Касания, где вместо кружка ушло письмо, — подписи компаний.
   const fallbackIds = [...new Set(((circleFallbackRes.data ?? []) as { prospect_id: string }[]).map((r) => String(r.prospect_id)))];

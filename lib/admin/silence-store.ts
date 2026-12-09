@@ -37,13 +37,15 @@ export async function runSilence(now: Date = new Date()): Promise<number> {
 
   const { data: staff } = await db
     .from("staff")
-    .select("id, role, display_name, telegram_user_id, panel_locale, notify_off, touch_plan")
+    .select("id, role, display_name, telegram_user_id, panel_locale, notify_off, touch_plan, reports_off")
     .eq("is_active", true)
     .in("role", ["admin", ...QUEUE_ROLES]);
   const team = staff ?? [];
   const inQueue = team.filter(
     (s) =>
       (QUEUE_ROLES as readonly string[]).includes(s.role as string) &&
+      // «Не в отчётах» (staff.reports_off) — ни напоминания, ни строки руководителям.
+      !s.reports_off &&
       !away((s.touch_plan as number | null) ?? null, wants(s.notify_off as string[] | null, "queue")),
   );
   if (!inQueue.length) return 0;

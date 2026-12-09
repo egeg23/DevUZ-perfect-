@@ -24,7 +24,8 @@ export async function periodReport(now: Date = new Date(), days: number = PERIOD
   const end = new Date(dayStartUtc(today).getTime() + 24 * 3600_000);
 
   const [{ data: staff }, { data: touched }, { data: portions }] = await Promise.all([
-    db.from("staff").select("id, display_name, role, is_active, created_at").in("role", [...QUEUE_ROLES]),
+    // «Не в отчётах» (staff.reports_off) — владелец убрал человека из отчётов.
+    db.from("staff").select("id, display_name, role, is_active, created_at").eq("reports_off", false).in("role", [...QUEUE_ROLES]),
     db
       .from("prospects")
       .select("touched_by, touched_at")

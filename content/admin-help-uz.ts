@@ -2653,6 +2653,15 @@ export const uz: HelpCopy = {
           ],
         },
         {
+          id: "reports-off",
+          title: "«Hisobotlardan olib tashlash»: kimni hisobotlarda ko‘rsatmaslik",
+          roles: ["admin"],
+          body: [
+            "Ism ostidagi **«Hisobotlardan olib tashlash»** tugmasi odamni xodimlar hisobotlaridan olib tashlaydi: kunlik va haftalik hisobotlar, ikki haftalik hisobot, jimlik va ko‘rsatuvsiz hafta haqidagi qatorlar, «Bosh sahifa»dagi odamlar kartochkalari. Qator «Hisobotlar: ko‘rsatilmaydi» bo‘ladi. Masalan, biz bilan menejer emas, hamkor sifatida ishlaydigan odam uchun shunday qilinadi.",
+            "Panelga kirish, uning lidlari va aloqalari o‘zgarmaydi: u avvalgidek ishlaydi, faqat sizga va rahbarga hisobotlarda chiqmaydi. **«Hisobotlarga qaytarish»** uni yana ko‘rsatadi. Tugmani faqat siz ko‘rasiz, har bir bosish [jurnal](/admin/audit)da ko‘rinadi.",
+          ],
+        },
+        {
           id: "details",
           title: "Xodim ma’lumotlari: F.I.Sh., paneldagi ism, username, telefon",
           roles: ["admin", "head"],

@@ -18,6 +18,7 @@ import {
   setStaffGrade,
   setStaffHead,
   setLeadUnlimited,
+  setReportsOff,
   setSections,
   setStaffRole,
   setTouchPlan,
@@ -291,6 +292,16 @@ export async function setUnlimited(formData: FormData) {
   const id = String(formData.get("staff") ?? "");
   const on = String(formData.get("on") ?? "") === "1";
   const result = await setLeadUnlimited(id, on, actor, await requestIp());
+  revalidatePath("/admin/team");
+  back(result);
+}
+
+/** «Не в отчётах» — убрать человека из отчётов по сотрудникам или вернуть. Только владелец. */
+export async function setReports(formData: FormData) {
+  const actor = await requireAdmin();
+  const id = String(formData.get("staff") ?? "");
+  const off = String(formData.get("off") ?? "") === "1";
+  const result = await setReportsOff(id, off, actor, await requestIp());
   revalidatePath("/admin/team");
   back(result);
 }

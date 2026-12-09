@@ -48,15 +48,17 @@ export type TeamMember = {
   section_access: SectionAccess | null;
   /** «Без лимита лидов»: ночной потолок равной доли на него не действует (lead-queue.ts, capsShare). */
   lead_unlimited: boolean;
+  /** «Не в отчётах» — владелец убрал человека из отчётов по сотрудникам. */
+  reports_off: boolean;
 };
 
 const COLUMNS =
-  "id, created_at, telegram_user_id, username, display_name, role, is_active, disabled_at, head_staff_id, grade, rate_percent, touch_plan, notify_off, full_name, phone, section_access, lead_unlimited";
+  "id, created_at, telegram_user_id, username, display_name, role, is_active, disabled_at, head_staff_id, grade, rate_percent, touch_plan, notify_off, full_name, phone, section_access, lead_unlimited, reports_off";
 
 export type TeamResult =
   | {
       ok: true;
-      note?: "reactivated" | "menu_ok" | "menu_failed" | "claimed" | "notices" | "details" | "sections" | "unlimited" | "lead_kinds";
+      note?: "reactivated" | "menu_ok" | "menu_failed" | "claimed" | "notices" | "details" | "sections" | "unlimited" | "lead_kinds" | "reports";
       /**
        * Дошло ли до человека приглашение.
        *
@@ -164,6 +166,31 @@ export async function setLeadUnlimited(staffId: string, on: boolean, actor: Staf
   if (!data) return { ok: false, reason: "gone" };
   await record("staff.lead_unlimited", { actorStaffId: actor.id, targetType: "staff", targetId: staffId, ip, meta: { on } });
   return { ok: true, note: "unlimited" };
+}
+
+/**
+ * «Не в отчётах» — человек пропадает из отчётов по сотрудникам: за день, за
+ * неделю, за две недели, «молчание», «без показов» и люди на «Главной».
+ * Владелец, 09.12.2026: «Из отчета по сотрудника убираем Станислава, он идет
+ * в качестве партнера. Так что в отчетах Александру и мне его не указываем».
+ * Доступ к панели, лиды и касания не меняются. Только владелец.
+ */
+export async function setReportsOff(staffId: string, off: boolean, actor: Staff, ip: string): Promise<TeamResult> {
+  if (actor.role !== "admin") return { ok: false, reason: "forbidden" };
+  const db = serviceClient();
+  if (!db) return { ok: false, reason: "offline" };
+  const { data, error } = await db
+    .from("staff")
+    .update({ reports_off: off })
+    .eq("id", staffId)
+    .eq("is_active", true)
+    .in("role", ["manager", "head"])
+    .select("id")
+    .maybeSingle();
+  if (error) return { ok: false, reason: "failed" };
+  if (!data) return { ok: false, reason: "gone" };
+  await record("staff.reports_off", { actorStaffId: actor.id, targetType: "staff", targetId: staffId, ip, meta: { off } });
+  return { ok: true, note: "reports" };
 }
 
 /** Сколько админов сейчас работает. Нужно, чтобы не остаться без единого. */
