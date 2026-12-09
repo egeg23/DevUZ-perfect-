@@ -74,3 +74,7 @@ test("загрузка: только владелец и руководител�
   assert.match(store, /\(a\.last_run_at \?\? ""\)\.localeCompare\(b\.last_run_at \?\? ""\)/);
   assert.match(read("components/admin/maps-campaigns.tsx"), /<form action=\{importMapsCampaignsAction\}/);
 });
+
+test("шаблон отдаётся файлом: .xlsx мимо middleware", () => {
+  assert.match(read("middleware.ts"), /\|zip\|xlsx\)\)/);
+});
