@@ -101,6 +101,11 @@ services:
 
       # Модель для разбора сообщений скаута. Пусто — берётся общая.
       SCOUT_MODEL: ${SCOUT_MODEL:-}
+      # OpenAI remains disabled until explicit region/data approval.
+      SCOUT_PROVIDER: ${SCOUT_PROVIDER:-}
+      SCOUT_OPENAI_MODEL: ${SCOUT_OPENAI_MODEL:-}
+      SCOUT_OPENAI_REGION_VERIFIED: ${SCOUT_OPENAI_REGION_VERIFIED:-}
+      SCOUT_OPENAI_DATA_VERIFIED: ${SCOUT_OPENAI_DATA_VERIFIED:-}
       RAZBOR_MODEL: ${RAZBOR_MODEL:-}
       # Чем смена определяет нишу вне каталога. Пусто — Sonnet: это один
       # короткий ответ на сайт, а не статья.
