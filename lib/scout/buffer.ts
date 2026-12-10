@@ -31,6 +31,8 @@ export type BufferOptions<T extends BufferedMessage> = {
   /** Размер, при котором пачка уходит не дожидаясь окна. */
   maxBatch: number;
   onFlush: (batch: T[]) => Promise<void>;
+  /** Optional in-memory retry delay; persistent recovery is a separate concern. */
+  retryMs?: number;
   /** Подменяется в тестах; в бою — setTimeout. */
   timer?: {
     set: (fn: () => void, ms: number) => unknown;
@@ -56,6 +58,8 @@ export function createBuffer<T extends BufferedMessage>(
 
   let handle: unknown = null;
   let stopped = false;
+  let retryBlocked = false;
+  const retryMs = options.retryMs;
 
   /**
    * Отправки не идут внахлёст.
@@ -83,9 +87,29 @@ export function createBuffer<T extends BufferedMessage>(
       try {
         await options.onFlush(batch);
       } catch (error) {
-        // Разбор упал — сообщения уже забраны и обратно не возвращаются.
-        // Возврат выглядел бы заботливее, но означал бы вечный цикл на
-        // сообщении, которое ломает разбор каждый раз.
+        if (retryMs !== undefined) {
+          // Reinsert at the front, retaining any newer revision received in flight.
+          const newer = [...pending.values()];
+          for (const item of batch) {
+            if (pending.has(key(item))) continue;
+            pending.set(key(item), item);
+          }
+          const retry = batch.map(item => pending.get(key(item))!);
+          pending.clear();
+          for (const item of retry) pending.set(key(item), item);
+          for (const item of newer) pending.set(key(item), item);
+          retryBlocked = true;
+          console.error("scout: batch retained in memory for retry", batch.length);
+          if (handle !== null) { timer.clear(handle); handle = null; }
+          if (!stopped) {
+            handle = timer.set(() => {
+              handle = null;
+              retryBlocked = false;
+              void flush();
+            }, retryMs);
+          }
+          return;
+        }
         console.error("scout: пачка не разобрана", error);
       }
     }
@@ -103,8 +127,9 @@ export function createBuffer<T extends BufferedMessage>(
     // Проход уже идёт — дожидаемся его. Он сам подберёт то, что пришло за
     // это время; если между концом цикла и сбросом флага что-то успело
     // прилететь, запускаем ещё один.
+    if (retryBlocked) return Promise.resolve();
     if (current) {
-      return current.then(() => (pending.size ? flush() : undefined));
+      return current.then(() => (pending.size && !retryBlocked ? flush() : undefined));
     }
 
     current = drain().finally(() => {
@@ -121,6 +146,7 @@ export function createBuffer<T extends BufferedMessage>(
     push(message: T): void {
       if (stopped) return;
       pending.set(key(message), message);
+      if (retryBlocked) return;
 
       if (pending.size >= options.maxBatch) {
         if (handle !== null) {
@@ -141,7 +167,9 @@ export function createBuffer<T extends BufferedMessage>(
         timer.clear(handle);
         handle = null;
       }
+      retryBlocked = false;
       await flush();
+      if (retryMs !== undefined && pending.size) throw new Error("scout: pending batch remains in memory at shutdown");
     },
 
     size: () => pending.size,
