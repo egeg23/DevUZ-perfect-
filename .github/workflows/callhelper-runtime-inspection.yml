@@ -39,3 +39,38 @@ jobs:
               speechKitEnvOverride: Boolean(env.YANDEX_SPEECHKIT_KEY?.trim())
             }));
             '
+
+  smoke:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Verify runner region and absence of configured outbound proxies
+        run: |
+          test -z "${HTTPS_PROXY:-}${https_proxy:-}${HTTP_PROXY:-}${http_proxy:-}${ALL_PROXY:-}${all_proxy:-}"
+          country=$(curl -fsS --max-time 10 https://ipinfo.io/country)
+          case "$country" in
+            US|DE|NL) printf 'runner_country=%s\n' "$country" ;;
+            *) echo 'Runner region not verified for this smoke'; exit 1 ;;
+          esac
+      - uses: actions/checkout@v4
+        with:
+          path: inspection
+      - uses: actions/checkout@v4
+        with:
+          ref: ce2f97a320825d9b710ce78b794522d0391cc6bb
+          path: callhelper
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+        working-directory: callhelper
+      - name: Call the official OpenAI API with smoke fixtures
+        working-directory: callhelper
+        env:
+          CALLHELPER_PROVIDER: openai
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          cp ../inspection/scripts/callhelper/openai-live-smoke.mts .
+          node --import ./tests/alias-hook.mjs --import ./tests/tsx-hook.mjs openai-live-smoke.mts
