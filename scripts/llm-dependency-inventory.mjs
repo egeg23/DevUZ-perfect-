@@ -10,6 +10,7 @@ const ROOTS = [
   "package.json", "docker-compose.yml",
   ":(exclude)scripts/protos/**", ":(exclude)lib/clients/**",
   ":(exclude)lib/czechfarm/**", ":(exclude)app/api/czechfarm/**",
+  ":(exclude)scripts/llm-dependency-inventory.mjs",
   ":(exclude)**/.env*", ":(exclude)**/package-lock.json",
 ];
 
