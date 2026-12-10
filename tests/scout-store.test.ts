@@ -208,3 +208,31 @@ test("порог читается из окружения, но исключен
     else process.env.SCOUT_MIN_SCORE = было;
   }
 });
+
+test("strict scout pass does not persist partial or duplicate verdicts", async () => {
+  let saved = 0;
+  const io = {
+    save: async () => { saved++; return { outcome: "duplicate" as const }; },
+    notify: async () => "skipped" as const,
+    markSent: async () => {}, markFailed: async () => {},
+  };
+  for (const duplicate of [false, true]) {
+    await assert.rejects(processBatch([message({ messageId: 1 }), message({ messageId: 2 })],
+      async batch => {
+        const verdict = { key: batch[0].key, score: 80, category: "магазин", rationale: "test" };
+        return duplicate ? [verdict, verdict] : [verdict];
+      }, { io, requireComplete: true }), /incomplete or duplicate/);
+  }
+  assert.equal(saved, 0);
+});
+
+test("strict scout pass exposes database write failure for retry", async () => {
+  const io = {
+    save: async () => ({ outcome: "failed" as const }),
+    notify: async () => "skipped" as const,
+    markSent: async () => {}, markFailed: async () => {},
+  };
+  await assert.rejects(processBatch([message()], async batch =>
+    batch.map(item => ({ key: item.key, score: 80, category: "магазин", rationale: "test" })),
+    { io, requireComplete: true }), /persistence failed/);
+});
