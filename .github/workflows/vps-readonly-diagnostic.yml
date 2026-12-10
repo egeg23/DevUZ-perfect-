@@ -1,0 +1,52 @@
+name: VPS read-only diagnostic
+on:
+  push:
+    branches: [codex/vps-readonly-diagnostic]
+    paths: ['.github/workflows/vps-readonly-diagnostic.yml']
+  workflow_dispatch:
+permissions: {}
+jobs:
+  inspect:
+    if: github.ref == 'refs/heads/codex/vps-readonly-diagnostic'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify required secret references
+        env:
+          HOST: ${{ secrets.VPS_HOST }}
+          USERNAME: ${{ secrets.VPS_USER }}
+          KEY: ${{ secrets.VPS_SSH_KEY }}
+          FINGERPRINT: ${{ secrets.VPS_HOST_FP }}
+        run: |
+          set -eu
+          for name in HOST USERNAME KEY FINGERPRINT; do
+            if [ -z "${!name}" ]; then echo "Missing required secret: $name"; exit 1; fi
+          done
+          echo 'Required secret references are populated'
+      - name: Read-only SSH service diagnostic
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2
+        env:
+          APP_DIR_IN: ${{ secrets.VPS_APP_DIR }}
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          fingerprint: ${{ secrets.VPS_HOST_FP }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          envs: APP_DIR_IN
+          command_timeout: 90s
+          script: |
+            set -eu
+            echo 'SSH: OK'
+            date -u '+UTC: %Y-%m-%dT%H:%M:%SZ'
+            printf 'Cores: '; nproc
+            free -m | awk '/^Mem:/ {printf "Memory total=%s MiB available=%s MiB\n", $2,$7}'
+            df -P / | awk 'NR==2 {print "Root disk used: "$5}'
+            for unit in devuz-scout.service devuz-watchdog.service nginx.service docker.service; do
+              state=$(systemctl is-active "$unit" 2>/dev/null || true)
+              printf '%s: %s\n' "$unit" "$state"
+            done
+            cd "${APP_DIR_IN:-/opt/devuz}"
+            if [ -d .git ]; then printf 'Checkout: '; git rev-parse --short HEAD; fi
+            docker compose ps --format '{{.Service}}: {{.State}}' 2>/dev/null || echo 'Compose status unavailable'
+            echo 'No settings changed'
