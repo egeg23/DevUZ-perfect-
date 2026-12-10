@@ -207,3 +207,38 @@ test("остановка сливает остаток и больше ниче�
   buffer.push(msg(-100, 2));
   assert.equal(buffer.size(), 0, "после остановки не принимает");
 });
+
+test("retry mode retains failed batches and waits before retrying", async () => {
+  const clock = fakeTimer();
+  const attempts: string[][] = [];
+  const buffer = createBuffer<Msg>({
+    flushMs: 1000, maxBatch: 2, retryMs: 60000, timer: clock.api,
+    onFlush: async batch => {
+      attempts.push(batch.map(m => m.text));
+      if (attempts.length === 1) throw new Error("temporary failure");
+    },
+  });
+  buffer.push(msg(-100, 1, "original"));
+  clock.fire();
+  await buffer.flush();
+  assert.equal(buffer.size(), 1);
+  buffer.push(msg(-100, 1, "new revision"));
+  buffer.push(msg(-100, 2, "second"));
+  await buffer.flush();
+  assert.equal(attempts.length, 1, "no retry storm while backoff is active");
+  clock.fire();
+  await buffer.flush();
+  assert.deepEqual(attempts, [["original"], ["new revision", "second"]]);
+  assert.equal(buffer.size(), 0);
+});
+
+test("retry mode reports unresolved in-memory messages at shutdown", async () => {
+  const clock = fakeTimer();
+  const buffer = createBuffer<Msg>({
+    flushMs: 1000, maxBatch: 10, retryMs: 60000, timer: clock.api,
+    onFlush: async () => { throw new Error("persistent failure"); },
+  });
+  buffer.push(msg(-100, 1));
+  await assert.rejects(buffer.stop(), /pending batch remains/);
+  assert.equal(buffer.size(), 1);
+});
