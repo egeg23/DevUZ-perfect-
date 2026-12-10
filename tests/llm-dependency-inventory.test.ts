@@ -18,6 +18,7 @@ test("LLM inventory finds tracked studio paths without exposing source or secret
     file("lib/direct.ts", 'const key = process.env.ANTHROPIC_API_KEY; // SYNTHETIC_PRIVATE_VALUE');
     file("lib/clients/ignored.ts", "ANTHROPIC_API_KEY");
     file("scripts/protos/ignored.mjs", "ANTHROPIC_API_KEY");
+    file("scripts/llm-dependency-inventory.mjs", "ANTHROPIC_API_KEY");
     file("lib/.env", "OPENAI_API_KEY=SYNTHETIC_PRIVATE_VALUE");
     execFileSync("git", ["add", "."], { cwd: dir });
     file("lib/untracked.ts", "ANTHROPIC_API_KEY");
