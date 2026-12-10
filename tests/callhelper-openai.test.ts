@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { openAiHint } from "../lib/callhelper/openai-hint";
+import { openAiHint } from "@/lib/callhelper/openai-hint";
 
 const sse = (e: object) => "data: " + JSON.stringify(e) + "\n\n";
 const opts = {key:"test-key", system:"system", prompt:"prompt", maxTokens:64};
