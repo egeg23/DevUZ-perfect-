@@ -1,0 +1,41 @@
+name: CallHelper runtime inspection
+on:
+  push:
+    branches: [codex/callhelper-runtime-inspection]
+permissions: {}
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check repository secret binding
+        env:
+          HAS_OPENAI: ${{ secrets.OPENAI_API_KEY != '' }}
+        run: printf 'repository_openai_secret=%s\n' "$HAS_OPENAI"
+      - name: Read CallHelper settings in the active container
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2
+        env:
+          VPS_APP_DIR_IN: ${{ secrets.VPS_APP_DIR }}
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          fingerprint: ${{ secrets.VPS_HOST_FP }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          envs: VPS_APP_DIR_IN
+          command_timeout: 30s
+          script: |
+            set -eu
+            cd "${VPS_APP_DIR_IN:-/opt/devuz}"
+            git rev-parse --short HEAD
+            docker inspect devuz --format 'image={{.Config.Image}} health={{.State.Health.Status}}'
+            docker exec devuz node -e '
+            const env = process.env;
+            const provider = env.CALLHELPER_PROVIDER === "openai" ? "openai" : "legacy";
+            console.log(JSON.stringify({
+              provider,
+              commit: /^[0-9a-f]{7,40}$/.test(env.GIT_COMMIT ?? "") ? env.GIT_COMMIT : "unknown",
+              openAiKeyBound: Boolean(env.OPENAI_API_KEY?.trim()),
+              outboundProxyConfigured: Boolean(env.HTTPS_PROXY || env.HTTP_PROXY),
+              speechKitEnvOverride: Boolean(env.YANDEX_SPEECHKIT_KEY?.trim())
+            }));
+            '
