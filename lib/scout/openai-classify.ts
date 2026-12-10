@@ -45,8 +45,10 @@ export function scoutPayload(batch: ScoutCandidate[]): string {
 }
 
 export class ScoutIncompleteError extends Error {
-  constructor(public readonly missing: number) {
+  readonly missing: number;
+  constructor(missing: number) {
     super(`scout: OpenAI verdicts incomplete (${missing} missing)`);
+    this.missing = missing;
     this.name = "ScoutIncompleteError";
   }
 }
