@@ -15,6 +15,8 @@ import telegram from "teleproto";
 import { probeTunnel, startProxyBridge } from "./http-proxy-bridge.mjs";
 import { directWebSocket } from "@/lib/egress.mjs";
 import { createBuffer } from "@/lib/scout/buffer";
+import { createScoutJournal } from "@/lib/scout/journal";
+import { scoutOpenAiApproved } from "@/lib/scout/openai-classify";
 import { openChats } from "@/lib/scout/chats";
 import {
   DIALOG_SYNC_MS,
@@ -109,6 +111,10 @@ const REPLY_MS = Number(process.env.SCOUT_REPLY_MS || 60_000);
 // ручное и редкое, но окно на неё у Telegram 48 часов, так что не медлим.
 const EDIT_MS = Number(process.env.SCOUT_EDIT_MS || 120_000);
 const OPENAI_SCOUT = process.env.SCOUT_PROVIDER === "openai";
+if (OPENAI_SCOUT && (DRY_RUN || !scoutOpenAiApproved(process.env))) {
+  throw new Error("scout: OpenAI live prerequisites not verified; use isolated synthetic tests instead");
+}
+const journal = OPENAI_SCOUT ? createScoutJournal(process.env.SCOUT_QUEUE_DIR || "", process.env.SCOUT_QUEUE_KEY || "") : undefined;
 const MAX_BATCH = Number(process.env.SCOUT_MAX_BATCH || 20);
 const BATCH_LIMIT = OPENAI_SCOUT ? Math.min(20, Math.max(1, Math.floor(MAX_BATCH) || 20)) : MAX_BATCH;
 
@@ -198,7 +204,7 @@ const buffer = createBuffer({
   flushMs: FLUSH_MS,
   maxBatch: BATCH_LIMIT,
   onFlush: flushBatch,
-  ...(OPENAI_SCOUT ? { retryMs: 60_000 } : {}),
+  ...(OPENAI_SCOUT ? { retryMs: 60_000, journal } : {}),
 });
 
 /**
@@ -498,7 +504,11 @@ async function live() {
       }
       return;
     }
-    buffer.push(shaped);
+    try { buffer.push(shaped); }
+    catch {
+      console.error("scout: unable to commit incoming message to durable queue; stopping for operator review");
+      process.exit(1);
+    }
   }, new NewMessage({}));
 
   const stop = async (signal) => {
