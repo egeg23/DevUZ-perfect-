@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { classifyOpenAi, ScoutIncompleteError, SCOUT_OPENAI_MODEL } from "@/lib/scout/openai-classify";
+import { classifyOpenAi, ScoutIncompleteError, SCOUT_OPENAI_MODEL, scoutOpenAiApproved, prepareScoutBatch } from "@/lib/scout/openai-classify";
 
 const batch = [{ key: "a", text: "Нужен сайт" }, { key: "b", text: "Обсуждаем React" }];
 const v = (key: string, score = 80) => ({ key, score, category: "сайт", rationale: "тест" });
@@ -57,4 +57,23 @@ test("scout OpenAI: access denial is not retried or routed elsewhere", async () 
 test("scout OpenAI: truncated output cannot become a negative classification", async () => {
   const fetcher: typeof fetch = async () => reply([v("a"), v("b")], "incomplete");
   await assert.rejects(classifyOpenAi({ key: "fake", system: "synthetic", batch, fetcher }), ScoutIncompleteError);
+});
+
+test("scout OpenAI: activation requires region and data review and rejects proxies", () => {
+  const env = { SCOUT_PROVIDER: "openai", SCOUT_OPENAI_REGION_VERIFIED: "1", SCOUT_OPENAI_DATA_VERIFIED: "1" };
+  assert.equal(scoutOpenAiApproved({}), false);
+  assert.equal(scoutOpenAiApproved({ ...env, SCOUT_OPENAI_DATA_VERIFIED: "" }), false);
+  assert.equal(scoutOpenAiApproved({ ...env, HTTPS_PROXY: "http://example.invalid" }), false);
+  assert.equal(scoutOpenAiApproved(env), true);
+});
+
+test("scout OpenAI: opaque keys and basic contact masking", () => {
+  const source = [{ key: "-100123456:7", chatTitle: "Private title", text: "Нужен сайт, пишите @somebody или test@example.invalid +998 90 123 45 67 https://t.me/somebody" }];
+  const p = prepareScoutBatch(source);
+  assert.equal(p.batch[0].key, "s0");
+  const serialized = JSON.stringify(p.batch);
+  for (const privatePart of ["-100123456", "Private title", "somebody", "test@example.invalid", "123 45 67"]) {
+    assert.equal(serialized.includes(privatePart), false);
+  }
+  assert.equal(p.restore([v("s0")])[0].key, source[0].key);
 });
