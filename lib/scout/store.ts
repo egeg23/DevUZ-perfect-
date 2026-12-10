@@ -471,7 +471,8 @@ export async function processBatch(
   {
     io = liveIo,
     rehearsal = false,
-  }: { io?: ScoutIo; rehearsal?: boolean } = {},
+    requireComplete = false,
+  }: { io?: ScoutIo; rehearsal?: boolean; requireComplete?: boolean } = {},
 ): Promise<ScoutRun> {
   const run: ScoutRun = {
     seen: messages.length,
@@ -518,8 +519,15 @@ export async function processBatch(
     })),
   );
 
+  if (requireComplete) {
+    const keys = new Set(verdicts.map(v => v.key));
+    if (verdicts.length !== keyed.size || keys.size !== keyed.size || [...keyed.keys()].some(k => !keys.has(k))) {
+      throw new Error("scout: incomplete or duplicate classification");
+    }
+  }
   run.classified = verdicts.length;
 
+  let saveFailed = false;
   for (const verdict of verdicts) {
     const item = keyed.get(verdict.key);
     if (!item) continue;
@@ -543,6 +551,7 @@ export async function processBatch(
     // Дубль — не повод писать оператору ещё раз. Его уведомление уже было,
     // а если не было — досылка (resendUnnotifiedSignals) найдёт его по
     // пустой отметке доставки.
+    if (saved.outcome === "failed") saveFailed = true;
     if (saved.outcome !== "inserted") continue;
     run.saved += 1;
 
@@ -558,6 +567,7 @@ export async function processBatch(
     }
   }
 
+  if (requireComplete && saveFailed) throw new Error("scout: signal persistence failed");
   return run;
 }
 
