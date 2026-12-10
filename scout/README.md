@@ -287,3 +287,37 @@ Anthropic и к `api.telegram.org`, и напрямую с сервера не �
 шестидесяти мало, в клубе предпринимателей — в самый раз. Значение вне
 1–100 (в том числе пустая строка) игнорируется: порог 0 означал бы «слать
 всё подряд», а это ровно то, от чего порог защищает.
+
+
+## OpenAI migration (disabled until approved)
+
+The legacy provider remains the default. Do not set `SCOUT_PROVIDER=openai`
+until the execution environment is in a supported region, direct API access
+without proxy is verified, the API key is provisioned securely, the data
+processing/retention review is complete and a synthetic control run passes.
+`SCOUT_OPENAI_REGION_VERIFIED=1` and `SCOUT_OPENAI_DATA_VERIFIED=1` are
+explicit operator attestations, not automatic geolocation or privacy checks.
+The legacy proxy configuration is not supported for this provider.
+
+OpenAI mode also requires `SCOUT_QUEUE_DIR` (absolute path outside the
+checkout, persistent disk, worker-owned directory with permissions 0700)
+and `SCOUT_QUEUE_KEY` (dedicated random 32-byte key encoded as 64 hex
+characters, provision through restricted environment, never commit or log it).
+Keep the key stable across releases; losing it prevents recovery.
+Do not run more than one worker on the same queue directory.
+
+The journal encrypts each incoming record with AES-256-GCM, writes it before
+processing, and removes it only after successful processing and persistence.
+On restart, unacknowledged records are replayed. Database deduplication is
+still by chat/message pair. Failed batches retry after 60 seconds. The
+queue is limited to 10,000 records and 64 KiB per record. A full or unwritable
+queue stops the listener with a diagnostic, rather than silently discarding
+an existing record. Messages not yet committed during disk failure are not
+guaranteed recoverable; upstream catch-up is a separate task. Corrupt
+records fail closed. No automatic deletion of unresolved records; review
+retention and incident handling before activation. Disk and key backups must
+follow the approved data policy.
+
+For rollback, leave the encrypted queue and key intact. Legacy mode does not
+replay the OpenAI queue. Use isolated synthetic tests, not the existing live
+dry-run (it can write to the database and notify operators).
