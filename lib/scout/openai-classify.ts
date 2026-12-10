@@ -96,3 +96,39 @@ export async function classifyOpenAi(options: Options): Promise<ScoutVerdict[]> 
   if (accepted.size !== batch.length) throw new ScoutIncompleteError(batch.length - accepted.size);
   return batch.map(x => accepted.get(x.key)!);
 }
+
+/** These attestations are set only after independent region/data review.
+ * Reject configured proxies instead of using them to route OpenAI calls.
+ */
+export function scoutOpenAiApproved(env: Record<string, string | undefined>): boolean {
+  return env.SCOUT_PROVIDER === "openai" &&
+    env.SCOUT_OPENAI_REGION_VERIFIED === "1" && env.SCOUT_OPENAI_DATA_VERIFIED === "1" &&
+    !["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"].some(k => Boolean(env[k]?.trim()));
+}
+
+/** Remove stable chat/message IDs and common contact identifiers before transport.
+ * This is minimization, not a guarantee that free text is anonymous.
+ */
+export function prepareScoutBatch(original: ScoutCandidate[]) {
+  const keys = new Map<string, string>();
+  const mask = (text: string) => text
+    .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, "[почта]")
+    .replace(/(?:https?:\/\/|t\.me\/|www\.)[^\s]+/gi, "[ссылка]")
+    .replace(/@[\w]{2,}/g, "[контакт]")
+    .replace(/(?:\+?\d[\s()-]*){10,}/g, "[номер]")
+    .replace(/\d(?:[\s-]?\d){5,}/g, "[номер]");
+  const batch = original.map((item, index) => {
+    const key = "s" + index;
+    keys.set(key, item.key);
+    return { key, text: mask(item.text) };
+  });
+  return {
+    batch,
+    restore: (verdicts: ScoutVerdict[]): ScoutVerdict[] =>
+      verdicts.map(v => {
+        const key = keys.get(v.key);
+        if (key === undefined) throw new Error("scout: unknown opaque verdict key");
+        return { ...v, key, rationale: mask(v.rationale) };
+      }),
+  };
+}
