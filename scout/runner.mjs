@@ -108,7 +108,9 @@ const REPLY_MS = Number(process.env.SCOUT_REPLY_MS || 60_000);
 // Как часто смотреть в очередь правок отправленных писем. Правка — дело
 // ручное и редкое, но окно на неё у Telegram 48 часов, так что не медлим.
 const EDIT_MS = Number(process.env.SCOUT_EDIT_MS || 120_000);
+const OPENAI_SCOUT = process.env.SCOUT_PROVIDER === "openai";
 const MAX_BATCH = Number(process.env.SCOUT_MAX_BATCH || 20);
+const BATCH_LIMIT = OPENAI_SCOUT ? Math.min(20, Math.max(1, Math.floor(MAX_BATCH) || 20)) : MAX_BATCH;
 
 /** Как часто сторож смотрит на соединение. Два промаха подряд — выход. */
 const WATCHDOG_MS = 5 * 60_000;
@@ -173,7 +175,7 @@ let pulse = {
 };
 
 async function flushBatch(batch) {
-  const run = await processBatch(batch, classify, { rehearsal: DRY_RUN });
+  const run = await processBatch(batch, classify, { rehearsal: DRY_RUN, requireComplete: OPENAI_SCOUT });
   pulse = accumulate(pulse, run);
 
   // Разбивка отсева — рядом, в той же строке. Отдельной строкой она
@@ -194,8 +196,9 @@ async function flushBatch(batch) {
 
 const buffer = createBuffer({
   flushMs: FLUSH_MS,
-  maxBatch: MAX_BATCH,
+  maxBatch: BATCH_LIMIT,
   onFlush: flushBatch,
+  ...(OPENAI_SCOUT ? { retryMs: 60_000 } : {}),
 });
 
 /**
