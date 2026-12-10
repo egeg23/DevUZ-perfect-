@@ -58,9 +58,10 @@ jobs:
             docker exec -i -e NODE_OPTIONS= -e CALLHELPER_SMOKE_ID -e CALLHELPER_SMOKE_HASH devuz node --input-type=module - <<'JS'
             const env = process.env;
             const key = env.SUPABASE_SERVICE_ROLE_KEY;
-            if (!key || !env.NEXT_PUBLIC_SUPABASE_URL || !/^[a-f0-9-]{36}$/.test(env.CALLHELPER_SMOKE_ID) ||
+            const db = "https://owbkqoyutubqujdazdcc.supabase.co";
+            if (!key || !/^[a-f0-9-]{36}$/.test(env.CALLHELPER_SMOKE_ID) ||
                 !/^[a-f0-9]{64}$/.test(env.CALLHELPER_SMOKE_HASH)) process.exit(1);
-            const result = await fetch(env.NEXT_PUBLIC_SUPABASE_URL + "/rest/v1/callhelper_orgs", {
+            const result = await fetch(db + "/rest/v1/callhelper_orgs", {
               method: "POST",
               headers: { apikey: key, Authorization: "Bearer " + key, "Content-Type": "application/json" },
               body: JSON.stringify({
@@ -90,8 +91,9 @@ jobs:
             docker exec -i -e NODE_OPTIONS= -e CALLHELPER_SMOKE_ID devuz node --input-type=module - <<'JS'
             const env = process.env;
             const key = env.SUPABASE_SERVICE_ROLE_KEY;
-            if (!key || !env.NEXT_PUBLIC_SUPABASE_URL || !/^[a-f0-9-]{36}$/.test(env.CALLHELPER_SMOKE_ID)) process.exit(1);
-            const url = new URL("/rest/v1/callhelper_orgs",env.NEXT_PUBLIC_SUPABASE_URL);
+            const db = "https://owbkqoyutubqujdazdcc.supabase.co";
+            if (!key || !/^[a-f0-9-]{36}$/.test(env.CALLHELPER_SMOKE_ID)) process.exit(1);
+            const url = new URL("/rest/v1/callhelper_orgs", db);
             url.search = new URLSearchParams({ id: "eq." + env.CALLHELPER_SMOKE_ID, name: "eq.CallHelper browser CI smoke" });
             const result = await fetch(url, {
               method: "DELETE",
