@@ -2,6 +2,9 @@ import { effortFor } from "@/lib/model-limits";
 import { modelTroubleSays } from "@/lib/model-trouble";
 import Anthropic from "@anthropic-ai/sdk";
 import { anthropic } from "@/lib/model-road";
+import { appSecret } from "@/lib/secrets";
+import { serviceClient } from "@/lib/supabase";
+import { classifyOpenAi, SCOUT_OPENAI_MODEL, scoutOpenAiApproved, prepareScoutBatch } from "@/lib/scout/openai-classify";
 
 /**
  * Разбор сообщений, переживших дешёвый отсев.
@@ -128,6 +131,29 @@ const TOOL = {
  */
 export async function classify(batch: ScoutCandidate[]): Promise<ScoutVerdict[]> {
   if (!batch.length) return [];
+  // Explicit opt-in only. Never use the legacy model proxy for OpenAI.
+  if (process.env.SCOUT_PROVIDER === "openai") {
+    if (!scoutOpenAiApproved(process.env)) throw new Error("scout: OpenAI activation prerequisites not met");
+    const key = await appSecret("OPENAI_API_KEY");
+    if (!key) throw new Error("scout: no OpenAI key");
+    const prepared = prepareScoutBatch(batch);
+    const verdicts = await classifyOpenAi({
+      key, system: SYSTEM, batch: prepared.batch,
+      model: process.env.SCOUT_OPENAI_MODEL || SCOUT_OPENAI_MODEL,
+      onUsage(usage, model) {
+        const n = (v: unknown) => typeof v === "number" && Number.isFinite(v) ? v : 0;
+        const details = usage.input_tokens_details as Record<string, unknown> | undefined;
+        const db = serviceClient();
+        if (db) void Promise.resolve(db.from("model_usage").insert({
+          site: "scout-classify", model, road: "openai",
+          input_tokens: n(usage.input_tokens), output_tokens: n(usage.output_tokens),
+          cache_read_tokens: n(details?.cached_tokens), cache_write_tokens: 0,
+        })).then(result => { if (result.error) console.error("scout: OpenAI usage write failed"); },
+          () => { console.error("scout: OpenAI usage write failed"); });
+      },
+    });
+    return prepared.restore(verdicts);
+  }
   if (!process.env.ANTHROPIC_API_KEY) {
     console.error("scout: нет ключа модели — разбор пропущен");
     return [];
