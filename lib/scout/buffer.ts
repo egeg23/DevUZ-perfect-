@@ -25,6 +25,12 @@ export type Buffer<T extends BufferedMessage> = {
   size: () => number;
 };
 
+export type BufferJournal<T extends BufferedMessage> = {
+  load: () => T[];
+  put: (message: T) => void;
+  ack: (message: T) => void;
+};
+
 export type BufferOptions<T extends BufferedMessage> = {
   /** Сколько ждать, прежде чем отправить неполную пачку. */
   flushMs: number;
@@ -33,6 +39,7 @@ export type BufferOptions<T extends BufferedMessage> = {
   onFlush: (batch: T[]) => Promise<void>;
   /** Optional in-memory retry delay; persistent recovery is a separate concern. */
   retryMs?: number;
+  journal?: BufferJournal<T>;
   /** Подменяется в тестах; в бою — setTimeout. */
   timer?: {
     set: (fn: () => void, ms: number) => unknown;
@@ -60,6 +67,8 @@ export function createBuffer<T extends BufferedMessage>(
   let stopped = false;
   let retryBlocked = false;
   const retryMs = options.retryMs;
+  if (options.journal && retryMs === undefined) throw new Error("scout: journal requires retry mode");
+  for (const item of options.journal?.load() ?? []) pending.set(key(item), item);
 
   /**
    * Отправки не идут внахлёст.
@@ -86,6 +95,7 @@ export function createBuffer<T extends BufferedMessage>(
 
       try {
         await options.onFlush(batch);
+        for (const item of batch) options.journal?.ack(item);
       } catch (error) {
         if (retryMs !== undefined) {
           // Reinsert at the front, retaining any newer revision received in flight.
@@ -142,9 +152,11 @@ export function createBuffer<T extends BufferedMessage>(
     return `${message.chatId}:${message.messageId}`;
   }
 
+  schedule();
   return {
     push(message: T): void {
       if (stopped) return;
+      options.journal?.put(message);
       pending.set(key(message), message);
       if (retryBlocked) return;
 
@@ -169,7 +181,7 @@ export function createBuffer<T extends BufferedMessage>(
       }
       retryBlocked = false;
       await flush();
-      if (retryMs !== undefined && pending.size) throw new Error("scout: pending batch remains in memory at shutdown");
+      if (retryMs !== undefined && pending.size && !options.journal) throw new Error("scout: pending batch remains in memory at shutdown");
     },
 
     size: () => pending.size,
