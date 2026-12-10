@@ -24,7 +24,9 @@ export async function* openAiHint(options: Options): AsyncGenerator<string> {
       method: "POST", redirect: "error", signal: controller.signal,
       headers: {Authorization: "Bearer " + key, "Content-Type": "application/json"},
       body: JSON.stringify({
-        model, instructions: system, input: prompt, max_output_tokens: maxTokens, stream: true, store: false,
+        model, instructions: system, max_output_tokens: maxTokens, stream: true, store: false,
+        // JSON mode also validates the input message for an explicit JSON instruction.
+        input: options.json ? prompt + "\n\nОтветь одним JSON-объектом." : prompt,
         ...(options.json ? { text: { format: { type: "json_object" } } } : {}),
         ...(/^gpt-5\.4-(?:mini|nano)(?:-|$)/.test(model) ? { reasoning: { effort: "none" } } : {}),
       }),
@@ -33,7 +35,6 @@ export async function* openAiHint(options: Options): AsyncGenerator<string> {
     reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
-    let completed = false;
     while (true) {
       const { done, value } = await reader.read();
       buffer += done ? decoder.decode() : decoder.decode(value, { stream: true });
@@ -56,16 +57,23 @@ export async function* openAiHint(options: Options): AsyncGenerator<string> {
             !(options.allowTokenLimit && e.response?.incomplete_details?.reason === "max_output_tokens")) {
             throw new Error("OpenAI incomplete or refused");
           }
-          completed = true;
           if (e.response?.usage) options.onUsage?.(e.response.usage, e.response.model ?? model);
+          return;
         }
-        if (["error", "response.failed", "response.refusal.delta", "response.refusal.done"].includes(e.type)) {
+        if (e.type === "error" || e.type === "response.failed") {
+          const code = e.code ?? e.response?.error?.code;
+          if (code === "invalid_request_error" || code === "invalid_prompt" || code === "invalid_value") {
+            throw new Error("OpenAI invalid request");
+          }
+          throw new Error("OpenAI stream failed");
+        }
+        if (e.type === "response.refusal.delta" || e.type === "response.refusal.done") {
           throw new Error("OpenAI incomplete or refused");
         }
       }
       if (done) break;
     }
-    if (!completed) throw new Error("OpenAI stream interrupted");
+    throw new Error("OpenAI stream interrupted");
   } finally {
     clearTimeout(timer);
     controller.abort();

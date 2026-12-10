@@ -60,7 +60,7 @@ export async function collectOpenAi(task: Task, system: string, prompt: string, 
     return text.trim() || null;
   } catch (error) {
     // Клиент Responses API создаёт ошибки без тела ответа и заголовков.
-    const message = error instanceof Error && /^OpenAI (HTTP \d{3}|key unavailable|incomplete or refused|invalid stream event|stream interrupted)$/.test(error.message)
+    const message = error instanceof Error && /^OpenAI (HTTP \d{3}|key unavailable|incomplete or refused|invalid request|invalid stream event|stream failed|stream interrupted)$/.test(error.message)
       ? error.message
       : "ошибка сети или формата ответа";
     console.error("CallHelper: OpenAI", task, message);

@@ -47,6 +47,7 @@ test("OpenAI structured requests recover complete site facts from a token-limite
   const fetcher: typeof fetch = async (_url, init) => {
     const body = JSON.parse(String(init?.body));
     assert.deepEqual(body.text.format, { type: "json_object" });
+    assert.match(body.input, /Ответь одним JSON-объектом/);
     assert.deepEqual(body.reasoning, { effort: "none" });
     return mock([
       { type: "response.output_text.delta", delta: text },
