@@ -1,0 +1,52 @@
+name: OpenAI API smoke test
+on:
+  push:
+    branches: [codex/openai-api-audit]
+    paths: ['.github/workflows/openai-api-smoke.yml']
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verify API access and one tiny inference
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, json, urllib.request, urllib.error, sys, time
+          key = os.environ.get("OPENAI_API_KEY")
+          if not key:
+              sys.exit("OPENAI_API_KEY is missing")
+          def call(path, payload=None):
+              req = urllib.request.Request(
+                  "https://api.openai.com/v1/" + path,
+                  data=json.dumps(payload).encode() if payload is not None else None,
+                  headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"},
+              )
+              start = time.monotonic()
+              try:
+                  with urllib.request.urlopen(req, timeout=40) as res:
+                      return json.load(res), round(time.monotonic()-start, 2)
+              except urllib.error.HTTPError as err:
+                  try:
+                      code = json.load(err).get("error", {}).get("code")
+                  except Exception:
+                      code = None
+                  sys.exit(f"HTTP {err.code}; error_code={code}")
+          models, latency = call("models")
+          ids = {m["id"] for m in models.get("data", [])}
+          print(f"Authentication OK; models={len(ids)}; seconds={latency}")
+          candidates = ["gpt-6-luna", "gpt-5.6-luna", "gpt-5.4-nano", "gpt-5.4-mini", "gpt-4.1-mini"]
+          print("Available candidates:", ", ".join(m for m in candidates if m in ids))
+          model = next((m for m in candidates if m in ids), None)
+          if not model:
+              sys.exit("No allowlisted economical test model available")
+          result, latency = call("responses", {"model": model, "input": "Return only OK.", "max_output_tokens": 64, "store": False})
+          output = "".join(c.get("text", "") for item in result.get("output", []) for c in item.get("content", []) if c.get("type") == "output_text")
+          print(json.dumps({"model": result.get("model"), "status": result.get("status"), "seconds": latency, "usage": result.get("usage"), "expected_answer": output.strip()=="OK"}))
+          if result.get("status") != "completed" or output.strip() != "OK":
+              sys.exit("Inference returned unexpected result")
+          PY
