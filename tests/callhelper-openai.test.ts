@@ -41,3 +41,35 @@ test("OpenAI sends bounded requests to official API", async () => {
   };
   assert.equal(await collect(fetcher),"");
 });
+
+test("OpenAI structured requests recover complete site facts from a token-limited response only", async () => {
+  const text = '{"facts":[{"topic":"Часы","text":"Работаем каждый день"},';
+  const fetcher: typeof fetch = async (_url, init) => {
+    const body = JSON.parse(String(init?.body));
+    assert.deepEqual(body.text.format, { type: "json_object" });
+    assert.deepEqual(body.reasoning, { effort: "none" });
+    return mock([
+      { type: "response.output_text.delta", delta: text },
+      { type: "response.incomplete", response: { incomplete_details: { reason: "max_output_tokens" } } },
+    ])(_url, init);
+  };
+  await assert.rejects(async () => {
+    for await (const _ of openAiHint({ ...opts, json: true, fetcher })) { /* Drain the response. */ }
+  }, /incomplete/);
+  const recovered: string[] = [];
+  for await (const delta of openAiHint({ ...opts, json: true, allowTokenLimit: true, fetcher })) recovered.push(delta);
+  assert.equal(recovered.join(""), text);
+});
+
+test("OpenAI parses Russian text across byte and SSE event boundaries", async () => {
+  const bytes = new TextEncoder().encode(
+    sse({ type: "response.output_text.delta", delta: "Добрый день" }) + sse({ type: "response.completed" }).trimEnd(),
+  );
+  const fetcher: typeof fetch = async () => new Response(new ReadableStream({
+    start(controller) {
+      for (const byte of bytes) controller.enqueue(Uint8Array.of(byte));
+      controller.close();
+    },
+  }));
+  assert.equal(await collect(fetcher), "Добрый день");
+});

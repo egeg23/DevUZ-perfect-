@@ -127,6 +127,8 @@ const PRICES: Array<{ match: RegExp; input: number; output: number }> = [
   { match: /opus-5-5/i, input: 4, output: 20 },
   { match: /opus/i, input: 5, output: 25 },
   { match: /sonnet/i, input: 2, output: 10 },
+  { match: /^gpt-5\.4-mini(?:-|$)/i, input: 0.75, output: 4.5 },
+  { match: /^gpt-5\.4-nano(?:-|$)/i, input: 0.2, output: 1.25 },
   { match: /haiku-4/i, input: 1, output: 5 },
   { match: /haiku/i, input: 0.1, output: 0.5 },
   // Qwen по API у облачного провайдера; на своём сервере за токен не
