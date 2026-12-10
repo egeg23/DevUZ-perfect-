@@ -1,0 +1,103 @@
+name: CallHelper production extension smoke
+on:
+  push:
+    branches: [codex/callhelper-runtime-inspection]
+    paths:
+      - '.github/workflows/callhelper-browser-smoke.yml'
+      - 'scripts/callhelper/extension-production-smoke.mjs'
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/callhelper
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Prepare an isolated browser and synthetic audio
+        run: |
+          npm ci
+          npx playwright-core install --with-deps chromium
+          sudo apt-get install -y espeak-ng ffmpeg
+          curl -fsS --max-time 30 https://devuz.studio/callhelper-ext/devuz-callhelper.zip -o "$RUNNER_TEMP/callhelper.zip"
+          unzip -q "$RUNNER_TEMP/callhelper.zip" -d "$RUNNER_TEMP/callhelper-extension"
+          espeak-ng -v ru -w "$RUNNER_TEMP/callhelper-voice.wav" 'Добрый день. Скажите пожалуйста, сколько стоит консультация?'
+          ffmpeg -nostdin -loglevel error -i "$RUNNER_TEMP/callhelper-voice.wav" -ac 1 -ar 16000 -f s16le "$RUNNER_TEMP/callhelper.pcm"
+      - id: prepare
+        name: Generate a disposable test identity
+        run: |
+          node -e '
+          const fs = require("fs");
+          const { createHash, randomBytes, randomUUID } = require("crypto");
+          const key = "chk_" + randomBytes(20).toString("hex");
+          console.log("::add-mask::" + key);
+          fs.appendFileSync(process.env.GITHUB_ENV, [
+            "CALLHELPER_SMOKE_ID=" + randomUUID(),
+            "CALLHELPER_SMOKE_HASH=" + createHash("sha256").update(key).digest("hex"),
+            "CALLHELPER_SMOKE_KEY=" + key,
+            ""
+          ].join("\n"));
+          '
+      - name: Create the isolated test organization
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          fingerprint: ${{ secrets.VPS_HOST_FP }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          envs: CALLHELPER_SMOKE_ID,CALLHELPER_SMOKE_HASH
+          command_timeout: 25s
+          script: |
+            set -eu
+            docker exec -i -e NODE_OPTIONS= -e CALLHELPER_SMOKE_ID -e CALLHELPER_SMOKE_HASH devuz node --input-type=module - <<'JS'
+            const env = process.env;
+            const key = env.SUPABASE_SERVICE_ROLE_KEY;
+            if (!key || !env.NEXT_PUBLIC_SUPABASE_URL || !/^[a-f0-9-]{36}$/.test(env.CALLHELPER_SMOKE_ID) ||
+                !/^[a-f0-9]{64}$/.test(env.CALLHELPER_SMOKE_HASH)) process.exit(1);
+            const result = await fetch(env.NEXT_PUBLIC_SUPABASE_URL + "/rest/v1/callhelper_orgs", {
+              method: "POST",
+              headers: { apikey: key, Authorization: "Bearer " + key, "Content-Type": "application/json" },
+              body: JSON.stringify({
+                id: env.CALLHELPER_SMOKE_ID, name: "CallHelper browser CI smoke",
+                key_hash: env.CALLHELPER_SMOKE_HASH, key_hint: "", plan: "trial", active: true,
+              }),
+              signal: AbortSignal.timeout(10000),
+            }).catch(() => ({status:0}));
+            console.log("test_org_create_status=" + result.status);
+            if (result.status !== 201) process.exit(1);
+            JS
+      - name: Exercise the published extension against production
+        run: node scripts/callhelper/extension-production-smoke.mjs
+      - name: Delete the disposable organization and its calls
+        if: always() && steps.prepare.outcome == 'success'
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          fingerprint: ${{ secrets.VPS_HOST_FP }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          envs: CALLHELPER_SMOKE_ID
+          command_timeout: 25s
+          script: |
+            set -eu
+            docker exec -i -e NODE_OPTIONS= -e CALLHELPER_SMOKE_ID devuz node --input-type=module - <<'JS'
+            const env = process.env;
+            const key = env.SUPABASE_SERVICE_ROLE_KEY;
+            if (!key || !env.NEXT_PUBLIC_SUPABASE_URL || !/^[a-f0-9-]{36}$/.test(env.CALLHELPER_SMOKE_ID)) process.exit(1);
+            const url = new URL("/rest/v1/callhelper_orgs",env.NEXT_PUBLIC_SUPABASE_URL);
+            url.search = new URLSearchParams({ id: "eq." + env.CALLHELPER_SMOKE_ID, name: "eq.CallHelper browser CI smoke" });
+            const result = await fetch(url, {
+              method: "DELETE",
+              headers: { apikey: key, Authorization: "Bearer " + key },
+              signal: AbortSignal.timeout(10000),
+            }).catch(() => ({status:0}));
+            console.log("test_org_delete_status=" + result.status);
+            if (result.status !== 204) process.exit(1);
+            JS
