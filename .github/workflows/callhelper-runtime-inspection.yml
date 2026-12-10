@@ -56,10 +56,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: inspection
+          sparse-checkout: scripts/callhelper
+          persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: ce2f97a320825d9b710ce78b794522d0391cc6bb
+          ref: 38d3a94ef6fc6d840f71417d154a766412091cba
           path: callhelper
+          sparse-checkout: |
+            lib
+            content
+            tests
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
