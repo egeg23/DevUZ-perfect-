@@ -1,0 +1,96 @@
+import type { ScoutCandidate, ScoutVerdict } from "./classify";
+
+export const SCOUT_OPENAI_MODEL = "gpt-5.4-mini";
+const CATEGORIES = ["сайт", "магазин", "приложение", "автоматизация", "субподряд", "другое"];
+const schema = {
+  type: "object", additionalProperties: false,
+  properties: { verdicts: { type: "array", items: {
+    type: "object", additionalProperties: false,
+    properties: {
+      key: { type: "string" }, score: { type: "integer" },
+      category: { type: "string", enum: CATEGORIES }, rationale: { type: "string" },
+    },
+    required: ["key", "score", "category", "rationale"],
+  } } }, required: ["verdicts"],
+};
+
+type Options = {
+  key: string;
+  system: string;
+  batch: ScoutCandidate[];
+  model?: string;
+  fetcher?: typeof fetch;
+  onUsage?: (usage: Record<string, unknown>, model: string) => void;
+};
+
+function validVerdicts(raw: unknown, batch: ScoutCandidate[]): ScoutVerdict[] {
+  if (!Array.isArray(raw)) return [];
+  const known = new Set(batch.map(x => x.key));
+  const counts = new Map<string, number>();
+  for (const row of raw) {
+    if (row && typeof row.key === "string") counts.set(row.key, (counts.get(row.key) ?? 0) + 1);
+  }
+  return raw.filter((v): v is ScoutVerdict =>
+    v && typeof v.key === "string" && known.has(v.key) && counts.get(v.key) === 1 &&
+    Number.isInteger(v.score) && v.score >= 0 && v.score <= 100 &&
+    CATEGORIES.includes(v.category) && typeof v.rationale === "string" && v.rationale.length <= 200
+  ).map(v => ({ key: v.key, score: v.score, category: v.category, rationale: v.rationale }));
+}
+
+export function scoutPayload(batch: ScoutCandidate[]): string {
+  return batch.map(item => [
+    `[${item.key}]`, item.chatTitle ? `чат: ${item.chatTitle}` : "",
+    item.text.replace(/\s+/g, " ").slice(0, 1200),
+  ].filter(Boolean).join("\n")).join("\n\n---\n\n");
+}
+
+export class ScoutIncompleteError extends Error {
+  constructor(public readonly missing: number) {
+    super(`scout: OpenAI verdicts incomplete (${missing} missing)`);
+    this.name = "ScoutIncompleteError";
+  }
+}
+
+/** Retry only absent/invalid verdicts, never manufacture negative results.
+ * A persistent failure is explicit; the caller must arrange durable replay.
+ */
+export async function classifyOpenAi(options: Options): Promise<ScoutVerdict[]> {
+  const { key, system, batch, model = SCOUT_OPENAI_MODEL, fetcher = fetch } = options;
+  if (!batch.length) return [];
+  if (batch.length > 20 || new Set(batch.map(x => x.key)).size !== batch.length) {
+    throw new Error("scout: invalid OpenAI batch");
+  }
+  if (!key.trim()) throw new Error("scout: missing OpenAI key");
+  const accepted = new Map<string, ScoutVerdict>();
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const pending = batch.filter(x => !accepted.has(x.key));
+    if (!pending.length) break;
+    const response = await fetcher("https://api.openai.com/v1/responses", {
+      method: "POST", redirect: "error", signal: AbortSignal.timeout(90000),
+      headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
+      body: JSON.stringify({ model, instructions: system, input: scoutPayload(pending),
+        max_output_tokens: 8192, store: false,
+        text: { format: { type: "json_schema", name: "scout_verdicts", strict: true, schema } },
+      }),
+    });
+    if (!response.ok) throw new Error("scout: OpenAI HTTP " + response.status);
+    const data = await response.json();
+    if (data.usage && typeof data.usage === "object") {
+      try { options.onUsage?.(data.usage, typeof data.model === "string" ? data.model : model); }
+      catch { /* metering must not discard verdicts */ }
+    }
+    if (data.status !== "completed" || !Array.isArray(data.output)) continue;
+    const parts = data.output.flatMap((o: { type?: string; content?: unknown }) =>
+      o.type === "message" && Array.isArray(o.content) ? o.content : []);
+    if (parts.some((p: { type?: string }) => p.type === "refusal")) {
+      throw new Error("scout: OpenAI refused");
+    }
+    const raw = parts.filter((p: { type?: string; text?: unknown }) =>
+      p.type === "output_text" && typeof p.text === "string").map((p: { text: string }) => p.text).join("");
+    let decoded: unknown;
+    try { decoded = JSON.parse(raw)?.verdicts; } catch { continue; }
+    for (const verdict of validVerdicts(decoded, pending)) accepted.set(verdict.key, verdict);
+  }
+  if (accepted.size !== batch.length) throw new ScoutIncompleteError(batch.length - accepted.size);
+  return batch.map(x => accepted.get(x.key)!);
+}
