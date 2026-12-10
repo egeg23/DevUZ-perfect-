@@ -4,6 +4,9 @@ import { NICHE_EXPERIENCE, experienceForPrompt, type ExperienceFn } from "@/lib/
 import type { CallScript } from "@/lib/callhelper/script";
 import { modelTroubleSays } from "@/lib/model-trouble";
 import { anthropic } from "@/lib/model-road";
+import { openAiHint, OPENAI_CALLHELPER_MODEL } from "@/lib/callhelper/openai-hint";
+import { appSecret } from "@/lib/secrets";
+import { serviceClient } from "@/lib/supabase";
 import { aiMarkers, withoutDashes } from "@/lib/proto/plain-text";
 
 /**
@@ -219,9 +222,37 @@ export function phraseProblems(phrase: string, script: CallScript, lines: readon
 /** Откуда фраза может брать числа: знания ниши и факты о компании. */
 export const knownFacts = (resolved: Resolved): string[] => [...resolved.facts, ...resolved.about];
 
+// OpenAI включается только после проверки региона и ключа на сервере.
+const useOpenAi = () => process.env.CALLHELPER_PROVIDER === "openai";
+async function* askOpenAi(system: string, prompt: string, maxTokens: number, timeoutMs: number) {
+  const key = await appSecret("OPENAI_API_KEY");
+  if (!key) return;
+  yield* openAiHint({key, model: process.env.CALLHELPER_OPENAI_MODEL || OPENAI_CALLHELPER_MODEL,
+    system: maskPersonal(system), prompt: maskPersonal(prompt), maxTokens, timeoutMs,
+    onUsage(usage, model) {
+      const n = (v: unknown) => typeof v === "number" && Number.isFinite(v) ? v : 0;
+      const details = usage.input_tokens_details as Record<string, unknown> | undefined;
+      const db = serviceClient();
+      if (db) void Promise.resolve(db.from("model_usage").insert({
+        site: "callhelper", model, road: "openai", input_tokens: n(usage.input_tokens),
+        output_tokens: n(usage.output_tokens), cache_read_tokens: n(details?.cached_tokens),
+        cache_write_tokens: 0,
+      })).then(() => {}, () => {});
+    },
+  });
+}
+async function collectOpenAi(system: string, prompt: string, maxTokens: number, timeoutMs: number) {
+  try {
+    let text = "";
+    for await (const delta of askOpenAi(system, prompt, maxTokens, timeoutMs)) text += delta;
+    return text.trim() || null;
+  } catch { return null; }
+}
+
 export type AskPhrase = (system: string, prompt: string) => Promise<string | null>;
 
 const askModel: AskPhrase = async (system, prompt) => {
+  if (useOpenAi()) return collectOpenAi(system, prompt, PHRASE_TOKENS, 3500);
   if (!process.env.ANTHROPIC_API_KEY) return null;
   try {
     const response = await anthropic("callhelper").messages.create({
@@ -296,6 +327,7 @@ const LABEL_SYSTEM = `Ты слушаешь телефонный разгово�
 export type AskLabel = (system: string, prompt: string) => Promise<string | null>;
 
 const askLabel: AskLabel = async (system, prompt) => {
+  if (useOpenAi()) return collectOpenAi(system, prompt, 64, 1400);
   if (!process.env.ANTHROPIC_API_KEY) return null;
   try {
     const response = await anthropic("callhelper").messages.create({
@@ -342,6 +374,7 @@ export async function withLabel(hint: CallHint, resolved: Resolved, lines: reado
 export type AskStream = (system: string, prompt: string) => AsyncIterable<string>;
 
 const askModelStream: AskStream = async function* (system, prompt) {
+  if (useOpenAi()) { yield* askOpenAi(system, prompt, PHRASE_TOKENS, 3500); return; }
   if (!process.env.ANTHROPIC_API_KEY) return;
   const stream = anthropic("callhelper").messages.stream({
     model: CALLHELPER_MODEL,
@@ -409,6 +442,8 @@ export async function* suggestStream(
     }
   } catch (error) {
     console.error("CallHelper: модель не ответила —", modelTroubleSays(error));
+    yield { cut: true };
+    return;
   }
   const phrase = fitPhrase(cleanPhrase(splitReply(raw).body));
   if (phrase && !problems(phrase).length) yield { phrase, source: "model" };
