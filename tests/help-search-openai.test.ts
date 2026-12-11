@@ -210,7 +210,7 @@ test("multilingual help transport preserves localized index, role boundary and n
         assert.equal(url, "https://api.openai.com/v1/chat/completions");
         const body = JSON.parse(String(init?.body));
         assert.ok(body.messages[0].content.includes(target.title), item.locale);
-        assert.doesNotMatch(body.messages[0].content, /\\[accounts-staff\\]/);
+        assert.doesNotMatch(body.messages[0].content, /\[accounts-staff\]/);
         assert.ok(body.messages[1].content.endsWith(item.question));
         return Response.json({ choices: [{ finish_reason: "stop", message: {
           content: '{"anchors":["accounts-staff","leads-transfer","leads-transfer"]}',
