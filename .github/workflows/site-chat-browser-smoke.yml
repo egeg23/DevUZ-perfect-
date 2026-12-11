@@ -1,5 +1,7 @@
 name: Website chat — isolated browser smoke
 on:
+  push:
+    branches: [codex/site-chat-openai]
   pull_request:
     branches: [main]
     paths:
@@ -8,7 +10,7 @@ on:
       - "components/sections/contact.tsx"
       - "app/api/chat/**"
       - "lib/qualify/**"
-      - "app/[[]locale[]]/contact/**"
+      - "app/**/contact/**"
       - "content/dictionaries.ts"
 permissions:
   contents: read
