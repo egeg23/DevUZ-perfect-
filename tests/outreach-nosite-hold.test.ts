@@ -51,9 +51,10 @@ test("отключение Anthropic не мешает сотруднику по
       }
       return Response.json([{ ...prospect, status }]);
     }
-    // Настройки маршрутизации модели отсутствуют на синтетическом стенде.
-    assert.equal(init?.method ?? "GET", "GET");
-    return Response.json([]);
+    // Чтение настроек маршрутизации — RPC, но на стенде секретов нет.
+    assert.equal(url.pathname, "/rest/v1/rpc/app_secret");
+    assert.equal(init?.method, "POST");
+    return Response.json(null);
   });
 
   const options = { allowNoSiteTemplate: true };
