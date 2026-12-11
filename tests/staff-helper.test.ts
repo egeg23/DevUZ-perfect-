@@ -225,3 +225,31 @@ test("макет в боте: помощник называет все сфер�
   const help = knowledgeFor(manager, "ru").find((c) => c.text.includes("Готовые шаблоны есть у четырнадцати сфер"));
   assert.ok(help && help.text.indexOf("услуги для бизнеса") < 900);
 });
+
+
+test("staff helper discards privileged conversation after a role change", async () => {
+  resetHelper();
+  const model = fakeModel("Синтетический ответ для проверки.");
+  const now = Date.parse("2026-12-11T06:00:00Z");
+  const id = "role-change";
+  await answerStaff({ staff: { id, role: "admin" }, text: "Синтетический прежний вопрос", ask: model.ask, now });
+  await answerStaff({ staff: { id, role: "admin" }, text: "Следующий вопрос", ask: model.ask, now });
+  assert.equal(model.calls[1].messages.length, 3);
+  await answerStaff({ staff: { id, role: "manager" }, text: "Как найти инструкцию?", ask: model.ask, now });
+  assert.deepEqual(model.calls[2].messages, [{ role: "user", content: "Как найти инструкцию?" }]);
+});
+
+test("staff helper discards prior context after section access is revoked", async () => {
+  resetHelper();
+  const model = fakeModel("Синтетическая справка.");
+  const now = Date.parse("2026-12-11T06:00:00Z");
+  const id = "section-change";
+  const granted = { id, role: "manager" as const, section_access: { "/admin/accounts": true } };
+  const revoked = { id, role: "manager" as const, section_access: { "/admin/accounts": false } };
+  const { opens } = await import("@/lib/admin/roles");
+  assert.equal(opens(granted, "/admin/accounts"), true);
+  assert.equal(opens(revoked, "/admin/accounts"), false);
+  await answerStaff({ staff: granted, text: "Прежний синтетический вопрос", ask: model.ask, now });
+  await answerStaff({ staff: revoked, text: "Как найти инструкцию?", ask: model.ask, now });
+  assert.deepEqual(model.calls[1].messages, [{ role: "user", content: "Как найти инструкцию?" }]);
+});

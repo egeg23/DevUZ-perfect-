@@ -126,7 +126,7 @@ export async function prepareOutreachAction(formData: FormData) {
    */
   let result: Awaited<ReturnType<typeof prepareOutreach>>;
   try {
-    result = await prepareOutreach(id, staff);
+    result = await prepareOutreach(id, staff, { allowNoSiteTemplate: true });
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     result = { ok: false, why: detail, code: "defect", detail };
