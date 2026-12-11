@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, createHmac, randomBytes } from "node:crypto";
 import { closeSync, fsyncSync, lstatSync, openSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
-import type { Buffer, BufferedMessage, BufferJournal } from "./buffer";
+import type { Buffer as ScoutBuffer, BufferedMessage, BufferJournal } from "./buffer";
 
 const LIMIT = 10_000;
 const MAX_BYTES = 64 * 1024;
@@ -92,7 +92,7 @@ export function createScoutJournal<T extends BufferedMessage>(
 /** Drain restored records before opening intake. If replay cannot free a slot,
  * fail closed rather than accepting a message that cannot be journaled. */
 export async function recoverBeforeIntake<T extends BufferedMessage>(
-  buffer: Pick<Buffer<T>, "flush">, journal: { hasCapacity: () => boolean },
+  buffer: Pick<ScoutBuffer<T>, "flush">, journal: { hasCapacity: () => boolean },
 ): Promise<void> {
   await buffer.flush();
   if (!journal.hasCapacity()) throw new Error("scout queue: no capacity after startup replay");
