@@ -184,3 +184,57 @@ test("OpenAI JSON success is independent of a failed usage sink", async () => {
   }), async () => { throw new Error("synthetic DB failure"); });
   assert.deepEqual(result, { anchors: [] });
 });
+
+
+test("multilingual help transport preserves localized index, role boundary and no-model fallback", async () => {
+  const proxyNames = ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"];
+  const names = [...Object.keys(approved), ...proxyNames, "ANTHROPIC_API_KEY"];
+  const saved = { ...process.env };
+  const originalFetch = globalThis.fetch;
+  const cases = [
+    { locale: "ru", question: "Как передать заявку коллеге zzqx" },
+    { locale: "uz", question: "Lidni hamkasbga qanday topshiraman zzqx" },
+    { locale: "pl", question: "Jak przekazać zgłoszenie koledze zzqx" },
+  ] as const;
+  let calls = 0;
+  try {
+    for (const name of proxyNames) delete process.env[name];
+    delete process.env.ANTHROPIC_API_KEY;
+    Object.assign(process.env, approved);
+    for (const item of cases) {
+      const index = helpIndex(item.locale, "manager");
+      const target = index.find(e => e.anchor === "leads-transfer");
+      assert.ok(target, item.locale);
+      globalThis.fetch = async (url, init) => {
+        calls++;
+        assert.equal(url, "https://api.openai.com/v1/chat/completions");
+        const body = JSON.parse(String(init?.body));
+        assert.ok(body.messages[0].content.includes(target.title), item.locale);
+        assert.doesNotMatch(body.messages[0].content, /\\[accounts-staff\\]/);
+        assert.ok(body.messages[1].content.endsWith(item.question));
+        return Response.json({ choices: [{ finish_reason: "stop", message: {
+          content: '{"anchors":["accounts-staff","leads-transfer","leads-transfer"]}',
+        } }] });
+      };
+      const query = { ...item, role: "manager" as const, useModel: true };
+      const result = await searchHelp(query);
+      assert.equal(result.by, "model", item.locale);
+      assert.deepEqual(result.hits, [{ anchor: target.anchor, section: target.section, title: target.title }]);
+      // Rate limit / disabled model: do not reuse the model result or contact a provider.
+      const before = calls;
+      assert.notEqual((await searchHelp({ ...query, useModel: false })).by, "model");
+      assert.equal(calls, before);
+      // Distinct question to bypass the cache. Provider error must stay local.
+      globalThis.fetch = async () => { calls++; return new Response("", { status: 429 }); };
+      assert.notEqual((await searchHelp({ ...query, question: item.question + " failure" })).by, "model");
+      assert.equal(calls, before + 1);
+    }
+    assert.equal(calls, 6);
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const name of names) {
+      if (saved[name] === undefined) delete process.env[name];
+      else process.env[name] = saved[name];
+    }
+  }
+});
