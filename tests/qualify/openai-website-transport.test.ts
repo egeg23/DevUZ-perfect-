@@ -22,6 +22,9 @@ test("site OpenAI requires explicit opt-in, approvals, model and key", () => {
     assert.equal(websiteOpenAiConfig({ ...approved, [key]: undefined }), null);
   }
   assert.equal(websiteOpenAiConfig({ ...approved, SITE_CHAT_OPENAI_MODEL: " " }), null);
+  for (const proxy of ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"]) {
+    assert.equal(websiteOpenAiConfig({ ...approved, [proxy]: "http://proxy.example.invalid" }), null);
+  }
 });
 
 test("site sends official streaming request once, does not store, delivers text and usage", async () => {
@@ -49,18 +52,18 @@ test("site sends official streaming request once, does not store, delivers text 
   assert.equal((result.usage as { output_tokens: number }).output_tokens, 2);
 });
 
-test("site rejects unverified proxy path before fetch; uses explicit direct dispatcher if present", async () => {
+test("site rejects configured proxy before fetch, even if direct dispatcher exists", async () => {
   let calls = 0;
+  let directCalls = 0;
   const fetcher = async () => { calls++; return new Response(null, { status: 403 }); };
-  await assert.rejects(websiteOpenAiTurn(config, body, () => {}, fetcher, { proxied: () => true, direct: () => null }), WebsiteOpenAiUnavailable);
+  for (const candidate of [null, {}]) {
+    await assert.rejects(websiteOpenAiTurn(config, body, () => {}, fetcher, {
+      proxied: () => true,
+      direct: () => { directCalls++; return candidate; },
+    }), WebsiteOpenAiUnavailable);
+  }
   assert.equal(calls, 0);
-  const dispatcher = {};
-  await assert.rejects(websiteOpenAiTurn(config, body, () => {}, async (_url, init) => {
-    calls++;
-    assert.equal(init.dispatcher, dispatcher);
-    return new Response(null, { status: 403 });
-  }, { proxied: () => true, direct: () => dispatcher }), WebsiteOpenAiUnavailable);
-  assert.equal(calls, 1);
+  assert.equal(directCalls, 0);
 });
 
 test("site does not retry HTTP or truncated-stream failures or expose provider error", async () => {

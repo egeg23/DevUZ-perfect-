@@ -16,6 +16,7 @@ const approved = {
   PROMISE_MISS_EVERY: "0",
   HTTPS_PROXY: undefined, https_proxy: undefined,
   HTTP_PROXY: undefined, http_proxy: undefined,
+  ALL_PROXY: undefined as string | undefined, all_proxy: undefined,
 };
 const request = () => new Request("https://example.invalid/api/chat", {
   method: "POST",
@@ -66,6 +67,14 @@ function upstream() {
 
 test("website POST: missing data approval returns the existing 503 form fallback, never legacy", async t => {
   const urls = setup(t, () => { throw new Error("unexpected network"); }, { SITE_CHAT_OPENAI_DATA_APPROVED: undefined });
+  const response = await POST(request());
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "chat_disabled" });
+  assert.deepEqual(urls, []);
+});
+
+test("website POST: configured ALL_PROXY disables the route before network or legacy fallback", async t => {
+  const urls = setup(t, () => { throw new Error("unexpected network"); }, { ALL_PROXY: "http://proxy.example.invalid" });
   const response = await POST(request());
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), { error: "chat_disabled" });
