@@ -14,6 +14,16 @@ BRANCH="${BRANCH:-main}"
 
 cd "$APP_DIR"
 
+# A queued/replayed workflow must never deploy an image for a different checkout.
+# Manual deployments with no registry image continue to build the current checkout.
+verify_deploy_target() {
+  local sha="$1"
+  if [ -n "${DEPLOY_IMAGE:-}" ] && [ "${DEPLOY_IMAGE##*:}" != "$sha" ]; then
+    echo "✗ Deploy image SHA differs from checkout target $sha; refusing stale deployment before service changes." >&2
+    return 1
+  fi
+}
+
 # Прокси из .env — для приложения, а не для выкатки.
 #
 # В контейнер он попадает через docker-compose, который читает тот же .env
@@ -75,6 +85,7 @@ if [ -z "${DEVUZ_DEPLOY_REEXEC:-}" ]; then
   export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -o BatchMode=yes -o ConnectTimeout=10}"
 
   if git fetch --depth 1 origin "$BRANCH"; then
+    verify_deploy_target "$(git rev-parse "origin/$BRANCH")"
     git reset --hard "origin/$BRANCH"
   else
     # Запасной путь — тот же репозиторий по HTTPS без ключа.
@@ -123,6 +134,7 @@ if [ -z "${DEVUZ_DEPLOY_REEXEC:-}" ]; then
       exit 1
     fi
 
+    verify_deploy_target "$(git rev-parse FETCH_HEAD)"
     git reset --hard FETCH_HEAD
 
     # Метка origin/$BRANCH иначе осталась бы на позавчерашнем коммите, и
@@ -133,6 +145,9 @@ if [ -z "${DEVUZ_DEPLOY_REEXEC:-}" ]; then
   export DEVUZ_DEPLOY_REEXEC=1
   exec bash "$APP_DIR/scripts/vps-deploy.sh"
 fi
+
+CHECKOUT_SHA="$(git rev-parse HEAD)"
+verify_deploy_target "$CHECKOUT_SHA"
 
 if [ ! -f .env ]; then
   echo "✗ Нет $APP_DIR/.env — без него контейнер поднимется без ключей." >&2
@@ -170,7 +185,7 @@ fi
 
 # Хеш коммита уезжает в образ, чтобы /api/health показывал, что именно
 # сейчас крутится на сервере. Без этого «я же выкатил» невозможно проверить.
-GIT_COMMIT="$(git rev-parse --short HEAD)"
+GIT_COMMIT="${CHECKOUT_SHA:0:7}"
 export GIT_COMMIT
 grep -q '^GIT_COMMIT=' .env && sed -i "s/^GIT_COMMIT=.*/GIT_COMMIT=$GIT_COMMIT/" .env || echo "GIT_COMMIT=$GIT_COMMIT" >> .env
 
@@ -386,6 +401,12 @@ if [ -n "${DEPLOY_IMAGE:-}" ] && [ "$(uname -m)" = "x86_64" ]; then
   # нормальное скачивание и садились собирать Next.js на боевом сервере —
   # 40 минут полной нагрузки и всё равно «Run Command Timeout».
   if timeout --kill-after=30 "${PULL_TIMEOUT:-2400}" docker pull --quiet "$DEPLOY_IMAGE" >/dev/null 2>&1; then
+    IMAGE_REV="$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$DEPLOY_IMAGE" 2>/dev/null || true)"
+    if [ "$IMAGE_REV" != "$CHECKOUT_SHA" ]; then
+      docker logout ghcr.io >/dev/null 2>&1 || true
+      echo "✗ Registry image revision does not match checkout $CHECKOUT_SHA; refusing image." >&2
+      exit 1
+    fi
     BAKED="$(docker image inspect --format '{{ index .Config.Labels "studio.devuz.public" }}' "$DEPLOY_IMAGE" 2>/dev/null || true)"
     if [ "$BAKED" = "$PUBLIC_SIGNATURE" ]; then
       docker tag "$DEPLOY_IMAGE" devuz:latest
@@ -468,8 +489,8 @@ docker compose up -d --no-build --remove-orphans
 
 echo "▸ Ждём, пока приложение отзовётся"
 for i in $(seq 1 30); do
-  if docker compose exec -T web node -e "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" 2>/dev/null; then
-    echo "✓ Готово: $GIT_COMMIT"
+  if docker compose exec -T web node -e "fetch('http://127.0.0.1:3000/api/health',{signal:AbortSignal.timeout(5000)}).then(async r=>{if(!r.ok)return false;const b=await r.json();return b.ok===true&&b.commit===process.argv[1]}).then(ok=>process.exit(ok?0:1)).catch(()=>process.exit(1))" "$GIT_COMMIT" 2>/dev/null; then
+    echo "✓ Готово: $GIT_COMMIT (health commit verified; checkout $CHECKOUT_SHA)"
 
     # Меню команд и профиль бота (имя, описания, аватар) — при каждой
     # выкатке, тем же секретом, что и свип:
