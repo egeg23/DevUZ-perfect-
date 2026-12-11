@@ -66,6 +66,13 @@ test("scout OpenAI: activation requires region and data review and rejects proxi
   assert.equal(scoutOpenAiApproved({ ...env, SCOUT_OPENAI_DATA_VERIFIED: "" }), false);
   assert.equal(scoutOpenAiApproved({ ...env, HTTPS_PROXY: "http://example.invalid" }), false);
   assert.equal(scoutOpenAiApproved(env), true);
+  assert.equal(scoutOpenAiApproved({ ...env, SCOUT_OPENAI_MODEL, SCOUT_MIN_SCORE: "60" }), true);
+  assert.equal(scoutOpenAiApproved({ ...env, SCOUT_OPENAI_MODEL: "other" }), false);
+  for (const threshold of ["59", "70", "invalid", "0", "Infinity"]) {
+    assert.equal(scoutOpenAiApproved({ ...env, SCOUT_MIN_SCORE: threshold }), false);
+  }
+  assert.equal(scoutOpenAiApproved({ ...env, SCOUT_MIN_SCORE: "" }), true);
+  assert.equal(scoutOpenAiApproved({ ...env, SCOUT_MIN_SCORE: " " }), true);
 });
 
 test("scout OpenAI: opaque keys and basic contact masking", () => {

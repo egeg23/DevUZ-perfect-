@@ -1,4 +1,4 @@
-import { classifyOpenAi, prepareScoutBatch, SCOUT_OPENAI_MODEL, scoutOpenAiApproved } from "@/lib/scout/openai-classify";
+import { classifyOpenAi, prepareScoutBatch, SCOUT_OPENAI_MODEL, scoutOpenAiGateFailure } from "@/lib/scout/openai-classify";
 import { SCOUT_OPENAI_SYSTEM } from "@/lib/scout/prompt";
 import { scoutUsage } from "@/lib/scout/usage";
 import { safeRetryReason } from "@/lib/scout/buffer";
@@ -17,9 +17,8 @@ type Options = {
 export async function scoutHostSmoke({ env, readKey, fetcher }: Options) {
   const fail = (reason: string) => ({ ok: false as const, reason });
   // Never manufacture attestations or clear inherited proxy variables.
-  if (!scoutOpenAiApproved(env)) return fail("activation_gate");
-  if ((env.SCOUT_OPENAI_MODEL || SCOUT_OPENAI_MODEL) !== SCOUT_OPENAI_MODEL) return fail("model_mismatch");
-  if (env.SCOUT_MIN_SCORE?.trim() && Number(env.SCOUT_MIN_SCORE) !== 60) return fail("threshold_mismatch");
+  const gateFailure = scoutOpenAiGateFailure(env);
+  if (gateFailure) return fail(gateFailure);
   let key: string | null;
   try { key = await readKey(); } catch { return fail("key_unavailable"); }
   if (!key?.trim()) return fail("key_unavailable");

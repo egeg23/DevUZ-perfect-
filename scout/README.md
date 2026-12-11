@@ -298,6 +298,10 @@ processing/retention review is complete and a synthetic control run passes.
 `SCOUT_OPENAI_REGION_VERIFIED=1` and `SCOUT_OPENAI_DATA_VERIFIED=1` are
 explicit operator attestations, not automatic geolocation or privacy checks.
 The legacy proxy configuration is not supported for this provider.
+For this migration, both the live worker and host smoke reject a model other
+than `gpt-5.4-mini` or an explicit threshold other than 60. An unset model
+or threshold uses the accepted defaults. Revalidate the configuration before
+changing these gates; legacy provider threshold configuration is unchanged.
 
 OpenAI mode also requires `SCOUT_QUEUE_DIR` (absolute path outside the
 checkout, persistent disk, worker-owned directory with permissions 0700)

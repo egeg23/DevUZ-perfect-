@@ -100,10 +100,21 @@ export async function classifyOpenAi(options: Options): Promise<ScoutVerdict[]> 
 /** These attestations are set only after independent region/data review.
  * Reject configured proxies instead of using them to route OpenAI calls.
  */
+export function scoutOpenAiGateFailure(env: Record<string, string | undefined>): "activation_gate" | "model_mismatch" | "threshold_mismatch" | null {
+  if (env.SCOUT_PROVIDER !== "openai" ||
+    env.SCOUT_OPENAI_REGION_VERIFIED !== "1" || env.SCOUT_OPENAI_DATA_VERIFIED !== "1" ||
+    ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"].some(k => Boolean(env[k]?.trim()))) {
+    return "activation_gate";
+  }
+  // The accepted migration uses this model and threshold. A smoke of one
+  // configuration must not authorize a different live configuration.
+  if ((env.SCOUT_OPENAI_MODEL || SCOUT_OPENAI_MODEL) !== SCOUT_OPENAI_MODEL) return "model_mismatch";
+  if (env.SCOUT_MIN_SCORE?.trim() && Number(env.SCOUT_MIN_SCORE) !== 60) return "threshold_mismatch";
+  return null;
+}
+
 export function scoutOpenAiApproved(env: Record<string, string | undefined>): boolean {
-  return env.SCOUT_PROVIDER === "openai" &&
-    env.SCOUT_OPENAI_REGION_VERIFIED === "1" && env.SCOUT_OPENAI_DATA_VERIFIED === "1" &&
-    !["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"].some(k => Boolean(env[k]?.trim()));
+  return scoutOpenAiGateFailure(env) === null;
 }
 
 /** Remove stable chat/message IDs and common contact identifiers before transport.
