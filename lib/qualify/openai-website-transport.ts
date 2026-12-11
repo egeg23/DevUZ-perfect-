@@ -7,9 +7,12 @@ type Env = Record<string, string | undefined>;
 type FetchLike = (url: string, init: RequestInit & { dispatcher?: unknown }) => Promise<Response>;
 export type WebsiteOpenAiConfig = { model: string; apiKey: string };
 export class WebsiteOpenAiUnavailable extends Error {
-  constructor(readonly status: number | null = null) {
+  readonly status: number | null;
+
+  constructor(status: number | null = null) {
     super("website OpenAI unavailable");
     this.name = "WebsiteOpenAiUnavailable";
+    this.status = status;
   }
 }
 
