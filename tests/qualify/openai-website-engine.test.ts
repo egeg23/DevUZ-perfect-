@@ -1,9 +1,11 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { inspect } from "node:util";
-import { runQualifyTurn, type TurnDependencies, type TurnEvent } from "@/lib/qualify/engine";
+import { runQualifyTurn, type TurnDependencies, type TurnEvent, type TurnOptions } from "@/lib/qualify/engine";
 import { websiteOpenAiTurn, WebsiteOpenAiUnavailable } from "@/lib/qualify/openai-website-transport";
 import type { QualifyToolInput, ScoredLead } from "@/lib/qualify/types";
+import { buildSystemPrompt } from "@/lib/qualify/prompt";
+import { qualifyLeadTool } from "@/lib/qualify/tool";
 
 const input: QualifyToolInput = {
   contact_name: "", company: "Synthetic", contact_handle: "", contact_kind: "none",
@@ -61,10 +63,10 @@ function harness(passes: unknown[][], stored: string | null = "synthetic-id", de
       return delivered;
     },
   };
-  const run = (alreadyQualified = false) => runQualifyTurn({
+  const run = (alreadyQualified = false, context: Partial<Pick<TurnOptions, "locale" | "history" | "channelNote">> = {}) => runQualifyTurn({
     history: [{ role: "user", content: "Синтетический запрос на разработку сайта" }],
     locale: "ru", source: "chat", websiteOpenAi: config, alreadyQualified,
-    discount: "minute", onText: value => texts.push(value), onEvent: event => events.push(event),
+    discount: "minute", ...context, onText: value => texts.push(value), onEvent: event => events.push(event),
   }, deps);
   return { run, calls, requests, events, texts, saved };
 }
@@ -91,6 +93,29 @@ test("website engine: normal reply has no lead effects", async () => {
   assert.match(h.texts.join(""), /расскажите/);
 });
 
+
+test("website engine: full localized prompt, history and strict tool survive provider translation", async () => {
+  for (const locale of ["ru", "uz"] as const) {
+    const history: TurnOptions["history"] = locale === "ru"
+      ? [{ role: "user", content: "Нужен сайт для вымышленной студии" }, { role: "assistant", content: "Что должно быть на сайте?" }, { role: "user", content: "Каталог и форма заявки" }]
+      : [{ role: "user", content: "Sinov studiyasi uchun sayt kerak" }, { role: "assistant", content: "Saytda nima bo'lishi kerak?" }, { role: "user", content: "Katalog va ariza shakli" }];
+    const channelNote = "Synthetic context: preserve this conversation note.";
+    const h = harness([plain()]);
+    assert.deepEqual(await h.run(false, { locale, history, channelNote }), { qualified: false });
+    const request = h.requests[0];
+    const messages = request.messages as { role: string; content: string }[];
+    assert.equal(messages[0].role, "system");
+    assert.ok(messages[0].content.startsWith(buildSystemPrompt(locale) + "\n\n" + channelNote + "\n\n"), "full original localized prompt and context must be sent");
+    assert.deepEqual(messages.slice(1), history);
+    assert.deepEqual(request.tools, [{ type: "function", function: {
+      name: qualifyLeadTool.name, description: qualifyLeadTool.description, parameters: qualifyLeadTool.input_schema, strict: true,
+    } }]);
+    assert.equal(request.parallel_tool_calls, false);
+    assert.equal(request.store, false);
+    assert.deepEqual(h.calls, []);
+  }
+});
+
 test("website engine: invalid and incomplete qualification never reach storage or delivery", async () => {
   for (const frames of [qualified({ ...input, budget: "B9" }), qualified().slice(0, -1)]) {
     const h = harness([frames]);
@@ -106,6 +131,12 @@ test("website engine: repeated qualification continues without duplicate deliver
   assert.deepEqual(h.calls, []);
   assert.equal(h.requests.length, 2);
   assert.equal(h.requests[1].tool_choice, "none");
+  const followup = h.requests[1].messages as Record<string, unknown>[];
+  assert.deepEqual(followup.slice(0, -2), h.requests[0].messages);
+  assert.deepEqual(followup.at(-2), { role: "assistant", content: "Спасибо за подробности.", tool_calls: [{ id: "call_synthetic", type: "function", function: { name: "qualify_lead", arguments: JSON.stringify(input) } }] });
+  assert.equal(followup.at(-1)?.role, "tool");
+  assert.equal(followup.at(-1)?.tool_call_id, "call_synthetic");
+  assert.match(String(followup.at(-1)?.content), /уже передан менеджеру/);
   assert.deepEqual(h.events, []);
 });
 
