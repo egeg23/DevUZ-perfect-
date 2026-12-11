@@ -15,7 +15,7 @@ import telegram from "teleproto";
 import { probeTunnel, startProxyBridge } from "./http-proxy-bridge.mjs";
 import { directWebSocket } from "@/lib/egress.mjs";
 import { createBuffer } from "@/lib/scout/buffer";
-import { createScoutJournal } from "@/lib/scout/journal";
+import { createScoutJournal, recoverBeforeIntake } from "@/lib/scout/journal";
 import { scoutOpenAiApproved } from "@/lib/scout/openai-classify";
 import { openChats } from "@/lib/scout/chats";
 import {
@@ -236,6 +236,8 @@ async function dryRun() {
 }
 
 async function live() {
+  // Replay before connecting accounts or subscribing to new Telegram messages.
+  if (journal) await recoverBeforeIntake(buffer, journal);
   const { Api, TelegramClient } = telegram;
   const { StringSession } = telegram.sessions;
   const { NewMessage } = telegram.events;
@@ -372,9 +374,9 @@ async function live() {
    * группы на ходу — новая группа должна читаться без перезапуска.
    */
   const watching = new Set(roster.opened.map((chat) => chat.id));
-  await writePulse({ ...pulse, at: new Date().toISOString() });
+  await writePulse({ ...pulse, batchFailed: Boolean(pulse.batchFailed || buffer.failedCount()), at: new Date().toISOString() });
   setInterval(() => {
-    void writePulse({ ...pulse, at: new Date().toISOString() });
+    void writePulse({ ...pulse, batchFailed: Boolean(pulse.batchFailed || buffer.failedCount()), at: new Date().toISOString() });
   }, PULSE_MS);
 
   // Сторож. Библиотека переподключается сама, но её цикл обновлений
