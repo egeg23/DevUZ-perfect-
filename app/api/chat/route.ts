@@ -2,7 +2,7 @@ import { refFromHeader } from "@/lib/partners/ref-cookie";
 import { codeFromQuery } from "@/lib/partners/rules";
 import { isLocale, type Locale } from "@/lib/i18n";
 import { modelTrouble } from "@/lib/model-trouble";
-import { WebsiteOpenAiUnavailable, websiteOpenAiConfig, websiteOpenAiEnabled } from "@/lib/qualify/openai-website-transport";
+import { WebsiteOpenAiUnavailable, websiteOpenAiConfig } from "@/lib/qualify/openai-website-transport";
 import {
   MAX_MESSAGE_CHARS,
   MAX_TURNS,
@@ -24,7 +24,7 @@ function sse(event: unknown): string {
 }
 
 /**
- * Сообщений в чат сайта за сутки на всех. Каждое — вызов Opus; дальше чат
+ * Сообщений в чат сайта за сутки на всех. Каждое — обращение к модели; дальше чат
  * отвечает `chat_disabled`, и сайт показывает форму, как без ключа.
  */
 export const CHAT_DAY_CAP = 1500;
@@ -34,10 +34,10 @@ function badRequest(message: string, status = 400) {
 }
 
 export async function POST(request: Request) {
-  const openAiEnabled = websiteOpenAiEnabled();
-  const websiteOpenAi = openAiEnabled ? websiteOpenAiConfig() : null;
-  if (openAiEnabled ? !websiteOpenAi : !process.env.ANTHROPIC_API_KEY) {
-    // Ключа нет — фронт покажет обычную форму. Это штатный режим, а не сбой.
+  const websiteOpenAi = websiteOpenAiConfig();
+  if (!websiteOpenAi) {
+    // После миграции сайт не возвращается к Anthropic даже при наличии общего
+    // ключа. Без явного разрешения OpenAI — только штатная форма заявки.
     return Response.json({ error: "chat_disabled" }, { status: 503 });
   }
 
@@ -178,7 +178,7 @@ export async function POST(request: Request) {
           history,
           locale,
           source: "chat",
-          ...(websiteOpenAi ? { websiteOpenAi } : {}),
+          websiteOpenAi,
           origin: { entryPath: page, entryRef: came },
           alreadyQualified,
           // Держали первую реплику сами — скидка по гарантии уже в этой заявке.

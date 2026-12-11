@@ -65,6 +65,21 @@ function upstream() {
   };
 }
 
+for (const enabled of [undefined, "", "0", "true"]) {
+  test(`website POST: unapproved enabled value ${String(enabled)} cannot re-enable legacy`, async t => {
+    const urls = setup(t, () => { throw new Error("unexpected network"); }, { SITE_CHAT_OPENAI_ENABLED: enabled });
+    // Even with both approvals and both synthetic keys present, the route
+    // must short-circuit before parsing or touching any downstream dependency.
+    const response = await POST(new Request("https://example.invalid/api/chat", {
+      method: "POST",
+      body: "not JSON",
+    }));
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { error: "chat_disabled" });
+    assert.deepEqual(urls, []);
+  });
+}
+
 test("website POST: missing data approval returns the existing 503 form fallback, never legacy", async t => {
   const urls = setup(t, () => { throw new Error("unexpected network"); }, { SITE_CHAT_OPENAI_DATA_APPROVED: undefined });
   const response = await POST(request());
