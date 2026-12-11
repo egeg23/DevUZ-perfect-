@@ -81,6 +81,9 @@ export function createBuffer<T extends BufferedMessage>(
    */
   const pending = new Map<string, T>();
   const failed = new Set<string>();
+  // Successful processing with a pending journal acknowledgement, by exact revision.
+  // Memory only: after a crash the durable journal remains the source of replay.
+  const processed = new Map<string, T>();
 
   let handle: unknown = null;
   let stopped = false;
@@ -108,6 +111,32 @@ export function createBuffer<T extends BufferedMessage>(
    */
   let current: Promise<void> | null = null;
 
+  function retainForRetry(batch: T[], reason: string, ackOnly = false): void {
+    // Rotate failures to the tail, preserving the newest revision. An old
+    // successful verdict must never cause a newer revision to skip processing.
+    for (const item of batch) {
+      const id = key(item);
+      const latest = pending.get(id) ?? item;
+      if (latest !== item) processed.delete(id);
+      else if (ackOnly) processed.set(id, item);
+      pending.delete(id);
+      pending.set(id, latest);
+      failed.add(id);
+    }
+    retryBlocked = true;
+    console.error("scout: batch retained for retry", batch.length, reason);
+    if (handle !== null) { timer.clear(handle); handle = null; }
+    if (!stopped) {
+      handle = timer.set(() => {
+        handle = null;
+        retryBlocked = false;
+        const waiters = [...retryWaiters];
+        retryWaiters.clear();
+        void flush().finally(() => { for (const ready of waiters) ready(); });
+      }, retryMs!);
+    }
+  }
+
   async function drain(): Promise<void> {
     while (pending.size) {
       // Previously failed messages retry alone. Fresh messages cannot be poisoned by them.
@@ -117,37 +146,32 @@ export function createBuffer<T extends BufferedMessage>(
       for (const item of batch) pending.delete(key(item));
 
       try {
-        await options.onFlush(batch);
-        for (const item of batch) {
-          options.journal?.ack(item);
-          failed.delete(key(item));
-        }
+        const unprocessed = batch.filter(item => processed.get(key(item)) !== item);
+        if (unprocessed.length) await options.onFlush(unprocessed);
       } catch (error) {
         if (retryMs !== undefined) {
-          // Rotate failures to the tail, preserving the newest revision. A persistent
-          // poison message cannot permanently block the rest of the durable queue.
-          for (const item of batch) {
-            const id = key(item);
-            const latest = pending.get(id) ?? item;
-            pending.delete(id);
-            pending.set(id, latest);
-            failed.add(id);
-          }
-          retryBlocked = true;
-          console.error("scout: batch retained for retry", batch.length, safeRetryReason(error));
-          if (handle !== null) { timer.clear(handle); handle = null; }
-          if (!stopped) {
-            handle = timer.set(() => {
-              handle = null;
-              retryBlocked = false;
-              const waiters = [...retryWaiters];
-              retryWaiters.clear();
-              void flush().finally(() => { for (const ready of waiters) ready(); });
-            }, retryMs);
-          }
+          retainForRetry(batch, safeRetryReason(error));
           return;
         }
         console.error("scout: пачка не разобрана", error);
+        continue;
+      }
+
+      // A disk error after successful processing is not a model failure.
+      // Acknowledge each item independently; retry only unconfirmed revisions.
+      const unacked: T[] = [];
+      for (const item of batch) {
+        try {
+          options.journal?.ack(item);
+          processed.delete(key(item));
+          failed.delete(key(item));
+        } catch {
+          unacked.push(item);
+        }
+      }
+      if (unacked.length) {
+        retainForRetry(unacked, "journal_ack", true);
+        return;
       }
     }
   }
@@ -184,6 +208,7 @@ export function createBuffer<T extends BufferedMessage>(
     push(message: T): void {
       if (stopped) return;
       options.journal?.put(message);
+      processed.delete(key(message));
       pending.set(key(message), message);
       if (retryBlocked) return;
 

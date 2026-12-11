@@ -286,3 +286,76 @@ test("retry diagnostics allowlist only safe reason codes", () => {
   assert.equal(safeRetryReason(new Error("secret payload: synthetic")), "unknown");
   assert.equal(safeRetryReason(new Error("scout: OpenAI HTTP 401 secret")), "unknown");
 });
+
+test("journal ack retry does not repeat model work or already confirmed acknowledgements", async () => {
+  const clock = fakeTimer();
+  const batches: number[][] = [];
+  const acks: number[] = [];
+  const stored = new Map<number, Msg>();
+  let ackFails = true;
+  const buffer = createBuffer<Msg>({
+    flushMs: 1000, maxBatch: 2, retryMs: 60000, timer: clock.api,
+    journal: {
+      load: () => [],
+      put: item => { stored.set(item.messageId, item); },
+      ack: item => {
+        acks.push(item.messageId);
+        if (item.messageId === 2 && ackFails) throw new Error("synthetic disk error");
+        stored.delete(item.messageId);
+      },
+    },
+    onFlush: async batch => { batches.push(batch.map(m => m.messageId)); },
+  });
+  buffer.push(msg(-100, 1));
+  buffer.push(msg(-100, 2));
+  await buffer.flush();
+  assert.deepEqual(batches, [[1, 2]]);
+  assert.deepEqual(acks, [1, 2]);
+  assert.deepEqual([...stored.keys()], [2]);
+  assert.equal(buffer.size(), 1);
+  assert.equal(buffer.failedCount(), 1);
+  buffer.push(msg(-100, 3));
+  await buffer.flush();
+  assert.deepEqual(batches, [[1, 2]], "backoff remains active");
+  clock.fire();
+  await buffer.flush();
+  assert.deepEqual(batches, [[1, 2]], "persistent ack failure never calls model again");
+  ackFails = false;
+  clock.fire();
+  await buffer.flush();
+  assert.deepEqual(batches, [[1, 2], [3]]);
+  assert.deepEqual(acks, [1, 2, 2, 3, 2]);
+  assert.equal(stored.size, 0);
+  assert.equal(buffer.failedCount(), 0);
+  await buffer.stop();
+});
+
+test("an edit arriving during ack backoff is processed as a new revision", async () => {
+  const clock = fakeTimer();
+  const processed: string[] = [];
+  const stored = new Map<number, Msg>();
+  let fail = true;
+  const buffer = createBuffer<Msg>({
+    flushMs: 1000, maxBatch: 10, retryMs: 60000, timer: clock.api,
+    journal: {
+      load: () => [],
+      put: item => { stored.set(item.messageId, item); },
+      ack: item => {
+        if (fail) throw new Error("synthetic disk error");
+        if (stored.get(item.messageId) === item) stored.delete(item.messageId);
+      },
+    },
+    onFlush: async batch => { processed.push(...batch.map(m => m.text)); },
+  });
+  buffer.push(msg(-100, 1, "original"));
+  await buffer.flush();
+  assert.deepEqual(processed, ["original"]);
+  buffer.push(msg(-100, 1, "edit"));
+  fail = false;
+  clock.fire();
+  await buffer.flush();
+  assert.deepEqual(processed, ["original", "edit"]);
+  assert.equal(stored.size, 0);
+  assert.equal(buffer.failedCount(), 0);
+  await buffer.stop();
+});
