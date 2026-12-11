@@ -312,7 +312,10 @@ On restart, unacknowledged records are replayed. Database deduplication is
 still by chat/message pair. Failed batches retry after 60 seconds. The
 queue is limited to 10,000 records and 64 KiB per record. A full or unwritable
 queue stops the listener with a diagnostic, rather than silently discarding
-an existing record. Messages not yet committed during disk failure are not
+an existing record. On startup with a full journal, intake stays closed while
+up to three scheduled backoff retries give rotated/isolated records a chance
+to free capacity. If still full, startup fails closed; an operator must review
+persistent failures (the bounded retries are not a guarantee of a full scan). Messages not yet committed during disk failure are not
 guaranteed recoverable; upstream catch-up is a separate task. Corrupt
 records fail closed. No automatic deletion of unresolved records; review
 retention and incident handling before activation. Disk and key backups must

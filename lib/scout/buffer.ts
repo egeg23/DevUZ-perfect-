@@ -20,6 +20,8 @@ export type Buffer<T extends BufferedMessage> = {
   push: (message: T) => void;
   /** Отправить накопленное немедленно. */
   flush: () => Promise<void>;
+  /** Wait for the scheduled backoff and the resulting drain, without bypassing it. */
+  waitForRetry: () => Promise<boolean>;
   /** Остановить окно и слить остаток. */
   stop: () => Promise<void>;
   size: () => number;
@@ -83,6 +85,7 @@ export function createBuffer<T extends BufferedMessage>(
   let handle: unknown = null;
   let stopped = false;
   let retryBlocked = false;
+  const retryWaiters = new Set<() => void>();
   const retryMs = options.retryMs;
   if (options.journal && retryMs === undefined) throw new Error("scout: journal requires retry mode");
   for (const item of options.journal?.load() ?? []) pending.set(key(item), item);
@@ -137,7 +140,9 @@ export function createBuffer<T extends BufferedMessage>(
             handle = timer.set(() => {
               handle = null;
               retryBlocked = false;
-              void flush();
+              const waiters = [...retryWaiters];
+              retryWaiters.clear();
+              void flush().finally(() => { for (const ready of waiters) ready(); });
             }, retryMs);
           }
           return;
@@ -195,6 +200,12 @@ export function createBuffer<T extends BufferedMessage>(
 
     flush,
 
+    async waitForRetry(): Promise<boolean> {
+      if (!retryBlocked || stopped) return false;
+      await new Promise<void>(resolve => retryWaiters.add(resolve));
+      return !stopped;
+    },
+
     async stop(): Promise<void> {
       stopped = true;
       if (handle !== null) {
@@ -202,6 +213,8 @@ export function createBuffer<T extends BufferedMessage>(
         handle = null;
       }
       retryBlocked = false;
+      for (const ready of retryWaiters) ready();
+      retryWaiters.clear();
       await flush();
       if (retryMs !== undefined && pending.size && !options.journal) throw new Error("scout: pending batch remains in memory at shutdown");
     },

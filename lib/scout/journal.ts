@@ -89,11 +89,17 @@ export function createScoutJournal<T extends BufferedMessage>(
   };
 }
 
-/** Drain restored records before opening intake. If replay cannot free a slot,
- * fail closed rather than accepting a message that cannot be journaled. */
+/** Bound startup retries on a full journal: keep intake closed while the
+ * existing backoff rotates a failed batch and isolates its messages.
+ * Do not keep retrying indefinitely during a global provider/disk outage. */
+export const STARTUP_RETRY_LIMIT = 3;
+
 export async function recoverBeforeIntake<T extends BufferedMessage>(
-  buffer: Pick<ScoutBuffer<T>, "flush">, journal: { hasCapacity: () => boolean },
+  buffer: Pick<ScoutBuffer<T>, "flush" | "waitForRetry">, journal: { hasCapacity: () => boolean },
 ): Promise<void> {
   await buffer.flush();
+  for (let retry = 0; !journal.hasCapacity() && retry < STARTUP_RETRY_LIMIT; retry++) {
+    if (!await buffer.waitForRetry()) break;
+  }
   if (!journal.hasCapacity()) throw new Error("scout queue: no capacity after startup replay");
 }
