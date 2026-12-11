@@ -5,6 +5,7 @@ import { anthropic } from "@/lib/model-road";
 import { appSecret } from "@/lib/secrets";
 import { SCOUT_SYSTEM, SCOUT_OPENAI_SYSTEM } from "@/lib/scout/prompt";
 import { serviceClient } from "@/lib/supabase";
+import { scoutUsage } from "@/lib/scout/usage";
 import { classifyOpenAi, SCOUT_OPENAI_MODEL, scoutOpenAiApproved, prepareScoutBatch } from "@/lib/scout/openai-classify";
 
 /**
@@ -105,13 +106,10 @@ export async function classify(batch: ScoutCandidate[]): Promise<ScoutVerdict[]>
       key, system: SCOUT_OPENAI_SYSTEM, batch: prepared.batch,
       model: process.env.SCOUT_OPENAI_MODEL || SCOUT_OPENAI_MODEL,
       onUsage(usage, model) {
-        const n = (v: unknown) => typeof v === "number" && Number.isFinite(v) ? v : 0;
-        const details = usage.input_tokens_details as Record<string, unknown> | undefined;
         const db = serviceClient();
         if (db) void Promise.resolve(db.from("model_usage").insert({
           site: "scout-classify", model, road: "openai",
-          input_tokens: n(usage.input_tokens), output_tokens: n(usage.output_tokens),
-          cache_read_tokens: n(details?.cached_tokens), cache_write_tokens: 0,
+          ...scoutUsage(usage),
         })).then(result => { if (result.error) console.error("scout: OpenAI usage write failed"); },
           () => { console.error("scout: OpenAI usage write failed"); });
       },

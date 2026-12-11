@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { EMPTY_PULSE, accumulate, accumulatePersistenceFailure } from "@/lib/scout/health";
 
 import {
   excerpt,
   messageLink,
   minScore,
   processBatch,
+  ScoutPersistenceError,
   SCORE_THRESHOLD,
   shouldNotify,
   type ScoutMessage,
@@ -235,4 +237,45 @@ test("strict scout pass exposes database write failure for retry", async () => {
   await assert.rejects(processBatch([message()], async batch =>
     batch.map(item => ({ key: item.key, score: 80, category: "магазин", rationale: "test" })),
     { io, requireComplete: true }), /persistence failed/);
+});
+
+test("strict scout credits partial persistence once, then retries without duplicate notices or input counts", async () => {
+  const persisted = new Set<number>();
+  let outage = true;
+  let notifications = 0;
+  const io = {
+    save: async (input: { messageId: number }) => {
+      if (input.messageId === 2 && outage) return { outcome: "failed" as const };
+      if (persisted.has(input.messageId)) return { outcome: "duplicate" as const };
+      persisted.add(input.messageId);
+      return { outcome: "inserted" as const, id: String(input.messageId) };
+    },
+    notify: async () => { notifications++; return "sent" as const; },
+    markSent: async () => {},
+    markFailed: async () => {},
+  };
+  const messages = [message({ messageId: 1 }), message({ messageId: 2 })];
+  const classify = async (batch: { key: string }[]) =>
+    batch.map(item => ({ key: item.key, score: 80, category: "магазин", rationale: "test" }));
+  let pulse = { ...EMPTY_PULSE, at: "2026-12-11T00:00:00Z", startedAt: "2026-12-11T00:00:00Z" };
+  await assert.rejects(processBatch(messages, classify, { io, requireComplete: true }), error => {
+    assert.ok(error instanceof ScoutPersistenceError);
+    assert.deepEqual(error.progress, { saved: 1, notified: 1 });
+    pulse = accumulatePersistenceFailure(pulse, error.progress);
+    return true;
+  });
+  assert.equal(pulse.batchFailed, true);
+  assert.equal(pulse.seen, 0);
+  assert.equal(pulse.saved, 1);
+  outage = false;
+  for (const item of messages) {
+    pulse = accumulate(pulse, await processBatch([item], classify, { io, requireComplete: true }));
+  }
+  assert.equal(pulse.seen, 2);
+  assert.equal(pulse.passedPrefilter, 2);
+  assert.equal(pulse.classified, 2);
+  assert.equal(pulse.saved, 2);
+  assert.equal(pulse.notified, 2);
+  assert.equal(notifications, 2);
+  assert.equal(pulse.batchFailed, false);
 });

@@ -440,6 +440,17 @@ export type ScoutRun = {
  * только доставленное» иначе не проверить без живой базы и живого
  * Telegram, а именно это решение и ломалось.
  */
+export class ScoutPersistenceError extends Error {
+  readonly progress: Pick<ScoutRun, "saved" | "notified">;
+  constructor(run: ScoutRun) {
+    super("scout: signal persistence failed");
+    this.name = "ScoutPersistenceError";
+    // Only irreversible successful operations; input/classification counts
+    // are credited on a completed pass, not again on each retry.
+    this.progress = { saved: run.saved, notified: run.notified };
+  }
+}
+
 export type ScoutIo = {
   save: (input: SignalInput) => Promise<SaveOutcome>;
   notify: (notice: SignalNotice) => Promise<NotifyOutcome>;
@@ -528,46 +539,51 @@ export async function processBatch(
   run.classified = verdicts.length;
 
   let saveFailed = false;
-  for (const verdict of verdicts) {
-    const item = keyed.get(verdict.key);
-    if (!item) continue;
+  try {
+    for (const verdict of verdicts) {
+      const item = keyed.get(verdict.key);
+      if (!item) continue;
 
-    const signal: SignalInput = {
-      chatId: item.message.chatId,
-      chatTitle: item.message.chatTitle,
-      messageId: item.message.messageId,
-      chatUsername: item.message.chatUsername,
-      authorTelegramId: item.message.authorTelegramId,
-      authorUsername: item.message.authorUsername,
-      text: item.message.text,
-      topics: item.verdict.topics,
-      score: verdict.score,
-      category: verdict.category,
-      rationale: verdict.rationale,
-      rehearsal,
-    };
+      const signal: SignalInput = {
+        chatId: item.message.chatId,
+        chatTitle: item.message.chatTitle,
+        messageId: item.message.messageId,
+        chatUsername: item.message.chatUsername,
+        authorTelegramId: item.message.authorTelegramId,
+        authorUsername: item.message.authorUsername,
+        text: item.message.text,
+        topics: item.verdict.topics,
+        score: verdict.score,
+        category: verdict.category,
+        rationale: verdict.rationale,
+        rehearsal,
+      };
 
-    const saved = await io.save(signal);
-    // Дубль — не повод писать оператору ещё раз. Его уведомление уже было,
-    // а если не было — досылка (resendUnnotifiedSignals) найдёт его по
-    // пустой отметке доставки.
-    if (saved.outcome === "failed") saveFailed = true;
-    if (saved.outcome !== "inserted") continue;
-    run.saved += 1;
+      const saved = await io.save(signal);
+      // Дубль — не повод писать оператору ещё раз. Его уведомление уже было,
+      // а если не было — досылка (resendUnnotifiedSignals) найдёт его по
+      // пустой отметке доставки.
+      if (saved.outcome === "failed") saveFailed = true;
+      if (saved.outcome !== "inserted") continue;
+      run.saved += 1;
 
-    // Считаем отправленное, а не перешагнувшее порог: иначе числа прохода
-    // бодро показывают рассылку там, где канал оператора не настроен, — и
-    // единственная диагностика скаута начинает врать.
-    const outcome = await io.notify(noticeFrom(signal));
-    if (outcome === "sent") {
-      run.notified += 1;
-      await io.markSent(saved.id);
-    } else if (outcome === "failed") {
-      await io.markFailed(saved.id, 1);
+      // Считаем отправленное, а не перешагнувшее порог: иначе числа прохода
+      // бодро показывают рассылку там, где канал оператора не настроен, — и
+      // единственная диагностика скаута начинает врать.
+      const outcome = await io.notify(noticeFrom(signal));
+      if (outcome === "sent") {
+        run.notified += 1;
+        await io.markSent(saved.id);
+      } else if (outcome === "failed") {
+        await io.markFailed(saved.id, 1);
+      }
     }
+  } catch (error) {
+    if (requireComplete) throw new ScoutPersistenceError(run);
+    throw error;
   }
 
-  if (requireComplete && saveFailed) throw new Error("scout: signal persistence failed");
+  if (requireComplete && saveFailed) throw new ScoutPersistenceError(run);
   return run;
 }
 

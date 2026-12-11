@@ -160,6 +160,21 @@ export function accumulate(
   };
 }
 
+/** Credit irreversible effects from a failed pass, without counting the input
+ * again when the durable queue replays it. The failed pass remains unhealthy.
+ */
+export function accumulatePersistenceFailure(
+  pulse: ScoutPulse,
+  progress: Pick<ScoutPulse, "saved" | "notified">,
+): ScoutPulse {
+  return {
+    ...pulse,
+    batchFailed: true,
+    saved: pulse.saved + progress.saved,
+    notified: pulse.notified + progress.notified,
+  };
+}
+
 export async function writePulse(pulse: ScoutPulse): Promise<void> {
   const db = serviceClient();
   if (!db) return;

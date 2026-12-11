@@ -41,9 +41,9 @@ import { SAVED_GAP_MS, finishSaved, takeSaved } from "@/lib/scout/saved-outbox";
 import { FILE_MAX, FILES_TOTAL_MAX, finishRead, keepFile, pickDialog, storeName, takeRead } from "@/lib/scout/read-chat";
 import { classify } from "@/lib/scout/classify";
 import { DROP_LABEL } from "@/lib/scout/digest";
-import { EMPTY_PULSE, accumulate, writePulse } from "@/lib/scout/health";
+import { EMPTY_PULSE, accumulate, accumulatePersistenceFailure, writePulse } from "@/lib/scout/health";
 import { shape } from "@/lib/scout/shape";
-import { processBatch } from "@/lib/scout/store";
+import { processBatch, ScoutPersistenceError } from "@/lib/scout/store";
 import { nextStrikes, shouldExit } from "@/lib/scout/watchdog";
 import { markDelivered, markFailed, markSent, markUnreachable, nextQueued } from "@/lib/admin/outreach-queue";
 import { unreachableText, verdictForHandle, verdictForPhone } from "@/lib/admin/outreach-peer";
@@ -186,7 +186,9 @@ async function flushBatch(batch) {
     run = await processBatch(batch, classify, { rehearsal: DRY_RUN, requireComplete: OPENAI_SCOUT });
   } catch (error) {
     // Keep the last unresolved failure visible even while the listener heartbeat is fresh.
-    pulse = { ...pulse, batchFailed: true };
+    pulse = error instanceof ScoutPersistenceError
+      ? accumulatePersistenceFailure(pulse, error.progress)
+      : { ...pulse, batchFailed: true };
     throw error; // Preserve the existing durable retry path.
   }
   pulse = accumulate(pulse, run);

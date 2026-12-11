@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { scoutUsage } from "@/lib/scout/usage";
 import { classifyOpenAi, ScoutIncompleteError, SCOUT_OPENAI_MODEL, scoutOpenAiApproved, prepareScoutBatch } from "@/lib/scout/openai-classify";
 
 const batch = [{ key: "a", text: "Нужен сайт" }, { key: "b", text: "Обсуждаем React" }];
@@ -76,4 +77,15 @@ test("scout OpenAI: opaque keys and basic contact masking", () => {
     assert.equal(serialized.includes(privatePart), false);
   }
   assert.equal(p.restore([v("s0")])[0].key, source[0].key);
+});
+
+test("scout usage separates cached input and clamps invalid counters", () => {
+  assert.deepEqual(scoutUsage({ input_tokens: 120, output_tokens: 8, input_tokens_details: { cached_tokens: 100 } }),
+    { input_tokens: 20, output_tokens: 8, cache_read_tokens: 100, cache_write_tokens: 0 });
+  assert.deepEqual(scoutUsage({ input_tokens: 12, output_tokens: -1, input_tokens_details: { cached_tokens: 99 } }),
+    { input_tokens: 0, output_tokens: 0, cache_read_tokens: 12, cache_write_tokens: 0 });
+  assert.deepEqual(scoutUsage({ input_tokens: 12, input_tokens_details: { cached_tokens: -3 } }),
+    { input_tokens: 12, output_tokens: 0, cache_read_tokens: 0, cache_write_tokens: 0 });
+  assert.deepEqual(scoutUsage({ input_tokens: NaN, output_tokens: 1.5, input_tokens_details: { cached_tokens: 2 } }),
+    { input_tokens: 0, output_tokens: 0, cache_read_tokens: 0, cache_write_tokens: 0 });
 });
