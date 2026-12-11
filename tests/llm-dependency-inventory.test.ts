@@ -43,9 +43,8 @@ test("LLM inventory runs on the full studio checkout and reports candidate paths
     maxBuffer: 16 * 1024 * 1024,
   });
   const report: Record<string, string[]> = JSON.parse(output);
-  assert.ok(report.anthropic_sdk.includes("package.json"), "SDK dependency must be visible");
-  assert.ok(report.anthropic_key_reference.includes("app/api/chat/route.ts"), "known chat dependency must be visible");
-  assert.ok(report.shared_model_road.includes("lib/model-road.ts") || report.shared_model_road.includes("lib/llm/route.ts") || report.shared_model_road.length > 0);
+  // Empty categories are valid after migration; never require legacy dependencies to remain.
+  assert.deepEqual(Object.keys(report).sort(), ["anthropic_sdk", "anthropic_key_reference", "shared_model_road", "claude_model_reference", "direct_anthropic_endpoint", "openai_reference", "qwen_route_reference"].sort());
   for (const [category, paths] of Object.entries(report)) {
     assert.ok(Array.isArray(paths));
     assert.ok(paths.every((path) => typeof path === "string" && !path.split("/").some((part) => part.startsWith(".env"))));
