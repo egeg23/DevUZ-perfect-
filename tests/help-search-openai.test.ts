@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { openAiJson, openAiJsonConfig } from "@/lib/llm/openai-json";
+import { openAiJson, openAiJsonConfig, openAiJsonUsage, type OpenAiJsonUsage } from "@/lib/llm/openai-json";
 import { anchorsFromReply, helpIndex, searchHelp } from "@/lib/admin/help-search";
 
 const approved = {
@@ -141,4 +141,46 @@ test("help search cache is isolated by model and cannot bypass OpenAI approval",
       else process.env[name] = saved[name];
     }
   }
+});
+
+test("OpenAI JSON usage stores actual model and excludes cache from ordinary input", () => {
+  const usage = { prompt_tokens: 120, completion_tokens: 15, prompt_tokens_details: { cached_tokens: 80 } };
+  assert.deepEqual(openAiJsonUsage({ model: "synthetic-actual", usage }), {
+    model: "synthetic-actual", input_tokens: 40, output_tokens: 15,
+    cache_read_tokens: 80, cache_write_tokens: 0,
+  });
+  assert.deepEqual(openAiJsonUsage({ model: "synthetic-actual", usage: { prompt_tokens: 5, completion_tokens: 0 } }), {
+    model: "synthetic-actual", input_tokens: 5, output_tokens: 0, cache_read_tokens: 0, cache_write_tokens: 0,
+  });
+  for (const invalid of [null, {}, { model: "x" }, { usage },
+    { model: "x", usage: { ...usage, prompt_tokens: -1 } },
+    { model: "x", usage: { ...usage, completion_tokens: 0.5 } },
+    { model: "x", usage: { ...usage, prompt_tokens: 1 } }]) {
+    assert.equal(openAiJsonUsage(invalid), null);
+  }
+});
+
+test("OpenAI JSON reports billed usage even for refused or truncated answers, not HTTP errors", async () => {
+  const config = openAiJsonConfig("HELP_SEARCH", approved)!;
+  const rows: OpenAiJsonUsage[] = [];
+  const usage = { prompt_tokens: 20, completion_tokens: 4, prompt_tokens_details: { cached_tokens: 5 } };
+  for (const finish_reason of ["length", "stop"]) {
+    await assert.rejects(openAiJson(config, input, async () => Response.json({
+      model: "actual", usage, choices: [{ finish_reason, message: { refusal: "refused" } }],
+    }), row => { rows.push(row); }));
+  }
+  await assert.rejects(openAiJson(config, input, async () => new Response("", { status: 429 }), row => { rows.push(row); }));
+  await Promise.resolve();
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].input_tokens, 15);
+  assert.equal(rows[0].cache_read_tokens, 5);
+});
+
+test("OpenAI JSON success is independent of a failed usage sink", async () => {
+  const config = openAiJsonConfig("HELP_SEARCH", approved)!;
+  const result = await openAiJson(config, input, async () => Response.json({
+    model: "actual", usage: { prompt_tokens: 3, completion_tokens: 1 },
+    choices: [{ finish_reason: "stop", message: { content: '{"anchors":[]}' } }],
+  }), async () => { throw new Error("synthetic DB failure"); });
+  assert.deepEqual(result, { anchors: [] });
 });

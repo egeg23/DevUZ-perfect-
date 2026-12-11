@@ -5,6 +5,7 @@ import { bodyFor, helpAnchor, parseInline, type Para } from "@/lib/admin/help";
 import { anthropic } from "@/lib/model-road";
 import { openAiJson, openAiJsonConfig } from "@/lib/llm/openai-json";
 import { modelTroubleSays } from "@/lib/model-trouble";
+import { serviceClient } from "@/lib/supabase";
 import { SECTIONS, canSee, type Role } from "@/lib/admin/roles";
 
 /**
@@ -233,6 +234,13 @@ async function askModel(question: string, index: readonly HelpIndexEntry[]): Pro
           required: ["anchors"],
           additionalProperties: false,
         },
+      }, undefined, async (usage) => {
+        const db = serviceClient();
+        if (!db) return;
+        const { error } = await db.from("model_usage").insert({
+          site: "help-search", road: "openai", ...usage,
+        });
+        if (error) throw new Error("help-search usage insert failed");
       });
       if (!result || typeof result !== "object" ||
           !Array.isArray((result as { anchors?: unknown }).anchors)) return null;

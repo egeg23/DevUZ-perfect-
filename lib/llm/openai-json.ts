@@ -8,6 +8,32 @@ type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 type Json = Record<string, unknown>;
 export type OpenAiJsonConfig = { model: string; apiKey: string };
 
+export type OpenAiJsonUsage = {
+  model: string;
+  input_tokens: number;
+  output_tokens: number;
+  cache_read_tokens: number;
+  cache_write_tokens: 0;
+};
+
+// OpenAI prompt_tokens includes cached tokens; model_usage stores uncached
+// input and cache reads separately. Never invent usage from missing fields.
+export function openAiJsonUsage(payload: unknown): OpenAiJsonUsage | null {
+  if (!payload || typeof payload !== "object") return null;
+  const p = payload as { model?: unknown; usage?: {
+    prompt_tokens?: unknown; completion_tokens?: unknown;
+    prompt_tokens_details?: { cached_tokens?: unknown };
+  } };
+  const count = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
+  const total = p.usage?.prompt_tokens;
+  const output = p.usage?.completion_tokens;
+  const cached = p.usage?.prompt_tokens_details?.cached_tokens ?? 0;
+  if (typeof p.model !== "string" || !p.model.trim() || p.model.length > 200 ||
+      !count(total) || !count(output) || !count(cached) || cached > total) return null;
+  return { model: p.model, input_tokens: total - cached, output_tokens: output,
+    cache_read_tokens: cached, cache_write_tokens: 0 };
+}
+
 export function openAiJsonConfig(prefix: string, env: Env = process.env): OpenAiJsonConfig | null {
   if (env[prefix + "_PROVIDER"] !== "openai" ||
       env[prefix + "_OPENAI_RUNTIME_APPROVED"] !== "1" ||
@@ -24,6 +50,7 @@ export async function openAiJson(
   config: OpenAiJsonConfig,
   input: { system: string; question: string; name: string; schema: Json },
   fetchImpl: FetchLike = (url, init) => fetch(url, init),
+  onUsage?: (usage: OpenAiJsonUsage) => void | Promise<void>,
 ): Promise<unknown> {
   const response = await fetchImpl("https://api.openai.com/v1/chat/completions", {
     method: "POST",
@@ -49,6 +76,13 @@ export async function openAiJson(
   const payload = await response.json() as {
     choices?: { finish_reason?: string; message?: { content?: unknown; refusal?: unknown } }[];
   };
+  // Meter billed responses even when the model refused or exhausted its budget.
+  const usage = openAiJsonUsage(payload);
+  if (usage && onUsage) {
+    // Accounting failure must not turn a valid result into a model error.
+    void Promise.resolve().then(() => onUsage(usage))
+      .catch(() => console.error("openai-json: usage accounting failed"));
+  }
   const choice = payload.choices?.[0];
   if (choice?.finish_reason !== "stop" || choice.message?.refusal ||
       typeof choice.message?.content !== "string") throw new Error("OpenAI incomplete or refused output");
