@@ -24,6 +24,26 @@ verify_deploy_target() {
   fi
 }
 
+
+# A single subsequent AGENTS.md-only commit is ignored by the deploy workflow.
+# It must not strand a valid runtime build. Prove first-parent ancestry and
+# identical runtime trees, then use the actual image commit for checkout/health.
+# All other newer commits (including unverified history) still fail closed.
+select_deploy_checkout() {
+  local latest="$1" target="${DEPLOY_IMAGE:-}"
+  target="${target##*:}"
+  if [ -n "$target" ] && [ "$target" != "$latest" ] &&
+     [[ "$target" =~ ^[0-9a-f]{40}$ ]] &&
+     [ "$(git rev-parse "$latest^1" 2>/dev/null || true)" = "$target" ] &&
+     git diff --quiet "$target" "$latest" -- . ':(top,exclude)AGENTS.md'; then
+    echo "  · Newer main changes only AGENTS.md; deploying verified runtime revision $target." >&2
+    printf '%s\n' "$target"
+    return 0
+  fi
+  verify_deploy_target "$latest" || return 1
+  printf '%s\n' "$latest"
+}
+
 # Прокси из .env — для приложения, а не для выкатки.
 #
 # В контейнер он попадает через docker-compose, который читает тот же .env
@@ -84,9 +104,9 @@ if [ -z "${DEVUZ_DEPLOY_REEXEC:-}" ]; then
   export GIT_TERMINAL_PROMPT=0
   export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -o BatchMode=yes -o ConnectTimeout=10}"
 
-  if git fetch --depth 1 origin "$BRANCH"; then
-    verify_deploy_target "$(git rev-parse "origin/$BRANCH")"
-    git reset --hard "origin/$BRANCH"
+  if git fetch --depth 2 origin "$BRANCH"; then
+    SELECTED_SHA="$(select_deploy_checkout "$(git rev-parse "origin/$BRANCH")")"
+    git reset --hard "$SELECTED_SHA"
   else
     # Запасной путь — тот же репозиторий по HTTPS без ключа.
     #
@@ -124,9 +144,9 @@ if [ -z "${DEVUZ_DEPLOY_REEXEC:-}" ]; then
     if [ -n "${DEPLOY_TOKEN:-}" ] && git \
       -c credential.helper= \
       -c credential.helper='!f() { echo username=x-access-token; echo "password=$DEPLOY_TOKEN"; }; f' \
-      fetch --depth 1 "$FALLBACK" "$BRANCH"; then
+      fetch --depth 2 "$FALLBACK" "$BRANCH"; then
       :
-    elif git fetch --depth 1 "$FALLBACK" "$BRANCH"; then
+    elif git fetch --depth 2 "$FALLBACK" "$BRANCH"; then
       :
     else
       echo "✗ Код не забрался ни через origin, ни по HTTPS." >&2
@@ -134,8 +154,8 @@ if [ -z "${DEVUZ_DEPLOY_REEXEC:-}" ]; then
       exit 1
     fi
 
-    verify_deploy_target "$(git rev-parse FETCH_HEAD)"
-    git reset --hard FETCH_HEAD
+    SELECTED_SHA="$(select_deploy_checkout "$(git rev-parse FETCH_HEAD)")"
+    git reset --hard "$SELECTED_SHA"
 
     # Метка origin/$BRANCH иначе осталась бы на позавчерашнем коммите, и
     # пришедший руками человек увидел бы в git log отставание, которого нет.
