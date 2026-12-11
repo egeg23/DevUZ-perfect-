@@ -277,7 +277,9 @@ async function qualifyTurn(options: TurnOptions): Promise<TurnResult> {
       return await websiteOpenAiTurn(openAi, body, onText) as unknown as Anthropic.Beta.BetaMessage;
     }
     if (!client) throw new Error("qualify: missing model client");
-    const stream = client.beta.messages.stream(body as Parameters<typeof client.beta.messages.stream>[0]);
+    // Both passes build the original Anthropic request shape; the transport seam
+    // uses a provider-neutral record. Narrow only at this SDK boundary.
+    const stream = client.beta.messages.stream(body as unknown as Parameters<typeof client.beta.messages.stream>[0]);
     stream.on("text", onText);
     return stream.finalMessage();
   };
