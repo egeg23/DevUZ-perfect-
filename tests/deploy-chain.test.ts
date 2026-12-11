@@ -50,7 +50,7 @@ test("выкатка не садится ждать логин", () => {
 test("у выкачки есть путь, который не кончается по сроку", () => {
   const deploy = read("scripts/vps-deploy.sh");
 
-  const first = deploy.indexOf("git fetch --depth 1 origin");
+  const first = deploy.indexOf("git fetch --depth 2 origin");
   const fallback = deploy.indexOf("https://github.com/");
 
   assert.ok(first > 0, "выкатка не забирает код через origin");
@@ -140,7 +140,7 @@ test("на сервере одна выкатка за раз: замок до g
   const script = readFileSync(new URL("../scripts/vps-deploy.sh", import.meta.url), "utf8");
   const lock = script.indexOf("exec 9>/tmp/devuz-deploy.lock");
   const wait = script.indexOf("flock -w 900 9");
-  const fetch = script.indexOf('git fetch --depth 1 origin "$BRANCH"');
+  const fetch = script.indexOf('git fetch --depth 2 origin "$BRANCH"');
   const reexec = script.indexOf('exec bash "$APP_DIR/scripts/vps-deploy.sh"');
   assert.ok(lock > 0 && wait > lock, "нет замка на выкатку");
   assert.ok(wait < fetch, "замок берётся после того, как код уже забирают");
