@@ -244,7 +244,39 @@ export type TurnOptions = {
  * поэтому и разошлись здесь именно колбэки, а не две копии одного
  * двухпроходного разговора с инструментом.
  */
-export async function runQualifyTurn(options: TurnOptions): Promise<TurnResult> {
+export type TurnDependencies = {
+  anthropic: typeof anthropic;
+  websiteOpenAiTurn: typeof websiteOpenAiTurn;
+  recordWebsiteOpenAiUsage: typeof recordWebsiteOpenAiUsage;
+  updateLead: typeof updateLead;
+  saveLead: typeof saveLead;
+  attributeAndNotify: typeof attributeAndNotify;
+  owners: typeof owners;
+  assignToOwner: typeof assignToOwner;
+  sendLead: typeof sendLead;
+  briefRecipients: typeof briefRecipients;
+  routeNewLead: typeof routeNewLead;
+  salesRecipients: typeof salesRecipients;
+};
+
+const productionTurnDependencies: TurnDependencies = {
+  anthropic,
+  websiteOpenAiTurn,
+  recordWebsiteOpenAiUsage,
+  updateLead,
+  saveLead,
+  attributeAndNotify,
+  owners,
+  assignToOwner,
+  sendLead,
+  briefRecipients,
+  routeNewLead,
+  salesRecipients,
+};
+
+// Server-side dependency seam for synthetic integration tests. Never populated
+// from a request body; normal callers always use the existing real functions.
+export async function runQualifyTurn(options: TurnOptions, deps: TurnDependencies = productionTurnDependencies): Promise<TurnResult> {
   /**
    * Всё, что модель говорит клиенту, проходит через фильтр.
    *
@@ -259,23 +291,23 @@ export async function runQualifyTurn(options: TurnOptions): Promise<TurnResult> 
    */
   const guard = new ReplyGuard(options.locale, options.onText);
   try {
-    return await qualifyTurn({ ...options, onText: (chunk) => guard.push(chunk) });
+    return await qualifyTurn({ ...options, onText: (chunk) => guard.push(chunk) }, deps);
   } finally {
     guard.end();
   }
 }
 
-async function qualifyTurn(options: TurnOptions): Promise<TurnResult> {
+async function qualifyTurn(options: TurnOptions, deps: TurnDependencies): Promise<TurnResult> {
   const { history, locale, source, alreadyQualified, onText, onEvent } = options;
   const emit = (event: TurnEvent) => onEvent?.(event);
 
   // Метка расхода — по каналу: сайт, бот и переписка касаний идут одним движком.
   const openAi = source === "chat" ? options.websiteOpenAi : undefined;
-  const client = openAi ? null : anthropic(`qualify-${source}`);
+  const client = openAi ? null : deps.anthropic(`qualify-${source}`);
   const runPass: RunPass = async (body, onText) => {
     if (openAi) {
       // The website transport validates the completed message before qualification.
-      return await websiteOpenAiTurn(openAi, body, onText, undefined, undefined, recordWebsiteOpenAiUsage) as unknown as Anthropic.Beta.BetaMessage;
+      return await deps.websiteOpenAiTurn(openAi, body, onText, undefined, undefined, deps.recordWebsiteOpenAiUsage) as unknown as Anthropic.Beta.BetaMessage;
     }
     if (!client) throw new Error("qualify: missing model client");
     // Both passes build the original Anthropic request shape; the transport seam
@@ -405,15 +437,15 @@ async function qualifyTurn(options: TurnOptions): Promise<TurnResult> {
   try {
     // Лид от брифа уже в базе — дописываем в него. Не нашёлся (база лежала,
     // когда бриф приходил) — заводим под тем же номером.
-    if (brief?.requestNo) leadId = await updateLead(brief.requestNo, lead, history, options.origin);
+    if (brief?.requestNo) leadId = await deps.updateLead(brief.requestNo, lead, history, options.origin);
     if (options.existing) {
       // Лид касания дописывается всегда и никогда не заводится заново.
       // Не нашёлся — значит его удалили руками, пока шёл разговор; новый
       // на его месте оказался бы ничей, а это хуже пропавшей квалификации.
-      leadId = await updateLead(options.existing.requestNo, lead, history, options.origin);
+      leadId = await deps.updateLead(options.existing.requestNo, lead, history, options.origin);
       if (!leadId) console.error("касания: лид по заявке не нашёлся", options.existing.requestNo);
     } else if (!leadId) {
-      leadId = await saveLead(lead, history, source, {
+      leadId = await deps.saveLead(lead, history, source, {
         requestNo,
         discount: options.discountNow?.() ?? options.discount,
         origin: options.origin,
@@ -432,7 +464,7 @@ async function qualifyTurn(options: TurnOptions): Promise<TurnResult> {
         .filter((m) => m.role === "user")
         .map((m) => m.content)
         .join("\n");
-      await attributeAndNotify(leadId, options.attribution ?? { code: null }, { ...lead, said });
+      await deps.attributeAndNotify(leadId, options.attribution ?? { code: null }, { ...lead, said });
     } catch (error) {
       console.error("partners: привязка лида", error);
     }
@@ -448,31 +480,31 @@ async function qualifyTurn(options: TurnOptions): Promise<TurnResult> {
     if (refused) {
       // ни карточки, ни очереди
     } else if (options.ownerOnly && !options.existing) {
-      const list = await owners();
-      if (leadId && list[0]) await assignToOwner(leadId, list[0]);
-      delivered = await sendLead(lead, leadId ?? "unsaved", requestNo, {
+      const list = await deps.owners();
+      if (leadId && list[0]) await deps.assignToOwner(leadId, list[0]);
+      delivered = await deps.sendLead(lead, leadId ?? "unsaved", requestNo, {
         to: list.map((o) => o.chat),
         heading: CALLHELPER_LEAD_HEADING,
         origin: { ...options.origin, source },
       });
     } else if (options.existing) {
-      delivered = await sendLead(lead, leadId ?? "unsaved", requestNo, {
+      delivered = await deps.sendLead(lead, leadId ?? "unsaved", requestNo, {
         to: options.existing.notify,
         heading: options.existing.heading,
         origin: { ...options.origin, source },
       });
     } else if (brief) {
-      const route = await briefRecipients(brief.totalUsd);
+      const route = await deps.briefRecipients(brief.totalUsd);
       const heading = briefHeading(brief, route, "qualified");
       // Крупный заказ — только владельцу, мимо очереди: его и раньше видел
       // он один. Остальные — через очередь, как любой тёплый лид.
       delivered = route.ownerOnly
-        ? await sendLead(lead, leadId ?? "unsaved", requestNo, {
+        ? await deps.sendLead(lead, leadId ?? "unsaved", requestNo, {
             to: route.chatIds,
             heading,
             origin: { ...options.origin, source },
           })
-        : await routeNewLead({
+        : await deps.routeNewLead({
             leadId: leadId ?? "unsaved",
             lead,
             requestNo,
@@ -484,12 +516,12 @@ async function qualifyTurn(options: TurnOptions): Promise<TurnResult> {
       // Через очередь: лид предлагается тому, у кого за месяц меньше всех, и
       // только он может взять его в ближайшие полчаса. Очереди вести некому —
       // всей команде, как раньше.
-      delivered = await routeNewLead({
+      delivered = await deps.routeNewLead({
         leadId: leadId ?? "unsaved",
         lead,
         requestNo,
         origin: { ...options.origin, source },
-        fallback: await salesRecipients(),
+        fallback: await deps.salesRecipients(),
       });
     }
   } catch (error) {
