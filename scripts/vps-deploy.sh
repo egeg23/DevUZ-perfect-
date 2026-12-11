@@ -35,7 +35,7 @@ select_deploy_checkout() {
   if [ -n "$target" ] && [ "$target" != "$latest" ] &&
      [[ "$target" =~ ^[0-9a-f]{40}$ ]] &&
      [ "$(git rev-parse "$latest^1" 2>/dev/null || true)" = "$target" ] &&
-     git diff --quiet "$target" "$latest" -- . ':(top,exclude)AGENTS.md'; then
+     git diff --quiet --ignore-submodules=none --no-ext-diff "$target" "$latest" -- . ':(top,exclude)AGENTS.md'; then
     echo "  · Newer main changes only AGENTS.md; deploying verified runtime revision $target." >&2
     printf '%s\n' "$target"
     return 0
