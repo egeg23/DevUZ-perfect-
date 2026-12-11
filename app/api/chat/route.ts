@@ -2,6 +2,7 @@ import { refFromHeader } from "@/lib/partners/ref-cookie";
 import { codeFromQuery } from "@/lib/partners/rules";
 import { isLocale, type Locale } from "@/lib/i18n";
 import { modelTrouble } from "@/lib/model-trouble";
+import { WebsiteOpenAiUnavailable, websiteOpenAiConfig, websiteOpenAiEnabled } from "@/lib/qualify/openai-website-transport";
 import {
   MAX_MESSAGE_CHARS,
   MAX_TURNS,
@@ -33,7 +34,9 @@ function badRequest(message: string, status = 400) {
 }
 
 export async function POST(request: Request) {
-  if (!process.env.ANTHROPIC_API_KEY) {
+  const openAiEnabled = websiteOpenAiEnabled();
+  const websiteOpenAi = openAiEnabled ? websiteOpenAiConfig() : null;
+  if (openAiEnabled ? !websiteOpenAi : !process.env.ANTHROPIC_API_KEY) {
     // Ключа нет — фронт покажет обычную форму. Это штатный режим, а не сбой.
     return Response.json({ error: "chat_disabled" }, { status: 503 });
   }
@@ -175,6 +178,7 @@ export async function POST(request: Request) {
           history,
           locale,
           source: "chat",
+          ...(websiteOpenAi ? { websiteOpenAi } : {}),
           origin: { entryPath: page, entryRef: came },
           alreadyQualified,
           // Держали первую реплику сами — скидка по гарантии уже в этой заявке.
@@ -211,7 +215,10 @@ export async function POST(request: Request) {
         // отвечал `{"type":"error"}`, и за сутки не пришло ни одного лида.
         // Посетитель уходил с мыслью «у них сайт не работает».
         const trouble = modelTrouble(error);
-        if (trouble) {
+        if (error instanceof WebsiteOpenAiUnavailable) {
+          console.error("chat: website OpenAI unavailable", { status: error.status });
+          push({ type: "unavailable" });
+        } else if (trouble) {
           console.error("chat: модель недоступна —", trouble.says);
           push({ type: "unavailable" });
         } else {
