@@ -351,61 +351,15 @@ jobs:
                 -d "{\"model\":\"${MODEL:-claude-opus-5}\",\"max_tokens\":1,\"messages\":[{\"role\":\"user\",\"content\":\"ping\"}]}" 2>/dev/null || true)"
               [ -n "$CODE" ] || CODE=000
               KIND="$(grep -o '\"type\":\"[a-z_]*\"' "$PROBE" 2>/dev/null | head -2 | tail -1)"
-              # Слова Anthropic об отказе: «деньги кончились», «организация
-              # отключена» и «не тот параметр» дают один и тот же 400, и без
-              # слов их не различить. Ключа в ответе нет; длинные строки
-              # из букв и цифр (номер запроса) всё равно вырезаем.
-              WHY="$(grep -o '\"message\":\"[^\"]*\"' "$PROBE" 2>/dev/null | head -1 | cut -d'"' -f4 | sed -E 's/[A-Za-z0-9_-]{24,}/***/g' | cut -c1-180)"
               rm -f "$PROBE"
               case "$CODE" in
                 200) echo "✓ модель отвечает: ключ, деньги и прокси на месте" ;;
-                400) echo "✗ модель отказала ($KIND, ${MODEL:-claude-opus-5}): ${WHY:-без пояснения}"; TROUBLE=1 ;;
-                401|403) echo "✗ ключ не принят ($CODE): ${WHY:-без пояснения}"; TROUBLE=1 ;;
+                400) echo "✗ модель отказала ($KIND). Чаще всего это кончившиеся деньги на ключе"; TROUBLE=1 ;;
+                401|403) echo "✗ ключ не принят ($CODE) — проверьте ANTHROPIC_API_KEY"; TROUBLE=1 ;;
                 429) echo "· модель ограничивает частоту (429) — это не поломка" ;;
                 000) echo "✗ до api.anthropic.com не достучались с хоста: прокси или сеть. Скаут в этом состоянии читает чаты, но ничего не разбирает"; TROUBLE=1 ;;
-                *) echo "✗ модель ответила $CODE $KIND: ${WHY:-без пояснения}"; TROUBLE=1 ;;
+                *) echo "✗ модель ответила $CODE $KIND"; TROUBLE=1 ;;
               esac
-            fi
-
-            echo
-            echo "════ Запасная модель (OpenAI) ════"
-            # Две модели про запас (lib/llm/reserve.ts, 11.12.2026): без
-            # OPENAI_API_KEY в .env или хранилище запасной нет. Здесь —
-            # есть ли ключ, принимает ли его OpenAI (список моделей, денег
-            # не тратит) и по какой дороге сайт звал модель за сутки.
-            # Ключ — только заголовком через stdin curl, в вывод не идёт.
-            envv() { grep -m1 "^$1=" .env 2>/dev/null | cut -d= -f2- | sed -E "s/^[\"']//; s/[\"']\$//"; }
-            SB_URL="$(envv NEXT_PUBLIC_SUPABASE_URL)"
-            SB_KEY="$(envv SUPABASE_SERVICE_ROLE_KEY)"
-            OKEY="$(envv OPENAI_API_KEY)"
-            OFROM=".env"
-            if [ -z "$OKEY" ] && [ -n "$SB_URL" ] && [ -n "$SB_KEY" ]; then
-              OKEY="$(printf 'url = "%s/rest/v1/rpc/app_secret"\nheader = "apikey: %s"\nheader = "Authorization: Bearer %s"\nheader = "Content-Type: application/json"\ndata = "{\\"p_name\\":\\"app.OPENAI_API_KEY\\"}"\n' \
-                "$SB_URL" "$SB_KEY" "$SB_KEY" | curl -sS --max-time 20 --noproxy '*' -K - 2>/dev/null \
-                | node -e 'let s="";process.stdin.on("data",c=>s+=c).on("end",()=>{try{const v=JSON.parse(s);if(typeof v==="string")process.stdout.write(v.trim())}catch{}})' 2>/dev/null || true)"
-              OFROM="хранилище"
-            fi
-            echo "LLM_RESERVE=$(envv LLM_RESERVE | grep -oE '^[a-z]+$' || true) LLM_MAIN=$(envv LLM_MAIN | grep -oE '^[a-z]+$' || true) (пусто — по умолчанию: запасная включена, основная Claude)"
-            if [ -z "$OKEY" ]; then
-              echo "✗ OPENAI_API_KEY нет ни в .env, ни в хранилище — запасной модели нет"
-              TROUBLE=1
-            else
-              OCODE="$(printf 'url = "https://api.openai.com/v1/models"\nheader = "Authorization: Bearer %s"\n' "$OKEY" \
-                | HTTPS_PROXY="$PROXY" https_proxy="$PROXY" curl -sS -o /dev/null -w '%{http_code}' --max-time 30 -K - 2>/dev/null || true)"
-              case "${OCODE:-000}" in
-                200) echo "✓ ключ OpenAI ($OFROM) принят: запасная готова" ;;
-                401|403) echo "✗ OpenAI не принял ключ ($OFROM, $OCODE)"; TROUBLE=1 ;;
-                000) echo "✗ до api.openai.com не достучались через прокси"; TROUBLE=1 ;;
-                *) echo "· OpenAI ответил $OCODE" ;;
-              esac
-            fi
-            OKEY=""
-            if [ -n "$SB_URL" ] && [ -n "$SB_KEY" ]; then
-              SINCE_ISO="$(date -u -d '-24 hours' '+%Y-%m-%dT%H:%M:%SZ')"
-              echo "вызовы модели за сутки, по дороге (последний — UTC):"
-              printf 'url = "%s/rest/v1/model_usage?select=road,model,at&at=gte.%s&order=at.desc&limit=5000"\nheader = "apikey: %s"\nheader = "Authorization: Bearer %s"\n' \
-                "$SB_URL" "$SINCE_ISO" "$SB_KEY" "$SB_KEY" | curl -sS --max-time 20 --noproxy '*' -K - 2>/dev/null \
-                | node -e 'let s="";process.stdin.on("data",c=>s+=c).on("end",()=>{let r;try{r=JSON.parse(s)}catch{r=null}if(!Array.isArray(r)){console.log("  · база не ответила");return}if(!r.length){console.log("  ✗ ни одного вызова");return}const m=new Map();for(const x of r){const k=(x.road||"?")+" · "+(x.model||"?");const v=m.get(k)||{n:0,last:x.at};v.n++;m.set(k,v)}for(const [k,v] of [...m].sort((a,b)=>b[1].n-a[1].n).slice(0,12))console.log("  "+k+": "+v.n+", последний "+String(v.last).slice(0,16))})' 2>/dev/null || echo "  · node не ответил"
             fi
 
             echo

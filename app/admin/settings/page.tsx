@@ -17,9 +17,6 @@ import { opens } from "@/lib/admin/roles";
 import { TOUCH_NICHES, nicheOffCount, wantsNiche } from "@/lib/admin/touch-niches";
 import { circleNicheNames } from "@/content/admin-panel/accounts";
 import { settingsFor, type SettingLink } from "@/lib/admin/settings";
-import { ReserveKey } from "@/components/admin/reserve-key";
-import { reserveKeyState } from "@/lib/llm/reserve-keys";
-import { currentProvider } from "@/lib/model-road";
 import { saveMyLeadKinds, saveMyNiches, saveMyNotices } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -35,12 +32,8 @@ const ROW = "flex flex-wrap items-start justify-between gap-x-6 gap-y-2 border-t
  * «Главной». Касаний и команды — ссылками туда, где они живут, только то,
  * что человеку в руках и открыто галочками.
  */
-export default async function SettingsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+export default async function SettingsPage() {
   const staff = await requireSection("/admin/settings");
-  const params = await searchParams;
-  const reserveResult = typeof params.r === "string" ? params.r.slice(0, 20) : null;
-  // «Запасная модель» — только владельцу (lib/llm/reserve-keys.ts).
-  const reserve = staff.role === "admin" ? await reserveKeyState().catch(() => null) : null;
   const locale = staff.panel_locale;
   const t = pick(settingsDict, locale);
   const lk = pick(leadKindsDict, locale);
@@ -189,8 +182,6 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           </li>
         </ul>
       </section>
-
-      {reserve ? <ReserveKey locale={locale} state={reserve} now={currentProvider()} result={reserveResult} /> : null}
 
       {touch.length ? (
         <section id="touch" className={`mt-4 ${BOX}`}>

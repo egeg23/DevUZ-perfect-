@@ -3,16 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { record } from "@/lib/admin/audit";
-import { requestIp, requireRole, requireSection } from "@/lib/admin/guard";
+import { requestIp, requireSection } from "@/lib/admin/guard";
 import { leadOffFromForm } from "@/lib/admin/lead-kinds";
 import { notifyOffOf, offFromForm, setLeadKinds, setNotices, setTouchNiches, wants } from "@/lib/admin/notify-prefs";
 import { messageWindow } from "@/lib/admin/tasks";
 import { nicheOffFromForm } from "@/lib/admin/touch-niches";
-import { forgetReserveConfig } from "@/lib/llm/reserve";
-import { MAIN_KEY, OPENAI_KEY, checkOpenAiKey, parseMain, parseOpenAiKey } from "@/lib/llm/reserve-keys";
 import { esc, sendMessage } from "@/lib/qualify/telegram";
-import { appSecret, saveAppSecret } from "@/lib/secrets";
 import { serviceClient } from "@/lib/supabase";
 
 /**
@@ -56,43 +52,6 @@ export async function saveMyNiches(formData: FormData) {
   const result = await setTouchNiches(staff.id, nicheOffFromForm(checked), staff, await requestIp());
   revalidatePath("/admin/settings");
   redirect(`/admin/settings?done=${result.ok ? "niches" : "fail_niches"}#niches`);
-}
-
-/**
- * «Запасная модель»: ключ OpenAI и какую модель звать первой. Только
- * владелец. Ключ пишется в хранилище, только если OpenAI его принял; пустое
- * поле ключ не трогает — меняется только выбор основной. В журнал — имена
- * секретов без значений.
- */
-export async function saveReserveKey(formData: FormData) {
-  const staff = await requireRole("admin");
-  const raw = String(formData.get("key") ?? "").slice(0, 400);
-  const main = parseMain(formData.get("main"));
-  const saved: string[] = [];
-  if (raw.trim()) {
-    const key = parseOpenAiKey(raw);
-    if (!key) redirect("/admin/settings?r=bad#reserve");
-    const check = await checkOpenAiKey(key);
-    if (check !== "ok") redirect(`/admin/settings?r=${check}#reserve`);
-    if (!(await saveAppSecret(OPENAI_KEY, key))) redirect("/admin/settings?r=failed#reserve");
-    saved.push(OPENAI_KEY);
-  } else if (main === "openai" && !(await appSecret(OPENAI_KEY))) {
-    redirect("/admin/settings?r=nokey#reserve");
-  }
-  if (!(await saveAppSecret(MAIN_KEY, main === "openai" ? "openai" : null))) redirect("/admin/settings?r=failed#reserve");
-  saved.push(MAIN_KEY);
-  forgetReserveConfig();
-  await record("llm.reserve_saved", { actorStaffId: staff.id, ip: await requestIp(), meta: { keys: saved, main } });
-  revalidatePath("/admin/settings");
-  redirect("/admin/settings?r=ok#reserve");
-}
-
-/** «Проверить ещё раз» — ключ, что уже лежит в хранилище или .env. */
-export async function recheckReserveKey() {
-  await requireRole("admin");
-  const key = await appSecret(OPENAI_KEY);
-  if (!key) redirect("/admin/settings?r=empty#reserve");
-  redirect(`/admin/settings?r=${await checkOpenAiKey(key)}#reserve`);
 }
 
 /** Владельцу и руководителю — под галочкой «Отчёты», только днём. */

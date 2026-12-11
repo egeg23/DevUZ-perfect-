@@ -62,7 +62,6 @@ export const AUDIT_ACTIONS = [
   "claudery.paid",
   // Ключ распознавания речи DevUz CallHelper (только имена, без значений).
   "callhelper.stt_key_saved",
-  "llm.reserve_saved",
   // Ключ баланса Яндекс Облака (только имена, без значений).
   "callhelper.billing_key_saved",
   "callhelper.disk_keys_saved",

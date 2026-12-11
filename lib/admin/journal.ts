@@ -79,7 +79,6 @@ export const ACTION_LABEL: Record<AuditAction, Tr> = {
   "claudery.key_saved": { ru: "вставил ключи бота Claudery", uz: "Claudery boti kalitlarini kiritdi", pl: "wkleił klucze bota Claudery" },
   "claudery.paid": { ru: "клиент Claudery оплатил", uz: "Claudery mijozi to‘ladi", pl: "klient Claudery zapłacił" },
   "callhelper.stt_key_saved": { ru: "вставил ключ распознавания речи для CallHelper", uz: "CallHelper uchun nutqni tanish kalitini kiritdi", pl: "wkleił klucz rozpoznawania mowy dla CallHelper" },
-  "llm.reserve_saved": { ru: "настроил запасную модель OpenAI", uz: "OpenAI zaxira modelini sozladi", pl: "ustawił model zapasowy OpenAI" },
   "callhelper.billing_key_saved": { ru: "вставил ключ баланса Яндекс Облака для CallHelper", uz: "CallHelper uchun Yandex Cloud balansi kalitini kiritdi", pl: "wkleił klucz salda Yandex Cloud dla CallHelper" },
   "callhelper.disk_keys_saved": { ru: "вставил ключи приложения Яндекс для хранилища записей CallHelper", uz: "CallHelper yozuvlar ombori uchun Yandex ilovasi kalitlarini kiritdi", pl: "wkleił klucze aplikacji Yandex dla magazynu nagrań CallHelper" },
   "callhelper.disk_dropped": { ru: "отключил хранилище записей DevUz", uz: "DevUz yozuvlar omborini uzdi", pl: "odłączył magazyn nagrań DevUz" },
