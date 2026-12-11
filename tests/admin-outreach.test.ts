@@ -307,7 +307,7 @@ test("результат нажатия возвращается на ту же 
   // И отказ обязан доезжать словами: действие, выбросившее наружу, в проде
   // не показывает ничего.
   assert.ok(
-    /try\s*\{[\s\S]*prepareOutreach\(id, staff\)[\s\S]*catch/.test(actions),
+    /try\s*\{[\s\S]*prepareOutreach\(id, staff, \{ allowNoSiteTemplate: true \}\)[\s\S]*catch/.test(actions),
     "исключение из подготовки остаётся без объяснения на экране",
   );
 });

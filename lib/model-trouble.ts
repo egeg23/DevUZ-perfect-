@@ -20,7 +20,7 @@ import Anthropic from "@anthropic-ai/sdk";
 
 export type ModelTrouble = {
   /** Для решений в коде: показывать форму, повторять позже или звать владельца. */
-  kind: "billing" | "auth" | "limit" | "down";
+  kind: "billing" | "auth" | "limit" | "down" | "organization_disabled";
   /** Одна фраза: что случилось и что делать. Её видит сотрудник. */
   says: string;
 };
@@ -33,6 +33,7 @@ export type ModelTrouble = {
  * без совпадения по тексту 400 остаётся дефектом, а не «состоянием».
  */
 const BILLING = /credit balance|billing|insufficient (funds|credit)|out of credit/i;
+const ORGANIZATION_DISABLED = /\borganization_on_hold\b|\bthis organization has been disabled\b/i;
 
 /** Фразы отказов — одним местом: по ним же отказ узнаётся, когда до кода дошла только строка. */
 const SAYS = {
@@ -44,6 +45,7 @@ const SAYS = {
     "На ProxyAPI кончились деньги, а прокси не отвечает — модель молчит. Пополните баланс " +
     "в кабинете ProxyAPI → «Биллинг», дальше всё само.",
   auth: "Ключ модели не принят. Проверьте ANTHROPIC_API_KEY на сервере.",
+  organization_disabled: "Anthropic отключил организацию. Сообщите администратору DevUz.",
   limit: "Модель отказывает по частоте запросов. Подождите минуту и повторите.",
   down: "Модель временно недоступна — это на стороне поставщика. Повторите через несколько минут.",
 } as const;
@@ -60,6 +62,9 @@ export function modelTrouble(error: unknown): ModelTrouble | null {
   const status = error.status;
   const text = `${error.message ?? ""}`;
 
+  if ((status === 400 || status === 403) && ORGANIZATION_DISABLED.test(text)) {
+    return { kind: "organization_disabled", says: SAYS.organization_disabled };
+  }
   if (status === 400 && BILLING.test(text)) {
     return { kind: "billing", says: SAYS.billing };
   }

@@ -29,6 +29,7 @@ export const TOUCH_ERRORS = [
   "nothing_confirmed",
   "model_billing",
   "model_auth",
+  "model_organization_disabled",
   "model_limit",
   "model_down",
   // Отправка и отметки.

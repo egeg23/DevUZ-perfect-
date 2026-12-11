@@ -51,6 +51,7 @@ import { newRequestNo } from "@/lib/qualify/engine";
 import {
   NOSITE_SYSTEM,
   NOSITE_TOOL,
+  manualNoSiteDraft,
   nositeProblems,
   nositePrompt,
 } from "@/lib/admin/outreach-nosite";
@@ -488,9 +489,14 @@ async function writeNoSite(label: string | null, niche: string, sender: string):
  * конкурентам. Адресат проверяет это со своего телефона за минуту — то же
  * правило, что и в обычном касании.
  */
-async function prepareNoSite(prospect: Prospect, staff: Writer, options: { letter?: boolean } = {}): Promise<PrepareResult> {
+type PrepareOptions = { letter?: boolean; allowNoSiteTemplate?: boolean };
+
+async function prepareNoSite(prospect: Prospect, staff: Writer, options: PrepareOptions): Promise<PrepareResult> {
   const db = serviceClient();
   if (!db) return { ok: false, why: "База недоступна.", code: "db" };
+  if (canContact({ ...prospect, noSite: true }) !== "ok") {
+    return { ok: false, why: "Карточка уже обработана.", code: "already" };
+  }
 
   const niche = (prospect.niche ?? "").trim();
   // Ниша — единственное, от чего здесь можно писать. Без неё письмо вышло бы
@@ -521,7 +527,20 @@ async function prepareNoSite(prospect: Prospect, staff: Writer, options: { lette
 
   let message: string;
   try {
-    const written = await writeNoSite(prospect.label, niche, staff.display_name);
+    const generate = () => writeNoSite(prospect.label, niche, staff.display_name);
+    let written: string | null;
+    if (options.allowNoSiteTemplate && !isAutopilot(staff)) {
+      const draft = await manualNoSiteDraft(
+        { label: prospect.label, niche, sender: staff.display_name },
+        process.env.ANTHROPIC_API_KEY ? generate : undefined,
+      );
+      if (draft.problems.length) {
+        return { ok: false, why: draft.problems.map((problem) => problem.text).join(" "), code: "problems", problems: draft.problems };
+      }
+      written = draft.message;
+    } else {
+      written = await generate();
+    }
     if (!written) return { ok: false, why: "Модель не вернула сообщение.", code: "model_empty" };
     message = written;
   } catch (error) {
@@ -537,12 +556,14 @@ async function prepareNoSite(prospect: Prospect, staff: Writer, options: { lette
       claimed_by: prospect.claimed_by ?? ownerId(staff),
       claimed_at: new Date().toISOString(),
     })
-    .eq("id", prospect.id);
+    .eq("id", prospect.id)
+    .in("status", ["new", "contacting"]);
   // Автопрогон писал, а карточку тем временем взял менеджер, нажав
   // «Связаться», — письмо его, наше поверх не кладём.
   if (isAutopilot(staff)) save = save.is("claimed_by", null);
-  const { data: saved } = await save.select("id");
-  if (isAutopilot(staff) && !saved?.length) return { ok: false, why: "Карточку уже взял сотрудник.", code: "gone" };
+  const { data: saved, error } = await save.select("id");
+  if (error) return { ok: false, why: "Не удалось сохранить черновик.", code: "db" };
+  if (!saved?.length) return { ok: false, why: "Карточка уже обработана или недоступна.", code: "gone" };
 
   return { ok: true, message };
 }
@@ -577,7 +598,7 @@ export async function prepareOutreach(
    * письмо до ответа никто не читает, а уходит оно единицам — 10.10.2026
    * из 94 писем автопрогона за две недели 65 не понадобились.
    */
-  options: { letter?: boolean } = {},
+  options: PrepareOptions = {},
 ): Promise<PrepareResult> {
   const db = serviceClient();
   if (!db) return { ok: false, why: "База недоступна.", code: "db" };
@@ -585,7 +606,9 @@ export async function prepareOutreach(
   const prospect = await prospectById(id);
   if (!prospect) return { ok: false, why: "Такого сайта в списке уже нет.", code: "gone" };
 
-  if (!process.env.ANTHROPIC_API_KEY) return { ok: false, why: "Нет ключа модели — сообщение некому написать.", code: "no_key" };
+  const noSite = !prospect.host || !prospect.url;
+  const manualTemplate = noSite && options.allowNoSiteTemplate && !isAutopilot(staff);
+  if (!process.env.ANTHROPIC_API_KEY && !manualTemplate) return { ok: false, why: "Нет ключа модели — сообщение некому написать.", code: "no_key" };
 
   /**
    * Компания без сайта: разбирать нечего, пишем от ниши.
