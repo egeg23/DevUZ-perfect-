@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
@@ -49,5 +49,55 @@ test("deployment health checks JSON ok and actual baked short SHA, not just HTTP
     const mock = "globalThis.fetch=async()=>({ok:" + httpOk + ",json:async()=>(" + JSON.stringify(body) + ")});";
     const result = spawnSync(process.execPath, ["-e", mock + probe, "1234567"], { encoding: "utf8" });
     assert.equal(result.status, expected, JSON.stringify(body));
+  }
+});
+
+test("one ignored AGENTS.md commit cannot strand a matching runtime image; runtime changes still reject", () => {
+  const root = mkdtempSync(join(tmpdir(), "devuz-deploy-doc-race-"));
+  const upstream = join(root, "upstream");
+  const work = join(root, "work");
+  const git = (cwd: string, ...args: string[]) =>
+    execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  const commit = (message: string) => {
+    git(upstream, "add", ".");
+    git(upstream, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", message);
+    return git(upstream, "rev-parse", "HEAD");
+  };
+  try {
+    mkdirSync(upstream);
+    git(upstream, "init", "-q", "-b", "main");
+    mkdirSync(join(upstream, "scripts"));
+    // Isolate even the deployment lock; no .env means the script cannot reach Docker/systemd.
+    writeFileSync(join(upstream, "scripts/vps-deploy.sh"),
+      readFileSync(script, "utf8").replace("/tmp/devuz-deploy.lock", join(root, "lock")));
+    writeFileSync(join(upstream, "AGENTS.md"), "first\n");
+    writeFileSync(join(upstream, "runtime.txt"), "first\n");
+    const runtime = commit("runtime");
+    git(root, "clone", "-q", "--depth", "1", "file://" + upstream, work);
+    writeFileSync(join(upstream, "AGENTS.md"), "second\n");
+    const docs = commit("ignored instructions only");
+    const run = (sha: string) => spawnSync("bash", [join(work, "scripts/vps-deploy.sh")], {
+      env: { ...process.env, APP_DIR: work, BRANCH: "main", DEVUZ_DEPLOY_REEXEC: "", DEPLOY_IMAGE: "ghcr.io/test/devuz:" + sha },
+      encoding: "utf8",
+    });
+    const valid = run(runtime);
+    assert.equal(valid.status, 1);
+    assert.match(valid.stderr, /Newer main changes only AGENTS.md/);
+    assert.match(valid.stderr, /\.env/);
+    assert.equal(git(work, "rev-parse", "HEAD"), runtime);
+    assert.equal(git(work, "rev-parse", "origin/main"), docs);
+    writeFileSync(join(upstream, "runtime.txt"), "second\n");
+    const current = commit("runtime change");
+    const stale = run(docs);
+    assert.equal(stale.status, 1);
+    assert.match(stale.stderr, /refusing stale deployment/);
+    assert.doesNotMatch(stale.stderr, /\.env/);
+    assert.equal(git(work, "rev-parse", "HEAD"), runtime);
+    const exact = run(current);
+    assert.equal(exact.status, 1);
+    assert.match(exact.stderr, /\.env/);
+    assert.equal(git(work, "rev-parse", "HEAD"), current);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });
