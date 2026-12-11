@@ -1,0 +1,30 @@
+name: DevUz public health revision (read-only)
+on:
+  push:
+    branches: [codex/vps-readonly-diagnostic]
+    paths: ['.github/workflows/devuz-public-health-once.yml']
+permissions: {}
+jobs:
+  health:
+    if: github.repository == 'egeg23/DevUZ-perfect-' && github.ref == 'refs/heads/codex/vps-readonly-diagnostic'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check public shallow health and ancestor
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --max-time 20 https://devuz.studio/api/health -o /tmp/devuz-health.json
+          python3 - <<'PY'
+          import json, re, urllib.request
+          with open('/tmp/devuz-health.json') as f:
+              body=json.load(f)
+          rev=body.get('commit')
+          assert body.get('ok') is True and isinstance(rev,str) and re.fullmatch(r'[a-f0-9]{7,40}',rev), 'invalid health result'
+          base='7f31e98664a5aa619353ca091816fc3fe7e3686b'
+          req=urllib.request.Request('https://api.github.com/repos/egeg23/DevUZ-perfect-/compare/'+base+'...'+rev,headers={'User-Agent':'devuz-health-readonly','Accept':'application/vnd.github+json'})
+          with urllib.request.urlopen(req,timeout=20) as r:
+              result=json.load(r)
+          assert result['status'] in ('identical','ahead') and result['behind_by']==0, 'health revision does not contain target'
+          print('health_ok=true commit='+rev+' ancestry='+result['status']+' ahead_by='+str(result['ahead_by']))
+          PY
