@@ -182,7 +182,7 @@ test("узлы на Соннете — на Sonnet 5.5, и переделка с
     assert.doesNotMatch(source, /"claude-sonnet-5"/, `${file}: остался Sonnet 5`);
   }
   const road = read("lib/model-road.ts");
-  assert.match(road, /softToolChoice\(once\)/, "клиент anthropic() без переделки запроса");
+  assert.match(road, /softToolChoice\(metered\(shared\.modelFetch\)\)/, "клиент anthropic() без переделки запроса");
 });
 
 test("Haiku 5.5: размышление выключено, как было на 4.5, если узел не выбрал сам", async () => {
