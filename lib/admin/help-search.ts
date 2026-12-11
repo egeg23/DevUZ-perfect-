@@ -3,7 +3,9 @@ import Anthropic from "@anthropic-ai/sdk";
 import { HELP_ORDER, helpCopy, type HelpLocale } from "@/content/admin-help";
 import { bodyFor, helpAnchor, parseInline, type Para } from "@/lib/admin/help";
 import { anthropic } from "@/lib/model-road";
+import { openAiJson, openAiJsonConfig } from "@/lib/llm/openai-json";
 import { modelTroubleSays } from "@/lib/model-trouble";
+import { serviceClient } from "@/lib/supabase";
 import { SECTIONS, canSee, type Role } from "@/lib/admin/roles";
 
 /**
@@ -218,6 +220,38 @@ export function anchorsFromReply(input: unknown, index: readonly HelpIndexEntry[
 
 /** null — модель не ответила; пустой список — ответила, что такого пункта нет. */
 async function askModel(question: string, index: readonly HelpIndexEntry[]): Promise<string[] | null> {
+  if (process.env.HELP_SEARCH_PROVIDER === "openai") {
+    const config = openAiJsonConfig("HELP_SEARCH");
+    if (!config) return null;
+    try {
+      const result = await openAiJson(config, {
+        system: SYSTEM + "\n\n" + indexForModel(index),
+        question: "Вопрос сотрудника:\n" + question,
+        name: TOOL.name,
+        schema: {
+          type: "object",
+          properties: { anchors: { type: "array", items: { type: "string" } } },
+          required: ["anchors"],
+          additionalProperties: false,
+        },
+      }, undefined, async (usage) => {
+        const db = serviceClient();
+        if (!db) return;
+        const { error } = await db.from("model_usage").insert({
+          site: "help-search", road: "openai", ...usage,
+        });
+        if (error) throw new Error("help-search usage insert failed");
+      });
+      if (!result || typeof result !== "object" ||
+          !Array.isArray((result as { anchors?: unknown }).anchors)) return null;
+      return anchorsFromReply(result, index);
+    } catch {
+      // No raw provider error or staff question in logs; never fall back to Claude.
+      console.error("help-search: OpenAI unavailable");
+      return null;
+    }
+  }
+  if (process.env.HELP_SEARCH_PROVIDER && process.env.HELP_SEARCH_PROVIDER !== "anthropic") return null;
   if (!process.env.ANTHROPIC_API_KEY) return null;
   try {
     const response = await anthropic("help-search").messages.create({
@@ -273,11 +307,17 @@ export async function searchHelp(input: {
     return { hits: [titled, ...rest].slice(0, HELP_SEARCH_HITS).map(hit), by: "title" };
   }
 
-  const key = `${input.locale}:${input.role}:${question.toLowerCase()}`;
-  let anchors = remembered.get(key) ?? null;
+  const provider = process.env.HELP_SEARCH_PROVIDER;
+  const config = provider === "openai" ? openAiJsonConfig("HELP_SEARCH") : null;
+  // Never serve cached AI answers from another provider/model or when approval is absent.
+  // Preserve the existing legacy cache behavior; OpenAI configuration is explicit.
+  const scope = provider === "openai" ? (config ? "openai:" + config.model : null)
+    : (!provider || provider === "anthropic" ? "legacy" : null);
+  const key = scope === null ? null : JSON.stringify([scope, input.locale, input.role, question.toLowerCase()]);
+  let anchors = key === null ? null : remembered.get(key) ?? null;
   if (!anchors && input.useModel) {
     anchors = await askModel(question, index);
-    if (anchors?.length) {
+    if (key !== null && anchors?.length) {
       if (remembered.size >= REMEMBER_MAX) remembered.delete(remembered.keys().next().value!);
       remembered.set(key, anchors);
     }
