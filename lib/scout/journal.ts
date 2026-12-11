@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, createHmac, randomBytes } from "node:crypto";
 import { closeSync, fsyncSync, lstatSync, openSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
-import type { BufferedMessage, BufferJournal } from "./buffer";
+import type { Buffer, BufferedMessage, BufferJournal } from "./buffer";
 
 const LIMIT = 10_000;
 const MAX_BYTES = 64 * 1024;
@@ -18,7 +18,7 @@ function identity(m: BufferedMessage): string {
  */
 export function createScoutJournal<T extends BufferedMessage>(
   directory: string, keyHex: string, limit = LIMIT,
-): BufferJournal<T> {
+): BufferJournal<T> & { hasCapacity: () => boolean } {
   if (!isAbsolute(directory) || !/^[a-fA-F0-9]{64}$/.test(keyHex)) throw new Error("scout queue: invalid configuration");
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > LIMIT) throw new Error("scout queue: invalid capacity");
   const dir = lstatSync(directory);
@@ -47,6 +47,7 @@ export function createScoutJournal<T extends BufferedMessage>(
     return m;
   };
   return {
+    hasCapacity: () => entries().length < limit,
     load() {
       // Temporary files are uncommitted writes; no acknowledged record is discarded.
       const files = entries().sort((a, b) => lstatSync(join(directory, a)).mtimeMs - lstatSync(join(directory, b)).mtimeMs);
@@ -86,4 +87,13 @@ export function createScoutJournal<T extends BufferedMessage>(
       syncDirectory();
     },
   };
+}
+
+/** Drain restored records before opening intake. If replay cannot free a slot,
+ * fail closed rather than accepting a message that cannot be journaled. */
+export async function recoverBeforeIntake<T extends BufferedMessage>(
+  buffer: Pick<Buffer<T>, "flush">, journal: { hasCapacity: () => boolean },
+): Promise<void> {
+  await buffer.flush();
+  if (!journal.hasCapacity()) throw new Error("scout queue: no capacity after startup replay");
 }
