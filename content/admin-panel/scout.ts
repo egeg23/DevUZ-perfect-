@@ -187,12 +187,17 @@ export const scoutHealthDict = defineDict({
     pl: "Skaut działa, ale nie czyta żadnego czatu: konto nie jest w nich członkiem albo adresy się nie otworzyły. Do grup z «Sygnałów skauta» dołączy sam, po kolei; do pozostałych — ręcznie.",
   },
   modelDown: {
-    ru: (passed: number) =>
-      `Отсев пропустил ${passed}, а разобрано 0. Модель недоступна: кончились деньги на ключе, ключа нет вовсе либо скаут запущен без NODE_OPTIONS=--use-env-proxy.`,
-    uz: (passed: number) =>
-      `Filtr ${passed} tasini o‘tkazdi, tahlil qilingani esa 0. Model ishlamayapti: kalitdagi pul tugagan, kalit umuman yo‘q yoki skaut NODE_OPTIONS=--use-env-proxy siz ishga tushirilgan.`,
-    pl: (passed: number) =>
-      `Filtr przepuścił ${passed}, a przeanalizowano 0. Model jest niedostępny: skończyły się środki na kluczu, klucza nie ma wcale albo skaut działa bez NODE_OPTIONS=--use-env-proxy.`,
+    ru: (passed: number, classified = 0) =>
+      `Отсев пропустил ${passed}, разобрано ${classified}. Не все кандидаты классифицированы: проверьте ключ, баланс, доступность модели и журнал ошибок.`,
+    uz: (passed: number, classified = 0) =>
+      `Filtr ${passed} tasini o‘tkazdi, ${classified} tasi tahlil qilindi. Barcha nomzodlar tasniflanmagan: kalit, balans, modelga kirish va xatolar jurnalini tekshiring.`,
+    pl: (passed: number, classified = 0) =>
+      `Filtr przepuścił ${passed}, przeanalizowano ${classified}. Nie wszystkie wiadomości sklasyfikowano: sprawdź klucz, saldo, dostępność modelu i dziennik błędów.`,
+  },
+  batchFailed: {
+    ru: "Последняя пачка не обработана полностью. Проверьте доступность модели, базы и очередь повторов.",
+    uz: "Oxirgi xabarlar to‘plami to‘liq qayta ishlanmadi. Model, baza va qayta urinish navbatini tekshiring.",
+    pl: "Ostatnia partia nie została w pełni przetworzona. Sprawdź model, bazę danych i kolejkę ponowień.",
   },
   noMessages: {
     ru: (reading: number) => `Скаут читает ${reading} чат(ов), но не видел ещё ни одного сообщения.`,
