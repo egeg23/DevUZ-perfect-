@@ -3,6 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { HELP_ORDER, helpCopy, type HelpLocale } from "@/content/admin-help";
 import { bodyFor, helpAnchor, parseInline, type Para } from "@/lib/admin/help";
 import { anthropic } from "@/lib/model-road";
+import { openAiJson, openAiJsonConfig } from "@/lib/llm/openai-json";
 import { modelTroubleSays } from "@/lib/model-trouble";
 import { SECTIONS, canSee, type Role } from "@/lib/admin/roles";
 
@@ -218,6 +219,31 @@ export function anchorsFromReply(input: unknown, index: readonly HelpIndexEntry[
 
 /** null — модель не ответила; пустой список — ответила, что такого пункта нет. */
 async function askModel(question: string, index: readonly HelpIndexEntry[]): Promise<string[] | null> {
+  if (process.env.HELP_SEARCH_PROVIDER === "openai") {
+    const config = openAiJsonConfig("HELP_SEARCH");
+    if (!config) return null;
+    try {
+      const result = await openAiJson(config, {
+        system: SYSTEM + "\n\n" + indexForModel(index),
+        question: "Вопрос сотрудника:\n" + question,
+        name: TOOL.name,
+        schema: {
+          type: "object",
+          properties: { anchors: { type: "array", items: { type: "string" } } },
+          required: ["anchors"],
+          additionalProperties: false,
+        },
+      });
+      if (!result || typeof result !== "object" ||
+          !Array.isArray((result as { anchors?: unknown }).anchors)) return null;
+      return anchorsFromReply(result, index);
+    } catch {
+      // No raw provider error or staff question in logs; never fall back to Claude.
+      console.error("help-search: OpenAI unavailable");
+      return null;
+    }
+  }
+  if (process.env.HELP_SEARCH_PROVIDER && process.env.HELP_SEARCH_PROVIDER !== "anthropic") return null;
   if (!process.env.ANTHROPIC_API_KEY) return null;
   try {
     const response = await anthropic("help-search").messages.create({
