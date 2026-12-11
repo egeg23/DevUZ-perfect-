@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { createBuffer, type BufferedMessage } from "@/lib/scout/buffer";
+import { createBuffer, safeRetryReason, type BufferedMessage } from "@/lib/scout/buffer";
 
 type Msg = BufferedMessage & { text: string };
 
@@ -228,7 +228,8 @@ test("retry mode retains failed batches and waits before retrying", async () => 
   assert.equal(attempts.length, 1, "no retry storm while backoff is active");
   clock.fire();
   await buffer.flush();
-  assert.deepEqual(attempts, [["original"], ["new revision", "second"]]);
+  assert.deepEqual(attempts, [["original"], ["new revision"], ["second"]]);
+  assert.equal(buffer.failedCount(), 0);
   assert.equal(buffer.size(), 0);
 });
 
@@ -241,4 +242,47 @@ test("retry mode reports unresolved in-memory messages at shutdown", async () =>
   buffer.push(msg(-100, 1));
   await assert.rejects(buffer.stop(), /pending batch remains/);
   assert.equal(buffer.size(), 1);
+});
+
+test("retry isolates a persistent poison message and lets independent messages finish", async () => {
+  const clock = fakeTimer();
+  const attempts: number[][] = [];
+  const stored = new Map<number, Msg>();
+  const buffer = createBuffer<Msg>({
+    flushMs: 1000, maxBatch: 2, retryMs: 60000, timer: clock.api,
+    journal: {
+      load: () => [],
+      put: item => { stored.set(item.messageId, item); },
+      ack: item => { stored.delete(item.messageId); },
+    },
+    onFlush: async batch => {
+      attempts.push(batch.map(m => m.messageId));
+      if (batch.some(m => m.messageId === 1)) throw new Error("persistent failure");
+    },
+  });
+  buffer.push(msg(-100, 1));
+  buffer.push(msg(-100, 2));
+  await buffer.flush();
+  buffer.push(msg(-100, 3));
+  await buffer.flush();
+  assert.deepEqual(attempts, [[1, 2]]);
+  clock.fire();
+  await buffer.flush();
+  assert.deepEqual(attempts, [[1, 2], [1]]);
+  assert.equal(buffer.failedCount(), 2);
+  clock.fire();
+  await buffer.flush();
+  assert.deepEqual(attempts, [[1, 2], [1], [2], [3], [1]]);
+  assert.equal(buffer.failedCount(), 1);
+  assert.deepEqual([...stored.keys()], [1]);
+  assert.equal(buffer.size(), 1);
+  await buffer.stop();
+});
+
+test("retry diagnostics allowlist only safe reason codes", () => {
+  assert.equal(safeRetryReason(new Error("scout: OpenAI HTTP 401")), "openai_http_401");
+  assert.equal(safeRetryReason(new Error("scout: OpenAI verdicts incomplete (20 missing)")), "openai_missing_20");
+  assert.equal(safeRetryReason(new Error("scout: signal persistence failed")), "persistence");
+  assert.equal(safeRetryReason(new Error("secret payload: synthetic")), "unknown");
+  assert.equal(safeRetryReason(new Error("scout: OpenAI HTTP 401 secret")), "unknown");
 });
