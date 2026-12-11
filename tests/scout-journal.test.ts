@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createScoutJournal } from "@/lib/scout/journal";
+import { createScoutJournal, recoverBeforeIntake } from "@/lib/scout/journal";
 import { createBuffer } from "@/lib/scout/buffer";
 
 const key = "ab".repeat(32);
@@ -75,5 +75,34 @@ test("scout journal: capacity error does not overwrite existing messages", () =>
     j.put(sample);
     assert.throws(() => j.put({ ...sample, messageId: 2 }), /capacity exceeded/);
     assert.deepEqual(j.load(), [sample]);
+  } finally { f.close(); }
+});
+
+test("startup replay frees a full restored journal before new intake", async () => {
+  const f = fixture();
+  try {
+    const j = createScoutJournal<typeof sample>(f.dir, key, 1);
+    j.put(sample);
+    assert.equal(j.hasCapacity(), false);
+    const b = createBuffer({ flushMs: 1000, maxBatch: 20, retryMs: 1000, journal: j,
+      timer: timer(), onFlush: async () => {} });
+    await recoverBeforeIntake(b, j);
+    assert.equal(j.hasCapacity(), true);
+    b.push({ ...sample, messageId: 2 });
+    assert.equal(j.hasCapacity(), false);
+    await b.stop();
+  } finally { f.close(); }
+});
+
+test("startup replay fails closed when the restored journal is still full", async () => {
+  const f = fixture();
+  try {
+    const j = createScoutJournal<typeof sample>(f.dir, key, 1);
+    j.put(sample);
+    const b = createBuffer({ flushMs: 1000, maxBatch: 20, retryMs: 1000, journal: j,
+      timer: timer(), onFlush: async () => { throw new Error("synthetic outage"); } });
+    await assert.rejects(recoverBeforeIntake(b, j), /no capacity after startup replay/);
+    assert.deepEqual(j.load(), [sample]);
+    await b.stop();
   } finally { f.close(); }
 });
