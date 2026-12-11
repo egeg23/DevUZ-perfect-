@@ -25,6 +25,7 @@ import { CALLHELPER_LEAD_HEADING, assignToOwner, owners } from "@/lib/qualify/ca
 import { qualifyLeadTool } from "@/lib/qualify/tool";
 import type { ChatMessage, QualifyToolInput, ScoredLead } from "@/lib/qualify/types";
 import { anthropic } from "@/lib/model-road";
+import { websiteOpenAiTurn, type WebsiteOpenAiConfig } from "@/lib/qualify/openai-website-transport";
 
 const MODEL = process.env.ANTHROPIC_MODEL || "claude-opus-5-5";
 
@@ -164,6 +165,8 @@ export type TurnOptions = {
   locale: Locale;
   /** Откуда пришёл разговор — попадает в базу лидов. */
   source: string;
+  /** Only app/api/chat may opt in; all other channels retain their existing client. */
+  websiteOpenAi?: WebsiteOpenAiConfig;
   /** Бриф по этому диалогу уже ушёл: второй отправлять нельзя. */
   alreadyQualified: boolean;
   /**
@@ -266,7 +269,18 @@ async function qualifyTurn(options: TurnOptions): Promise<TurnResult> {
   const emit = (event: TurnEvent) => onEvent?.(event);
 
   // Метка расхода — по каналу: сайт, бот и переписка касаний идут одним движком.
-  const client = anthropic(`qualify-${source}`);
+  const openAi = source === "chat" ? options.websiteOpenAi : undefined;
+  const client = openAi ? null : anthropic(`qualify-${source}`);
+  const runPass: RunPass = async (body, onText) => {
+    if (openAi) {
+      // The website transport validates the completed message before qualification.
+      return await websiteOpenAiTurn(openAi, body, onText) as unknown as Anthropic.Beta.BetaMessage;
+    }
+    if (!client) throw new Error("qualify: missing model client");
+    const stream = client.beta.messages.stream(body as Parameters<typeof client.beta.messages.stream>[0]);
+    stream.on("text", onText);
+    return stream.finalMessage();
+  };
 
   // Ответ модели может складываться из двух запросов подряд. Между ними
   // нужен разрыв абзаца, иначе фразы склеиваются без пробела и выглядят
@@ -331,9 +345,7 @@ async function qualifyTurn(options: TurnOptions): Promise<TurnResult> {
     fallbacks: "default" as const,
   };
 
-  const first = client.beta.messages.stream({ ...shared, messages });
-  first.on("text", pushText);
-  const firstMessage = await first.finalMessage();
+  const firstMessage = await runPass({ ...shared, messages }, pushText);
 
   if (firstMessage.stop_reason === "refusal") {
     emit({ type: "refusal" });
@@ -353,8 +365,8 @@ async function qualifyTurn(options: TurnOptions): Promise<TurnResult> {
   // двое менеджеров возьмут одного клиента и напишут ему оба.
   if (alreadyQualified || isDuplicate(toolUse.input as QualifyToolInput)) {
     await secondPass({
-      client,
-      shared,
+      runPass,
+      shared: openAi ? { ...shared, tool_choice: { type: "none" } } : shared,
       messages,
       firstMessage,
       toolUseId: toolUse.id,
@@ -512,8 +524,10 @@ async function qualifyTurn(options: TurnOptions): Promise<TurnResult> {
  * сообщить, что всё сломалось, когда сломалась лишь прощальная фраза, —
  * человек уйдёт и напишет второй раз или не напишет вовсе.
  */
+type RunPass = (body: Record<string, unknown>, onText: (value: string) => void) => Promise<Anthropic.Beta.BetaMessage>;
+
 async function secondPass({
-  client,
+  runPass,
   shared,
   messages,
   firstMessage,
@@ -522,7 +536,7 @@ async function secondPass({
   onFailure,
   toolResult,
 }: {
-  client: Anthropic;
+  runPass: RunPass;
   shared: Record<string, unknown>;
   messages: Anthropic.Beta.BetaMessageParam[];
   firstMessage: Anthropic.Beta.BetaMessage;
@@ -531,22 +545,18 @@ async function secondPass({
   onFailure: () => void;
   toolResult: string;
 }): Promise<void> {
-  const stream = client.beta.messages.stream({
-    ...(shared as object),
-    messages: [
-      ...messages,
-      { role: "assistant", content: firstMessage.content },
-      {
-        role: "user",
-        content: [{ type: "tool_result" as const, tool_use_id: toolUseId, content: toolResult }],
-      },
-    ],
-  } as Parameters<typeof client.beta.messages.stream>[0]);
-
-  stream.on("text", onText);
-
   try {
-    await stream.finalMessage();
+    await runPass({
+      ...shared,
+      messages: [
+        ...messages,
+        { role: "assistant", content: firstMessage.content },
+        {
+          role: "user",
+          content: [{ type: "tool_result" as const, tool_use_id: toolUseId, content: toolResult }],
+        },
+      ],
+    }, onText);
   } catch (error) {
     console.error("closing message", error);
     onFailure();
