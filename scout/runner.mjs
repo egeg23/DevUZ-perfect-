@@ -181,7 +181,14 @@ let pulse = {
 };
 
 async function flushBatch(batch) {
-  const run = await processBatch(batch, classify, { rehearsal: DRY_RUN, requireComplete: OPENAI_SCOUT });
+  let run;
+  try {
+    run = await processBatch(batch, classify, { rehearsal: DRY_RUN, requireComplete: OPENAI_SCOUT });
+  } catch (error) {
+    // Keep the last unresolved failure visible even while the listener heartbeat is fresh.
+    pulse = { ...pulse, batchFailed: true };
+    throw error; // Preserve the existing durable retry path.
+  }
   pulse = accumulate(pulse, run);
 
   // Разбивка отсева — рядом, в той же строке. Отдельной строкой она
