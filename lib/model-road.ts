@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 
 import { directDispatcher } from "@/lib/egress.mjs";
-import { createReserve, currentReserveConfig, openAiFetch } from "@/lib/llm/reserve";
+import { createReserve, currentReserveConfig, openAiFetch, reserveSiteApproved } from "@/lib/llm/reserve";
 import { qwenFetch, qwenFor } from "@/lib/llm/route";
 import { calledTool, nudgedBody, quietHaiku, softenToolChoice } from "@/lib/model-limits";
 import { appSecret } from "@/lib/secrets";
@@ -472,8 +472,9 @@ function meteredFetch(site: string) {
     // Qwen принуждение понимает сам (lib/llm/openai-compat.ts).
     if (qwen) return metered(qwenFetch(qwen), "qwen")(input, init);
     const claude = softToolChoice(metered(shared.modelFetch));
-    // Запасная модель: ключ OpenAI есть — Claude и OpenAI страхуют друг
-    // друга; нет — всё как было, только Claude.
+    // Never turn a shared Vault key into consent for this runtime or site.
+    // Check local approvals before loading even a cached reserve configuration.
+    if (!reserveSiteApproved(site)) return claude(input, init);
     const config = await currentReserveConfig().catch(() => null);
     if (!config) return claude(input, init);
     const openai = metered(openAiFetch(config), "openai");
