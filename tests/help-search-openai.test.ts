@@ -220,9 +220,10 @@ test("multilingual help transport preserves localized index, role boundary and n
       const result = await searchHelp(query);
       assert.equal(result.by, "model", item.locale);
       assert.deepEqual(result.hits, [{ anchor: target.anchor, section: target.section, title: target.title }]);
-      // Rate limit / disabled model: do not reuse the model result or contact a provider.
+      // Rate limit: a cached result is free; an uncached question stays local.
       const before = calls;
-      assert.notEqual((await searchHelp({ ...query, useModel: false })).by, "model");
+      assert.deepEqual(await searchHelp({ ...query, useModel: false }), result);
+      assert.notEqual((await searchHelp({ ...query, question: item.question + " disabled", useModel: false })).by, "model");
       assert.equal(calls, before);
       // Distinct question to bypass the cache. Provider error must stay local.
       globalThis.fetch = async () => { calls++; return new Response("", { status: 429 }); };
