@@ -234,6 +234,12 @@ services:
       QWEN_PRICE_IN: ${QWEN_PRICE_IN:-}
       QWEN_PRICE_OUT: ${QWEN_PRICE_OUT:-}
 
+      # Help search OpenAI: disabled by default; approval flags are not region detection.
+      HELP_SEARCH_PROVIDER: ${HELP_SEARCH_PROVIDER:-}
+      HELP_SEARCH_OPENAI_RUNTIME_APPROVED: ${HELP_SEARCH_OPENAI_RUNTIME_APPROVED:-}
+      HELP_SEARCH_OPENAI_DATA_APPROVED: ${HELP_SEARCH_OPENAI_DATA_APPROVED:-}
+      HELP_SEARCH_OPENAI_MODEL: ${HELP_SEARCH_OPENAI_MODEL:-}
+
       # Прокси для исходящих запросов. Нужен, если сервер стоит в стране,
       # которую Anthropic не обслуживает: запрос оттуда отвергается на
       # границе с 403, не доходя до API. Пусто — идём напрямую.
