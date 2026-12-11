@@ -23,6 +23,8 @@ export type Buffer<T extends BufferedMessage> = {
   /** Остановить окно и слить остаток. */
   stop: () => Promise<void>;
   size: () => number;
+  /** Failed message identities that still need a successful replay. */
+  failedCount: () => number;
 };
 
 export type BufferJournal<T extends BufferedMessage> = {
@@ -47,6 +49,20 @@ export type BufferOptions<T extends BufferedMessage> = {
   };
 };
 
+/** Allowlist only known diagnostics; never log arbitrary error text, payloads or keys. */
+export function safeRetryReason(error: unknown): string {
+  if (!(error instanceof Error)) return "unknown";
+  const status = /^scout: OpenAI HTTP ([1-5][0-9]{2})$/.exec(error.message);
+  if (status) return "openai_http_" + status[1];
+  const missing = /^scout: OpenAI verdicts incomplete \(([1-9]|1[0-9]|20) missing\)$/.exec(error.message);
+  if (missing) return "openai_missing_" + missing[1];
+  if (error.message === "scout: signal persistence failed") return "persistence";
+  if (error.message === "scout: incomplete or duplicate classification") return "classification_incomplete";
+  if (error.message === "scout: OpenAI refused") return "openai_refusal";
+  if (error.name === "TimeoutError") return "timeout";
+  return "unknown";
+}
+
 export function createBuffer<T extends BufferedMessage>(
   options: BufferOptions<T>,
 ): Buffer<T> {
@@ -62,6 +78,7 @@ export function createBuffer<T extends BufferedMessage>(
    * лишний вызов модели.
    */
   const pending = new Map<string, T>();
+  const failed = new Set<string>();
 
   let handle: unknown = null;
   let stopped = false;
@@ -90,26 +107,31 @@ export function createBuffer<T extends BufferedMessage>(
 
   async function drain(): Promise<void> {
     while (pending.size) {
-      const batch = [...pending.values()].slice(0, options.maxBatch);
+      // Previously failed messages retry alone. Fresh messages cannot be poisoned by them.
+      const items = [...pending.values()];
+      const batch = failed.has(key(items[0])) ? items.slice(0, 1) :
+        items.filter(item => !failed.has(key(item))).slice(0, options.maxBatch);
       for (const item of batch) pending.delete(key(item));
 
       try {
         await options.onFlush(batch);
-        for (const item of batch) options.journal?.ack(item);
+        for (const item of batch) {
+          options.journal?.ack(item);
+          failed.delete(key(item));
+        }
       } catch (error) {
         if (retryMs !== undefined) {
-          // Reinsert at the front, retaining any newer revision received in flight.
-          const newer = [...pending.values()];
+          // Rotate failures to the tail, preserving the newest revision. A persistent
+          // poison message cannot permanently block the rest of the durable queue.
           for (const item of batch) {
-            if (pending.has(key(item))) continue;
-            pending.set(key(item), item);
+            const id = key(item);
+            const latest = pending.get(id) ?? item;
+            pending.delete(id);
+            pending.set(id, latest);
+            failed.add(id);
           }
-          const retry = batch.map(item => pending.get(key(item))!);
-          pending.clear();
-          for (const item of retry) pending.set(key(item), item);
-          for (const item of newer) pending.set(key(item), item);
           retryBlocked = true;
-          console.error("scout: batch retained in memory for retry", batch.length);
+          console.error("scout: batch retained for retry", batch.length, safeRetryReason(error));
           if (handle !== null) { timer.clear(handle); handle = null; }
           if (!stopped) {
             handle = timer.set(() => {
@@ -185,5 +207,6 @@ export function createBuffer<T extends BufferedMessage>(
     },
 
     size: () => pending.size,
+    failedCount: () => failed.size,
   };
 }
