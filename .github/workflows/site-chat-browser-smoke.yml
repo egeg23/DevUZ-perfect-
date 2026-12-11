@@ -1,7 +1,5 @@
 name: Website chat — isolated browser smoke
 on:
-  push:
-    branches: [codex/site-chat-openai]
   pull_request:
     branches: [main]
     paths:
