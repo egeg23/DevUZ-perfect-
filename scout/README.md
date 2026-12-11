@@ -336,7 +336,9 @@ user as the worker, run `node --import ../tests/alias-hook.mjs host-smoke.mjs --
 from the scout directory, using its installed dependencies. Never start the live runner for this check. The
 smoke checks the provider gate, journal configuration, directory access and
 free record capacity before reading the API key or calling the fixed synthetic
-probe. `queue_unavailable` is a fixed error code: no path, record or key is
+probe. The ordinary positive must qualify by score, the negative must not
+qualify, and the subcontract probe must actually be classified as subcontract
+(not merely receive a high score). `queue_unavailable` is a fixed error code: no path, record or key is
 printed. It does not decrypt existing records, prove fsync/disk persistence,
 verify the previous key, confirm exclusive worker ownership or perform the
 production database/Telegram acceptance test. A full journal needs reviewed

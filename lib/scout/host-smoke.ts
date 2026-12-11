@@ -52,8 +52,14 @@ export async function scoutHostSmoke({ env, readKey, fetcher, checkQueue = check
         totals.cache_write_tokens += counts.cache_write_tokens;
       },
     }));
-    const matched = verdicts.filter(v => fixtures.find(f => f.key === v.key)?.expected ===
-      (v.score >= 60 || v.category === "субподряд")).length;
+    const matched = verdicts.filter(v => {
+      const fixture = fixtures.find(f => f.key === v.key);
+      if (!fixture || fixture.expected !== (v.score >= 60 || v.category === "субподряд")) return false;
+      // A high-scoring generic lead cannot prove the subcontract exception.
+      // Likewise an ordinary lead must pass by score, not by an incorrect category.
+      return fixture.key === "contract" ? v.category === "субподряд" :
+        v.category !== "субподряд";
+    }).length;
     if (verdicts.length !== fixtures.length || matched !== fixtures.length) return fail("verdict_mismatch");
     if (!usageResponses || totals.input_tokens + totals.cache_read_tokens <= 0 || totals.output_tokens <= 0) return fail("usage_missing");
     return { ok: true as const, model: SCOUT_OPENAI_MODEL, verdicts: verdicts.length, usageResponses, ...totals };

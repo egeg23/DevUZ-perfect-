@@ -75,3 +75,20 @@ test("Scout host queue preflight checks actual private directory and key format 
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test("Scout host smoke rejects high-scoring subcontract misclassified as ordinary lead and category swaps", async () => {
+  for (const verdicts of [
+    [{score:80,category:"сайт"},{score:0,category:"другое"},{score:90,category:"сайт"}],
+    [{score:25,category:"субподряд"},{score:0,category:"другое"},{score:25,category:"субподряд"}],
+    [{score:59,category:"сайт"},{score:0,category:"другое"},{score:25,category:"субподряд"}],
+  ]) {
+    let calls = 0;
+    const result = await scoutHostSmoke({ env, checkQueue: queueReady, readKey: async () => "fake", fetcher: async () => {
+      calls++;
+      return Response.json({status:"completed",usage:{input_tokens:100,output_tokens:30},
+        output:[{type:"message",content:[{type:"output_text",text:JSON.stringify({verdicts:verdicts.map((v,i)=>({...v,key:"s"+i,rationale:"synthetic"}))})}]}]});
+    }});
+    assert.equal(calls,1);
+    assert.deepEqual(result,{ok:false,reason:"verdict_mismatch"});
+  }
+});
