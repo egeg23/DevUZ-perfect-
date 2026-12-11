@@ -27,6 +27,7 @@ test("site OpenAI requires explicit opt-in, approvals, model and key", () => {
 test("site sends official streaming request once, does not store, delivers text and usage", async () => {
   let calls = 0;
   const text: string[] = [];
+  const metered: unknown[] = [];
   const result = await websiteOpenAiTurn(config, body, value => text.push(value), async (url, init) => {
     calls++;
     assert.equal(url, "https://api.openai.com/v1/chat/completions");
@@ -40,7 +41,8 @@ test("site sends official streaming request once, does not store, delivers text 
     assert.deepEqual(request.stream_options, { include_usage: true });
     assert.equal(request.max_completion_tokens, 8192);
     return sse([frame({ content: "Привет" }), frame({}, "stop"), { choices: [], usage: { prompt_tokens: 10, completion_tokens: 2 } }, "[DONE]"]);
-  }, direct);
+  }, direct, (model, usage) => metered.push([model, usage]));
+  assert.deepEqual(metered, [[config.model, { prompt_tokens: 10, completion_tokens: 2 }]]);
   assert.equal(calls, 1);
   assert.deepEqual(text, ["Привет"]);
   assert.equal(result.stop_reason, "end_turn");

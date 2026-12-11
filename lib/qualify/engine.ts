@@ -26,6 +26,7 @@ import { qualifyLeadTool } from "@/lib/qualify/tool";
 import type { ChatMessage, QualifyToolInput, ScoredLead } from "@/lib/qualify/types";
 import { anthropic } from "@/lib/model-road";
 import { websiteOpenAiTurn, type WebsiteOpenAiConfig } from "@/lib/qualify/openai-website-transport";
+import { recordWebsiteOpenAiUsage } from "@/lib/qualify/openai-website-usage";
 
 const MODEL = process.env.ANTHROPIC_MODEL || "claude-opus-5-5";
 
@@ -274,7 +275,7 @@ async function qualifyTurn(options: TurnOptions): Promise<TurnResult> {
   const runPass: RunPass = async (body, onText) => {
     if (openAi) {
       // The website transport validates the completed message before qualification.
-      return await websiteOpenAiTurn(openAi, body, onText) as unknown as Anthropic.Beta.BetaMessage;
+      return await websiteOpenAiTurn(openAi, body, onText, undefined, undefined, recordWebsiteOpenAiUsage) as unknown as Anthropic.Beta.BetaMessage;
     }
     if (!client) throw new Error("qualify: missing model client");
     // Both passes build the original Anthropic request shape; the transport seam

@@ -1,6 +1,6 @@
 import { directDispatcher, proxyConfigured } from "@/lib/egress.mjs";
 import { websiteOpenAiRequest } from "@/lib/qualify/openai-website-contract";
-import { readWebsiteOpenAiStream } from "@/lib/qualify/openai-website-stream";
+import { readWebsiteOpenAiStream, type WebsiteUsageSink } from "@/lib/qualify/openai-website-stream";
 
 type Json = Record<string, unknown>;
 type Env = Record<string, string | undefined>;
@@ -45,6 +45,7 @@ export async function websiteOpenAiTurn(
   egress: { proxied: () => boolean; direct: () => unknown } = {
     proxied: proxyConfigured, direct: directDispatcher,
   },
+  onUsage?: WebsiteUsageSink,
 ): Promise<Json> {
   const dispatcher = egress.proxied() ? egress.direct() : null;
   if (egress.proxied() && !dispatcher) throw new WebsiteOpenAiUnavailable();
@@ -72,7 +73,7 @@ export async function websiteOpenAiTurn(
     throw new WebsiteOpenAiUnavailable(response.status);
   }
   try {
-    return await readWebsiteOpenAiStream(response.body, config.model, onText);
+    return await readWebsiteOpenAiStream(response.body, config.model, onText, onUsage);
   } catch {
     throw new WebsiteOpenAiUnavailable();
   }

@@ -6,6 +6,7 @@
 import { websiteOpenAiMessage } from "@/lib/qualify/openai-website-contract";
 
 type Json = Record<string, unknown>;
+export type WebsiteUsageSink = (model: string, usage: Json) => void;
 const isObject = (value: unknown): value is Json => !!value && typeof value === "object" && !Array.isArray(value);
 const LIMIT = 512 * 1024;
 
@@ -18,13 +19,14 @@ export async function readWebsiteOpenAiStream(
   stream: ReadableStream<Uint8Array>,
   model: string,
   onText: (text: string) => void,
+  onUsage?: WebsiteUsageSink,
 ): Promise<Json> {
   const reader = stream.getReader();
   const decoder = new TextDecoder("utf-8", { fatal: true });
   let pending = "", data: string[] = [], content = "", refusal = "";
   let id = "", name = "", args = "", callSeen = false;
   let finish: string | null = null, usage: Json | undefined, done = false;
-  let bytes = 0;
+  let bytes = 0, actualModel: string | undefined;
 
   const dispatch = () => {
     if (!data.length) return;
@@ -39,6 +41,10 @@ export async function readWebsiteOpenAiStream(
     let frame: unknown;
     try { frame = JSON.parse(raw); } catch { invalid(); }
     if (!isObject(frame) || !Array.isArray(frame.choices) || frame.error) invalid();
+    if (typeof frame.model === "string" && frame.model.trim()) {
+      if (actualModel && actualModel !== frame.model) invalid();
+      actualModel = frame.model;
+    }
     if (isObject(frame.usage)) usage = frame.usage;
     if (!frame.choices.length) {
       if (!finish || !isObject(frame.usage)) invalid();
@@ -108,7 +114,14 @@ export async function readWebsiteOpenAiStream(
     }
     lines(decoder.decode());
     if (!done || !finish) invalid();
+    // A completed provider call can be billed even when qualification is rejected.
+    // Meter once, using only numeric usage and the actual model (no conversation data).
+    if (usage && onUsage) {
+      try { onUsage(actualModel ?? model, usage); }
+      catch { console.error("site OpenAI: usage sink failed"); }
+    }
     return websiteOpenAiMessage({
+      model: actualModel ?? model,
       ...(usage ? { usage } : {}),
       choices: [{ finish_reason: finish, message: {
         content,

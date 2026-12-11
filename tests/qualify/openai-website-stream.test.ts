@@ -72,3 +72,18 @@ test("website stream: refusal cannot create a qualification", async () => {
   assert.equal(result.stop_reason, "refusal");
   assert.deepEqual(result.content, []);
 });
+
+test("website stream: actual model and usage emitted once after completed call, even for invalid qualification", async () => {
+  const seen: unknown[] = [];
+  const usage = { prompt_tokens: 120, completion_tokens: 15, prompt_tokens_details: { cached_tokens: 80 } };
+  const modelFrame = "data: " + JSON.stringify({ model: "synthetic-actual", choices: [{ index: 0, delta: { content: "ok" }, finish_reason: null }] }) + "\n\n";
+  const usageFrame = "data: " + JSON.stringify({ model: "synthetic-actual", choices: [], usage }) + "\n\n";
+  const sink = (name: string, value: unknown) => seen.push([name, value]);
+  const result = await readWebsiteOpenAiStream(chunks(modelFrame + event({}, "stop") + usageFrame + done), model, () => {}, sink);
+  assert.equal(result.model, "synthetic-actual");
+  assert.deepEqual(seen, [["synthetic-actual", usage]]);
+  await assert.rejects(readWebsiteOpenAiStream(chunks(tool("{") + event({}, "tool_calls") + usageFrame + done), model, () => {}, sink));
+  assert.equal(seen.length, 2);
+  await assert.rejects(readWebsiteOpenAiStream(chunks(modelFrame + event({}, "stop") + usageFrame), model, () => {}, sink));
+  assert.equal(seen.length, 2);
+});
