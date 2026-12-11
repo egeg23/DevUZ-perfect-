@@ -1,0 +1,21 @@
+name: CallHelper Frankfurt readiness
+on:
+  push:
+    branches: [codex/callhelper-runtime-inspection]
+    paths: [.github/workflows/callhelper-frankfurt-readiness.yml]
+permissions: {}
+jobs:
+  readiness:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check credential bindings without printing values
+        env:
+          MANAGEMENT_BOUND: ${{ secrets.SUPABASE_ACCESS_TOKEN != '' }}
+          SERVICE_ROLE_BOUND: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY != '' }}
+          DB_PASSWORD_BOUND: ${{ secrets.SUPABASE_DB_PASSWORD != '' }}
+          OPENAI_BOUND: ${{ secrets.OPENAI_API_KEY != '' }}
+        run: |
+          printf 'SUPABASE_ACCESS_TOKEN=%s\n' "$MANAGEMENT_BOUND"
+          printf 'SUPABASE_SERVICE_ROLE_KEY=%s\n' "$SERVICE_ROLE_BOUND"
+          printf 'SUPABASE_DB_PASSWORD=%s\n' "$DB_PASSWORD_BOUND"
+          printf 'OPENAI_API_KEY=%s\n' "$OPENAI_BOUND"
