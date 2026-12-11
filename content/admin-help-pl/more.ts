@@ -966,6 +966,16 @@ export const moreSections: Record<string, HelpEntry> = {
           ],
         },
       },
+      {
+        id: "reserve",
+        title: "«Model zapasowy (OpenAI)»: gdy Claude nie odpowiada",
+        roles: ["admin"],
+        body: [
+          "Asystent na stronie, bot, kontakty, analizy i skaut działają na Claude. Gdy Claude odmawia (klucz nieprzyjęty, skończyły się pieniądze, Anthropic wyłączył organizację, awaria), to samo zapytanie samo idzie do OpenAI, a po 15 minutach serwer znów próbuje Claude. Przy przejściu i powrocie dostajesz jedną linię w bocie.",
+          "Bez klucza OpenAI nie ma modelu zapasowego. Klucz bierze się na platform.openai.com w API keys i wkleja tutaj, w pole **«Klucz OpenAI»**. **«Zapisz i sprawdź»** pyta OpenAI, czy przyjmuje klucz, i dopiero wtedy zapisuje go w magazynie. Klucz nie jest pokazywany w panelu, do dziennika trafia tylko sam fakt. Nie wysyłaj klucza na czacie.",
+          "**«Kto odpowiada pierwszy»**: zwykle Claude. Jeśli Anthropic wyłączył organizację na dłużej, wybierz OpenAI: zapytania nie tracą czasu na pewną odmowę, a Claude staje się zapasowy. Wiersz nad krokami pokazuje, kto odpowiada teraz.",
+        ],
+      },
     ],
   },
 

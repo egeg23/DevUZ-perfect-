@@ -2736,6 +2736,15 @@ offers)», «shippingDetails (в offers)», «недопустимый тип о
 - **Владельцу** — одна строка при переходе и возврате (`stats_snapshots`
   «model_provider»), в `/api/health` — `provider`. Расход — `model_usage` с
   дорогой `openai`, цены — `PRICES` в `lib/ai-staff/plans.ts`.
+- **Ключ — из «Настроек»** (11.12.2026 осмотр сервера: Anthropic отключил
+  организацию, «This organization has been disabled», а ключа OpenAI не было
+  ни в .env, ни в хранилище — за сутки ни одного вызова модели): блок
+  «Запасная модель (OpenAI)» только владельцу (`ReserveKey`,
+  `lib/llm/reserve-keys.ts`): ключ пишется в хранилище, только если OpenAI
+  принял его (`/v1/models`, денег не тратит), там же «Кто отвечает первым»
+  (`LLM_MAIN` в хранилище), журнал `llm.reserve_saved` без значений. Осмотр
+  сервера («Осмотр связи с сервером») показывает слова отказа Anthropic, есть
+  ли ключ OpenAI и вызовы модели за сутки по дороге.
 - Живая проверка — «Запасная модель — живая проверка OpenAI»
   (`llm-reserve-live-smoke.yml`, кнопкой). Держит `tests/llm-reserve.test.ts`.
 

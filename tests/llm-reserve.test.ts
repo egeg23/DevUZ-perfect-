@@ -18,6 +18,7 @@ import {
   toReserveRequest,
   type Provider,
 } from "@/lib/llm/reserve";
+import { checkOpenAiKey, openAiVerdict, parseMain, parseOpenAiKey } from "@/lib/llm/reserve-keys";
 
 /**
  * Две модели про запас (владелец, 11.12.2026: «сделать чтобы 2 нейросети
@@ -327,4 +328,43 @@ test("общая дорога зовёт запасную, а /api/health пок
   assert.match(road, /reserve\.fetcher\(config\.main, \{ claude, openai \}\)/);
   assert.match(road, /metered\(openAiFetch\(config\), "openai"\)/);
   assert.match(read("app/api/health/route.ts"), /body\.provider = currentProvider\(\)/);
+});
+
+test("ключ OpenAI из «Настроек»: формат, ответ OpenAI словом", async () => {
+  assert.equal(parseOpenAiKey("  sk-proj-" + "a".repeat(40) + "  "), "sk-proj-" + "a".repeat(40));
+  assert.equal(parseOpenAiKey("sk-short"), null);
+  assert.equal(parseOpenAiKey("ghp_" + "a".repeat(40)), null);
+  assert.equal(parseOpenAiKey("sk-" + "a".repeat(30) + " lol"), null);
+  assert.equal(parseMain("OpenAI"), "openai");
+  assert.equal(parseMain("что-то"), "claude");
+  assert.equal(openAiVerdict(200), "ok");
+  assert.equal(openAiVerdict(401), "key");
+  assert.equal(openAiVerdict(429, '{"error":{"code":"insufficient_quota"}}'), "money");
+  assert.equal(openAiVerdict(503), "down");
+
+  let seen: { url: string; auth: string | null } | null = null;
+  const verdict = await checkOpenAiKey("sk-test", async (url, init) => {
+    seen = { url, auth: new Headers(init.headers).get("authorization") };
+    return new Response("{}", { status: 200 });
+  });
+  assert.equal(verdict, "ok");
+  assert.deepEqual(seen, { url: "https://api.openai.com/v1/models", auth: "Bearer sk-test" });
+  assert.equal(
+    await checkOpenAiKey("sk-test", async () => {
+      throw new TypeError("fetch failed");
+    }),
+    "down",
+  );
+});
+
+test("«Запасная модель» — только владельцу, ключ в хранилище только после ответа OpenAI", () => {
+  const actions = read("app/admin/settings/actions.ts");
+  const save = actions.slice(actions.indexOf("export async function saveReserveKey"), actions.indexOf("export async function recheckReserveKey"));
+  assert.match(save, /requireRole\("admin"\)/);
+  assert.ok(save.indexOf("checkOpenAiKey(key)") < save.indexOf("saveAppSecret(OPENAI_KEY, key)"), "сначала проверка, потом запись");
+  assert.match(save, /forgetReserveConfig\(\)/);
+  assert.doesNotMatch(save, /meta: \{[^}]*\bkey\b\s*[,}]/, "в журнал — имена секретов, не значение");
+  const page = read("app/admin/settings/page.tsx");
+  assert.match(page, /staff\.role === "admin" \? await reserveKeyState\(\)/);
+  assert.doesNotMatch(read("components/admin/reserve-key.tsx"), /defaultValue|value=\{state/);
 });

@@ -317,6 +317,11 @@ async function announceProvider(to: Provider, why: ReserveState["why"], main: Pr
 const CONFIG_TTL_MS = 60_000;
 let configMemo: { at: number; value: ReserveConfig | null } | null = null;
 
+/** Ключ или основную модель поменяли в «Настройках» — перечитать сразу, а не через минуту. */
+export function forgetReserveConfig(): void {
+  configMemo = null;
+}
+
 export async function currentReserveConfig(now = Date.now()): Promise<ReserveConfig | null> {
   if (configMemo && now - configMemo.at < CONFIG_TTL_MS) return configMemo.value;
   const value = await reserveConfig().catch(() => null);

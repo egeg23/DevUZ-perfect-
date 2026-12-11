@@ -141,4 +141,95 @@ export const settingsDict = defineDict({
     uz: "O‘chirilgan ekan, «Ta’lim» bo‘limini faqat siz ko‘rasiz. U yerning o‘zida bitta tugma bilan yoqiladi.",
     pl: "Dopóki wyłączone, sekcję «Szkolenia» widzisz tylko ty. Włącza się jednym przyciskiem tamże.",
   },
+
+  // «Запасная модель» — только владельцу (lib/llm/reserve-keys.ts).
+  reserveTitle: { ru: "Запасная модель (OpenAI)", uz: "Zaxira model (OpenAI)", pl: "Model zapasowy (OpenAI)" },
+  reserveLead: {
+    ru: "Если Claude не отвечает (ключ, деньги, отключённая организация, сбой), ассистент на сайте, бот, касания, разборы и скаут переходят на OpenAI сами и возвращаются, когда Claude оживёт. Без ключа OpenAI запасной нет.",
+    uz: "Claude javob bermasa (kalit, pul, o‘chirilgan tashkilot, nosozlik), saytdagi yordamchi, bot, murojaatlar, tahlillar va skaut o‘zi OpenAI’ga o‘tadi va Claude tiklanganda qaytadi. OpenAI kalitisiz zaxira yo‘q.",
+    pl: "Gdy Claude nie odpowiada (klucz, pieniądze, wyłączona organizacja, awaria), asystent na stronie, bot, kontakty, analizy i skaut same przechodzą na OpenAI i wracają, gdy Claude ożyje. Bez klucza OpenAI nie ma modelu zapasowego.",
+  },
+  reserveNow: {
+    ru: (first: string, why: string) => `Сейчас первым отвечает: ${first}${why ? ` (${why})` : ""}.`,
+    uz: (first: string, why: string) => `Hozir birinchi javob beradi: ${first}${why ? ` (${why})` : ""}.`,
+    pl: (first: string, why: string) => `Teraz pierwszy odpowiada: ${first}${why ? ` (${why})` : ""}.`,
+  },
+  reserveWhyClosed: {
+    ru: "Claude отказал: ключ, деньги или организация",
+    uz: "Claude rad etdi: kalit, pul yoki tashkilot",
+    pl: "Claude odmówił: klucz, pieniądze lub organizacja",
+  },
+  reserveWhyBusy: { ru: "Claude перегружен или не отвечает", uz: "Claude band yoki javob bermayapti", pl: "Claude przeciążony lub nie odpowiada" },
+  reserveStep1: {
+    ru: "Откройте platform.openai.com → API keys → Create new secret key, скопируйте ключ (начинается с sk-).",
+    uz: "platform.openai.com → API keys → Create new secret key oching, kalitni nusxalang (sk- bilan boshlanadi).",
+    pl: "Otwórz platform.openai.com → API keys → Create new secret key, skopiuj klucz (zaczyna się od sk-).",
+  },
+  reserveStep2: {
+    ru: "В Billing на том же сайте должны быть деньги: без баланса OpenAI ключ примет, а отвечать не будет.",
+    uz: "Shu saytdagi Billing’da pul bo‘lishi kerak: balanssiz OpenAI kalitni qabul qiladi, lekin javob bermaydi.",
+    pl: "W Billing na tej samej stronie muszą być pieniądze: bez salda OpenAI przyjmie klucz, ale nie będzie odpowiadać.",
+  },
+  reserveStep3: {
+    ru: "Вставьте ключ сюда и нажмите «Сохранить и проверить». Сервер спросит OpenAI и только тогда сохранит ключ. Ключ в чат не присылайте.",
+    uz: "Kalitni shu yerga qo‘ying va «Saqlash va tekshirish»ni bosing. Server OpenAI’dan so‘raydi va shundan keyingina kalitni saqlaydi. Kalitni chatga yubormang.",
+    pl: "Wklej klucz tutaj i naciśnij «Zapisz i sprawdź». Serwer zapyta OpenAI i dopiero wtedy zapisze klucz. Nie wysyłaj klucza na czacie.",
+  },
+  reserveKey: { ru: "Ключ OpenAI", uz: "OpenAI kaliti", pl: "Klucz OpenAI" },
+  reserveSet: { ru: "задан", uz: "berilgan", pl: "ustawiony" },
+  reserveEmpty: { ru: "пусто", uz: "bo‘sh", pl: "pusto" },
+  reserveEnv: {
+    ru: "задан на сервере в .env, он главнее того, что вставят здесь",
+    uz: "serverda .env’da berilgan, bu yerda kiritilganidan ustun",
+    pl: "ustawiony na serwerze w .env, ma pierwszeństwo przed tym, co wkleisz tutaj",
+  },
+  reserveMain: { ru: "Кто отвечает первым", uz: "Kim birinchi javob beradi", pl: "Kto odpowiada pierwszy" },
+  reserveMainClaude: {
+    ru: "Claude, OpenAI — если Claude не ответил",
+    uz: "Claude, OpenAI — Claude javob bermasa",
+    pl: "Claude, OpenAI — gdy Claude nie odpowie",
+  },
+  reserveMainOpenai: {
+    ru: "OpenAI, Claude — запасной (если Anthropic отключил надолго)",
+    uz: "OpenAI, Claude — zaxira (Anthropic uzoq muddatga o‘chirgan bo‘lsa)",
+    pl: "OpenAI, Claude — zapasowy (gdy Anthropic wyłączył na dłużej)",
+  },
+  reserveSave: { ru: "Сохранить и проверить", uz: "Saqlash va tekshirish", pl: "Zapisz i sprawdź" },
+  reserveRecheck: { ru: "Проверить ещё раз", uz: "Yana tekshirish", pl: "Sprawdź ponownie" },
+  reserveWait: { ru: "Спрашиваем OpenAI…", uz: "OpenAI’dan so‘rayapmiz…", pl: "Pytamy OpenAI…" },
+  reserveResult: {
+    ru: (code: string) =>
+      ({
+        ok: "Готово: OpenAI принял ключ, запасная модель включится в течение минуты.",
+        bad: "Это не похоже на ключ OpenAI: он начинается с sk- и пишется одной строкой.",
+        key: "OpenAI не принял ключ. Проверьте, что скопировали его целиком и он не удалён.",
+        money: "Ключ принят, но на счёте OpenAI нет денег. Пополните Billing.",
+        down: "OpenAI не ответил. Попробуйте через минуту.",
+        failed: "Хранилище не ответило, ключ не сохранён. Попробуйте ещё раз.",
+        nokey: "Чтобы OpenAI отвечал первым, сначала нужен ключ OpenAI.",
+        empty: "Ключа OpenAI нет: вставьте его в поле выше.",
+      })[code] ?? "Готово.",
+    uz: (code: string) =>
+      ({
+        ok: "Tayyor: OpenAI kalitni qabul qildi, zaxira model bir daqiqa ichida yoqiladi.",
+        bad: "Bu OpenAI kalitiga o‘xshamaydi: u sk- bilan boshlanadi va bir qatorda yoziladi.",
+        key: "OpenAI kalitni qabul qilmadi. To‘liq nusxalanganini va o‘chirilmaganini tekshiring.",
+        money: "Kalit qabul qilindi, lekin OpenAI hisobida pul yo‘q. Billing’ni to‘ldiring.",
+        down: "OpenAI javob bermadi. Bir daqiqadan keyin urinib ko‘ring.",
+        failed: "Xotira javob bermadi, kalit saqlanmadi. Yana urinib ko‘ring.",
+        nokey: "OpenAI birinchi javob berishi uchun avval OpenAI kaliti kerak.",
+        empty: "OpenAI kaliti yo‘q: uni yuqoridagi maydonga qo‘ying.",
+      })[code] ?? "Tayyor.",
+    pl: (code: string) =>
+      ({
+        ok: "Gotowe: OpenAI przyjął klucz, model zapasowy włączy się w ciągu minuty.",
+        bad: "To nie wygląda na klucz OpenAI: zaczyna się od sk- i jest jednym ciągiem.",
+        key: "OpenAI nie przyjął klucza. Sprawdź, czy skopiowano go w całości i czy nie został usunięty.",
+        money: "Klucz przyjęty, ale na koncie OpenAI nie ma pieniędzy. Doładuj Billing.",
+        down: "OpenAI nie odpowiedział. Spróbuj za minutę.",
+        failed: "Magazyn nie odpowiedział, klucz nie został zapisany. Spróbuj ponownie.",
+        nokey: "Żeby OpenAI odpowiadał pierwszy, najpierw potrzebny jest klucz OpenAI.",
+        empty: "Brak klucza OpenAI: wklej go w pole powyżej.",
+      })[code] ?? "Gotowe.",
+  },
 });
