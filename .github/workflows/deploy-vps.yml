@@ -16,6 +16,8 @@ on:
       - ".github/workflows/vps-security.yml"
       # Память сервера: раз в сутки, только смотрит, живёт в Actions.
       - ".github/workflows/vps-memory.yml"
+      # Опись сервера к переезду: по кнопке, только читает.
+      - ".github/workflows/vps-inventory.yml"
       # Замена прокси: ручная, сама перезапускает что нужно.
       - ".github/workflows/vps-proxy.yml"
       # Осмотр связи с сервером: ручной, только смотрит.
