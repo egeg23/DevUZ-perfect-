@@ -36,7 +36,10 @@ import { anthropicError, fromOpenAiResponse, sseFromMessage, toOpenAiRequest } f
  * база (`stats_snapshots` «model_provider»).
  *
  * Настройка — хранилище секретов или .env (`appSecret`), без выкатки:
- * - `OPENAI_API_KEY` — ключ OpenAI; нет ключа — запасной нет, всё как было;
+ * - Локальные LLM_RESERVE=on, LLM_RESERVE_RUNTIME_APPROVED=1,
+ *   LLM_RESERVE_DATA_APPROVED=1 и точный список LLM_RESERVE_SITES обязательны.
+ *   Не задавать до проверки поддерживаемого runtime, прямого egress и данных.
+ * - `OPENAI_API_KEY` — ключ OpenAI; одного ключа недостаточно;
  * - `LLM_RESERVE=off` — выключить запасную;
  * - `LLM_MAIN=openai` — поменять местами: основная OpenAI, запасная Claude
  *   (если Anthropic отключил организацию надолго — не тратить время на
@@ -68,8 +71,24 @@ export type ReserveConfig = {
 
 type Secret = (name: string) => Promise<string | null>;
 
-/** Настройка запасной; нет ключа или выключена — null. */
-export async function reserveConfig(secret: Secret = appSecret): Promise<ReserveConfig | null> {
+/** Local process approval is never inherited from the shared database/Vault.
+ * Approval is not region detection; deployment must independently verify the runtime.
+ * A configured proxy blocks this route until direct egress is established.
+ */
+export function reserveRuntimeApproved(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.LLM_RESERVE === "on" && env.LLM_RESERVE_RUNTIME_APPROVED === "1" &&
+    env.LLM_RESERVE_DATA_APPROVED === "1" &&
+    !["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"].some(k => Boolean(env[k]?.trim()));
+}
+
+export function reserveSiteApproved(site: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  return reserveRuntimeApproved(env) && Boolean(site) &&
+    (env.LLM_RESERVE_SITES ?? "").split(",").map(s => s.trim()).includes(site);
+}
+
+/** Missing approvals or key: keep the existing Claude path. */
+export async function reserveConfig(secret: Secret = appSecret, env: NodeJS.ProcessEnv = process.env): Promise<ReserveConfig | null> {
+  if (!reserveRuntimeApproved(env)) return null;
   const [apiKey, off, main, strong, fast] = await Promise.all(
     ["OPENAI_API_KEY", "LLM_RESERVE", "LLM_MAIN", "LLM_RESERVE_MODEL", "LLM_RESERVE_MODEL_FAST"].map((name) =>
       secret(name).catch(() => null),
