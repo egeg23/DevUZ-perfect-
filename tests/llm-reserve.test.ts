@@ -14,6 +14,7 @@ import {
   openAiFetch,
   refusalOf,
   reserveConfig,
+  reserveSiteApproved,
   reserveModelFor,
   toReserveRequest,
   type Provider,
@@ -63,15 +64,35 @@ const config = { apiKey: "sk-test", main: "claude" as Provider, strong: RESERVE_
 
 test("настройка: без ключа OpenAI запасной нет, LLM_RESERVE=off выключает, LLM_MAIN меняет местами", async () => {
   const from = (values: Record<string, string>) => (name: string) => Promise.resolve(values[name] ?? null);
-  assert.equal(await reserveConfig(from({})), null);
-  assert.equal(await reserveConfig(from({ OPENAI_API_KEY: "sk", LLM_RESERVE: "off" })), null);
-  const on = await reserveConfig(from({ OPENAI_API_KEY: "sk" }));
+  const approved = { LLM_RESERVE: "on", LLM_RESERVE_RUNTIME_APPROVED: "1", LLM_RESERVE_DATA_APPROVED: "1", LLM_RESERVE_SITES: "help-search" };
+  assert.equal(await reserveConfig(from({ OPENAI_API_KEY: "sk", LLM_MAIN: "openai" }), {}), null);
+  assert.equal(await reserveConfig(from({}), approved), null);
+  assert.equal(await reserveConfig(from({ OPENAI_API_KEY: "sk", LLM_RESERVE: "off" }), approved), null);
+  const on = await reserveConfig(from({ OPENAI_API_KEY: "sk" }), approved);
   assert.deepEqual(on, { apiKey: "sk", main: "claude", strong: "gpt-5.4", fast: "gpt-5.4-mini" });
-  const flipped = await reserveConfig(from({ OPENAI_API_KEY: "sk", LLM_MAIN: "OpenAI", LLM_RESERVE_MODEL: "gpt-x" }));
+  const flipped = await reserveConfig(from({ OPENAI_API_KEY: "sk", LLM_MAIN: "OpenAI", LLM_RESERVE_MODEL: "gpt-x" }), approved);
   assert.equal(flipped?.main, "openai");
   assert.equal(flipped?.strong, "gpt-x");
   // Хранилище не ответило — запасной нет, но и падать нечему.
-  assert.equal(await reserveConfig(() => Promise.reject(new Error("db"))), null);
+  assert.equal(await reserveConfig(() => Promise.reject(new Error("db")), approved), null);
+});
+
+test("reserve rejects unapproved runtime, data, site and proxy before secret access", async () => {
+  const approved = { LLM_RESERVE: "on", LLM_RESERVE_RUNTIME_APPROVED: "1", LLM_RESERVE_DATA_APPROVED: "1", LLM_RESERVE_SITES: "help-search, staff-helper" };
+  let reads = 0;
+  const secret = async () => { reads++; return "sk-test"; };
+  for (const env of [{}, {...approved, LLM_RESERVE: "off"}, {...approved, LLM_RESERVE_RUNTIME_APPROVED: ""}, {...approved, LLM_RESERVE_DATA_APPROVED: "0"}, {...approved, HTTPS_PROXY: "http://proxy.invalid"}, {...approved, all_proxy: "http://proxy.invalid"}]) {
+    assert.equal(await reserveConfig(secret, env), null);
+    assert.equal(reserveSiteApproved("help-search", env), false);
+  }
+  assert.equal(reads, 0);
+  assert.equal(reserveSiteApproved("help-search", approved), true);
+  assert.equal(reserveSiteApproved("staff-helper", approved), true);
+  assert.equal(reserveSiteApproved("site-chat", approved), false);
+  assert.equal(reserveSiteApproved("help", approved), false);
+  assert.equal(reserveSiteApproved("site-chat", {...approved, LLM_RESERVE_SITES: "*"}), false);
+  assert.equal(reserveSiteApproved("help-search", {...approved, LLM_RESERVE_SITES: ""}), false);
+  assert.match(read("lib/model-road.ts"), /if \(!reserveSiteApproved\(site\)\) return claude\(input, init\);/);
 });
 
 test("Haiku заменяет быстрая модель, Opus и Sonnet — сильная", () => {
