@@ -1,0 +1,134 @@
+name: Website chat — isolated browser smoke
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/site-chat-browser-smoke.yml"
+      - "components/chat/**"
+      - "components/sections/contact.tsx"
+      - "app/api/chat/**"
+      - "lib/qualify/**"
+      - "app/[[]locale[]]/contact/**"
+      - "content/dictionaries.ts"
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install browser
+        run: |
+          PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/site-chat-browsers" npx playwright-core install --with-deps chromium
+      - name: Smoke on loopback only, without credentials or external network
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Browser and Next run together inside a new network namespace with
+          # only lo. No production credentials, no API egress, no real writes.
+          sudo unshare --net -- env -i PATH="$PATH" HOME="$RUNNER_TEMP/site-chat-home" \
+            PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/site-chat-browsers" \
+            NEXT_TELEMETRY_DISABLED=1 NEXT_PUBLIC_SITE_URL=http://127.0.0.1:3137 \
+            SITE_CHAT_OPENAI_ENABLED=1 bash -euo pipefail <<'ISOLATED'
+          mkdir -p "$HOME"
+          ip link set lo up
+          npm run dev -- --hostname 127.0.0.1 --port 3137 >"$HOME/next.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; tail -n 40 "$HOME/next.log"' EXIT
+          ready=0
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent --max-time 10 http://127.0.0.1:3137/ru/contact >/dev/null; then
+              ready=1
+              break
+            fi
+            kill -0 "$server"
+            sleep 2
+          done
+          test "$ready" = 1
+          node --input-type=module <<'JS'
+          import assert from "node:assert/strict";
+          import { chromium } from "playwright-core";
+          const base = "http://127.0.0.1:3137";
+          const browser = await chromium.launch({ headless: true });
+          const sse = (events) => events.map(e => "data: " + JSON.stringify(e) + "\n\n").join("");
+          const disabled = "Чат временно недоступен. Оставьте контакты в форме ниже — мы ответим.";
+          async function scenario(mode) {
+            const context = await browser.newContext({
+              viewport: { width: 390, height: 844 }, reducedMotion: "reduce", serviceWorkers: "block",
+            });
+            let chatCalls = 0, formCalls = 0;
+            let formBody;
+            try {
+              await context.route("**/*", async route => {
+                const request = route.request();
+                const url = new URL(request.url());
+                if (url.origin !== base) return route.abort();
+                if (url.pathname === "/api/chat" && request.method() === "POST") {
+                  chatCalls++;
+                  if (mode === "gate") return route.continue();
+                  const events = mode === "qualified"
+                    ? [{ type: "text", value: "Синтетический ответ" },
+                       { type: "qualified", requestNo: "SYNTH-001", delivered: true },
+                       { type: "unavailable" }]
+                    : [{ type: "unavailable" }];
+                  return route.fulfill({ status: 200, contentType: "text/event-stream", body: sse(events) });
+                }
+                if (url.pathname === "/api/lead" && request.method() === "POST") {
+                  formCalls++;
+                  formBody = request.postDataJSON();
+                  return route.fulfill({ status: 200, json: { ok: true } });
+                }
+                // No other API requests or mutations reach even the local app.
+                if (url.pathname.startsWith("/api/")) return route.fulfill({ status: 503, json: {} });
+                if (!["GET", "HEAD"].includes(request.method())) return route.abort();
+                return route.continue();
+              });
+              const page = await context.newPage();
+              page.setDefaultTimeout(30_000);
+              const response = await page.goto(base + "/ru/contact", { waitUntil: "networkidle", timeout: 120_000 });
+              assert.equal(response.status(), 200);
+              const contact = page.locator("#contact");
+              const input = contact.locator("textarea:not([name])");
+              const form = contact.locator("form");
+              await input.fill("Синтетический тест, без реального клиента");
+              const chatResponse = page.waitForResponse(r => r.url() === base + "/api/chat" && r.request().method() === "POST");
+              await input.press("Enter");
+              assert.equal((await chatResponse).status(), mode === "gate" ? 503 : 200);
+              if (mode === "qualified") {
+                await contact.getByText("Заявка SYNTH-001", { exact: true }).waitFor({ state: "visible" });
+                await page.waitForFunction(() => !document.querySelector("#contact textarea:not([name])").disabled);
+                assert.equal(await contact.getByText(disabled, { exact: true }).count(), 0);
+                assert.equal(formCalls, 0);
+              } else {
+                await contact.getByText(disabled, { exact: true }).waitFor({ state: "visible" });
+                assert.equal(await input.isDisabled(), true);
+                await form.locator('[name="name"]').fill("Synthetic");
+                await form.locator('[name="contact"]').fill("synthetic@example.invalid");
+                await form.locator('[name="message"]').fill("Browser smoke only");
+                await form.locator('button[type="submit"]').click();
+                await form.getByText("Готово! Менеджер свяжется с вами в ближайшее время.", { exact: true }).waitFor({ state: "visible" });
+                assert.equal(formCalls, 1);
+                assert.equal(formBody.contact, "synthetic@example.invalid");
+                assert.equal(formBody.locale, "ru");
+              }
+              assert.equal(chatCalls, 1);
+              console.log("PASS:", mode);
+            } finally {
+              await context.close();
+            }
+          }
+          try {
+            for (const mode of ["gate", "unavailable", "qualified"]) await scenario(mode);
+          } finally {
+            await browser.close();
+          }
+          JS
+          ISOLATED
