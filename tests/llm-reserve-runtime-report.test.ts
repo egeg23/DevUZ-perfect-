@@ -9,7 +9,7 @@ test("runtime evidence matches the shared reserve gate without disclosing values
   const approved = { LLM_RESERVE: "on", LLM_RESERVE_RUNTIME_APPROVED: "1", LLM_RESERVE_DATA_APPROVED: "1", LLM_RESERVE_SITES: "synthetic-private-site" };
   const cases: Record<string, string>[] = [{}, approved, {...approved, LLM_RESERVE: "off"}, {...approved, LLM_RESERVE_RUNTIME_APPROVED: ""}, {...approved, LLM_RESERVE_DATA_APPROVED: "0"}, {...approved, LLM_RESERVE_SITES: " , "}, ...["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"].map(k => ({...approved, [k]: "http://synthetic-private-proxy.invalid"}))];
   for (const item of cases) {
-    const env = {...item, OPENAI_API_KEY: "synthetic-private-key"};
+    const env: Record<string, string> = {...item, OPENAI_API_KEY: "synthetic-private-key"};
     const line = execFileSync(process.execPath, ["--input-type=module"], {input: source, env, encoding: "utf8"}).trim();
     assert.ok(line.startsWith("LLM_RESERVE_RUNTIME_EVIDENCE "));
     const report = JSON.parse(line.slice("LLM_RESERVE_RUNTIME_EVIDENCE ".length));
