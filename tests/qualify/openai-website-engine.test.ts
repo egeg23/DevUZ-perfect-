@@ -53,6 +53,7 @@ function harness(passes: unknown[][], stored: string | null = "synthetic-id", de
       calls.push("route");
       assert.equal(leadId, stored ?? "unsaved");
       assert.equal(lead, saved[0]);
+      assert.ok(typeof requestNo === "string", "queue handoff must carry a request number");
       assert.match(requestNo, /^DZ-/);
       return delivered;
     },
