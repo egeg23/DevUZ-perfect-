@@ -188,7 +188,7 @@ export const scoutHealthDict = defineDict({
   },
   modelDown: {
     ru: (passed: number, classified = 0) =>
-      `Отсев пропустил ${passed}, разобрано ${classified}. Не все кандидаты классифицированы: проверьте ключ, баланс, доступность модели и журнал ошибок.`,
+      `Отсев пропустил ${passed}, разобрано ${classified}. Не все кандидаты классифицированы: проверьте ключ, есть ли деньги на балансе, доступность модели и журнал ошибок.`,
     uz: (passed: number, classified = 0) =>
       `Filtr ${passed} tasini o‘tkazdi, ${classified} tasi tahlil qilindi. Barcha nomzodlar tasniflanmagan: kalit, balans, modelga kirish va xatolar jurnalini tekshiring.`,
     pl: (passed: number, classified = 0) =>
