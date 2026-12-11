@@ -129,6 +129,11 @@ const PRICES: Array<{ match: RegExp; input: number; output: number }> = [
   { match: /sonnet/i, input: 2, output: 10 },
   { match: /haiku-4/i, input: 1, output: 5 },
   { match: /haiku/i, input: 0.1, output: 0.5 },
+  // OpenAI — запасная модель (lib/llm/reserve.ts) и подсказки CallHelper.
+  // Цены на 12.2026; чтение кэша — 0,1 от входа, как у Claude.
+  { match: /gpt-5\.4-mini/i, input: 0.75, output: 4.5 },
+  { match: /gpt-5\.4-nano/i, input: 0.2, output: 1.25 },
+  { match: /gpt/i, input: 2.5, output: 15 },
   // Qwen по API у облачного провайдера; на своём сервере за токен не
   // платим, платим за сервер в месяц (docs/ai-staff/qwen.md). Цена своего
   // провайдера — QWEN_PRICE_IN / QWEN_PRICE_OUT в .env.

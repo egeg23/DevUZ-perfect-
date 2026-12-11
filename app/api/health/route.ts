@@ -1,5 +1,5 @@
 import { currentRoads } from "@/lib/egress.mjs";
-import { currentModelRoad, modelFetch } from "@/lib/model-road";
+import { currentModelRoad, currentProvider, modelFetch } from "@/lib/model-road";
 import { secretOk } from "@/lib/secret-ok";
 
 export const dynamic = "force-dynamic";
@@ -47,6 +47,9 @@ export async function GET(request: Request) {
   // Дорога к модели: «proxy» — как задумано, «proxyapi» — прокси не
   // отвечал, и модель идёт через ProxyAPI до следующей пробы прокси.
   body.model = currentModelRoad().road;
+  // Кто отвечает первым: «claude» как всегда, «openai» — Claude отказал,
+  // и до `until` отвечает запасная (lib/llm/reserve.ts).
+  body.provider = currentProvider();
 
   if (deep) body.reachable = await probeModel();
 
