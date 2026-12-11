@@ -2,6 +2,8 @@ import { classifyOpenAi, prepareScoutBatch, SCOUT_OPENAI_MODEL, scoutOpenAiGateF
 import { SCOUT_OPENAI_SYSTEM } from "@/lib/scout/prompt";
 import { scoutUsage } from "@/lib/scout/usage";
 import { safeRetryReason } from "@/lib/scout/buffer";
+import { createScoutJournal } from "@/lib/scout/journal";
+import { accessSync, constants } from "node:fs";
 
 // Fixed synthetic probes only. No caller-supplied text, Telegram or database writes.
 const fixtures = [
@@ -13,12 +15,25 @@ type Options = {
   env: Record<string, string | undefined>;
   readKey: () => Promise<string | null>;
   fetcher?: typeof fetch;
+  checkQueue?: (env: Record<string, string | undefined>) => void;
 };
-export async function scoutHostSmoke({ env, readKey, fetcher }: Options) {
+
+/** Read-only preflight using the worker journal constructor. No records are
+ * decrypted, created, or removed. Does not prove durable storage or key continuity. */
+export function checkScoutHostQueue(env: Record<string, string | undefined>): void {
+  const directory = env.SCOUT_QUEUE_DIR || "";
+  const journal = createScoutJournal(directory, env.SCOUT_QUEUE_KEY || "");
+  accessSync(directory, constants.R_OK | constants.W_OK | constants.X_OK);
+  if (!journal.hasCapacity()) throw new Error("scout queue: no free capacity");
+}
+
+export async function scoutHostSmoke({ env, readKey, fetcher, checkQueue = checkScoutHostQueue }: Options) {
   const fail = (reason: string) => ({ ok: false as const, reason });
   // Never manufacture attestations or clear inherited proxy variables.
   const gateFailure = scoutOpenAiGateFailure(env);
   if (gateFailure) return fail(gateFailure);
+  // A model-only success must not hide a queue that prevents worker startup.
+  try { checkQueue(env); } catch { return fail("queue_unavailable"); }
   let key: string | null;
   try { key = await readKey(); } catch { return fail("key_unavailable"); }
   if (!key?.trim()) return fail("key_unavailable");

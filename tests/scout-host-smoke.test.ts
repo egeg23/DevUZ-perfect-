@@ -1,19 +1,23 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { scoutHostSmoke } from "@/lib/scout/host-smoke";
+import { scoutHostSmoke, checkScoutHostQueue } from "@/lib/scout/host-smoke";
+import { chmodSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+const queueReady = () => {};
 const env = { SCOUT_PROVIDER: "openai", SCOUT_OPENAI_REGION_VERIFIED: "1", SCOUT_OPENAI_DATA_VERIFIED: "1" };
 const deny = async () => { throw new Error("unexpected network"); };
 test("Scout host smoke refuses missing approvals, proxy, model and threshold drift before key lookup", async () => {
   for (const invalid of [{}, {...env, HTTPS_PROXY: "http://example.invalid"}, {...env, SCOUT_OPENAI_MODEL: "other"}, {...env, SCOUT_MIN_SCORE: "70"}]) {
     let reads = 0;
-    const result = await scoutHostSmoke({ env: invalid, readKey: async () => { reads++; return "fake"; }, fetcher: deny });
+    const result = await scoutHostSmoke({ env: invalid, checkQueue: () => { throw new Error("unexpected queue check"); }, readKey: async () => { reads++; return "fake"; }, fetcher: deny });
     assert.equal(result.ok, false);
     assert.equal(reads, 0);
   }
 });
 test("Scout host smoke uses fixed synthetic requests, actual adapter and aggregate usage only", async () => {
   let calls = 0;
-  const result = await scoutHostSmoke({ env, readKey: async () => "fake", fetcher: async (url, init) => {
+  const result = await scoutHostSmoke({ env, checkQueue: queueReady, readKey: async () => "fake", fetcher: async (url, init) => {
     calls++;
     assert.equal(url, "https://api.openai.com/v1/responses");
     const body = JSON.parse(String(init?.body));
@@ -29,10 +33,45 @@ test("Scout host smoke uses fixed synthetic requests, actual adapter and aggrega
   assert.deepEqual(result, {ok:true,model:"gpt-5.4-mini",verdicts:3,usageResponses:1,input_tokens:60,output_tokens:30,cache_read_tokens:40,cache_write_tokens:0});
 });
 test("Scout host smoke hides arbitrary key and transport errors", async () => {
-  const keyError = await scoutHostSmoke({env, readKey: deny, fetcher: deny});
+  const keyError = await scoutHostSmoke({env, checkQueue: queueReady, readKey: deny, fetcher: deny});
   assert.deepEqual(keyError,{ok:false,reason:"key_unavailable"});
-  const result = await scoutHostSmoke({env,readKey:async()=>"fake",fetcher:async()=>{throw new Error("secret text");}});
+  const result = await scoutHostSmoke({env,checkQueue:queueReady,readKey:async()=>"fake",fetcher:async()=>{throw new Error("secret text");}});
   assert.deepEqual(result,{ok:false,reason:"unknown"});
-  const denied = await scoutHostSmoke({env,readKey:async()=>"fake",fetcher:async()=>new Response("private response",{status:403})});
+  const denied = await scoutHostSmoke({env,checkQueue:queueReady,readKey:async()=>"fake",fetcher:async()=>new Response("private response",{status:403})});
   assert.deepEqual(denied,{ok:false,reason:"openai_http_403"});
+});
+
+test("Scout host smoke blocks API and key lookup if durable queue is unavailable", async () => {
+  let reads = 0;
+  let calls = 0;
+  for (const options of [
+    {},
+    { checkQueue: () => { throw new Error("private path or key"); } },
+  ]) {
+    const result = await scoutHostSmoke({
+      env, ...options,
+      readKey: async () => { reads++; return "fake"; },
+      fetcher: async () => { calls++; return new Response(); },
+    });
+    assert.deepEqual(result, { ok: false, reason: "queue_unavailable" });
+  }
+  assert.equal(reads, 0);
+  assert.equal(calls, 0);
+});
+
+test("Scout host queue preflight checks actual private directory and key format without writing records", () => {
+  const directory = mkdtempSync(join(tmpdir(), "scout-host-queue-"));
+  try {
+    chmodSync(directory, 0o700);
+    const config = { SCOUT_QUEUE_DIR: directory, SCOUT_QUEUE_KEY: "ab".repeat(32) };
+    assert.doesNotThrow(() => checkScoutHostQueue(config));
+    assert.deepEqual(readdirSync(directory), []);
+    assert.throws(() => checkScoutHostQueue({ ...config, SCOUT_QUEUE_KEY: "invalid" }));
+    assert.throws(() => checkScoutHostQueue({ ...config, SCOUT_QUEUE_DIR: join(directory, "missing") }));
+    chmodSync(directory, 0o755);
+    assert.throws(() => checkScoutHostQueue(config));
+    assert.deepEqual(readdirSync(directory), []);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });

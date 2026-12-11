@@ -328,3 +328,16 @@ follow the approved data policy.
 For rollback, leave the encrypted queue and key intact. Legacy mode does not
 replay the OpenAI queue. Use isolated synthetic tests, not the existing live
 dry-run (it can write to the database and notify operators).
+
+### Standalone host smoke
+
+Only on the approved host, using the same reviewed environment and effective
+user as the worker, run `node --import ../tests/alias-hook.mjs host-smoke.mjs --synthetic-only`
+from the scout directory, using its installed dependencies. Never start the live runner for this check. The
+smoke checks the provider gate, journal configuration, directory access and
+free record capacity before reading the API key or calling the fixed synthetic
+probe. `queue_unavailable` is a fixed error code: no path, record or key is
+printed. It does not decrypt existing records, prove fsync/disk persistence,
+verify the previous key, confirm exclusive worker ownership or perform the
+production database/Telegram acceptance test. A full journal needs reviewed
+recovery, not deletion or rekeying. No database writes or client messages.
