@@ -39,6 +39,21 @@ test("перегрузку и отказ ключа отличаем друг о
   assert.equal(modelTrouble(apiError(529, "overloaded"))?.kind, "down");
 });
 
+test("отключённая организация Anthropic не выглядит как дефект запроса или пустой баланс", () => {
+  const held = Anthropic.APIError.generate(400, {
+    type: "error",
+    error: {
+      type: "invalid_request_error",
+      message: "This organization has been disabled. An organization admin can appeal.",
+      details: { error_code: "organization_on_hold" },
+    },
+  }, undefined, new Headers());
+  assert.equal(modelTrouble(held)?.kind, "organization_disabled");
+  assert.equal(modelTrouble(apiError(403, "organization_on_hold"))?.kind, "organization_disabled");
+  assert.match(modelTroubleSays(held), /Anthropic отключил организацию/);
+  assert.doesNotMatch(modelTroubleSays(held), /invalid_request_error|organization_on_hold|appeal/);
+});
+
 test("сырой ответ API до сотрудника не доходит", () => {
   const raw = 'Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing';
   const says = modelTroubleSays(apiError(400, raw));

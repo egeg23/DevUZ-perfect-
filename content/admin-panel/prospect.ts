@@ -229,6 +229,11 @@ export const touchErrorDict = defineDict({
     uz: "SI kaliti qabul qilinmadi. Serverdagi ANTHROPIC_API_KEY ni tekshiring.",
     pl: "Klucz AI został odrzucony. Sprawdź ANTHROPIC_API_KEY na serwerze.",
   },
+  model_organization_disabled: {
+    ru: "Anthropic отключил организацию. Сообщите администратору DevUz.",
+    uz: "Anthropic tashkilot hisobini o‘chirib qo‘ydi. DevUz administratoriga xabar bering.",
+    pl: "Anthropic wyłączył organizację. Powiadom administratora DevUz.",
+  },
   model_limit: {
     ru: "Модель отказывает по частоте запросов. Подождите минуту и повторите.",
     uz: "SI so‘rovlar juda tez-tezligi sababli rad etmoqda. Bir daqiqa kutib, qayta urinib ko‘ring.",

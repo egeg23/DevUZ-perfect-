@@ -7,6 +7,7 @@ import {
   mentionsPrototype,
   type MessageProblem,
 } from "@/lib/admin/outreach";
+import { modelTrouble } from "@/lib/model-trouble";
 
 /**
  * Первое сообщение компании, у которой сайта нет.
@@ -82,6 +83,30 @@ export function nositePrompt(input: NositeInput): string {
   ]
     .filter(Boolean)
     .join("\n\n");
+}
+
+/** Черновик для проверки сотрудником, не для фоновых отправок. */
+export async function manualNoSiteDraft(
+  input: NositeInput,
+  generate?: () => Promise<string | null>,
+): Promise<{ message: string | null; problems: MessageProblem[] }> {
+  if (generate) {
+    try {
+      return { message: await generate(), problems: [] };
+    } catch (error) {
+      if (modelTrouble(error)?.kind !== "organization_disabled") throw error;
+    }
+  }
+
+  const niche = input.niche.trim().replace(/\s+/g, " ");
+  const sender = input.sender.trim().replace(/\s+/g, " ");
+  const message = [
+    `Я ${sender} из DevUz Studio (devuz.studio). Если искать в Google «${niche}», видны предложения компаний с сайтами. Можно проверить прямо с телефона.`,
+    "Сайт не заменяет соцсети. Он даёт ещё одно место, где клиенты могут посмотреть ваши услуги и найти контакты.",
+    `За ${PROTOTYPE_HOURS} часов можем собрать прототип сайта, чтобы вы посмотрели его на телефоне. Это ни к чему не обязывает. Собрать?`,
+  ].join("\n\n");
+  const problems = nositeProblems(message, nositePrompt(input));
+  return { message: problems.length ? null : message, problems };
 }
 
 /**
