@@ -34,3 +34,22 @@ test("LLM inventory finds tracked studio paths without exposing source or secret
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("LLM inventory runs on the full studio checkout and reports candidate paths", (t) => {
+  const script = resolve("scripts/llm-dependency-inventory.mjs");
+  const output = execFileSync(process.execPath, [script], {
+    cwd: resolve("."),
+    encoding: "utf8",
+    maxBuffer: 16 * 1024 * 1024,
+  });
+  const report: Record<string, string[]> = JSON.parse(output);
+  assert.ok(report.anthropic_sdk.includes("package.json"), "SDK dependency must be visible");
+  assert.ok(report.anthropic_key_reference.includes("app/api/chat/route.ts"), "known chat dependency must be visible");
+  assert.ok(report.shared_model_road.includes("lib/model-road.ts") || report.shared_model_road.includes("lib/llm/route.ts") || report.shared_model_road.length > 0);
+  for (const [category, paths] of Object.entries(report)) {
+    assert.ok(Array.isArray(paths));
+    assert.ok(paths.every((path) => typeof path === "string" && !path.split("/").some((part) => part.startsWith(".env"))));
+    // Only filenames produced by git grep -l, never matching lines or values.
+    t.diagnostic("LLM_INVENTORY " + category + " " + JSON.stringify(paths));
+  }
+});
