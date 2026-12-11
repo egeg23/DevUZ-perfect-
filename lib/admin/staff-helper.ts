@@ -360,7 +360,12 @@ export function cleanReply(text: string, role: Role): string {
 
 type Turn = { role: "user" | "assistant"; content: string };
 
-const history = new Map<string, { turns: Turn[]; at: number }>();
+const history = new Map<string, { turns: Turn[]; at: number; scope: string }>();
+
+/** A role or effective section-access change invalidates prior model context. */
+function historyScope(viewer: Viewer): string {
+  return JSON.stringify([viewer.role, SECTIONS.filter((section) => opens(viewer, section.href)).map((section) => section.href)]);
+}
 const spent = new Map<string, number>();
 
 function tashkentDay(now: number): string {
@@ -377,15 +382,19 @@ export function takeQuota(staffId: string, now: number, limit = HELPER_DAILY): b
   return true;
 }
 
-function turnsOf(staffId: string, now: number): Turn[] {
+function turnsOf(staffId: string, now: number, scope: string): Turn[] {
   const row = history.get(staffId);
-  if (!row || now - row.at > HISTORY_TTL_MS) return [];
+  if (!row) return [];
+  if (row.scope !== scope || now - row.at > HISTORY_TTL_MS) {
+    history.delete(staffId);
+    return [];
+  }
   return row.turns;
 }
 
-function remember(staffId: string, turns: Turn[], now: number): void {
+function remember(staffId: string, turns: Turn[], now: number, scope: string): void {
   if (history.size > 500) history.clear();
-  history.set(staffId, { turns: turns.slice(-HELPER_TURNS), at: now });
+  history.set(staffId, { turns: turns.slice(-HELPER_TURNS), at: now, scope });
 }
 
 /** Для тестов: забыть предел и разговоры. */
@@ -472,6 +481,8 @@ export async function answerStaff(input: {
   const question = input.text.replace(/\s+/g, " ").trim().slice(0, QUESTION_CHARS);
   const lang = helperLang(question);
   const role = input.staff.role;
+  const scope = historyScope(input.staff);
+  const before = turnsOf(input.staff.id, now, scope);
 
   const forbidden = forbiddenAsk(question, role);
   if (forbidden) return { text: refusalText(forbidden, lang), by: forbidden };
@@ -479,7 +490,6 @@ export async function answerStaff(input: {
   if (!takeQuota(input.staff.id, now)) return { text: limitText(lang), by: "limit" };
 
   const picked = pickChunks(question, knowledgeFor(input.staff, lang));
-  const before = turnsOf(input.staff.id, now);
   const messages: Turn[] = [...before, { role: "user" as const, content: question }].slice(-HELPER_TURNS);
   // Разговор с модели начинается с реплики человека.
   while (messages.length && messages[0].role !== "user") messages.shift();
@@ -493,6 +503,6 @@ export async function answerStaff(input: {
   const text = raw ? cleanReply(raw, role) : "";
   if (!text) return { text: fallbackText(lang, picked), by: "fallback" };
 
-  remember(input.staff.id, [...messages, { role: "assistant", content: text }], now);
+  remember(input.staff.id, [...messages, { role: "assistant", content: text }], now, scope);
   return { text, by: "model" };
 }
