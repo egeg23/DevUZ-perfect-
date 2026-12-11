@@ -75,19 +75,19 @@ type Secret = (name: string) => Promise<string | null>;
  * Approval is not region detection; deployment must independently verify the runtime.
  * A configured proxy blocks this route until direct egress is established.
  */
-export function reserveRuntimeApproved(env: NodeJS.ProcessEnv = process.env): boolean {
+export function reserveRuntimeApproved(env: Readonly<Record<string, string | undefined>> = process.env): boolean {
   return env.LLM_RESERVE === "on" && env.LLM_RESERVE_RUNTIME_APPROVED === "1" &&
     env.LLM_RESERVE_DATA_APPROVED === "1" &&
     !["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"].some(k => Boolean(env[k]?.trim()));
 }
 
-export function reserveSiteApproved(site: string, env: NodeJS.ProcessEnv = process.env): boolean {
+export function reserveSiteApproved(site: string, env: Readonly<Record<string, string | undefined>> = process.env): boolean {
   return reserveRuntimeApproved(env) && Boolean(site) &&
     (env.LLM_RESERVE_SITES ?? "").split(",").map(s => s.trim()).includes(site);
 }
 
 /** Missing approvals or key: keep the existing Claude path. */
-export async function reserveConfig(secret: Secret = appSecret, env: NodeJS.ProcessEnv = process.env): Promise<ReserveConfig | null> {
+export async function reserveConfig(secret: Secret = appSecret, env: Readonly<Record<string, string | undefined>> = process.env): Promise<ReserveConfig | null> {
   if (!reserveRuntimeApproved(env)) return null;
   const [apiKey, off, main, strong, fast] = await Promise.all(
     ["OPENAI_API_KEY", "LLM_RESERVE", "LLM_MAIN", "LLM_RESERVE_MODEL", "LLM_RESERVE_MODEL_FAST"].map((name) =>
