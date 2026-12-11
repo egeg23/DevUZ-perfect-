@@ -57,20 +57,52 @@ test("OpenAI JSON rejects errors, truncated results, refusals and broken JSON", 
 test("selected but unapproved OpenAI falls back locally, even with legacy key", async () => {
   const saved = { ...process.env };
   const originalFetch = globalThis.fetch;
+  let calls = 0;
   try {
     process.env.HELP_SEARCH_PROVIDER = "openai";
     delete process.env.HELP_SEARCH_OPENAI_RUNTIME_APPROVED;
     process.env.ANTHROPIC_API_KEY = "synthetic-not-a-key";
-    globalThis.fetch = async () => { throw new Error("unexpected network"); };
+    globalThis.fetch = async () => { calls++; throw new Error("unexpected network"); };
     const found = await searchHelp({ question: "как передать лид другому менеджеру", locale: "ru", role: "manager", useModel: true });
     assert.equal(found.by, "words");
     assert.equal(found.hits[0]?.anchor, "leads-transfer");
     assert.equal((await searchHelp({ question: "zzzzqx qqqqzz", locale: "ru", role: "manager", useModel: true })).by, "none");
+    assert.equal(calls, 0);
   } finally {
     for (const name of ["HELP_SEARCH_PROVIDER", "HELP_SEARCH_OPENAI_RUNTIME_APPROVED", "ANTHROPIC_API_KEY"]) {
       if (saved[name] === undefined) delete process.env[name];
       else process.env[name] = saved[name];
     }
     globalThis.fetch = originalFetch;
+  }
+});
+
+test("approved help search uses OpenAI without Anthropic key and preserves role boundary", async () => {
+  const proxyNames = ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"];
+  const names = [...Object.keys(approved), ...proxyNames, "ANTHROPIC_API_KEY"];
+  const saved = { ...process.env };
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  try {
+    for (const name of proxyNames) delete process.env[name];
+    delete process.env.ANTHROPIC_API_KEY;
+    Object.assign(process.env, approved);
+    globalThis.fetch = async (url, init) => {
+      calls++;
+      assert.equal(url, "https://api.openai.com/v1/chat/completions");
+      const body = JSON.parse(String(init?.body));
+      assert.doesNotMatch(body.messages[0].content, /\[accounts-staff\]/);
+      return Response.json({ choices: [{ finish_reason: "stop", message: { content: '{"anchors":["accounts-staff","leads-transfer"]}' } }] });
+    };
+    const found = await searchHelp({ question: "клиент молчит, письмо не ушло", locale: "ru", role: "manager", useModel: true });
+    assert.equal(found.by, "model");
+    assert.deepEqual(found.hits.map(h => h.anchor), ["leads-transfer"]);
+    assert.equal(calls, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const name of names) {
+      if (saved[name] === undefined) delete process.env[name];
+      else process.env[name] = saved[name];
+    }
   }
 });
