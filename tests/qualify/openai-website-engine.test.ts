@@ -1,5 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
+import { inspect } from "node:util";
 import { runQualifyTurn, type TurnDependencies, type TurnEvent } from "@/lib/qualify/engine";
 import { websiteOpenAiTurn, WebsiteOpenAiUnavailable } from "@/lib/qualify/openai-website-transport";
 import type { QualifyToolInput, ScoredLead } from "@/lib/qualify/types";
@@ -21,7 +22,7 @@ const qualified = (lead: unknown = input) => [
 ];
 const response = (frames: unknown[]) => new Response(frames.map(f => "data: " + (f === "[DONE]" ? f : JSON.stringify(f)) + "\n\n").join(""), { headers: { "content-type": "text/event-stream" } });
 
-function harness(passes: unknown[][], stored: string | null = "synthetic-id", delivered = true) {
+function harness(passes: unknown[][], stored: string | null = "synthetic-id", delivered = true, failures: { save?: Error; attribute?: Error; route?: Error } = {}) {
   const calls: string[] = [], requests: Record<string, unknown>[] = [], events: TurnEvent[] = [], texts: string[] = [], saved: ScoredLead[] = [];
   const unexpected = (): never => { throw new Error("unexpected external dependency"); };
   const deps: TurnDependencies = {
@@ -40,10 +41,11 @@ function harness(passes: unknown[][], stored: string | null = "synthetic-id", de
       assert.equal(source, "chat");
       assert.match(meta?.requestNo ?? "", /^DZ-/);
       assert.equal(meta?.discount, "minute");
+      if (failures.save) throw failures.save;
       return stored;
     },
     updateLead: unexpected,
-    attributeAndNotify: async () => { calls.push("attribute"); return null; },
+    attributeAndNotify: async () => { calls.push("attribute"); if (failures.attribute) throw failures.attribute; return null; },
     owners: unexpected,
     assignToOwner: unexpected,
     sendLead: unexpected,
@@ -55,6 +57,7 @@ function harness(passes: unknown[][], stored: string | null = "synthetic-id", de
       assert.equal(lead, saved[0]);
       assert.ok(typeof requestNo === "string", "queue handoff must carry a request number");
       assert.match(requestNo, /^DZ-/);
+      if (failures.route) throw failures.route;
       return delivered;
     },
   };
@@ -122,4 +125,32 @@ test("website engine: storage-only and lost lead use honest existing closing tem
   assert.equal((await lost.run()).delivered, false);
   assert.match(lost.texts.join(""), /заявка сейчас не сохранилась/);
   assert.deepEqual(lost.calls, ["save", "recipients", "route"]);
+});
+
+test("website engine: delivery failure diagnostics never log contact or provider payload", async (t) => {
+  const logs: unknown[][] = [];
+  t.mock.method(console, "error", (...args: unknown[]) => { logs.push(args); });
+  const contact = "synthetic-lost@example.invalid";
+  const failure = new Error("provider echoed " + contact + " synthetic-private-payload");
+  const lost = harness([qualified({ ...input, contact_kind: "email", contact_handle: contact })], null, false, { save: failure, route: failure });
+  const result = await lost.run();
+  assert.equal(result.delivered, false);
+  assert.equal(lost.saved[0]?.contact_handle, contact);
+  assert.deepEqual(lost.calls, ["save", "recipients", "route"]);
+  assert.match(lost.texts.join(""), /заявка сейчас не сохранилась/);
+  assert.ok(logs.some(args => args[0] === "saveLead"));
+  assert.ok(logs.some(args => args[0] === "sendLead"));
+  assert.ok(logs.some(args => args[0] === "lead lost: neither stored nor delivered"));
+  assert.ok(!inspect(logs, { depth: null }).includes(contact));
+  assert.ok(!inspect(logs, { depth: null }).includes("synthetic-private-payload"));
+
+  const otherContact = "synthetic-partner@example.invalid";
+  const stored = harness([qualified({ ...input, contact_kind: "email", contact_handle: otherContact })], "synthetic-id", true,
+    { attribute: new Error("provider echoed " + otherContact + " synthetic-partner-payload") });
+  assert.equal((await stored.run()).delivered, true);
+  assert.equal(stored.saved[0]?.contact_handle, otherContact);
+  assert.deepEqual(stored.calls, ["save", "attribute", "recipients", "route"]);
+  assert.ok(logs.some(args => args[0] === "partners: привязка лида"));
+  assert.ok(!inspect(logs, { depth: null }).includes(otherContact));
+  assert.ok(!inspect(logs, { depth: null }).includes("synthetic-partner-payload"));
 });
