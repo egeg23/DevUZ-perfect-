@@ -30,8 +30,12 @@ type Block =
 
 type AnthropicMessage = { role: "user" | "assistant"; content: string | Block[] };
 
+/** Часть сообщения OpenAI: текст или картинка (data: URL). */
+type OpenAiPart = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
+
 export type OpenAiMessage =
-  | { role: "system" | "user"; content: string }
+  | { role: "system"; content: string }
+  | { role: "user"; content: string | OpenAiPart[] }
   | { role: "assistant"; content: string | null; tool_calls?: OpenAiToolCall[] }
   | { role: "tool"; tool_call_id: string; content: string };
 
@@ -44,6 +48,16 @@ function textOf(content: unknown): string {
     .filter((b): b is { type: "text"; text: string } => Boolean(b) && (b as Json).type === "text")
     .map((b) => b.text)
     .join("\n\n");
+}
+
+/** Картинка Anthropic (base64 или адрес) → часть сообщения OpenAI. */
+function imagePart(block: Json): OpenAiPart | null {
+  const source = (block.source ?? {}) as Json;
+  if (source.type === "base64" && typeof source.data === "string" && typeof source.media_type === "string") {
+    return { type: "image_url", image_url: { url: `data:${source.media_type};base64,${source.data}` } };
+  }
+  if (source.type === "url" && typeof source.url === "string") return { type: "image_url", image_url: { url: source.url } };
+  return null;
 }
 
 /** Сообщения Anthropic → сообщения OpenAI. Системный промпт — первым сообщением. */
@@ -72,7 +86,14 @@ export function toOpenAiMessages(system: unknown, messages: readonly AnthropicMe
       out.push({ role: "tool", tool_call_id: String(r.tool_use_id), content: textOf(r.content) || (r.is_error ? "error" : "ok") });
     }
     const text = textOf(m.content);
-    if (text) out.push({ role: "user", content: text });
+    // Картинки (обложки блогеров и т. п.) — частями того же сообщения:
+    // без них модель отвечала бы на текст, не видя того, о чём он.
+    const images = m.content
+      .filter((b) => b.type === "image")
+      .map((b) => imagePart(b as Json))
+      .filter((p): p is OpenAiPart => p !== null);
+    if (images.length) out.push({ role: "user", content: [...(text ? [{ type: "text" as const, text }] : []), ...images] });
+    else if (text) out.push({ role: "user", content: text });
   }
   return out;
 }
@@ -159,6 +180,10 @@ export function fromOpenAiResponse(body: Json, model: string): Json {
     content.push({ type: "tool_use", id: String(call.id ?? `toolu_q${i}`), name: String(fn.name ?? ""), input: parseArgs(fn.arguments) });
   });
   const usage = (body.usage ?? {}) as Json;
+  // prompt_tokens у OpenAI включает прочитанное из кэша; в model_usage вход
+  // и чтение кэша лежат раздельно, как у Claude.
+  const prompt = Number(usage.prompt_tokens) || 0;
+  const cached = Math.min(prompt, Number(((usage.prompt_tokens_details ?? {}) as Json).cached_tokens) || 0);
   const finish = String(choice.finish_reason ?? "stop");
   return {
     id: String(body.id ?? `msg_q${Date.now()}`),
@@ -171,10 +196,10 @@ export function fromOpenAiResponse(body: Json, model: string): Json {
     stop_reason: calls.length ? "tool_use" : (STOP[finish] ?? "end_turn"),
     stop_sequence: null,
     usage: {
-      input_tokens: Number(usage.prompt_tokens) || 0,
+      input_tokens: prompt - cached,
       output_tokens: Number(usage.completion_tokens) || 0,
       cache_creation_input_tokens: 0,
-      cache_read_input_tokens: 0,
+      cache_read_input_tokens: cached,
     },
   };
 }
