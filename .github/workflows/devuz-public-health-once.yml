@@ -27,4 +27,9 @@ jobs:
               result=json.load(r)
           assert result['status'] in ('identical','ahead') and result['behind_by']==0, 'health revision does not contain target'
           print('health_ok=true commit='+rev+' ancestry='+result['status']+' ahead_by='+str(result['ahead_by']))
+          for label, expected in [('deploy-integrity','bb0800c0d8ebc20ce41d509d4d21a27149765b91'),('main-at-audit','43e8beff2f6211e6377f6c9e605d2ab08b9a9392')]:
+              req=urllib.request.Request('https://api.github.com/repos/egeg23/DevUZ-perfect-/compare/'+expected+'...'+rev,headers={'User-Agent':'devuz-health-readonly','Accept':'application/vnd.github+json'})
+              with urllib.request.urlopen(req,timeout=20) as r:
+                  comparison=json.load(r)
+              print(label+' status='+comparison['status']+' behind_by='+str(comparison['behind_by']))
           PY
