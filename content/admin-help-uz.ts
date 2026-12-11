@@ -3474,6 +3474,16 @@ export const uz: HelpCopy = {
             ],
           },
         },
+        {
+          id: "reserve",
+          title: "«Zaxira model (OpenAI)»: Claude javob bermasa",
+          roles: ["admin"],
+          body: [
+            "Saytdagi yordamchi, bot, murojaatlar, tahlillar va skaut Claude’da ishlaydi. Claude rad etsa (kalit qabul qilinmadi, pul tugadi, Anthropic tashkilotni o‘chirdi, nosozlik), o‘sha so‘rov o‘zi OpenAI’ga ketadi, 15 daqiqadan keyin server yana Claude’ni sinab ko‘radi. O‘tishda va qaytishda botda sizga bitta qator keladi.",
+            "OpenAI kalitisiz zaxira yo‘q. Kalit platform.openai.com saytidagi API keys bo‘limidan olinadi va shu yerga, **«OpenAI kaliti»** maydoniga qo‘yiladi. **«Saqlash va tekshirish»** OpenAI’dan kalitni qabul qiladimi deb so‘raydi va shundan keyingina uni xotiraga saqlaydi. Kalit panelda ko‘rsatilmaydi, jurnalga faqat fakt yoziladi. Kalitni chatga yubormang.",
+            "**«Kim birinchi javob beradi»**: odatda Claude. Anthropic tashkilotni uzoq muddatga o‘chirgan bo‘lsa, OpenAI’ni tanlang: so‘rovlar oldindan ma’lum rad javobiga vaqt sarflamaydi, Claude esa zaxiraga aylanadi. Qadamlar ustidagi qator hozir kim javob berayotganini ko‘rsatadi.",
+          ],
+        },
       ],
     },
 
