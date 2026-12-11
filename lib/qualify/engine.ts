@@ -451,8 +451,9 @@ async function qualifyTurn(options: TurnOptions, deps: TurnDependencies): Promis
         origin: options.origin,
       });
     }
-  } catch (error) {
-    console.error("saveLead", error);
+  } catch {
+    // Provider errors may embed the submitted lead or request payload.
+    console.error("saveLead", { source });
   }
 
   // Без кода тоже: заказ может прийти от агентства партнёра — его узнают по
@@ -465,8 +466,8 @@ async function qualifyTurn(options: TurnOptions, deps: TurnDependencies): Promis
         .map((m) => m.content)
         .join("\n");
       await deps.attributeAndNotify(leadId, options.attribution ?? { code: null }, { ...lead, said });
-    } catch (error) {
-      console.error("partners: привязка лида", error);
+    } catch {
+      console.error("partners: привязка лида", { source });
     }
   }
 
@@ -524,8 +525,8 @@ async function qualifyTurn(options: TurnOptions, deps: TurnDependencies): Promis
         fallback: await deps.salesRecipients(),
       });
     }
-  } catch (error) {
-    console.error("sendLead", error);
+  } catch {
+    console.error("sendLead", { source });
   }
 
   // Лид потерян, только если не сработало ни одно из двух: в базе его
@@ -534,7 +535,7 @@ async function qualifyTurn(options: TurnOptions, deps: TurnDependencies): Promis
   if (lost) {
     console.error("lead lost: neither stored nor delivered", {
       grade: lead.grade,
-      contact: lead.contact_handle,
+      source,
     });
   }
 
