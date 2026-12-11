@@ -299,11 +299,17 @@ export async function searchHelp(input: {
     return { hits: [titled, ...rest].slice(0, HELP_SEARCH_HITS).map(hit), by: "title" };
   }
 
-  const key = `${input.locale}:${input.role}:${question.toLowerCase()}`;
-  let anchors = remembered.get(key) ?? null;
+  const provider = process.env.HELP_SEARCH_PROVIDER;
+  const config = provider === "openai" ? openAiJsonConfig("HELP_SEARCH") : null;
+  // Never serve cached AI answers from another provider/model or when approval is absent.
+  // Preserve the existing legacy cache behavior; OpenAI configuration is explicit.
+  const scope = provider === "openai" ? (config ? "openai:" + config.model : null)
+    : (!provider || provider === "anthropic" ? "legacy" : null);
+  const key = scope === null ? null : JSON.stringify([scope, input.locale, input.role, question.toLowerCase()]);
+  let anchors = key === null ? null : remembered.get(key) ?? null;
   if (!anchors && input.useModel) {
     anchors = await askModel(question, index);
-    if (anchors?.length) {
+    if (key !== null && anchors?.length) {
       if (remembered.size >= REMEMBER_MAX) remembered.delete(remembered.keys().next().value!);
       remembered.set(key, anchors);
     }

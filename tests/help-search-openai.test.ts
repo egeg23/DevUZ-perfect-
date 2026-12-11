@@ -106,3 +106,39 @@ test("approved help search uses OpenAI without Anthropic key and preserves role 
     }
   }
 });
+
+test("help search cache is isolated by model and cannot bypass OpenAI approval", async () => {
+  const proxyNames = ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"];
+  const names = [...Object.keys(approved), ...proxyNames, "ANTHROPIC_API_KEY"];
+  const saved = { ...process.env };
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  try {
+    for (const name of proxyNames) delete process.env[name];
+    delete process.env.ANTHROPIC_API_KEY;
+    Object.assign(process.env, approved);
+    globalThis.fetch = async () => {
+      calls++;
+      return Response.json({ choices: [{ finish_reason: "stop", message: { content: '{"anchors":["leads-transfer"]}' } }] });
+    };
+    const query = { question: "zzqx xzqqx synthetic", locale: "ru" as const, role: "manager" as const, useModel: true };
+    assert.equal((await searchHelp(query)).by, "model");
+    assert.equal((await searchHelp(query)).by, "model");
+    assert.equal(calls, 1);
+    process.env.HELP_SEARCH_OPENAI_MODEL = "synthetic-other-model";
+    assert.equal((await searchHelp(query)).by, "model");
+    assert.equal(calls, 2);
+    delete process.env.HELP_SEARCH_OPENAI_RUNTIME_APPROVED;
+    assert.notEqual((await searchHelp(query)).by, "model");
+    assert.equal(calls, 2);
+    process.env.HELP_SEARCH_PROVIDER = "anthropic";
+    assert.notEqual((await searchHelp(query)).by, "model");
+    assert.equal(calls, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const name of names) {
+      if (saved[name] === undefined) delete process.env[name];
+      else process.env[name] = saved[name];
+    }
+  }
+});
