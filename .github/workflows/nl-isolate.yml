@@ -9,8 +9,11 @@
 # может задвоить рассылки. #999: копию с боевыми секретами — изолировать до
 # переключения.
 #
-# Останавливает и выключает автозапуск ТОЛЬКО фоновых служб DevUz на NL.
-# Контейнер сайта и чужие проекты не трогает. Вернуть на NL при переезде:
+# Останавливает и выключает автозапуск фоновых служб DevUz на NL и фоновых
+# частей других проектов (боты, планировщики, cron). Сайты и базы не трогает.
+# Вернуть чужие: systemctl enable --now <служба>, docker update --restart=unless-stopped
+# <контейнер> && docker start <контейнер>, crontab /root/crontab.before-nl-isolate.
+# DevUz вернуть на NL при переезде:
 #   systemctl enable --now devuz-bot devuz-ai-staff-bot devuz-scout \
 #     devuz-claudery-bot devuz-reminders.timer devuz-watchdog.timer devuz-backup.timer
 # (и тогда же — остановить их на RU, двух писателей быть не должно).
@@ -72,6 +75,27 @@ jobs:
           echo "запущены после остановки:${after:- ни одной}"
           echo "с автозапуском осталось:${en:- ни одной}"
           echo "контейнер сайта devuz: $(docker inspect -f '{{.State.Status}}' devuz 2>/dev/null || echo нет) (не трогали)"
+          # Фоновые части других проектов (12.12.2026, владелец: «Ну погнали»):
+          # на копии они шлют в Telegram и ходят во внешние сервисы параллельно с RU.
+          # Сайты и базы не трогаем.
+          OTHER_UNITS="seller-bot tg-claude-bridge legal-ai"
+          OTHER_CT="seller-ai-beat seller-ai-worker seller-ai-worker-fast sunscrypt-bot-1 sunscrypt-signals-1 sunscrypt-orchestrator-1"
+          ob=""; for u in $OTHER_UNITS; do [ "$(systemctl is-active "$u" 2>/dev/null)" = active ] && ob="$ob $u"; systemctl disable --now "$u" >/dev/null 2>&1; done
+          echo "другие службы остановлены:${ob:- ни одной}"
+          oc=""; for c in $OTHER_CT; do
+            if [ "$(docker inspect -f '{{.State.Running}}' "$c" 2>/dev/null)" = true ]; then oc="$oc $c"; fi
+            docker update --restart=no "$c" >/dev/null 2>&1; docker stop -t 20 "$c" >/dev/null 2>&1
+          done
+          echo "другие контейнеры остановлены:${oc:- ни одного}"
+          if crontab -l >/dev/null 2>&1; then
+            [ -f /root/crontab.before-nl-isolate ] || crontab -l > /root/crontab.before-nl-isolate
+            crontab -r && echo "cron root: снят, копия — /root/crontab.before-nl-isolate"
+          else
+            echo "cron root: пуст"
+          fi
+          left=""; for c in $OTHER_CT; do [ "$(docker inspect -f '{{.State.Running}}' "$c" 2>/dev/null)" = true ] && left="$left $c"; done
+          for u in $OTHER_UNITS; do [ "$(systemctl is-active "$u" 2>/dev/null)" = active ] && left="$left $u"; done
+          echo "из остановленных работает:${left:- ничего}"
           printf 'Остановлено %s по #999: копия RU, фоновые службы DevUz выключены до переезда.\n' "$(date -u +%FT%TZ)" > /opt/devuz/NL-ISOLATED.txt
           REMOTE
           )"
