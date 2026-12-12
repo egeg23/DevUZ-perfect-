@@ -28,6 +28,7 @@ on:
       - ".github/workflows/vps-remove-sunscrypt.yml"
       # Платформа ASAPHARM на devuz.studio/proto: по кнопке, свой контейнер.
       - ".github/workflows/asapharm-stand-prep.yml"
+      - ".github/scripts/asapharm-live-e2e.mjs"
       # Замена прокси: ручная, сама перезапускает что нужно.
       - ".github/workflows/vps-proxy.yml"
       # Осмотр связи с сервером: ручной, только смотрит.
