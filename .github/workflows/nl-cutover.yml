@@ -52,7 +52,7 @@ jobs:
         run: |
           set -euo pipefail
           phase="$(grep -vE '^[[:space:]]*(#|$)' deploy/nl/cutover.md | head -1 | awk '{print $1}')"
-          case "$phase" in presync|switch|rollback) ;; *) echo "::error::этап '$phase' неизвестен"; exit 1;; esac
+          case "$phase" in presync|switch|rollback|diag) ;; *) echo "::error::этап '$phase' неизвестен"; exit 1;; esac
           echo "phase=$phase" >> "$GITHUB_OUTPUT"
           echo "::notice title=этап::$phase"
           mkdir -p ~/.ssh
@@ -95,6 +95,15 @@ jobs:
             '
             echo "::notice title=RU::работает контейнеров: $($S wc -l < /root/nl-cutover/running.txt), строк cron: $($S grep -cvE '^\s*(#|$)' /root/nl-cutover/crontab.txt)"
 
+            if [ "$PHASE" = diag ]; then
+              NL=${{ env.NL_IP }}
+              echo "::notice title=RU diag::fail2ban: $($S fail2ban-client status 2>/dev/null | grep -i 'jail list' | tr -s ' ') ; NL в бане: $($S sh -c 'for j in $(fail2ban-client status 2>/dev/null | sed -n "s/.*list:\s*//p" | tr , " "); do fail2ban-client status $j | grep -q "'$NL'" && echo $j; done' | tr '\n' ' ')"
+              echo "::notice title=RU diag::ufw 22: $($S ufw status 2>/dev/null | grep -E '^22|OpenSSH|^ssh' | tr -s ' ' | tr '\n' ';') ; iptables с адресом NL: $($S iptables -S 2>/dev/null | grep -c "$NL")"
+              echo "::notice title=RU diag::sshd: порт $($S sshd -T 2>/dev/null | awk '/^port /{print $2}' | tr '\n' ' '), maxstartups $($S sshd -T 2>/dev/null | awk '/^maxstartups/{print $2}'), allowusers $($S sshd -T 2>/dev/null | awk '/^allowusers/{print $2}' | tr '\n' ' ')"
+              echo "::notice title=RU diag::RU → NL порт 22: $(timeout 8 bash -c "</dev/tcp/$NL/22" 2>/dev/null && echo открыт || echo закрыт); ключ NL виден: $(timeout 15 ssh-keyscan -T 10 -t ed25519 $NL 2>/dev/null | ssh-keygen -lf - 2>/dev/null | awk '{print $2}')"
+              echo "::notice title=RU diag::попытки входа с NL в журнале sshd за час: $($S journalctl -u ssh -u sshd --since -1h --no-pager 2>/dev/null | grep -c "$NL")"
+            fi
+
             if [ "$PHASE" = switch ]; then
               $S bash -c '
                 st=/root/nl-cutover
@@ -136,6 +145,14 @@ jobs:
           out() { awk 'BEGIN{m=""} {g=(m==""?$0:m" ¦ "$0); if(length(g)>1400){print m; m=$0} else m=g} END{if(m!="")print m}' /tmp/nlog | sed 's/%/ проц./g; s/::/: /g' | head -9 | sed 's/^/::notice title=NL::/'; }
           trap out EXIT
           R="ssh -i /root/.ssh/nl_pull -p $RP -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o LogLevel=ERROR"
+          if [ "$PHASE" = diag ]; then
+            for t in 1 2 3; do
+              e="$($R -o ConnectTimeout=30 -o BatchMode=yes root@$RU true 2>&1)" && { n "попытка $t: вошли"; break; } || n "попытка $t: $(printf '%s' "$e" | tail -1)"
+            done
+            n "keyscan RU с NL: $(timeout 20 ssh-keyscan -T 15 -p $RP -t ed25519 $RU 2>/dev/null | ssh-keygen -lf - 2>/dev/null | awk '{print $2}')"
+            n "маршрут до RU: $(timeout 20 tracepath -n -m 12 $RU 2>/dev/null | tail -3 | tr -s ' ' | tr '\n' ';')"
+            exit 0
+          fi
           if ! e="$($R -o ConnectTimeout=15 -o BatchMode=yes root@$RU true 2>&1)"; then
             tcp="$(timeout 8 bash -c "</dev/tcp/$RU/$RP" 2>&1 && echo открыт || echo закрыт)"
             n "к RU не пускает: порт $RP — $tcp; ssh: $(printf '%s' "$e" | tail -2 | tr '\n' ' ')"
