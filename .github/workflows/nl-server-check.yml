@@ -122,10 +122,10 @@ jobs:
           echo "запущены службы DevUz:${act:- ни одной}"
           if command -v docker >/dev/null; then
             n="$(q docker ps -q | wc -l)"; echo "контейнеров запущено: $n"
-            q docker ps --format '{{.Names}} ({{.Status}})' | head -25 | sed 's/^/  контейнер: /'
+            echo "контейнеры DevUz: $(q docker ps --format '{{.Names}}' | grep -E '^(devuz|sia-cms)' | tr '\n' ' ')"
+            echo "прочие контейнеры: $(q docker ps --format '{{.Names}}' | grep -vE '^(devuz|sia-cms)' | wc -l)"
           fi
           echo "слушают снаружи: $(q ss -Htlnp | awk '$4 !~ /^(127\.|\[::1\])/{split($4,a,":"); p=a[length(a)]; match($0,/users:\(\("[^"]+/); n=substr($0,RSTART+9,RLENGTH-9); print p"/"n}' | sort -u -t/ -k1,1n | tr '\n' ' ')"
-          echo "каталоги /opt: $(ls /opt 2>/dev/null | tr '\n' ' ')"
           echo "cron root: $(crontab -l 2>/dev/null | grep -cv '^\s*\(#\|$\)') строк; таймеры systemd не системные: $(systemctl list-timers --all --no-legend 2>/dev/null | grep -vc 'systemd-\|apt-\|man-db\|logrotate\|fstrim\|e2scrub\|motd\|dpkg\|update-notifier\|sysstat\|fwupd\|snapd\|ua-timer\|certbot')"
           echo "ключей в authorized_keys root: $(grep -c . /root/.ssh/authorized_keys 2>/dev/null || echo 0)"
           echo "вход по паролю: $(sshd -T 2>/dev/null | awk '/^passwordauthentication/{print $2}'), root: $(sshd -T 2>/dev/null | awk '/^permitrootlogin/{print $2}')"
