@@ -28,16 +28,13 @@ jobs:
           ssh-keygen -lf ~/.ssh/known_hosts | grep -qF SHA256:DnrFCohB1u8Klfdz3uTm7NqExa7KOZMyKdHpLvmhJ54 || exit 1
           printf '%s\n' "$KEY" > ~/.ssh/k; chmod 600 ~/.ssh/k
           cat > /tmp/fix.sh <<'REMOTE'
-          # Только смотрит: почему не выходят статьи — счёт ошибок модели в журнале сайта, без текста.
-          L="$(docker logs --since 36h devuz 2>&1)"
-          c() { printf '%s' "$L" | grep -ciE "$1"; }
-          echo "журнал сайта за 36 ч (с переезда — NL): строк $(printf '%s' "$L" | wc -l)"
-          echo "ключ отвергнут (401/invalid x-api-key): $(c 'invalid x-api-key|authentication_error|401')"
-          echo "организация/баланс (403/402/credit/organization): $(c 'organization|credit balance|billing|permission_error|402|403')"
-          echo "перегруз (429/529/overloaded): $(c 'rate_limit|overloaded|529|429')"
-          echo "статьи: строк про marketing $(c 'marketing'), про razbor $(c 'razbor'), про outside $(c 'outside')"
-          echo "последние строки об ошибке модели: $(printf '%s' "$L" | grep -iE 'anthropic|model-trouble|organization|x-api-key|credit' | tail -3 | sed -E 's/[A-Za-z0-9_+=-]{24,}/***/g' | cut -c1-200 | tr '\n' ' ')"
-          echo "ключи в .env (только есть/нет): ANTHROPIC_API_KEY=$(grep -q '^ANTHROPIC_API_KEY=.\+' /opt/devuz/.env && echo есть || echo нет), OPENAI_API_KEY=$(grep -q '^OPENAI_API_KEY=.\+' /opt/devuz/.env && echo есть || echo нет), LLM_RESERVE=$(grep -oP '^LLM_RESERVE=\K.*' /opt/devuz/.env || echo нет)"
+          # Только смотрит: жив ли ключ модели. Ключ не выводится — только код ответа и тип ошибки.
+          k="$(grep -oP '^ANTHROPIC_API_KEY=\K.*' /opt/devuz/.env | tr -d '"'"'"'\r')"
+          r="$(curl -s --max-time 20 -o /tmp/a.json -w '%{http_code}' https://api.anthropic.com/v1/messages -H "x-api-key: $k" -H 'anthropic-version: 2023-06-01' -H 'content-type: application/json' -d '{"model":"claude-haiku-5-5","max_tokens":5,"messages":[{"role":"user","content":"ok"}]}')"
+          t="$(python3 -c 'import json;d=json.load(open("/tmp/a.json"));e=d.get("error") or {};print(e.get("type","—"), "|", (e.get("message") or "")[:160])' 2>/dev/null)"
+          rm -f /tmp/a.json; unset k
+          echo "Anthropic напрямую с NL: код $r; $t"
+          echo "прокси в .env: $(grep -q '^HTTPS_PROXY=.\+' /opt/devuz/.env && echo есть || echo нет); ProxyAPI: $(grep -qE '^(PROXYAPI|ANTHROPIC_BASE_URL)[A-Z_]*=.\+' /opt/devuz/.env && echo есть || echo нет)"
           REMOTE
           o="$(timeout 120 ssh -i ~/.ssh/k -o IdentitiesOnly=yes -o LogLevel=ERROR "${USER_:-root}@72.56.78.170" 'cat > /root/nl-fix.sh && bash /root/nl-fix.sh' < /tmp/fix.sh 2>&1)"
           rm -f ~/.ssh/k
