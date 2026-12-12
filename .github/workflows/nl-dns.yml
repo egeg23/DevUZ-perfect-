@@ -1,0 +1,39 @@
+# Переезд RU → NL: что отвечают авторитетные DNS-серверы доменов и как сайты
+# открываются по обычному DNS. Только смотрит.
+name: Переезд RU → NL — DNS
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/intelligent-rubin-gxa65c]
+    paths:
+      - "deploy/nl/dns.md"
+
+permissions:
+  contents: read
+
+jobs:
+  dns:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Авторитетные NS и сайты
+        shell: bash
+        run: |
+          set +e
+          sudo apt-get -qq install -y dnsutils >/dev/null 2>&1
+          out=""
+          for z in devuz.studio devuz.work maximov-tech.ru bezagentov.space econsult-group.ru xn----8sbah1aapanlsyhs2n.online; do
+            ns="$(dig +short NS $z | head -1)"
+            line="$z (NS ${ns%.}):"
+            for h in "" www seller consult deputy devuz flirtlab gifterra globalex suleiman usta cases; do
+              case "$z:$h" in maximov-tech.ru:*|*:|*:www|devuz.studio:cases|devuz.studio:usta) ;; *) continue;; esac
+              n="${h:+$h.}$z"; a="$(dig +short A $n @$ns | grep -E '^[0-9.]+$' | head -1)"
+              case "$a" in 72.56.78.170) a=NL;; 109.73.198.185) a=RU;; "") a=нет;; esac
+              line="$line ${h:-@}=$a"
+            done
+            echo "::notice title=NS::$line"
+          done
+          r=""
+          for u in https://devuz.studio/api/health https://cases.devuz.studio/ https://usta.devuz.studio/; do r="$r $u=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 $u);"; done
+          echo "::notice title=сайты::$r"
