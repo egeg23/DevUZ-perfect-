@@ -45,6 +45,12 @@ services:
       # Читается в рантайме, в образ не попадает.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
       ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-opus-5-5}
+      # Первый deploy чата: только форма. Не принимать approvals из .env.
+      # Активация отдельным проверенным PR после runtime/data approval.
+      SITE_CHAT_OPENAI_ENABLED: '0'
+      SITE_CHAT_OPENAI_RUNTIME_APPROVED: '0'
+      SITE_CHAT_OPENAI_DATA_APPROVED: '0'
+      SITE_CHAT_OPENAI_MODEL: ${SITE_CHAT_OPENAI_MODEL:-}
       # Разбор переписки моделью попроще: он не пишет клиенту, а вычитывает
       # факты из уже законченной ленты — переплачивать тут не за что.
       ANTHROPIC_REVIEW_MODEL: ${ANTHROPIC_REVIEW_MODEL:-claude-haiku-5-5}
