@@ -24,6 +24,8 @@ on:
       - ".github/workflows/proto-link.yml"
       # Новый сервер NL: по кнопке, только смотрит.
       - ".github/workflows/nl-check.yml"
+      # Удаление Sunscrypt: по кнопке, разово.
+      - ".github/workflows/vps-remove-sunscrypt.yml"
       # Замена прокси: ручная, сама перезапускает что нужно.
       - ".github/workflows/vps-proxy.yml"
       # Осмотр связи с сервером: ручной, только смотрит.
