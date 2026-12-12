@@ -132,12 +132,18 @@ jobs:
             # Адрес и пароль — только владельцу.
             APP=/opt/devuz
             envval() { $SUDO grep -m1 "^$1=" "$APP/.env" 2>/dev/null | cut -d= -f2- | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/"; }
-            TOKEN="$(envval TELEGRAM_BOT_TOKEN)"; CHAT="$(envval TELEGRAM_OWNER_CHAT_ID)"
+            TOKEN="$(envval TELEGRAM_BOT_TOKEN)"
+            SB_URL="$(envval NEXT_PUBLIC_SUPABASE_URL)"; SB_KEY="$(envval SUPABASE_SERVICE_ROLE_KEY)"
+            CHATS="$(envval TELEGRAM_OWNER_CHAT_ID)"
+            if [ -n "$SB_URL" ] && [ -n "$SB_KEY" ]; then
+              CHATS="$CHATS $(printf 'url = "%s/rest/v1/staff?select=telegram_user_id&is_active=eq.true&role=eq.admin&telegram_user_id=not.is.null"\nheader = "apikey: %s"\nheader = "Authorization: Bearer %s"\n' "$SB_URL" "$SB_KEY" "$SB_KEY" | curl -sS -m 15 -K - | grep -oE '"telegram_user_id":"?[0-9]+' | grep -oE '[0-9]+$')"
+            fi
+            CHATS="$(printf '%s\n' $CHATS | grep -E '^-?[0-9]+$' | sort -u)"
             MSG="$(mktemp)"
             printf '🧪 Тестовый стенд ASAPHARM Academy\nАдрес: https://%s/\nВход на стенд: devuz / %s\n\nДальше на стенде — тестовые аккаунты и коды входа (ссылка на главной стенда).\nОткроется после выкладки из репозитория ASAPHARM.' "$HOST" "$($SUDO cat "$ROOT/.stand-pass")" > "$MSG"
-            if [ -n "$TOKEN" ] && [ -n "$CHAT" ] && printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "$TOKEN" | curl -fsS -m 20 -K - --data-urlencode "chat_id=$CHAT" --data-urlencode "text@$MSG" -d disable_web_page_preview=true >/dev/null; then
-              say "  адрес и пароль ушли владельцу в Telegram"
-            else
-              say "  в Telegram НЕ ушло"
-            fi
+            TO=0
+            for CHAT in $CHATS; do
+              [ -n "$TOKEN" ] && printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "$TOKEN" | curl -fsS -m 20 -K - --data-urlencode "chat_id=$CHAT" --data-urlencode "text@$MSG" -d disable_web_page_preview=true >/dev/null && TO=$((TO + 1))
+            done
+            if [ "$TO" -gt 0 ]; then say "  адрес и пароль ушли владельцу в Telegram"; else say "  в Telegram НЕ ушло"; fi
             rm -f "$MSG"
