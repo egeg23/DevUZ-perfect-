@@ -1,0 +1,55 @@
+# Видео 48 к/с для первого экрана боевого сайта CZECHFARM (владелец DevUz,
+# 12.12.2026: «замени скролл анимацию на видео 40-50 кадров в секунду… не
+# удаляй, просто архивируй»). Ключ сцены — только в секретах GitHub
+# (CZECHFARM_SCENE_KEY), поэтому собираем здесь: расшифровать кадры сцены,
+# дорисовать кадры RIFE, сжать H.264 и зашифровать тем же ключом
+# (scripts/protos/chechfarm/scene-video.py). Итог — артефакт «cf-video»:
+# vid/d.bin, vid/m.bin (шифр) и video.json; в репозиторий их кладёт человек
+# или сессия разработки. Журнал открытый: ключ не печатается.
+name: "CZECHFARM: видео сцены"
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/**"]
+    paths:
+      - "scripts/protos/chechfarm/scene-video.py"
+      - ".github/workflows/czechfarm-scene-video.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: czechfarm-scene-video
+  cancel-in-progress: true
+
+jobs:
+  video:
+    name: Видео 48 к/с
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - name: ffmpeg, Vulkan и RIFE
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ffmpeg libvulkan1 mesa-vulkan-drivers libgomp1
+          pip install -q cryptography pillow
+          curl -sSL -o /tmp/rife.zip https://github.com/nihui/rife-ncnn-vulkan/releases/download/20221029/rife-ncnn-vulkan-20221029-ubuntu.zip
+          unzip -q /tmp/rife.zip -d /tmp
+          chmod +x /tmp/rife-ncnn-vulkan-20221029-ubuntu/rife-ncnn-vulkan
+      - name: Собрать видео
+        env:
+          SCENE_KEY: ${{ secrets.CZECHFARM_SCENE_KEY }}
+          RIFE: /tmp/rife-ncnn-vulkan-20221029-ubuntu
+          PEEK: ${{ runner.temp }}/peek
+        run: |
+          if ! printf '%s' "$SCENE_KEY" | grep -Eq '^[0-9a-fA-F]{64}$'; then echo "::error::нет ключа сцены CZECHFARM_SCENE_KEY"; exit 1; fi
+          python3 -I scripts/protos/chechfarm/scene-video.py
+          cat scripts/protos/chechfarm/video.json
+          mkdir -p out && cp -r public/protos/chechfarm/vid scripts/protos/chechfarm/video.json out/ && cp -r "$PEEK" out/peek
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cf-video
+          path: out/
+          retention-days: 7

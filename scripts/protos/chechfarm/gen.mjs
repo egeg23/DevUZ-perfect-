@@ -76,6 +76,16 @@ function nekScene() {
   }
   return `(function(){${helpers}\n${body}\n})()`;
 }
+/* Первый экран боевого сайта — видео 48 к/с, идёт само (владелец DevUz,
+   12.12.2026: «замени скролл анимацию на видео 40-50 кадров в секунду. Не
+   нравится им прокрутка. Но не удаляй, просто архивируй в текущем положении
+   её»; «Делаем у них на сервере»). Сцена по прокрутке — в архиве как есть:
+   nekScene, seq/, scene.py; вернуть — CF_HERO=scroll при сборке. Макет
+   остаётся на прокрутке. Видео собирает scene-video.py в Actions
+   (czechfarm-scene-video.yml); пока его нет в vid/ — сборка тоже на прокрутке. */
+const VIDEO_META = existsSync(DIR + "video.json") ? JSON.parse(readFileSync(DIR + "video.json", "utf8")) : null;
+const VIDEO_ON = process.env.CF_PROD === "1" && process.env.CF_HERO !== "scroll" && !!VIDEO_META && ["d", "m"].every((k) => existsSync(new URL(`../../../public/protos/chechfarm/vid/${k}.bin`, import.meta.url)));
+if (process.env.CF_PROD === "1") console.error(VIDEO_ON ? `первый экран: видео ${VIDEO_META.fps} к/с` : "первый экран: сцена по прокрутке (архив)");
 const PREMIUM = readFileSync(DIR + "premium.js", "utf8");
 if (!PREMIUM.includes("__NEK_SCENE__;")) throw new Error("premium.js: нет места для движка сцены");
 /* Боевой сайт: на телефоне шапка возвращается через 1 с после прокрутки
@@ -88,7 +98,7 @@ if (!SITE_JS.includes("IDLE=3000")) throw new Error("site.js: нет IDLE=3000")
 const NEWS_CARD = "function newsHtml(x){var im=K.prod&&safeUrl(x.img);return '<button type=\"button\" class=\"nw\" data-nid=\"'+h(x.id)+'\">";
 if (!SITE_JS.includes(NEWS_CARD)) throw new Error("site.js: newsHtml изменился, поправьте NEWS_CARD в gen.mjs");
 const prodJs = (js) => js.replace("IDLE=3000", "IDLE=1000").replace(NEWS_CARD, "function newsHtml(x){var im=K.prod&&safeUrl(x.img);if(x.url&&/^\\/[\\w\\/-]+$/.test(x.url))return '<a class=\"nw\" href=\"'+h(x.url)+'\"><span class=\"im\" aria-hidden=\"true\">'+(im?'<img src=\"'+h(im)+'\" alt=\"\" loading=\"lazy\">':K.icImg)+'</span><span class=\"tx\"><time>'+day(x.ts)+'</time><h3>'+h(x.title)+'</h3></span></a>';return '<button type=\"button\" class=\"nw\" data-nid=\"'+h(x.id)+'\">");
-const JS = strip((process.env.CF_PROD === "1" ? prodJs(SITE_JS) : SITE_JS) + "\n" + PREMIUM.replace("__NEK_SCENE__;", () => nekScene() + ";") + "\n" + readFileSync(DIR + "launch.js", "utf8")).replace(/\n\s*\n/g, "\n");
+const JS = strip((process.env.CF_PROD === "1" ? prodJs(SITE_JS) : SITE_JS) + "\n" + PREMIUM.replace("__NEK_SCENE__;", () => (VIDEO_ON ? strip(readFileSync(DIR + "hero-video.js", "utf8")) : nekScene()) + ";") + "\n" + readFileSync(DIR + "launch.js", "utf8")).replace(/\n\s*\n/g, "\n");
 /* CF_PROD=1 — боевой сайт на сервере компании (app/): без видео DevUz,
    условий макета, демо-панели и блока цены; формы идут на сервер, продукты,
    новости, контакты и заголовки — из базы (K.live, подставляет сервер). */
@@ -171,7 +181,7 @@ const EXTRA_NAV = { privacy: ["Политика данных", "Ma’lumotlar si
 if (PROD) for (const v of Object.values(EXTRA_NAV)) v.push(tr(v[2]));
 const navName = (p, l) => (NAV.find((n) => n[0] === p) || [p, EXTRA_NAV[p] || EXTRA_NAV.privacy])[1][LANGS.indexOf(l)];
 const L3 = (o, l) => o[l];
-const PB = makeBlocks({ T, href, ICON, IMG, L3, CHAIN, pad, BASE_URL });
+const PB = makeBlocks({ T, href, ICON, IMG, L3, CHAIN, pad, BASE_URL, VIDEO: VIDEO_ON });
 const LB = makeLaunch({ T, href, ICON, pad, img: IMG });
 /* Стратегия компании — только боевой сайт (strategy.mjs). */
 const SB = makeStrategy({ href });
@@ -603,6 +613,7 @@ function K(l, p) {
     base: BASE_URL,
     img: IMG,
     scene: SCENE,
+    ...(VIDEO_ON && !p ? { video: { fps: VIDEO_META.fps, dur: VIDEO_META.dur, v: createHash("sha256").update(JSON.stringify(VIDEO_META)).digest("hex").slice(0, 10), say: PB.heroSay(l) } } : {}),
     aud: PB.audCta(l),
     steps: PARTNER_STEPS.map((x) => x[l]),
     offer: PROD ? null : PB.offerData(l),
