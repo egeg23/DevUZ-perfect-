@@ -1,0 +1,36 @@
+# Переезд RU → NL: seller-ai — образы и состояние обработчиков на RU и NL. Только смотрит.
+name: Переезд RU → NL — seller-ai
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/intelligent-rubin-gxa65c]
+    paths:
+      - "deploy/nl/seller.md"
+
+permissions:
+  contents: read
+
+jobs:
+  seller:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: RU и NL
+        env:
+          KEY: ${{ secrets.VPS_SSH_KEY }}
+          USER_: ${{ secrets.VPS_USER }}
+        shell: bash
+        run: |
+          set +e
+          mkdir -p ~/.ssh
+          ssh-keyscan -T 10 -t ed25519 109.73.198.185 72.56.78.170 > ~/.ssh/known_hosts 2>/dev/null
+          f="$(ssh-keygen -lf ~/.ssh/known_hosts)"
+          echo "$f" | grep -qF SHA256:FOXUpSU3kU+OM9NK8vbQ4RUjdNlQVSwqiOLbPInLoU8 && echo "$f" | grep -qF SHA256:DnrFCohB1u8Klfdz3uTm7NqExa7KOZMyKdHpLvmhJ54 || { echo "::error::ключи серверов не те"; exit 1; }
+          printf '%s\n' "$KEY" > ~/.ssh/k; chmod 600 ~/.ssh/k
+          scr='for c in seller-ai-worker seller-ai-beat; do echo "$c: образ $(docker inspect -f "{{.Image}}" $c | cut -c8-19), тег $(docker inspect -f "{{.Config.Image}}" $c), $(docker inspect -f "{{.State.Status}} перезапусков={{.RestartCount}} создан {{.Created}}" $c | cut -c1-70); redis-py в образе: $(docker run --rm --entrypoint python $(docker inspect -f "{{.Image}}" $c) -c "import redis;print(redis.__version__)" 2>&1 | tail -1)"; done; echo "тег seller-ai образов: $(docker images --format "{{.Repository}}:{{.Tag}}={{.ID}}" | grep -i seller | tr "\n" " ")"'
+          for h in 109.73.198.185 72.56.78.170; do
+            o="$(timeout 120 ssh -i ~/.ssh/k -o IdentitiesOnly=yes -o LogLevel=ERROR "${USER_:-root}@$h" "$scr" < /dev/null 2>&1)"
+            echo "::notice title=${h%%.*}::$(printf '%s' "$o" | tr '\n' '|' | sed 's/%/ проц./g; s/::/: /g')"
+          done
+          rm -f ~/.ssh/k
