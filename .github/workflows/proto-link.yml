@@ -1,0 +1,104 @@
+# Ссылка на макет — владельцу в Telegram, по кнопке.
+#
+# Владелец, 12.12.2026: «Мы для них сделали уже макет. Пришли ссылку сюда на
+# него». Макет, собранный руками, живёт в content/proto-bundles, а его токен —
+# только в базе (protos.facts.bundle). Из сессии разработки базы не видно,
+# поэтому задача на сервере берёт ключ базы из .env приложения, находит макет
+# по имени сборки (или по названию) и шлёт ссылки ботом студии владельцу.
+#
+# Токен открывает макет (комментарий к protos.token), а лог Actions публичный:
+# в лог — только «нашёл N, отправил», ссылки — только в Telegram. Ничего не
+# меняет: пароль макета выдаёт «Макеты» → «Сгенерировать пароль».
+name: Ссылка на макет — владельцу
+
+on:
+  workflow_dispatch:
+    inputs:
+      name:
+        description: "Имя сборки (папка scripts/protos), например asapharm"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: proto-link
+  cancel-in-progress: false
+
+jobs:
+  link:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Проверить имя
+        env:
+          NAME_IN: ${{ inputs.name }}
+        run: |
+          printf '%s' "$NAME_IN" | grep -qE '^[a-z0-9-]{2,40}$' || { echo "имя — латиница, цифры и дефис, 2-40 знаков"; exit 1; }
+      - name: Найти макет и отправить ссылку
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
+        env:
+          NAME_IN: ${{ inputs.name }}
+          VPS_APP_DIR_IN: ${{ secrets.VPS_APP_DIR }}
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          fingerprint: ${{ secrets.VPS_HOST_FP }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          envs: NAME_IN,VPS_APP_DIR_IN
+          command_timeout: 3m
+          script: |
+            set -uo pipefail
+            umask 077
+            exec 3>&1 1>/dev/null 2>&1
+            printf '%s' "$NAME_IN" | grep -qE '^[a-z0-9-]{2,40}$' || { echo "плохое имя" >&3; exit 1; }
+            APP_DIR="${VPS_APP_DIR_IN:-/opt/devuz}"
+            W="$(mktemp -d /tmp/devuz-link.XXXXXX)" || exit 1
+            trap 'rm -rf "$W"' EXIT
+            envval() {
+              grep -m1 "^$1=" "$APP_DIR/.env" 2>/dev/null | cut -d= -f2- | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/"
+            }
+            SB_URL="$(envval NEXT_PUBLIC_SUPABASE_URL)"; SB_KEY="$(envval SUPABASE_SERVICE_ROLE_KEY)"
+            SITE="$(envval NEXT_PUBLIC_SITE_URL)"; SITE="${SITE:-https://devuz.studio}"
+            [ -n "$SB_URL" ] && [ -n "$SB_KEY" ] || { echo "нет ключа базы в .env" >&3; exit 1; }
+            rest() {
+              printf 'url = "%s/rest/v1/%s"\nheader = "apikey: %s"\nheader = "Authorization: Bearer %s"\n' "$SB_URL" "$1" "$SB_KEY" "$SB_KEY" \
+                | timeout 20 curl -sS --max-time 15 -K -
+            }
+            COLS='select=token,name,source,status,closed_at,created_at,opens,facts->>bundle&order=created_at.desc&limit=5'
+            rest "protos?$COLS&facts->>bundle=eq.$NAME_IN" > "$W/rows"
+            if ! grep -q '"token"' "$W/rows"; then rest "protos?$COLS&name=ilike.*$NAME_IN*" > "$W/rows"; fi
+            N="$(grep -o '"token"' "$W/rows" | wc -l)"
+            [ "$N" -gt 0 ] || { echo "макет «$NAME_IN» в базе не нашёлся" >&3; exit 1; }
+            SITE="$SITE" python3 -I - "$W/rows" > "$W/msg" <<'PY'
+            import json, os, sys
+            site = os.environ["SITE"].rstrip("/")
+            rows = json.load(open(sys.argv[1], encoding="utf-8"))
+            out = []
+            for r in rows:
+                base = f"{site}/proto/{r['token']}"
+                state = f"закрыт паролем с {r['closed_at'][:10]}" if r.get("closed_at") else "открыт по ссылке"
+                out.append(f"🔗 Макет «{r['name']}» ({r.get('source') or ''})\n"
+                           f"Создан {r['created_at'][:10]}, {state}, открытий: {r.get('opens', 0)}\n"
+                           f"Сайт: {base}/\nПо-узбекски: {base}/uz\nАдминка: {base}/panel")
+            out.append("Пароль для клиента: панель → «Макеты» → «Сгенерировать пароль».")
+            print("\n\n".join(out))
+            PY
+            TOKEN="$(envval TELEGRAM_BOT_TOKEN)"
+            CHATS="$(envval TELEGRAM_OWNER_CHAT_ID) $(rest 'staff?select=telegram_user_id&is_active=eq.true&role=eq.admin&telegram_user_id=not.is.null' | grep -oE '"telegram_user_id":"?[0-9]+' | grep -oE '[0-9]+$')"
+            CHATS="$(printf '%s\n' $CHATS | grep -E '^-?[0-9]+$' | sort -u)"
+            PROXY="$(envval HTTPS_PROXY)"
+            send() {
+              local road via
+              for road in direct proxy; do
+                if [ "$road" = proxy ]; then [ -n "$PROXY" ] || continue; via=(--proxy "$PROXY"); else via=(--noproxy '*'); fi
+                printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "$TOKEN" \
+                  | timeout 25 curl -fsS --max-time 20 "${via[@]}" -K - --data-urlencode "chat_id=$1" --data-urlencode "text@$W/msg" -d disable_web_page_preview=true && return 0
+              done
+              return 1
+            }
+            TO=0
+            [ -n "$TOKEN" ] && for c in $CHATS; do send "$c" && TO=$((TO + 1)); done
+            if [ "$TO" -gt 0 ]; then echo "нашёл макетов: $N, ссылки ушли владельцу в Telegram" >&3
+            else echo "нашёл макетов: $N, но в Telegram не ушло" >&3; exit 1; fi
