@@ -131,7 +131,7 @@ test("браузер: одна минута на человека, закреп�
 });
 
 test("сервер решает сам: скидку за минуту даёт только подпись", () => {
-  const chat = read("app/api/chat/route.ts");
+  const chat = read("lib/qualify/website-chat-handler.ts");
   assert.match(chat, /const heldClaim = await checkClaim\(body\.claim\)/);
   assert.match(chat, /await claimMinute\(body\.minute, SITE_GRACE_MS\)/);
   assert.match(chat, /heldClaim \|\| newClaim \? "minute"/);

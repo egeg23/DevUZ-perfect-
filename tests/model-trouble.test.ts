@@ -65,7 +65,7 @@ test("сырой ответ API до сотрудника не доходит", 
 });
 
 test("чат на сайте при недоступной модели показывает форму, а не ошибку", () => {
-  const route = read("app/api/chat/route.ts");
+  const route = read("lib/qualify/website-chat-handler.ts");
   const panel = read("components/chat/chat-panel.tsx");
 
   assert.match(route, /modelTrouble\(error\)/, "маршрут не отличает отказ модели от поломки");

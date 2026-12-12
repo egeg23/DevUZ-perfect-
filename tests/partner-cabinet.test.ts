@@ -147,7 +147,7 @@ test("короткая ссылка: переход без роботов, ку�
 
 test("код партнёра доезжает до заявки любым путём", () => {
   // Форма и чат: сначала кука (сервер, 30 дней, со временем), потом память браузера.
-  for (const file of ["app/api/lead/route.ts", "app/api/chat/route.ts"]) {
+  for (const file of ["app/api/lead/route.ts", "lib/qualify/website-chat-handler.ts"]) {
     const src = read(file);
     assert.match(src, /const mark = refFromHeader\(request\.headers\.get\("cookie"\)\);/, file);
     assert.match(src, /const ref = mark\?\.code \?\? codeFromQuery\(body\.ref\);/, file);
@@ -285,7 +285,7 @@ test("заказ агентства — партнёру 12 месяцев с п
   assert.ok(byClient > byCode, "закрепление клиента проверяется раньше ссылки");
   // Заявка без кода тоже доходит до проверки агентства — во всех каналах.
   // С текстом клиента: «промокод AZIZ» в словах засчитывается, если ссылки не было.
-  assert.match(read("lib/qualify/engine.ts"), /await attributeAndNotify\(leadId, options\.attribution \?\? \{ code: null \}, \{ \.\.\.lead, said \}\);/);
+  assert.match(read("lib/qualify/engine.ts"), /await deps\.attributeAndNotify\(leadId, options\.attribution \?\? \{ code: null \}, \{ \.\.\.lead, said \}\);/);
   assert.doesNotMatch(read("app/api/lead/route.ts"), /if \(ref\)[^\n]*attributeAndNotify/);
 
   const store = read("lib/partners/store.ts");
