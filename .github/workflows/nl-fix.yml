@@ -30,7 +30,7 @@ jobs:
           cat > /tmp/fix.sh <<'REMOTE'
           # Только смотрит: сверка с тем, что работало на RU перед переключением.
           st=/root/nl-cutover
-          down=""; for c in $(cat $st/running.txt); do s="$(docker inspect -f '{{.State.Status}}' $c 2>/dev/null || echo нет)"; [ "$s" = running ] || down="$down $c($s)"; done
+          down=""; for c in $(cat $st/running.txt); do s="$(docker inspect -f '{{.State.Status}}' $c 2>/dev/null | head -1)"; [ -z "$s" ] && s=нет; [ "$s" = running ] || down="$down $c($s)"; done
           echo "контейнеры: работало на RU $(wc -l < $st/running.txt), сейчас на NL не работают:${down:- ничего}"
           for c in seller-ai-worker seller-ai-beat; do echo "$c: $(docker inspect -f '{{.State.Status}} перезапусков={{.RestartCount}}' $c)"; done
           du=""; for u in $(cat $st/units-active.txt); do [ "$(systemctl is-active $u 2>/dev/null)" = active ] || du="$du $u"; done
@@ -43,4 +43,4 @@ jobs:
           REMOTE
           o="$(timeout 120 ssh -i ~/.ssh/k -o IdentitiesOnly=yes -o LogLevel=ERROR "${USER_:-root}@72.56.78.170" 'cat > /root/nl-fix.sh && bash /root/nl-fix.sh' < /tmp/fix.sh 2>&1)"
           rm -f ~/.ssh/k
-          while IFS= read -r l; do [ -n "$l" ] && echo "::notice title=NL::$(printf '%s' "$l" | sed 's/%/ проц./g; s/::/: /g')"; done <<<"$o"
+          i=0; while IFS= read -r l; do [ -n "$l" ] && { i=$((i+1)); [ $i -le 9 ] && echo "::notice title=NL $i::$(printf '%s' "$l" | sed 's/%/ проц./g; s/::/: /g' | cut -c1-1500)"; }; done <<<"$o"
