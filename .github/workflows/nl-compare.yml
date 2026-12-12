@@ -28,11 +28,24 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
-      - name: RU и NL по SSH
+      - name: RU — скаут и боты (как выкатка)
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # тот же, что deploy-vps.yml
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          fingerprint: ${{ secrets.VPS_HOST_FP }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          command_timeout: 90s
+          script: |
+            S=""; [ "$(id -u)" -ne 0 ] && S="sudo -n"
+            n() { echo "::notice title=RU::$*"; }
+            n "скаут: $($S systemctl is-active devuz-scout), запущен с $($S systemctl show -p ActiveEnterTimestamp --value devuz-scout | cut -c5-20); перезапусков за 12 ч: $($S journalctl -u devuz-scout --since -12h --no-pager 2>/dev/null | grep -c 'Scheduled restart job'); строк журнала за час: $($S journalctl -u devuz-scout --since -1h --no-pager 2>/dev/null | wc -l)"
+            e="$($S journalctl -u devuz-scout --since -12h --no-pager -o cat 2>/dev/null | grep -oE 'AUTH_KEY_[A-Z_]+|SESSION_REVOKED|USER_DEACTIVATED[A-Z_]*|SESSION_EXPIRED|FROZEN_METHOD_INVALID' | sort | uniq -c | tr '\n' ' ')"
+            n "скаут, ошибки входа за 12 ч: ${e:-нет}"
+            n "бот: $($S systemctl is-active devuz-bot), ai-staff: $($S systemctl is-active devuz-ai-staff-bot), claudery: $($S systemctl is-active devuz-claudery-bot), свип: $($S systemctl is-active devuz-reminders.timer); конфликтов поллеров бота за 12 ч: $($S journalctl -u devuz-bot --since -12h --no-pager -o cat 2>/dev/null | grep -ciE '409|conflict|terminated by other getUpdates')"
+      - name: NL — кто ещё работает
         env:
-          RU_HOST: ${{ secrets.VPS_HOST }}
-          RU_FP: ${{ secrets.VPS_HOST_FP }}
-          RU_PORT: ${{ secrets.VPS_PORT }}
           NL_HOST: ${{ secrets.NL_HOST }}
           KEY: ${{ secrets.VPS_SSH_KEY }}
           USER_: ${{ secrets.VPS_USER }}
@@ -59,24 +72,6 @@ jobs:
             timeout 150 ssh -i ~/.ssh/k -p "$2" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o PasswordAuthentication=no \
               -o ConnectTimeout=15 -o LogLevel=ERROR "$U@$1" 'S=""; [ "$(id -u)" -ne 0 ] && S="sudo -n"; $S bash -s' 2>&1 <<<"$3"
           }
-
-          # ── RU: скаут ──
-          timeout 20 ssh-keyscan -T 10 -p "${RU_PORT:-22}" "$RU_HOST" > ~/.ssh/known_hosts 2>/dev/null
-          if [ -n "${RU_FP:-}" ] && ssh-keygen -lf ~/.ssh/known_hosts | grep -qF "$RU_FP"; then
-            out="$(run "$RU_HOST" "${RU_PORT:-22}" '
-              echo "RU скаут: $(systemctl is-active devuz-scout), запущен с $(systemctl show -p ActiveEnterTimestamp --value devuz-scout | cut -c5-20)"
-              echo "RU скаут, перезапусков за 12 ч: $(journalctl -u devuz-scout --since -12h --no-pager 2>/dev/null | grep -c "Scheduled restart job")"
-              e="$(journalctl -u devuz-scout --since -12h --no-pager -o cat 2>/dev/null | grep -oE "AUTH_KEY_[A-Z_]+|SESSION_REVOKED|USER_DEACTIVATED[A-Z_]*|SESSION_EXPIRED|FROZEN_METHOD_INVALID" | sort | uniq -c | tr "\n" " ")"
-              echo "RU скаут, ошибки входа за 12 ч: ${e:-нет}"
-              echo "RU скаут, строк журнала за последний час: $(journalctl -u devuz-scout --since -1h --no-pager 2>/dev/null | wc -l)"
-              echo "RU бот: $(systemctl is-active devuz-bot), ai-staff: $(systemctl is-active devuz-ai-staff-bot), claudery: $(systemctl is-active devuz-claudery-bot), свип: $(systemctl is-active devuz-reminders.timer)"
-              c="$(journalctl -u devuz-bot --since -12h --no-pager -o cat 2>/dev/null | grep -ciE "409|conflict|terminated by other getUpdates")"
-              echo "RU бот, «конфликт поллеров» за 12 ч: $c"
-            ')"
-            while IFS= read -r l; do note "$(printf '%s' "$l" | sed -E 's/[A-Za-z0-9_+=-]{32,}/***/g')"; done <<<"$out"
-          else
-            note "RU: ключ сервера не совпал с VPS_HOST_FP или не задан — к RU не подключаюсь"
-          fi
 
           # ── NL: кто ещё работает ──
           NL="${NL_HOST:-72.56.78.170}"
