@@ -1126,9 +1126,14 @@ test("czechfarm: главная закрыта заставкой, пока сц
   assert.ok(home.includes('id="cf-pre"') && home.includes('role="progressbar"'), "на главной нет заставки");
   assert.ok(!about.includes('id="cf-pre"'), "заставка только на главной");
   /* Число даёт движок сцены (кадры или байты видео), конец — тоже он; отказ закрывает заставку. */
-  assert.equal(home.split("w.cfPre&&w.cfPre(k)").length - 1, 2);
-  assert.equal(home.split("w.cfPreEnd&&w.cfPreEnd(ready)").length - 1, 4);
-  assert.match(home, /if\(done>=F&&!ready\)/);
+  if (home.includes('class="hs hs-vid"')) {
+    assert.match(home, /if\(W\.cfPre\)W\.cfPre\(k\)/);
+    assert.match(home, /if\(W\.cfPreEnd\)W\.cfPreEnd\(ok\)/);
+  } else {
+    assert.equal(home.split("w.cfPre&&w.cfPre(k)").length - 1, 2);
+    assert.equal(home.split("w.cfPreEnd&&w.cfPreEnd(ready)").length - 1, 4);
+    assert.match(home, /if\(done>=F&&!ready\)/);
+  }
   /* Без скрипта, при «меньше движения» и без шифра — сайт сразу: класс ставит только скрипт заставки. */
   assert.match(home, /html\.cf-wait \.cf-pre\{display:grid\}/);
   assert.match(home, /classList\.contains\('rm'\)\|\|!w\.crypto/);
@@ -1428,4 +1433,36 @@ test("обложки статей видны и в списке «Новосте
 test("«Пока пусто» в «Новостях» прячется, когда статьи есть: [hidden] сильнее display:grid", () => {
   const css = readFileSync(new URL("site.css", ROOT), "utf8");
   assert.match(css, /\.empty\[hidden\]\{display:none\}/);
+});
+
+test("czechfarm: первый экран — видео 40-50 к/с без прокрутки, сцена по прокрутке — в архиве", () => {
+  /* Владелец DevUz, 12.12.2026: «замени скролл анимацию на видео 40-50 кадров в секунду. Не нравится им
+     прокрутка. Но не удаляй, просто архивируй в текущем положении её»; «Делаем у них на сервере». */
+  const pub = new URL("../../../public/protos/chechfarm/", ROOT).pathname;
+  /* Архив: кадры сцены, видео телефона и движок прокрутки на месте; CF_HERO=scroll собирает прежнюю сцену. */
+  for (const f of ["seq/m.bin", "seq/d/f000.bin", "seq/m/f000.bin", "seq/p-d-0.webp"]) assert.ok(existsSync(pub + f), "архив сцены: нет " + f);
+  assert.ok(existsSync(new URL("scene.py", ROOT)) && existsSync(new URL("../nek/land.js", ROOT)));
+  const old = mkdtempSync(join(tmpdir(), "cf-scroll-")) + "/";
+  execFileSync(process.execPath, [new URL("gen.mjs", ROOT).pathname], { env: { ...process.env, CF_PROD: "1", CF_HERO: "scroll", CF_SITE: old }, stdio: "pipe" });
+  const scroll = readFileSync(join(old, "index.html"), "utf8");
+  assert.ok(scroll.includes('<section class="hs" id="hero"') && scroll.includes("/seq/m.bin") && /if\(done>=F&&!ready\)/.test(scroll), "архивная сцена не собирается");
+  assert.ok(!scroll.includes('class="hs-pp"'));
+  /* Видео: оба ролика шифром, 40-50 к/с; есть — главная на видео, нет — на архивной сцене. */
+  const meta = existsSync(new URL("video.json", ROOT)) ? JSON.parse(readFileSync(new URL("video.json", ROOT), "utf8")) : null;
+  const home = readFileSync(join(site(), "index.html"), "utf8");
+  if (!meta) { assert.ok(!home.includes('class="hs hs-vid"'), "видео в сборке без video.json"); return; }
+  assert.ok(meta.fps >= 40 && meta.fps <= 50, "видео не 40-50 к/с");
+  assert.ok(meta.dur >= 20 && meta.dur <= 40);
+  for (const k of ["d", "m"]) {
+    const b = readFileSync(`${pub}vid/${k}.bin`);
+    assert.ok(b.length < 25 * 1048576, `${k}: видео тяжелее 25 МБ`);
+    assert.notEqual(b.subarray(4, 8).toString("latin1"), "ftyp", `${k}: видео лежит открытым`);
+  }
+  assert.ok(home.includes('<section class="hs hs-vid" id="hero"'), "главная не на видео");
+  assert.ok(home.includes("/vid/'+SET+'.bin?v=") && home.includes("/promo/scene"), "видео не шифром с ключом сервера");
+  assert.ok(!home.includes('class="hs-cv"') && !/if\(done>=F&&!ready\)/.test(home), "на главной осталась сцена по прокрутке");
+  /* Ролик идёт сам, но его можно остановить (WCAG 2.2.2), высота — один экран. */
+  assert.match(home, /class="hs-pp" data-st="pause" aria-label="Пауза"/);
+  assert.match(home, /\.hs\.hs-vid\{height:100vh;height:100svh\}/);
+  assert.ok(readFileSync(join(site(), "ar/index.html"), "utf8").includes("رحلة المنتج"));
 });
