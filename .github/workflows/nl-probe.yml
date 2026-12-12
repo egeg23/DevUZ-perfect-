@@ -1,0 +1,44 @@
+# Переезд RU → NL: проверка снаружи и нагрузка NL. Только смотрит.
+name: Переезд RU → NL — проверка
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/intelligent-rubin-gxa65c]
+    paths:
+      - "deploy/nl/probe.md"
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Снаружи и на NL
+        env:
+          KEY: ${{ secrets.VPS_SSH_KEY }}
+          USER_: ${{ secrets.VPS_USER }}
+        shell: bash
+        run: |
+          set +e
+          r=""
+          for h in devuz.studio maximov-tech.ru seller.maximov-tech.ru; do
+            for ip in 109.73.198.185 72.56.78.170; do
+              c="$(curl -s -o /dev/null -w '%{http_code} %{time_total}s' --max-time 15 --resolve $h:443:$ip https://$h/ 2>&1)"
+              r="$r $h@${ip%%.*}=$c;"
+            done
+          done
+          echo "::notice title=снаружи::$r"
+          echo "::notice title=health::$(curl -s --max-time 15 --resolve devuz.studio:443:72.56.78.170 https://devuz.studio/api/health | head -c 150)"
+          mkdir -p ~/.ssh; ssh-keyscan -T 10 -t ed25519 72.56.78.170 > ~/.ssh/known_hosts 2>/dev/null
+          printf '%s\n' "$KEY" > ~/.ssh/k; chmod 600 ~/.ssh/k
+          o="$(timeout 60 ssh -i ~/.ssh/k -o IdentitiesOnly=yes -o LogLevel=ERROR "${USER_:-root}@72.56.78.170" '
+            echo "нагрузка: $(cut -d" " -f1-3 /proc/loadavg), память свободно $(free -m | awk "/Mem:/{print \$7}") МБ, nginx: $(systemctl is-active nginx), соединений 443: $(ss -Htn state established "( sport = :443 )" | wc -l)"
+            echo "ufw: $(ufw status | grep -E "^(80|443|Nginx)" | tr -s " " | tr "\n" ";")"
+            echo "ошибок nginx за 5 мин: $(find /var/log/nginx -name "*error.log" -mmin -5 -exec tail -n 200 {} + 2>/dev/null | grep -c "$(date +%Y/%m/%d)")"
+            echo "последняя ошибка nginx: $(find /var/log/nginx -name "error.log" -exec tail -n 1 {} + 2>/dev/null | cut -c1-200)"
+          ' < /dev/null 2>&1)"
+          rm -f ~/.ssh/k
+          echo "::notice title=NL::$(printf '%s' "$o" | tr '\n' '|' | sed 's/%/ проц./g; s/::/: /g')"
