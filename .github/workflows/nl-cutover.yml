@@ -52,6 +52,9 @@ jobs:
         run: |
           set -euo pipefail
           phase="$(grep -vE '^[[:space:]]*(#|$)' deploy/nl/cutover.md | head -1 | awk '{print $1}')"
+          # 12.12.2026 переезд выполнен, секрет VPS_HOST смотрит на NL: шаги «RU» этой
+          # задачи попали бы на NL. Повторный запуск — только переписав их на явный адрес RU.
+          echo "::error::переезд выполнен 12.12.2026, VPS_HOST смотрит на NL — задача заблокирована"; exit 1
           case "$phase" in presync|switch|rollback|diag) ;; *) echo "::error::этап '$phase' неизвестен"; exit 1;; esac
           echo "phase=$phase" >> "$GITHUB_OUTPUT"
           echo "::notice title=этап::$phase"
