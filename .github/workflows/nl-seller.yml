@@ -1,4 +1,4 @@
-# Переезд RU → NL: seller-ai — образы и состояние обработчиков на RU и NL. Только смотрит.
+# Переезд RU → NL: журнал свипа на RU — почему не выходят статьи. Только смотрит.
 name: Переезд RU → NL — seller-ai
 
 on:
@@ -28,9 +28,9 @@ jobs:
           f="$(ssh-keygen -lf ~/.ssh/known_hosts)"
           echo "$f" | grep -qF SHA256:FOXUpSU3kU+OM9NK8vbQ4RUjdNlQVSwqiOLbPInLoU8 && echo "$f" | grep -qF SHA256:DnrFCohB1u8Klfdz3uTm7NqExa7KOZMyKdHpLvmhJ54 || { echo "::error::ключи серверов не те"; exit 1; }
           printf '%s\n' "$KEY" > ~/.ssh/k; chmod 600 ~/.ssh/k
-          scr='for c in seller-ai-worker seller-ai-beat; do echo "$c: образ $(docker inspect -f "{{.Image}}" $c | cut -c8-19), тег $(docker inspect -f "{{.Config.Image}}" $c), $(docker inspect -f "{{.State.Status}} перезапусков={{.RestartCount}} создан {{.Created}}" $c | cut -c1-70); redis-py в образе: $(docker run --rm --entrypoint python $(docker inspect -f "{{.Image}}" $c) -c "import redis;print(redis.__version__)" 2>&1 | tail -1)"; done; echo "тег seller-ai образов: $(docker images --format "{{.Repository}}:{{.Tag}}={{.ID}}" | grep -i seller | tr "\n" " ")"'
-          for h in 109.73.198.185 72.56.78.170; do
+          scr='j="$(journalctl -u devuz-reminders --since "2026-12-09" --no-pager -o short-iso 2>/dev/null)"; echo "строк свипа с 09.12: $(printf "%s" "$j" | wc -l)"; for k in marketing razbor outside "organization" "credit" "x-api-key" "429" "529" "402" "403" "401"; do printf "%s=%s " "$k" "$(printf "%s" "$j" | grep -ci -- "$k")"; done; echo; printf "%s" "$j" | grep -iE "marketing|razbor|статьи|model|модел" | tail -6 | sed -E "s/[A-Za-z0-9_+=-]{24,}/***/g" | cut -c1-220'
+          for h in 109.73.198.185; do
             o="$(timeout 120 ssh -i ~/.ssh/k -o IdentitiesOnly=yes -o LogLevel=ERROR "${USER_:-root}@$h" "$scr" < /dev/null 2>&1)"
-            echo "::notice title=${h%%.*}::$(printf '%s' "$o" | tr '\n' '|' | sed 's/%/ проц./g; s/::/: /g')"
+            i=0; while IFS= read -r l; do [ -n "$l" ] && { i=$((i+1)); [ $i -le 9 ] && echo "::notice title=RU $i::$(printf '%s' "$l" | sed 's/%/ проц./g; s/::/: /g')"; }; done <<<"$o"
           done
           rm -f ~/.ssh/k
