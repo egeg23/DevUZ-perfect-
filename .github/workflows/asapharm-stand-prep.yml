@@ -225,6 +225,16 @@ jobs:
                 proxy_set_header Connection "upgrade";
                 proxy_read_timeout 300s;
             }
+            # Скрипты платформы (камера эфира, чат продаж, аналитика, hls.js): страницы зовут их
+            # от корня /protos/asapharm/, а у сайта DevUz там только картинки старого макета.
+            location ~ ^/protos/asapharm/(live-media|sales-chat|analytics)\.js\$ {
+                proxy_pass http://127.0.0.1:$PORT;
+                add_header X-Robots-Tag "noindex, nofollow" always;
+            }
+            location ^~ /protos/asapharm/vendor/ {
+                proxy_pass http://127.0.0.1:$PORT;
+                add_header X-Robots-Tag "noindex, nofollow" always;
+            }
             # Видео эфира (HLS MediaMTX). Адрес потока знает только тот, кому платформа его выдала.
             location ^~ /asapharm-live/ {
                 proxy_pass http://127.0.0.1:8888/;
@@ -250,6 +260,8 @@ jobs:
             echo "  с паролем, проверка: $(curl -s -o /dev/null -w '%{http_code}' -m 15 -u "devuz:$P" "${ORIGIN}${PATHP}qa/")"
             echo "  с паролем, кабинет: $(curl -s -o /dev/null -w '%{http_code}' -m 15 -u "devuz:$P" "${ORIGIN}${PATHP}cabinet")"
             echo "  devuz.studio: $(curl -s -o /dev/null -w '%{http_code}' -m 15 "$ORIGIN/")"
+            echo "  скрипт камеры эфира: $(curl -s -o /dev/null -w '%{http_code}' -m 15 "$ORIGIN/protos/asapharm/live-media.js"), hls.js: $(curl -s -o /dev/null -w '%{http_code}' -m 15 "$ORIGIN/protos/asapharm/vendor/hls-1.6.13.min.js"), чат продаж: $(curl -s -o /dev/null -w '%{http_code}' -m 15 "$ORIGIN/protos/asapharm/sales-chat.js")"
+            echo "  картинки макета на сайте DevUz: $(curl -s -o /dev/null -w '%{http_code}' -m 15 "$ORIGIN/protos/asapharm/mark.png")"
             echo "  видео эфира через nginx (без потока — 404): $(curl -s -o /dev/null -w '%{http_code}' -m 15 "$ORIGIN/asapharm-live/0123456789abcdef0123456789abcdef/index.m3u8")"
             echo "  шлюз из контейнера: $($SUDO docker exec "$NAME" node -e "fetch('http://host.docker.internal:9997/v3/paths/list',{headers:{Authorization:'Basic '+Buffer.from('academy:'+process.env.ASAPHARM_QA_LIVE_PASS).toString('base64')}}).then(r=>console.log(r.status)).catch(()=>console.log('нет'))")"
 
