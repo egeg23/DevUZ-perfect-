@@ -136,7 +136,12 @@ jobs:
           out() { awk 'BEGIN{m=""} {g=(m==""?$0:m" ¦ "$0); if(length(g)>1400){print m; m=$0} else m=g} END{if(m!="")print m}' /tmp/nlog | sed 's/%/ проц./g; s/::/: /g' | head -9 | sed 's/^/::notice title=NL::/'; }
           trap out EXIT
           R="ssh -i /root/.ssh/nl_pull -p $RP -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o LogLevel=ERROR"
-          $R root@$RU true || { n "к RU не пускает"; exit 1; }
+          if ! e="$($R -o ConnectTimeout=15 -o BatchMode=yes root@$RU true 2>&1)"; then
+            tcp="$(timeout 8 bash -c "</dev/tcp/$RU/$RP" 2>&1 && echo открыт || echo закрыт)"
+            n "к RU не пускает: порт $RP — $tcp; ssh: $(printf '%s' "$e" | tail -2 | tr '\n' ' ')"
+            n "NL наружу: $(curl -s --max-time 8 https://ifconfig.me || echo ?)"
+            exit 1
+          fi
           rs() { rsync -aHAX --numeric-ids --delete --partial -e "$R" "$@"; }
           st=/root/nl-cutover; mkdir -p $st
           rs root@$RU:/root/nl-cutover/ $st/ || { n "снимок RU не забрался"; exit 1; }

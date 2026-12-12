@@ -1,2 +1,2 @@
 # Этап переезда RU → NL: presync | switch | rollback. Правка файла в ветке запускает «Переезд RU → NL».
-presync
+presync 2
