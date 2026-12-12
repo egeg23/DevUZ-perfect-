@@ -38,7 +38,7 @@ OUT = os.path.join(PUB, "vid")
 FPS = 48
 SRC_FPS = 24
 PEEK = os.environ.get("PEEK", os.path.join(tempfile.gettempdir(), "cf-peek"))
-MAX_MB = 24
+MAX_MB = {"d": 20, "m": 18}
 CRF = {"d": 21, "m": 23}
 SIZE = {"d": (1280, 720), "m": (720, 1280)}
 
@@ -79,6 +79,26 @@ def source(kind, into):
     return len(files)
 
 
+def widen(src):
+    """RIFE на процессоре рвёт кадр полосами, если ширина не кратна 64
+    (телефон, 720: 12.12.2026 так вышли все кадры телефона). Дополняем
+    ширину отражением краёв до кратной 64, при сжатии срезаем обратно."""
+    files = sorted(f for f in os.listdir(src) if f.endswith(".png"))
+    w, h = Image.open(os.path.join(src, files[0])).size
+    pad = (-w) % 64
+    if not pad:
+        return 0
+    left = pad // 2
+    for f in files:
+        im = Image.open(os.path.join(src, f)).convert("RGB")
+        out = Image.new("RGB", (w + pad, h))
+        out.paste(im, (left, 0))
+        out.paste(im.crop((0, 0, left, h)).transpose(Image.FLIP_LEFT_RIGHT), (0, 0))
+        out.paste(im.crop((w - (pad - left), 0, w, h)).transpose(Image.FLIP_LEFT_RIGHT), (left + w, 0))
+        out.save(os.path.join(src, f))
+    return left
+
+
 def by_rife(src, dst, n):
     if not RIFE:
         raise RuntimeError("RIFE не задан")
@@ -98,28 +118,30 @@ def by_ffmpeg(src, dst, rate):
          "-vf", f"minterpolate=fps={FPS}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1", "-start_number", "0", os.path.join(dst, "%08d.png")])
 
 
-def encode(frames, kind):
+def encode(frames, kind, left):
     w, h = SIZE[kind]
     mp4 = os.path.join(frames, "..", f"{kind}.mp4")
     crf = CRF[kind]
+    cut = f"crop={w}:{h}:{left}:0," if left else ""
     while True:
         run(["ffmpeg", "-v", "error", "-y", "-framerate", str(FPS), "-i", os.path.join(frames, "%08d.png"),
-             "-vf", f"scale={w}:{h}:flags=lanczos", "-c:v", "libx264", "-preset", "slow", "-tune", "film", "-crf", str(crf),
+             "-vf", f"{cut}scale={w}:{h}:flags=lanczos", "-c:v", "libx264", "-preset", "slow", "-tune", "film", "-crf", str(crf),
              "-g", str(FPS * 2), "-pix_fmt", "yuv420p", "-profile:v", "high", "-level", "4.1", "-movflags", "+faststart", "-an", mp4])
         mb = os.path.getsize(mp4) / 1048576
         log(kind, "crf", crf, round(mb, 1), "МБ")
-        if mb <= MAX_MB or crf >= 30:
+        if mb <= MAX_MB[kind] or crf >= 30:
             return mp4, crf
         crf += 1
 
 
-def peek(frames, kind, n):
+def peek(frames, kind, n, left):
     """Четыре кадра поменьше для проверки глазом (артефакт задачи): середины
     между исходными кадрами там, где движение быстрее всего — полёт и полка."""
     os.makedirs(PEEK, exist_ok=True)
     for k in (0.55, 0.7, 0.8, 0.9):
         i = round(k * (n - 1)) | 1
         im = Image.open(os.path.join(frames, f"{i:08d}.png")).convert("RGB")
+        im = im.crop((left, 0, left + SIZE[kind][0], SIZE[kind][1]))
         im.thumbnail((640, 640))
         im.save(os.path.join(PEEK, f"{kind}-{i:04d}.jpg"), quality=82)
 
@@ -136,7 +158,9 @@ def main():
         rate = (n0 - 1) / ((721 - 1) / SRC_FPS)  # те же 30 секунд у обоих
         n = round((n0 - 1) * FPS / rate) + 1
         log(kind, "кадров", n0, "→", n)
+        left = 0
         try:
+            left = widen(src)
             by_rife(src, dst, n)
             how = "rife-v4.6"
         except Exception as e:  # noqa: BLE001 — запасной путь, причина в журнале
@@ -146,8 +170,8 @@ def main():
             by_ffmpeg(src, dst, rate)
             how = "minterpolate"
         frames = len([f for f in os.listdir(dst) if f.endswith(".png")])
-        peek(dst, kind, frames)
-        mp4, crf = encode(dst, kind)
+        peek(dst, kind, frames, left)
+        mp4, crf = encode(dst, kind, left)
         seal(open(mp4, "rb").read(), os.path.join(OUT, f"{kind}.bin"))
         meta["made"][kind] = {"how": how, "from": n0, "frames": frames, "crf": crf}
         meta["bytes"][kind] = os.path.getsize(os.path.join(OUT, f"{kind}.bin"))
