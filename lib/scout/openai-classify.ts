@@ -94,12 +94,14 @@ export async function classifyOpenAi(options: Options): Promise<ScoutVerdict[]> 
       try { options.onUsage?.(data.usage, typeof data.model === "string" ? data.model : model); }
       catch { /* metering must not discard verdicts */ }
     }
-    if (data.status !== "completed" || !Array.isArray(data.output)) continue;
+    if (!Array.isArray(data.output)) continue;
     const parts = data.output.flatMap((o: { type?: string; content?: unknown }) =>
       o?.type === "message" && Array.isArray(o.content) ? o.content : []);
     if (parts.some((p: { type?: string }) => p?.type === "refusal")) {
       throw new Error("scout: OpenAI refused");
     }
+    // An explicit refusal is terminal even if the surrounding response is incomplete.
+    if (data.status !== "completed") continue;
     const raw = parts.filter((p: { type?: string; text?: unknown }) =>
       p?.type === "output_text" && typeof p.text === "string").map((p: { text: string }) => p.text).join("");
     let decoded: unknown;
