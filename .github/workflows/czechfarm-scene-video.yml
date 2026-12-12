@@ -34,7 +34,7 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q ffmpeg libvulkan1 mesa-vulkan-drivers libgomp1
-          pip install -q cryptography pillow
+          python3 -m venv /tmp/venv && /tmp/venv/bin/pip install -q cryptography pillow
           curl -sSL -o /tmp/rife.zip https://github.com/nihui/rife-ncnn-vulkan/releases/download/20221029/rife-ncnn-vulkan-20221029-ubuntu.zip
           unzip -q /tmp/rife.zip -d /tmp
           chmod +x /tmp/rife-ncnn-vulkan-20221029-ubuntu/rife-ncnn-vulkan
@@ -45,7 +45,7 @@ jobs:
           PEEK: ${{ runner.temp }}/peek
         run: |
           if ! printf '%s' "$SCENE_KEY" | grep -Eq '^[0-9a-fA-F]{64}$'; then echo "::error::нет ключа сцены CZECHFARM_SCENE_KEY"; exit 1; fi
-          python3 -I scripts/protos/chechfarm/scene-video.py
+          /tmp/venv/bin/python -I scripts/protos/chechfarm/scene-video.py
           cat scripts/protos/chechfarm/video.json
           mkdir -p out && cp -r public/protos/chechfarm/vid scripts/protos/chechfarm/video.json out/ && cp -r "$PEEK" out/peek
       - uses: actions/upload-artifact@v4
