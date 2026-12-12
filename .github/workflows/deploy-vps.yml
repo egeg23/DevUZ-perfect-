@@ -28,6 +28,7 @@ on:
       - ".github/workflows/vps-remove-sunscrypt.yml"
       # Платформа ASAPHARM на devuz.studio/proto: по кнопке, свой контейнер.
       - ".github/workflows/asapharm-stand-prep.yml"
+      - ".github/scripts/asapharm-live-e2e.mjs"
       # Новый сервер NL: осмотр по кнопке, только смотрит.
       - ".github/workflows/nl-server-check.yml"
       - ".github/workflows/nl-isolate.yml"

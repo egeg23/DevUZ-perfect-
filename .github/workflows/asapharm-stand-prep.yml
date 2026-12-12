@@ -23,6 +23,10 @@ on:
         description: "Свой пароль стенда (4-64 латинских букв и цифр). Пусто — прежний"
         required: false
         default: ""
+      e2e:
+        description: "После выкладки — проверка эфира браузером с тестовой камерой (нужен пароль стенда в поле выше)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -111,6 +115,63 @@ jobs:
             printf '%s' "$REV" | grep -qE '^[0-9a-f]{40}$' || { echo "  у образа нет ревизии"; exit 1; }
             echo "  ревизия ${REV:0:12}"
 
+            echo "== Видеосервер эфира (MediaMTX)"
+            MTX=asapharm-media
+            MTX_IMAGE=bluenviron/mediamtx:1.22.1
+            BR=$($SUDO docker network inspect bridge --format '{{(index .IPAM.Config 0).Gateway}}' 2>/dev/null); BR=${BR:-172.17.0.1}
+            PUB=$(getent ahostsv4 devuz.studio | awk 'NR==1{print $1}')
+            $SUDO test -s "$ROOT/.mtx-pass" || openssl rand -hex 24 | $SUDO tee "$ROOT/.mtx-pass" >/dev/null
+            MTXPASS="$($SUDO cat "$ROOT/.mtx-pass")"
+            cat <<MTXCONF | $SUDO tee "$ROOT/mediamtx.yml" >/dev/null
+            logLevel: warn
+            api: yes
+            apiAddress: $BR:9997
+            rtsp: no
+            rtmp: no
+            srt: no
+            moq: no
+            hls: yes
+            hlsAddress: 127.0.0.1:8888
+            webrtc: yes
+            webrtcAddress: $BR:8889
+            webrtcLocalUDPAddress: :8189
+            webrtcLocalTCPAddress: :8189
+            webrtcIPsFromInterfaces: yes
+            webrtcAdditionalHosts: [$PUB]
+            authMethod: internal
+            authInternalUsers:
+            - user: academy
+              pass: $MTXPASS
+              ips: []
+              permissions:
+              - action: publish
+              - action: api
+            - user: any
+              pass:
+              ips: ['127.0.0.1/32']
+              permissions:
+              - action: read
+            paths:
+              all_others:
+            MTXCONF
+            $SUDO sed -i 's/^            //' "$ROOT/mediamtx.yml"
+            $SUDO chmod 600 "$ROOT/mediamtx.yml"
+            if ! $SUDO timeout 300 docker pull -q "$MTX_IMAGE" >/dev/null 2>&1; then echo "  образ MediaMTX не скачался"; exit 1; fi
+            $SUDO docker rm -f "$MTX" >/dev/null 2>&1
+            $SUDO docker run -d --name "$MTX" --restart unless-stopped --network host \
+              --memory 300m --cpus 1 --cap-drop ALL --security-opt no-new-privileges:true \
+              -v "$ROOT/mediamtx.yml:/mediamtx.yml:ro" "$MTX_IMAGE" >/dev/null
+            sleep 3
+            if $SUDO ufw status 2>/dev/null | grep -q '^Status: active'; then
+              $SUDO ufw allow 8189/udp >/dev/null; $SUDO ufw allow 8189/tcp >/dev/null
+              $SUDO ufw allow in on docker0 to "$BR" port 8889 proto tcp >/dev/null
+              $SUDO ufw allow in on docker0 to "$BR" port 9997 proto tcp >/dev/null
+              echo "  файрвол: 8189 открыт, контейнеру доступны 8889 и 9997"
+            fi
+            API=$(curl -s -o /dev/null -w '%{http_code}' -m 5 -u "academy:$MTXPASS" "http://$BR:9997/v3/paths/list")
+            if [ "$API" = 200 ]; then echo "  работает ($MTX_IMAGE)"
+            else echo "  НЕ отвечает ($API):"; $SUDO docker logs --tail 15 "$MTX" 2>&1 | sed 's/^/    /'; exit 1; fi
+
             echo "== Контейнер"
             HAS_OLD=false
             if $SUDO docker inspect "$NAME" >/dev/null 2>&1; then
@@ -123,6 +184,9 @@ jobs:
               -e ASAPHARM_LOGIN_DB=/var/lib/asapharm/academy.sqlite -e ASAPHARM_COURSE_DB=/var/lib/asapharm/academy.sqlite \
               -e ASAPHARM_CERT_DB=/var/lib/asapharm/certificates.sqlite \
               -v "$ROOT/data:/var/lib/asapharm" -p "127.0.0.1:$PORT:4797" \
+              --add-host host.docker.internal:host-gateway \
+              -e ASAPHARM_QA_LIVE_WHIP=http://host.docker.internal:8889 -e ASAPHARM_QA_LIVE_API=http://host.docker.internal:9997 \
+              -e ASAPHARM_QA_LIVE_USER=academy -e ASAPHARM_QA_LIVE_PASS="$MTXPASS" \
               --memory 600m --cpus 1 --cap-drop ALL --security-opt no-new-privileges:true "$IMAGE" >/dev/null
             OK=false
             for i in $(seq 1 40); do
@@ -161,6 +225,15 @@ jobs:
                 proxy_set_header Connection "upgrade";
                 proxy_read_timeout 300s;
             }
+            # Видео эфира (HLS MediaMTX). Адрес потока знает только тот, кому платформа его выдала.
+            location ^~ /asapharm-live/ {
+                proxy_pass http://127.0.0.1:8888/;
+                proxy_redirect / /asapharm-live/;
+                proxy_http_version 1.1;
+                proxy_buffering off;
+                proxy_read_timeout 60s;
+                add_header X-Robots-Tag "noindex, nofollow" always;
+            }
             NGX
             if $SUDO nginx -t >/dev/null 2>&1; then $SUDO systemctl reload nginx && echo "  путь добавлен"
             else
@@ -177,6 +250,8 @@ jobs:
             echo "  с паролем, проверка: $(curl -s -o /dev/null -w '%{http_code}' -m 15 -u "devuz:$P" "${ORIGIN}${PATHP}qa/")"
             echo "  с паролем, кабинет: $(curl -s -o /dev/null -w '%{http_code}' -m 15 -u "devuz:$P" "${ORIGIN}${PATHP}cabinet")"
             echo "  devuz.studio: $(curl -s -o /dev/null -w '%{http_code}' -m 15 "$ORIGIN/")"
+            echo "  видео эфира через nginx (без потока — 404): $(curl -s -o /dev/null -w '%{http_code}' -m 15 "$ORIGIN/asapharm-live/0123456789abcdef0123456789abcdef/index.m3u8")"
+            echo "  шлюз из контейнера: $($SUDO docker exec "$NAME" node -e "fetch('http://host.docker.internal:9997/v3/paths/list',{headers:{Authorization:'Basic '+Buffer.from('academy:'+process.env.ASAPHARM_QA_LIVE_PASS).toString('base64')}}).then(r=>console.log(r.status)).catch(()=>console.log('нет'))")"
 
             # Ссылка и пароль — только владельцу.
             envval() { $SUDO grep -m1 "^$1=" /opt/devuz/.env 2>/dev/null | cut -d= -f2- | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/"; }
@@ -197,3 +272,18 @@ jobs:
             if [ "$TO" -gt 0 ]; then echo "  ссылка и пароль ушли владельцу в Telegram"
             elif [ -z "$CHATS" ]; then echo "  в Telegram НЕ ушло: в «Команде» нет активного сотрудника с ником siberian_2 и привязанным Telegram"
             else echo "  в Telegram НЕ ушло: бот не смог написать"; fi
+
+      - uses: actions/checkout@v4
+        if: ${{ inputs.e2e && inputs.password != '' }}
+        with:
+          sparse-checkout: .github/scripts
+      - name: Проверка эфира браузером
+        if: ${{ inputs.e2e && inputs.password != '' }}
+        env:
+          STAND_PASS: ${{ inputs.password }}
+        run: |
+          echo "::add-mask::$STAND_PASS"
+          mkdir -p /tmp/e2e && cp .github/scripts/asapharm-live-e2e.mjs /tmp/e2e/
+          cd /tmp/e2e && npm init -y >/dev/null && npm i -s playwright@1.57.0 >/dev/null && npx -y playwright@1.57.0 install --with-deps chromium >/dev/null
+          echo "Порт WebRTC 8189 снаружи: $(timeout 5 bash -c '</dev/tcp/devuz.studio/8189' && echo открыт || echo закрыт)"
+          node asapharm-live-e2e.mjs
