@@ -18,6 +18,11 @@ name: ASAPHARM — платформа на devuz.studio/proto
 
 on:
   workflow_dispatch:
+    inputs:
+      password:
+        description: "Свой пароль стенда (4-64 латинских букв и цифр). Пусто — прежний"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -40,13 +45,14 @@ jobs:
         env:
           DEPLOY_TOKEN: ${{ github.token }}
           DEPLOY_ACTOR: ${{ github.actor }}
+          STAND_PASS: ${{ inputs.password }}
         with:
           host: ${{ secrets.VPS_HOST }}
           fingerprint: ${{ secrets.VPS_HOST_FP }}
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
           port: ${{ secrets.VPS_PORT || 22 }}
-          envs: DEPLOY_TOKEN,DEPLOY_ACTOR
+          envs: DEPLOY_TOKEN,DEPLOY_ACTOR,STAND_PASS
           command_timeout: 12m
           script: |
             set -uo pipefail
@@ -71,8 +77,11 @@ jobs:
             $SUDO sed -i '/^ASAPHARM_PUBLIC_ORIGIN=/d' "$ROOT/app.env"
             echo "ASAPHARM_PUBLIC_ORIGIN=$ORIGIN" | $SUDO tee -a "$ROOT/app.env" >/dev/null
             $SUDO chmod 600 "$ROOT/app.env"
-            if ! $SUDO test -s "$ROOT/.stand-pass" || ! $SUDO test -s "$HT"; then
-              PASS="$(openssl rand -base64 18 | tr -d '/+=' | cut -c1-16)"
+            if [ -n "$STAND_PASS" ] && ! printf '%s' "$STAND_PASS" | grep -qE '^[A-Za-z0-9]{4,64}$'; then
+              echo "  пароль не принят: 4-64 латинских букв и цифр"; exit 1
+            fi
+            if [ -n "$STAND_PASS" ] || ! $SUDO test -s "$ROOT/.stand-pass" || ! $SUDO test -s "$HT"; then
+              PASS="${STAND_PASS:-$(openssl rand -base64 18 | tr -d '/+=' | cut -c1-16)}"
               printf '%s\n' "$PASS" | $SUDO tee "$ROOT/.stand-pass" >/dev/null
               printf 'devuz:%s\n' "$(openssl passwd -apr1 "$PASS")" | $SUDO tee "$HT" >/dev/null
             fi
