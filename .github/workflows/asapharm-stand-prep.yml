@@ -173,9 +173,9 @@ jobs:
             envval() { $SUDO grep -m1 "^$1=" /opt/devuz/.env 2>/dev/null | cut -d= -f2- | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/"; }
             TOKEN="$(envval TELEGRAM_BOT_TOKEN)"
             SB_URL="$(envval NEXT_PUBLIC_SUPABASE_URL)"; SB_KEY="$(envval SUPABASE_SERVICE_ROLE_KEY)"
-            CHATS="$(envval TELEGRAM_OWNER_CHAT_ID)"
+            CHATS=""
             if [ -n "$SB_URL" ] && [ -n "$SB_KEY" ]; then
-              CHATS="$CHATS $(printf 'url = "%s/rest/v1/staff?select=telegram_user_id&is_active=eq.true&role=eq.admin&telegram_user_id=not.is.null"\nheader = "apikey: %s"\nheader = "Authorization: Bearer %s"\n' "$SB_URL" "$SB_KEY" "$SB_KEY" | curl -sS -m 15 -K - | grep -oE '"telegram_user_id":"?[0-9]+' | grep -oE '[0-9]+$')"
+              CHATS="$CHATS $(printf 'url = "%s/rest/v1/staff?select=telegram_user_id&is_active=eq.true&username=ilike.siberian_2&telegram_user_id=not.is.null"\nheader = "apikey: %s"\nheader = "Authorization: Bearer %s"\n' "$SB_URL" "$SB_KEY" "$SB_KEY" | curl -sS -m 15 -K - | grep -oE '"telegram_user_id":"?[0-9]+' | grep -oE '[0-9]+$')"
             fi
             CHATS="$(printf '%s\n' $CHATS | grep -E '^-?[0-9]+$' | sort -u)"
             MSG=$(mktemp)
