@@ -28,41 +28,35 @@ jobs:
           ssh-keygen -lf ~/.ssh/known_hosts | grep -qF SHA256:DnrFCohB1u8Klfdz3uTm7NqExa7KOZMyKdHpLvmhJ54 || exit 1
           printf '%s\n' "$KEY" > ~/.ssh/k; chmod 600 ~/.ssh/k
           cat > /tmp/fix.sh <<'REMOTE'
-          # Только смотрит: какие узлы модели работали и когда последний раз (model_usage), что в журналах ботов.
-          cat > /tmp/mu.py <<'PY'
-          import json, os, urllib.request, collections
+          # Только смотрит: жив ли ProxyAPI (ключ из хранилища, в журнал не выводится).
+          cat > /tmp/pa.py <<'PY'
+          import json, urllib.request, urllib.error
           env = {}
           for l in open("/opt/devuz/.env"):
               if "=" in l and not l.lstrip().startswith("#"):
                   k, v = l.rstrip("\n").split("=", 1); env[k.strip()] = v.strip().strip('"').strip("'")
-          url, key = env.get("NEXT_PUBLIC_SUPABASE_URL", ""), env.get("SUPABASE_SERVICE_ROLE_KEY", "")
-          def get(path, rng=None):
-              rq = urllib.request.Request(url + "/rest/v1/" + path, headers={"apikey": key, "Authorization": "Bearer " + key, **({"Range": rng} if rng else {})})
-              return json.load(urllib.request.urlopen(rq, timeout=30))
-          rows = []
-          for i in range(0, 60000, 1000):
-              part = get("model_usage?select=site,at,road&at=gte.2026-12-03&order=at.asc", f"{i}-{i+999}")
-              rows += part
-              if len(part) < 1000: break
-          last = {}; days = collections.defaultdict(lambda: collections.Counter())
-          for r in rows:
-              site = r["site"].split(":")[0]
-              if site.startswith("saas-"): site = "saas-*"
-              last[site] = max(last.get(site, ""), r["at"]); days[site][r["at"][5:10]] += 1
-          print(f"вызовов модели с 03.12: {len(rows)}, последний успешный: {max(last.values()) if last else '—'}")
-          tot = collections.Counter(r["at"][5:10] for r in rows)
-          print("по дням: " + " ".join(f"{d}={tot[d]}" for d in sorted(tot)))
-          items = sorted(last.items(), key=lambda x: x[1], reverse=True)
-          line = "узлы (последний вызов, всего с 03.12): " + "; ".join(f"{k} {v[5:16]} ({sum(days[k].values())})" for k, v in items)
-          for j in range(0, len(line), 1400): print(line[j:j+1400])
-          def lastof(t, col):
+          url, sk = env["NEXT_PUBLIC_SUPABASE_URL"], env["SUPABASE_SERVICE_ROLE_KEY"]
+          rq = urllib.request.Request(url + "/rest/v1/rpc/app_secret", data=json.dumps({"p_name": "app.PROXYAPI_KEY"}).encode(), headers={"apikey": sk, "Authorization": "Bearer " + sk, "content-type": "application/json"})
+          key = json.load(urllib.request.urlopen(rq, timeout=20))
+          def call(u, body=None):
+              h = {"Authorization": "Bearer " + key, "content-type": "application/json", "anthropic-version": "2023-06-01"}
+              r = urllib.request.Request(u, data=json.dumps(body).encode() if body else None, headers=h)
               try:
-                  r = get(f"{t}?select={col}&order={col}.desc.nullslast&limit=1"); return (r[0][col] or "—")[:16] if r else "—"
-              except Exception as e: return "ошибка"
-          print("последние: статья о маркетинге " + lastof("marketing_articles", "created_at") + ", разбор " + lastof("razbors", "created_at") + ", пост на площадках " + lastof("outside_posts", "created_at") + ", лид " + lastof("leads", "created_at"))
+                  with urllib.request.urlopen(r, timeout=40) as x: return x.status, json.load(x)
+              except urllib.error.HTTPError as e:
+                  try: return e.code, json.load(e)
+                  except Exception: return e.code, {}
+              except Exception as e: return 0, {"error": {"message": str(e)[:120]}}
+          st, b = call("https://api.proxyapi.ru/proxyapi/balance"); print("ProxyAPI баланс:", st, b.get("balance", (b.get("error") or {}) if isinstance(b, dict) else b))
+          for m in ("claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-4-5"):
+              st, b = call("https://api.proxyapi.ru/anthropic/v1/messages", {"model": m, "max_tokens": 5, "messages": [{"role": "user", "content": "ok"}]})
+              e = (b.get("error") or {}) if isinstance(b, dict) else {}
+              print(f"ProxyAPI {m}: {st} {e.get('type','')} {str(e.get('message',''))[:120]}")
+          st, b = call("https://api.proxyapi.ru/openai/v1/chat/completions", {"model": "gpt-5.4-mini", "max_completion_tokens": 5, "messages": [{"role": "user", "content": "ok"}]})
+          e = (b.get("error") or {}) if isinstance(b, dict) else {}
+          print(f"ProxyAPI openai gpt-5.4-mini: {st} {str(e.get('message',''))[:120]}")
           PY
-          python3 /tmp/mu.py 2>&1 | sed -E 's/[A-Za-z0-9_+=.-]{40,}/***/g'; rm -f /tmp/mu.py
-          for u in devuz-bot devuz-ai-staff-bot devuz-claudery-bot devuz-scout; do j="$(journalctl -u $u --since -6h --no-pager -o cat 2>/dev/null)"; printf '%s: строк за 6 ч %s, «organization disabled» %s, ошибок модели %s; ' $u "$(printf '%s' "$j" | wc -l)" "$(printf '%s' "$j" | grep -ci 'organization has been disabled')" "$(printf '%s' "$j" | grep -ciE 'model|anthropic' )"; done; echo
+          python3 /tmp/pa.py 2>&1 | sed -E 's/[A-Za-z0-9_+=.-]{40,}/***/g'; rm -f /tmp/pa.py
           REMOTE
           o="$(timeout 120 ssh -i ~/.ssh/k -o IdentitiesOnly=yes -o LogLevel=ERROR "${USER_:-root}@72.56.78.170" 'cat > /root/nl-fix.sh && bash /root/nl-fix.sh' < /tmp/fix.sh 2>&1)"
           rm -f ~/.ssh/k
