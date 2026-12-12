@@ -3,13 +3,13 @@
  * site-facts.ts). Сеть — только дорогой аудита (lib/audit/fetch.ts: probe и
  * safeBytes, каждый адрес и редирект проверяются, внутренние сети закрыты):
  * адрес вписывает колл-центр, и он может вести куда угодно. Страницы — по
- * одной, с общим сроком: это чужой сайт. Модель — Haiku через
- * `anthropic("callhelper")`: расход пишется в model_usage с меткой
- * «callhelper», как подсказки.
+ * одной, с общим сроком: это чужой сайт. Расход модели пишется в
+ * model_usage с меткой «callhelper», как подсказки.
  */
 import { probe, safeBytes } from "@/lib/audit/fetch";
 import { modelTroubleSays } from "@/lib/model-trouble";
 import { anthropic } from "@/lib/model-road";
+import { collectOpenAi, useOpenAi } from "@/lib/callhelper/openai-model";
 import { pageText } from "@/lib/proto/collect";
 import { CALLHELPER_SITE_MODEL, SITE_SYSTEM, SITE_TEXT_MIN, checkFacts, jsonOf, pickPages, sitePrompt } from "@/lib/callhelper/site-facts";
 
@@ -21,7 +21,8 @@ export type SiteFactsResult = { site: string; about: string[] } | { error: "site
 
 export type AskSite = (prompt: string) => Promise<string | null>;
 
-const askHaiku: AskSite = async (prompt) => {
+const askModel: AskSite = async (prompt) => {
+  if (useOpenAi()) return collectOpenAi("site", SITE_SYSTEM, prompt, 4500, 30_000);
   if (!process.env.ANTHROPIC_API_KEY) return null;
   try {
     const response = await anthropic("callhelper").messages.create({
@@ -39,7 +40,7 @@ const askHaiku: AskSite = async (prompt) => {
   }
 };
 
-export async function readCompanySite(url: string, ask: AskSite = askHaiku): Promise<SiteFactsResult> {
+export async function readCompanySite(url: string, ask: AskSite = askModel): Promise<SiteFactsResult> {
   const deadline = Date.now() + READ_BUDGET_MS;
   let home;
   try {
