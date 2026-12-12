@@ -63,7 +63,7 @@ function harness(passes: unknown[][], stored: string | null = "synthetic-id", de
       return delivered;
     },
   };
-  const run = (alreadyQualified = false, context: Partial<Pick<TurnOptions, "locale" | "history" | "channelNote">> = {}) => runQualifyTurn({
+  const run = (alreadyQualified = false, context: Partial<Pick<TurnOptions, "locale" | "history" | "channelNote" | "websiteOpenAi">> = {}) => runQualifyTurn({
     history: [{ role: "user", content: "Синтетический запрос на разработку сайта" }],
     locale: "ru", source: "chat", websiteOpenAi: config, alreadyQualified,
     discount: "minute", ...context, onText: value => texts.push(value), onEvent: event => events.push(event),
@@ -184,4 +184,14 @@ test("website engine: delivery failure diagnostics never log contact or provider
   assert.ok(logs.some(args => args[0] === "partners: привязка лида"));
   assert.ok(!inspect(logs, { depth: null }).includes(otherContact));
   assert.ok(!inspect(logs, { depth: null }).includes("synthetic-partner-payload"));
+});
+
+test("website engine: missing site config fails closed before legacy client or any side effects", async () => {
+  const h = harness([]);
+  await assert.rejects(h.run(false, { websiteOpenAi: undefined }), WebsiteOpenAiUnavailable);
+  assert.deepEqual(h.requests, []);
+  assert.deepEqual(h.calls, []);
+  assert.deepEqual(h.events, []);
+  assert.deepEqual(h.texts, []);
+  assert.deepEqual(h.saved, []);
 });
