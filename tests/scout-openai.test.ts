@@ -134,3 +134,17 @@ test("scout OpenAI: refusal is not retried even when other output entries are nu
   await assert.rejects(classifyOpenAi({key:"fake",system:"synthetic",batch,fetcher}), /OpenAI refused/);
   assert.equal(calls, 1);
 });
+
+test("scout OpenAI: explicit refusal is terminal even on a non-completed response", async () => {
+  for (const status of ["incomplete", "failed"]) {
+    let calls = 0;
+    const fetcher: typeof fetch = async () => {
+      calls++;
+      return calls === 1 ? Response.json({ status, output: [{ type: "message", content: [
+        { type: "refusal", refusal: "synthetic" },
+      ] }] }) : reply([v("a"), v("b")]);
+    };
+    await assert.rejects(classifyOpenAi({ key: "fake", system: "synthetic", batch, fetcher }), /OpenAI refused/);
+    assert.equal(calls, 1);
+  }
+});
