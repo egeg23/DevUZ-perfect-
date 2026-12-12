@@ -53,6 +53,7 @@ jobs:
           echo "::notice title=секреты::VPS_HOST — $h, VPS_HOST_FP — $f$t"
 
       - name: Вход, как у выкатки
+        continue-on-error: true
         uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2
         with:
           host: ${{ secrets.VPS_HOST }}
@@ -65,3 +66,27 @@ jobs:
             ip="$(curl -s --max-time 8 https://api.ipify.org)"
             case "$ip" in 72.56.78.170) w="NL — новый сервер";; 109.73.198.185) w="RU — старый сервер";; *) w="$ip";; esac
             echo "::notice title=выкатка::вход прошёл, сервер: $w"
+
+      - name: Вход с отпечатком ED25519
+        if: always()
+        continue-on-error: true
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2
+        with:
+          host: 72.56.78.170
+          fingerprint: "SHA256:DnrFCohB1u8Klfdz3uTm7NqExa7KOZMyKdHpLvmhJ54"
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          command_timeout: 30s
+          script: echo "::notice title=отпечаток::ED25519 подходит"
+
+      - name: Вход с отпечатком ECDSA
+        if: always()
+        continue-on-error: true
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2
+        with:
+          host: 72.56.78.170
+          fingerprint: "SHA256:eJQJEK7iUBpE4FUMXT7w9rZrGotYuxe/mJRv4naH1j8"
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          command_timeout: 30s
+          script: echo "::notice title=отпечаток::ECDSA подходит"
