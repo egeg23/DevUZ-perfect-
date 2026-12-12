@@ -70,5 +70,14 @@ say(t2 > 2, "после выключения и нового включения 
 await host.click("#live-stop");
 say(true, "камера выключена, комната открыта для ручной проверки");
 await host.screenshot({ path: "live-host.png" }); await viewers[0].screenshot({ path: "live-viewer.png" });
+// Админка отдельно от кабинета, подключение оплат, покупка потока в записи.
+const status = async (page, path) => (await page.goto(B + path)).status();
+say(await status(host, "admin") === 200 && /class="admin-nav"/.test(await host.content()), "директор: админка открывается со своим меню");
+say(await status(host, "admin/payments") === 200 && /payment\/payme/.test(await host.content()), "директор: «Подключение оплат» с адресами Payme и Click");
+const buyer = viewers[1];
+say(await status(buyer, "admin") === 403, "курсант в админку не попадает (403)");
+await buyer.goto(B + "cabinet/order/2?format=recording");
+const order = await buyer.content();
+say(/value="recording"[^>]*checked/.test(order) && /К оплате · 600\u00a0000 сум/.test(order), "заказ потока «в записи»: 600 000 сум вместо 1 200 000");
 await browser.close();
 process.exit(results.every(([, ok]) => ok) ? 0 : 1);
