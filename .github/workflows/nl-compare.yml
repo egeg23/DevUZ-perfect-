@@ -1,0 +1,101 @@
+# Сервер NL и RU — что дублируется. Только смотрит.
+#
+# 12.12.2026, после остановки фоновых служб DevUz на копии NL (nl-isolate.yml):
+# 1) RU — жив ли скаут: ~10 часов одна сессия Telegram работала с двух
+#    адресов. Из журнала берутся только счёт строк и коды ошибок входа,
+#    текст сообщений — нет.
+# 2) NL — что ещё работает, кроме DevUz: контейнеры и службы systemd других
+#    проектов, и есть ли у них Telegram (по ИМЕНАМ переменных, без значений).
+# Журнал публичный: значения переменных и файлы не читаются.
+name: Сервер NL и RU — что дублируется
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/intelligent-rubin-gxa65c]
+    paths:
+      - "deploy/nl/compare.md"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nl-server-check
+  cancel-in-progress: false
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: RU и NL по SSH
+        env:
+          RU_HOST: ${{ secrets.VPS_HOST }}
+          RU_FP: ${{ secrets.VPS_HOST_FP }}
+          RU_PORT: ${{ secrets.VPS_PORT }}
+          NL_HOST: ${{ secrets.NL_HOST }}
+          KEY: ${{ secrets.VPS_SSH_KEY }}
+          USER_: ${{ secrets.VPS_USER }}
+        shell: bash
+        run: |
+          set +e -uo pipefail
+          LOG=""
+          note() { LOG="$LOG$*"$'\n'; }
+          flush() {
+            mapfile -t L < <(printf '%s' "$LOG" | sed -e 's/%/ проц./g' -e 's/::/: /g' | grep -v '^[[:space:]]*$')
+            local n=${#L[@]} per i j msg
+            per=$(( (n + 8) / 9 )); [ "$per" -lt 1 ] && per=1
+            for ((i=0; i<n; i+=per)); do
+              msg=""
+              for ((j=i; j<i+per && j<n; j++)); do msg="$msg${msg:+ ¦ }${L[$j]}"; done
+              echo "::notice title=CMP $((i/per+1))::${msg:0:1200}"
+            done
+          }
+          trap flush EXIT
+          mkdir -p ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/k; chmod 600 ~/.ssh/k
+          U="${USER_:-root}"
+          run() { # host port script
+            timeout 150 ssh -i ~/.ssh/k -p "$2" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o PasswordAuthentication=no \
+              -o ConnectTimeout=15 -o LogLevel=ERROR "$U@$1" 'S=""; [ "$(id -u)" -ne 0 ] && S="sudo -n"; $S bash -s' 2>&1 <<<"$3"
+          }
+
+          # ── RU: скаут ──
+          timeout 20 ssh-keyscan -T 10 -p "${RU_PORT:-22}" "$RU_HOST" > ~/.ssh/known_hosts 2>/dev/null
+          if [ -n "${RU_FP:-}" ] && ssh-keygen -lf ~/.ssh/known_hosts | grep -qF "$RU_FP"; then
+            out="$(run "$RU_HOST" "${RU_PORT:-22}" '
+              echo "RU скаут: $(systemctl is-active devuz-scout), запущен с $(systemctl show -p ActiveEnterTimestamp --value devuz-scout | cut -c5-20)"
+              echo "RU скаут, перезапусков за 12 ч: $(journalctl -u devuz-scout --since -12h --no-pager 2>/dev/null | grep -c "Scheduled restart job")"
+              e="$(journalctl -u devuz-scout --since -12h --no-pager -o cat 2>/dev/null | grep -oE "AUTH_KEY_[A-Z_]+|SESSION_REVOKED|USER_DEACTIVATED[A-Z_]*|SESSION_EXPIRED|FROZEN_METHOD_INVALID" | sort | uniq -c | tr "\n" " ")"
+              echo "RU скаут, ошибки входа за 12 ч: ${e:-нет}"
+              echo "RU скаут, строк журнала за последний час: $(journalctl -u devuz-scout --since -1h --no-pager 2>/dev/null | wc -l)"
+              echo "RU бот: $(systemctl is-active devuz-bot), ai-staff: $(systemctl is-active devuz-ai-staff-bot), claudery: $(systemctl is-active devuz-claudery-bot), свип: $(systemctl is-active devuz-reminders.timer)"
+              c="$(journalctl -u devuz-bot --since -12h --no-pager -o cat 2>/dev/null | grep -ciE "409|conflict|terminated by other getUpdates")"
+              echo "RU бот, «конфликт поллеров» за 12 ч: $c"
+            ')"
+            while IFS= read -r l; do note "$(printf '%s' "$l" | sed -E 's/[A-Za-z0-9_+=-]{32,}/***/g')"; done <<<"$out"
+          else
+            note "RU: ключ сервера не совпал с VPS_HOST_FP или не задан — к RU не подключаюсь"
+          fi
+
+          # ── NL: кто ещё работает ──
+          NL="${NL_HOST:-72.56.78.170}"
+          timeout 20 ssh-keyscan -T 10 -t ed25519 "$NL" > ~/.ssh/known_hosts 2>/dev/null
+          if ssh-keygen -lf ~/.ssh/known_hosts | grep -qF "SHA256:DnrFCohB1u8Klfdz3uTm7NqExa7KOZMyKdHpLvmhJ54"; then
+            out="$(run "$NL" 22 '
+              for c in $(docker ps --format "{{.Names}}" | sort); do
+                p="$(docker inspect -f "{{index .Config.Labels \"com.docker.compose.project\"}}" "$c" 2>/dev/null)"
+                tg="$(docker inspect -f "{{range .Config.Env}}{{println .}}{{end}}" "$c" 2>/dev/null | cut -d= -f1 | grep -iE "TELEGRAM|BOT_TOKEN|TG_|AIOGRAM|BOT_API" | sort -u | tr "\n" " ")"
+                echo "NL контейнер $c [${p:--}] telegram: ${tg:-нет}"
+              done
+              for u in $(systemctl list-units --type=service --state=running --no-legend --plain | awk "{print \$1}"); do
+                d="$(systemctl show -p WorkingDirectory --value "$u")"
+                case "$d" in /opt/*|/root*|/home/*|/srv/*) echo "NL служба $u в $d";; esac
+              done
+              echo "NL cron root: $(crontab -l 2>/dev/null | grep -v "^\s*#" | grep -v "^\s*$" | awk "{print \$6, \$7}" | sed -E "s#[^ ]*/##g" | tr "\n" ";" )"
+            ')"
+            while IFS= read -r l; do note "$(printf '%s' "$l" | sed -E 's/[A-Za-z0-9_+=-]{32,}/***/g')"; done <<<"$out"
+          else
+            note "NL: ключ сервера не тот — не подключаюсь"
+          fi
+          rm -f ~/.ssh/k
