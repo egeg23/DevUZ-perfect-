@@ -390,3 +390,23 @@ guarantee. Do not claim otherwise or blindly replay ambiguous sends during
 acceptance. Any stronger delivery guarantee requires separate design/review.
 Preserve the encrypted journal and key during rollback, and report separately
 which checks passed, which were blocked, and which remain unproved.
+
+### Cloned-host handover
+
+An image clone can inherit the same Telegram sessions, database credentials,
+local queue state, timers and enabled services as the source host. A stopped
+Scout unit on the destination alone does not establish a single writer: check
+watchdog/cron, auto-start policies, the web container and any other writers
+under the coordinated #999 cutover. Do not start the cloned live runner for
+acceptance; it also has outreach/reply timers and reads group settings from the
+shared database. The standalone smoke is not a substitute for this isolation.
+
+If both copies were running, record the overlap interval and reconcile
+read-only aggregate evidence (heartbeats, input checkpoints, signal uniqueness,
+notification and outreach outcomes) before resuming; a unique signal index
+alone cannot exclude repeated external side effects or missed incoming updates.
+Do not delete, rekey, overwrite or combine either host's queue, session files
+or database rows to resolve uncertainty. Agree a checkpoint and reviewed
+recovery procedure with the cutover owner first. Preserve the old host for
+rollback; only the designated host may resume the live worker once data,
+network, credentials, isolated test and single-writer gates are verified.
