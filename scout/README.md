@@ -291,7 +291,10 @@ Anthropic и к `api.telegram.org`, и напрямую с сервера не �
 
 ## OpenAI migration (disabled until approved)
 
-The legacy provider remains the default. Do not set `SCOUT_PROVIDER=openai`
+The legacy Anthropic provider remains the default (unset or empty, or explicitly
+`SCOUT_PROVIDER=anthropic`). An unrecognized non-empty provider setting fails
+closed instead of silently routing to Anthropic. There is no automatic
+cross-provider fallback. Do not set `SCOUT_PROVIDER=openai`
 until the execution environment is in a supported region, direct API access
 without proxy is verified, the API key is provisioned securely, the data
 processing/retention review is complete and a synthetic control run passes.

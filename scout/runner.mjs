@@ -16,7 +16,7 @@ import { probeTunnel, startProxyBridge } from "./http-proxy-bridge.mjs";
 import { directWebSocket } from "@/lib/egress.mjs";
 import { createBuffer } from "@/lib/scout/buffer";
 import { createScoutJournal, recoverBeforeIntake } from "@/lib/scout/journal";
-import { scoutOpenAiApproved } from "@/lib/scout/openai-classify";
+import { scoutOpenAiApproved, scoutProvider } from "@/lib/scout/openai-classify";
 import { openChats } from "@/lib/scout/chats";
 import {
   DIALOG_SYNC_MS,
@@ -110,7 +110,7 @@ const REPLY_MS = Number(process.env.SCOUT_REPLY_MS || 60_000);
 // Как часто смотреть в очередь правок отправленных писем. Правка — дело
 // ручное и редкое, но окно на неё у Telegram 48 часов, так что не медлим.
 const EDIT_MS = Number(process.env.SCOUT_EDIT_MS || 120_000);
-const OPENAI_SCOUT = process.env.SCOUT_PROVIDER === "openai";
+const OPENAI_SCOUT = scoutProvider(process.env) === "openai";
 if (OPENAI_SCOUT && (DRY_RUN || !scoutOpenAiApproved(process.env))) {
   throw new Error("scout: OpenAI live prerequisites not verified; use isolated synthetic tests instead");
 }

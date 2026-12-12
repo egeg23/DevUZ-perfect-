@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { scoutUsage } from "@/lib/scout/usage";
-import { classifyOpenAi, ScoutIncompleteError, SCOUT_OPENAI_MODEL, scoutOpenAiApproved, prepareScoutBatch } from "@/lib/scout/openai-classify";
+import { classifyOpenAi, ScoutIncompleteError, SCOUT_OPENAI_MODEL, scoutOpenAiApproved, prepareScoutBatch, scoutProvider } from "@/lib/scout/openai-classify";
 
 const batch = [{ key: "a", text: "Нужен сайт" }, { key: "b", text: "Обсуждаем React" }];
 const v = (key: string, score = 80) => ({ key, score, category: "сайт", rationale: "тест" });
@@ -95,4 +95,14 @@ test("scout usage separates cached input and clamps invalid counters", () => {
     { input_tokens: 12, output_tokens: 0, cache_read_tokens: 0, cache_write_tokens: 0 });
   assert.deepEqual(scoutUsage({ input_tokens: NaN, output_tokens: 1.5, input_tokens_details: { cached_tokens: 2 } }),
     { input_tokens: 0, output_tokens: 0, cache_read_tokens: 0, cache_write_tokens: 0 });
+});
+
+test("scout provider selection preserves both adapters and rejects ambiguous routing", () => {
+  assert.equal(scoutProvider({}), "anthropic");
+  assert.equal(scoutProvider({ SCOUT_PROVIDER: "" }), "anthropic");
+  assert.equal(scoutProvider({ SCOUT_PROVIDER: "anthropic" }), "anthropic");
+  assert.equal(scoutProvider({ SCOUT_PROVIDER: "openai" }), "openai");
+  for (const value of ["OpenAI", "openai ", "open-ai", "claude", "auto", " "]) {
+    assert.throws(() => scoutProvider({ SCOUT_PROVIDER: value }), /^Error: scout: invalid provider configuration$/);
+  }
 });

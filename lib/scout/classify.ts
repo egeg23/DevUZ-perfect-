@@ -6,7 +6,7 @@ import { appSecret } from "@/lib/secrets";
 import { SCOUT_SYSTEM, SCOUT_OPENAI_SYSTEM } from "@/lib/scout/prompt";
 import { serviceClient } from "@/lib/supabase";
 import { scoutUsage } from "@/lib/scout/usage";
-import { classifyOpenAi, SCOUT_OPENAI_MODEL, scoutOpenAiApproved, prepareScoutBatch } from "@/lib/scout/openai-classify";
+import { classifyOpenAi, SCOUT_OPENAI_MODEL, scoutOpenAiApproved, prepareScoutBatch, scoutProvider } from "@/lib/scout/openai-classify";
 
 /**
  * Разбор сообщений, переживших дешёвый отсев.
@@ -97,7 +97,7 @@ const TOOL = {
 export async function classify(batch: ScoutCandidate[]): Promise<ScoutVerdict[]> {
   if (!batch.length) return [];
   // Explicit opt-in only. Never use the legacy model proxy for OpenAI.
-  if (process.env.SCOUT_PROVIDER === "openai") {
+  if (scoutProvider(process.env) === "openai") {
     if (!scoutOpenAiApproved(process.env)) throw new Error("scout: OpenAI activation prerequisites not met");
     const key = await appSecret("OPENAI_API_KEY");
     if (!key) throw new Error("scout: no OpenAI key");

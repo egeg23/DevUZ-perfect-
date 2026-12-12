@@ -1,6 +1,15 @@
 import type { ScoutCandidate, ScoutVerdict } from "./classify";
 
 export const SCOUT_OPENAI_MODEL = "gpt-5.4-mini";
+
+/** Empty/unset preserves the existing Anthropic default. An explicit but
+ * unknown provider must never silently route data to a different vendor. */
+export function scoutProvider(env: Record<string, string | undefined>): "anthropic" | "openai" {
+  const provider = env.SCOUT_PROVIDER;
+  if (provider === undefined || provider === "" || provider === "anthropic") return "anthropic";
+  if (provider === "openai") return "openai";
+  throw new Error("scout: invalid provider configuration");
+}
 const CATEGORIES = ["сайт", "магазин", "приложение", "автоматизация", "субподряд", "другое"];
 const schema = {
   type: "object", additionalProperties: false,
