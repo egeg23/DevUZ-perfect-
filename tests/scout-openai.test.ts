@@ -106,3 +106,31 @@ test("scout provider selection preserves both adapters and rejects ambiguous rou
     assert.throws(() => scoutProvider({ SCOUT_PROVIDER: value }), /^Error: scout: invalid provider configuration$/);
   }
 });
+
+test("scout OpenAI: malformed successful HTTP bodies use bounded retry without losing accepted verdicts", async () => {
+  for (const bad of [
+    () => new Response("not JSON"),
+    () => Response.json(null),
+    () => Response.json({ status: "completed", output: [null, { type: "message", content: [null] }] }),
+  ]) {
+    let calls = 0;
+    const fetcher: typeof fetch = async () => ++calls === 1 ? bad() : reply([v("a"), v("b")]);
+    assert.deepEqual((await classifyOpenAi({key:"fake",system:"synthetic",batch,fetcher})).map(x=>x.key), ["a","b"]);
+    assert.equal(calls, 2);
+  }
+  let calls = 0;
+  const fetcher: typeof fetch = async () => ++calls === 1 ? reply([v("a")]) : Response.json(null);
+  await assert.rejects(classifyOpenAi({key:"fake",system:"synthetic",batch,fetcher}),
+    (e: unknown) => e instanceof ScoutIncompleteError && e.missing === 1);
+  assert.equal(calls, 2);
+});
+
+test("scout OpenAI: refusal is not retried even when other output entries are null", async () => {
+  let calls = 0;
+  const fetcher: typeof fetch = async () => {
+    calls++;
+    return Response.json({status:"completed",output:[null,{type:"message",content:[null,{type:"refusal",refusal:"synthetic"}]}]});
+  };
+  await assert.rejects(classifyOpenAi({key:"fake",system:"synthetic",batch,fetcher}), /OpenAI refused/);
+  assert.equal(calls, 1);
+});
