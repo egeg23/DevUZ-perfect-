@@ -26,6 +26,8 @@ on:
       - ".github/workflows/nl-check.yml"
       # Удаление Sunscrypt: по кнопке, разово.
       - ".github/workflows/vps-remove-sunscrypt.yml"
+      # Стенд ASAPHARM: по кнопке, готовит папку и nginx стенда.
+      - ".github/workflows/asapharm-stand-prep.yml"
       # Замена прокси: ручная, сама перезапускает что нужно.
       - ".github/workflows/vps-proxy.yml"
       # Осмотр связи с сервером: ручной, только смотрит.
