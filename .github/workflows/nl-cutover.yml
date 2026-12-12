@@ -127,6 +127,8 @@ jobs:
                 awk -F"\t" "{print \$1, \$4}" $st/containers.tsv | while read -r c p; do docker update --restart="${p:-no}" "$c" >/dev/null; docker start "$c" >/dev/null; done
                 for u in $(cat $st/units-active.txt); do systemctl start "$u" 2>/dev/null; done
                 crontab $st/crontab.txt
+                for u in $(grep -E "^(devuz-|seller-bot|tg-claude-bridge|legal-ai|suleiman-|globalex-demo)" $st/units-active.txt); do systemctl enable "$u" >/dev/null 2>&1; done
+                [ -f /opt/devuz/scripts/vps-deploy.sh.moved-to-nl ] && mv /opt/devuz/scripts/vps-deploy.sh.moved-to-nl /opt/devuz/scripts/vps-deploy.sh
                 echo "::notice title=RU::возвращено: контейнеров $(docker ps -q | wc -l), переадресация снята"
               '
             fi
@@ -265,6 +267,11 @@ jobs:
             $S iptables -C FORWARD -d $NL -p tcp -m multiport --dports 80,443 -j ACCEPT 2>/dev/null || $S iptables -I FORWARD 1 -d $NL -p tcp -m multiport --dports 80,443 -j ACCEPT
             $S iptables -C FORWARD -s $NL -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT 2>/dev/null || $S iptables -I FORWARD 1 -s $NL -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
             echo "::notice title=RU::порты 80 и 443 переадресованы на NL"
+            # RU больше не должен поднять своих писателей: ни перезагрузкой, ни выкаткой,
+            # пока секрет VPS_HOST ещё смотрит на RU (выкатка упадёт красной, а не задвоит ботов).
+            for u in $($S grep -E "^(devuz-|seller-bot|tg-claude-bridge|legal-ai|suleiman-|globalex-demo)" /root/nl-cutover/units-active.txt 2>/dev/null); do $S systemctl disable "$u" >/dev/null 2>&1; done
+            [ -f /opt/devuz/scripts/vps-deploy.sh ] && $S mv /opt/devuz/scripts/vps-deploy.sh /opt/devuz/scripts/vps-deploy.sh.moved-to-nl
+            echo "::notice title=RU::автозапуск служб на RU выключен, выкатка на RU заблокирована"
             $S sed -i '/nl-migration-temp/d' /root/.ssh/authorized_keys
             echo "::notice title=RU::временный ключ NL снят"
 
