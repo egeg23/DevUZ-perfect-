@@ -1,0 +1,81 @@
+# Сервер NL — остановить двойников DevUz.
+#
+# 12.12.2026 осмотр «Сервер NL — осмотр» показал: сервер в Нидерландах —
+# полная копия RU-сервера с теми же .env и ключами, и на нём ~10 часов
+# параллельно с RU работали devuz-bot, devuz-ai-staff-bot, devuz-scout,
+# свип напоминаний, сторож, копия базы и бот Claudery. Сайт devuz.studio по
+# DNS смотрит на RU. Два поллера одного бота делят сообщения, скаут одной
+# сессией Telegram с двух адресов рискует её потерять, свип с двух серверов
+# может задвоить рассылки. #999: копию с боевыми секретами — изолировать до
+# переключения.
+#
+# Останавливает и выключает автозапуск ТОЛЬКО фоновых служб DevUz на NL.
+# Контейнер сайта и чужие проекты не трогает. Вернуть на NL при переезде:
+#   systemctl enable --now devuz-bot devuz-ai-staff-bot devuz-scout \
+#     devuz-claudery-bot devuz-reminders.timer devuz-watchdog.timer devuz-backup.timer
+# (и тогда же — остановить их на RU, двух писателей быть не должно).
+#
+# Перед остановкой сверяет, что адрес — не тот, куда смотрит devuz.studio.
+name: Сервер NL — остановить двойников DevUz
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/intelligent-rubin-gxa65c]
+    paths:
+      - "deploy/nl/isolate.md"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nl-server-check
+  cancel-in-progress: false
+
+jobs:
+  isolate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Остановить фоновые службы DevUz на NL
+        env:
+          NL_HOST: ${{ secrets.NL_HOST }}
+          KEY: ${{ secrets.VPS_SSH_KEY }}
+          USER_: ${{ secrets.VPS_USER }}
+        shell: bash
+        run: |
+          set +e -uo pipefail
+          HOST="${NL_HOST:-72.56.78.170}"
+          note() { echo "::notice title=NL isolate::$(printf '%s' "$*" | sed -e 's/%/ проц./g' -e 's/::/: /g')"; }
+          live="$(getent ahostsv4 devuz.studio | awk 'NR==1{print $1}')"
+          if [ -z "$live" ] || [ "$live" = "$HOST" ]; then
+            note "devuz.studio смотрит на ${live:-?} — это рабочий сервер или DNS не ответил, ничего не останавливаю"
+            exit 1
+          fi
+          mkdir -p ~/.ssh
+          # Отпечаток ED25519 записан первым осмотром 12.12.2026.
+          timeout 20 ssh-keyscan -T 10 -t ed25519 "$HOST" > ~/.ssh/known_hosts 2>/dev/null
+          if ! ssh-keygen -lf ~/.ssh/known_hosts | grep -qF "SHA256:DnrFCohB1u8Klfdz3uTm7NqExa7KOZMyKdHpLvmhJ54"; then
+            note "ключ сервера не тот, что при осмотре — не подключаюсь"; exit 1
+          fi
+          printf '%s\n' "$KEY" > ~/.ssh/k; chmod 600 ~/.ssh/k
+          out="$(timeout 120 ssh -i ~/.ssh/k -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o PasswordAuthentication=no \
+            -o ConnectTimeout=15 -o LogLevel=ERROR "${USER_:-root}"@"$HOST" 'S=""; [ "$(id -u)" -ne 0 ] && S="sudo -n"; $S bash -s' 2>&1 <<'REMOTE'
+          set -u
+          UNITS="devuz-bot devuz-ai-staff-bot devuz-scout devuz-claudery-bot devuz-maximova-bot devuz-reminders.timer devuz-reminders devuz-watchdog.timer devuz-watchdog devuz-backup.timer"
+          before=""; for u in $UNITS; do [ "$(systemctl is-active "$u" 2>/dev/null)" = active ] && before="$before $u"; done
+          echo "были запущены:${before:- ни одной}"
+          for u in $UNITS; do systemctl disable --now "$u" >/dev/null 2>&1; done
+          sleep 3
+          after=""; for u in $UNITS; do [ "$(systemctl is-active "$u" 2>/dev/null)" = active ] && after="$after $u"; done
+          en=""; for u in $UNITS; do [ "$(systemctl is-enabled "$u" 2>/dev/null)" = enabled ] && en="$en $u"; done
+          echo "запущены после остановки:${after:- ни одной}"
+          echo "с автозапуском осталось:${en:- ни одной}"
+          echo "контейнер сайта devuz: $(docker inspect -f '{{.State.Status}}' devuz 2>/dev/null || echo нет) (не трогали)"
+          printf 'Остановлено %s по #999: копия RU, фоновые службы DevUz выключены до переезда.\n' "$(date -u +%FT%TZ)" > /opt/devuz/NL-ISOLATED.txt
+          REMOTE
+          )"
+          rc=$?
+          rm -f ~/.ssh/k
+          while IFS= read -r line; do [ -n "${line// }" ] && note "$line"; done <<<"$out"
+          [ "$rc" -eq 0 ] || { note "ssh вернул $rc"; exit 1; }
