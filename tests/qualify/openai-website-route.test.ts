@@ -182,7 +182,7 @@ test("website first deployment: all three Compose approvals are literal zero", a
     "SITE_CHAT_OPENAI_DATA_APPROVED",
   ] as const;
   const pinned = Object.fromEntries(flags.map(flag => {
-    const lines = compose.split(/\\r?\\n/).filter(line => line.trimStart().startsWith(flag + ":"));
+    const lines = compose.split(/\r?\n/).filter(line => line.trimStart().startsWith(flag + ":"));
     assert.deepEqual(lines, ["      " + flag + ": '0'"]);
     return [flag, "0"];
   })) as Partial<typeof approved>;
