@@ -72,25 +72,35 @@ const NEEDS = [
 
 withAr(BLOCKS); withAr(AUD_POINTS); withAr(CAPS);
 
-export function makeBlocks({ T, href, ICON, IMG, L3, CHAIN, pad, BASE_URL }) {
+export function makeBlocks({ T, href, ICON, IMG, L3, CHAIN, pad, BASE_URL, VIDEO = false }) {
   const usd = (n) => `${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ")} $`;
 
   /* ── Сцена первого экрана ──────────────────────────────────────────── */
   function heroScene(l, inner) {
     const t = T(l);
     const P = (i, m) => `${IMG}/seq/p-${m ? "m" : "d"}-${i}.webp`;
-    return `<section class="hs" id="hero" aria-label="CZECHFARM"><div class="hs-stick">
+    return `<section class="hs${VIDEO ? " hs-vid" : ""}" id="hero" aria-label="CZECHFARM"><div class="hs-stick">
 <div class="hs-media" aria-hidden="true">
 ${[0, 1, 2, 3, 4, 5].map((i) => `<picture class="hs-p"><source media="(max-width: 899px), (orientation: portrait)" srcset="${P(i, 1)}"><img src="${P(i)}" alt="" ${i ? 'loading="lazy"' : 'fetchpriority="high"'}></picture>`).join("")}
-<canvas class="hs-cv"></canvas><video muted playsinline preload="none" disablepictureinpicture></video><span class="hs-veil"></span></div>
+${VIDEO ? "" : '<canvas class="hs-cv"></canvas>'}<video muted playsinline preload="none" disablepictureinpicture></video><span class="hs-veil"></span></div>
 <div class="hs-intro">${inner}</div>
 ${CAPS.map((c, i) => `<div class="hs-cap"><p class="hs-no">${pad(i + 1)} / ${pad(CAPS.length)}</p><h2>${c[l][0]}</h2><p>${c[l][1]}</p>${i === CAPS.length - 1 ? `<a class="btn btn-pri" href="${href(l, "partners")}"><span>${t("Запустить бренд", "Brendni ishga tushirish", "Launch a brand")}</span>${ICON.arrow}</a>` : ""}</div>`).join("\n")}
 <div class="hs-steps" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
 <div class="hs-load" id="hs-load" aria-hidden="true"><span><b id="hs-n">0</b>%</span><i><u id="hs-b"></u></i><small>${t("сцена загружается", "sahna yuklanmoqda", "scene loading")}</small></div>
-<p class="hs-hint" aria-hidden="true"><span></span>${t("Листайте: путь препарата", "Aylantiring: preparat yo‘li", "Scroll: the product’s journey")}</p>
-<a class="hs-skip" href="#launch">${t("Пропустить сцену", "Sahnani o‘tkazib yuborish", "Skip the scene")}</a>
+${VIDEO ? heroControls(l) : `<p class="hs-hint" aria-hidden="true"><span></span>${t("Листайте: путь препарата", "Aylantiring: preparat yo‘li", "Scroll: the product’s journey")}</p>
+<a class="hs-skip" href="#launch">${t("Пропустить сцену", "Sahnani o‘tkazib yuborish", "Skip the scene")}</a>`}
 </div></section>`;
   }
+
+  /* Сцена видео (боевой сайт, владелец DevUz, 12.12.2026: «замени скролл
+     анимацию на видео»): ролик идёт сам, поэтому у него пауза — без неё
+     движение дольше 5 секунд не остановить (WCAG 2.2.2), — и полоса хода.
+     Кнопка одна: пауза, «Смотреть», в конце — «Смотреть снова». */
+  function heroControls(l) {
+    const t = T(l);
+    return `<div class="hs-ctl" aria-label="${t("Путь препарата", "Preparat yo‘li", "The product’s journey")}" role="group"><button type="button" class="hs-pp" data-st="pause" aria-label="${t("Пауза", "Pauza", "Pause")}"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-pause" d="M8 5v14M16 5v14"/><path class="i-play" d="M8 5.5v13l11-6.5z"/><path class="i-again" d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4.5v3.7h3.7"/></svg></button><span class="hs-bar" aria-hidden="true"><u></u></span></div>`;
+  }
+  const heroSay = (l) => { const t = T(l); return { pause: t("Пауза", "Pauza", "Pause"), play: t("Смотреть", "Ko‘rish", "Play"), again: t("Смотреть снова", "Qayta ko‘rish", "Watch again") }; };
 
   /* ── Стеклянные блоки: цепочка на кадре ────────────────────────────── */
   function blocksStage(l) {
@@ -167,5 +177,5 @@ ${ADDONS.map(row).join("")}
     return { items: ADDONS.map((a) => ({ id: a.id, t: a[l].t, p: a.price, f: a.full })), base: BASE.promo, baseName: BASE[l].t, hours: OFFER_HOURS, head: t("Сайт CZECHFARM, состав:", "CZECHFARM sayti, tarkibi:", "CZECHFARM website, scope:"), totalW: t("Итого", "Jami", "Total"), copied: t("Скопировано", "Nusxalandi", "Copied"), ended: t("Срок акции вышел, цены обычные", "Aksiya muddati tugadi, narxlar odatiy", "The offer has ended; regular prices apply") };
   }
 
-  return { heroScene, blocksStage, globeBlock, audienceSwitch, audCta, needsBlock, priceBlock, offerData, BASE_URL };
+  return { heroScene, heroSay, blocksStage, globeBlock, audienceSwitch, audCta, needsBlock, priceBlock, offerData, BASE_URL };
 }
