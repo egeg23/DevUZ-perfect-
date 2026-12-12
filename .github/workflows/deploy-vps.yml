@@ -20,6 +20,8 @@ on:
       - ".github/workflows/vps-inventory.yml"
       # Серверы в секретах: по кнопке, только смотрит.
       - ".github/workflows/servers-check.yml"
+      # Ссылка на макет владельцу: по кнопке, только читает базу.
+      - ".github/workflows/proto-link.yml"
       # Замена прокси: ручная, сама перезапускает что нужно.
       - ".github/workflows/vps-proxy.yml"
       # Осмотр связи с сервером: ручной, только смотрит.
