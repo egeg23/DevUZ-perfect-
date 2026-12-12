@@ -28,13 +28,41 @@ jobs:
           ssh-keygen -lf ~/.ssh/known_hosts | grep -qF SHA256:DnrFCohB1u8Klfdz3uTm7NqExa7KOZMyKdHpLvmhJ54 || exit 1
           printf '%s\n' "$KEY" > ~/.ssh/k; chmod 600 ~/.ssh/k
           cat > /tmp/fix.sh <<'REMOTE'
-          # Только смотрит: жив ли ключ модели. Ключ не выводится — только код ответа и тип ошибки.
-          k="$(grep -oP '^ANTHROPIC_API_KEY=\K.*' /opt/devuz/.env | tr -d '"'"'"'\r')"
-          r="$(curl -s --max-time 20 -o /tmp/a.json -w '%{http_code}' https://api.anthropic.com/v1/messages -H "x-api-key: $k" -H 'anthropic-version: 2023-06-01' -H 'content-type: application/json' -d '{"model":"claude-haiku-5-5","max_tokens":5,"messages":[{"role":"user","content":"ok"}]}')"
-          t="$(python3 -c 'import json;d=json.load(open("/tmp/a.json"));e=d.get("error") or {};print(e.get("type","—"), "|", (e.get("message") or "")[:160])' 2>/dev/null)"
-          rm -f /tmp/a.json; unset k
-          echo "Anthropic напрямую с NL: код $r; $t"
-          echo "прокси в .env: $(grep -q '^HTTPS_PROXY=.\+' /opt/devuz/.env && echo есть || echo нет); ProxyAPI: $(grep -qE '^(PROXYAPI|ANTHROPIC_BASE_URL)[A-Z_]*=.\+' /opt/devuz/.env && echo есть || echo нет)"
+          # Только смотрит: какие узлы модели работали и когда последний раз (model_usage), что в журналах ботов.
+          cat > /tmp/mu.py <<'PY'
+          import json, os, urllib.request, collections
+          env = {}
+          for l in open("/opt/devuz/.env"):
+              if "=" in l and not l.lstrip().startswith("#"):
+                  k, v = l.rstrip("\n").split("=", 1); env[k.strip()] = v.strip().strip('"').strip("'")
+          url, key = env.get("NEXT_PUBLIC_SUPABASE_URL", ""), env.get("SUPABASE_SERVICE_ROLE_KEY", "")
+          def get(path, rng=None):
+              rq = urllib.request.Request(url + "/rest/v1/" + path, headers={"apikey": key, "Authorization": "Bearer " + key, **({"Range": rng} if rng else {})})
+              return json.load(urllib.request.urlopen(rq, timeout=30))
+          rows = []
+          for i in range(0, 60000, 1000):
+              part = get("model_usage?select=site,at,road&at=gte.2026-12-03&order=at.asc", f"{i}-{i+999}")
+              rows += part
+              if len(part) < 1000: break
+          last = {}; days = collections.defaultdict(lambda: collections.Counter())
+          for r in rows:
+              site = r["site"].split(":")[0]
+              if site.startswith("saas-"): site = "saas-*"
+              last[site] = max(last.get(site, ""), r["at"]); days[site][r["at"][5:10]] += 1
+          print(f"вызовов модели с 03.12: {len(rows)}, последний успешный: {max(last.values()) if last else '—'}")
+          tot = collections.Counter(r["at"][5:10] for r in rows)
+          print("по дням: " + " ".join(f"{d}={tot[d]}" for d in sorted(tot)))
+          items = sorted(last.items(), key=lambda x: x[1], reverse=True)
+          line = "узлы (последний вызов, всего с 03.12): " + "; ".join(f"{k} {v[5:16]} ({sum(days[k].values())})" for k, v in items)
+          for j in range(0, len(line), 1400): print(line[j:j+1400])
+          def lastof(t, col):
+              try:
+                  r = get(f"{t}?select={col}&order={col}.desc.nullslast&limit=1"); return (r[0][col] or "—")[:16] if r else "—"
+              except Exception as e: return "ошибка"
+          print("последние: статья о маркетинге " + lastof("marketing_articles", "created_at") + ", разбор " + lastof("razbors", "created_at") + ", пост на площадках " + lastof("outside_posts", "created_at") + ", лид " + lastof("leads", "created_at"))
+          PY
+          python3 /tmp/mu.py 2>&1 | sed -E 's/[A-Za-z0-9_+=.-]{40,}/***/g'; rm -f /tmp/mu.py
+          for u in devuz-bot devuz-ai-staff-bot devuz-claudery-bot devuz-scout; do j="$(journalctl -u $u --since -6h --no-pager -o cat 2>/dev/null)"; printf '%s: строк за 6 ч %s, «organization disabled» %s, ошибок модели %s; ' $u "$(printf '%s' "$j" | wc -l)" "$(printf '%s' "$j" | grep -ci 'organization has been disabled')" "$(printf '%s' "$j" | grep -ciE 'model|anthropic' )"; done; echo
           REMOTE
           o="$(timeout 120 ssh -i ~/.ssh/k -o IdentitiesOnly=yes -o LogLevel=ERROR "${USER_:-root}@72.56.78.170" 'cat > /root/nl-fix.sh && bash /root/nl-fix.sh' < /tmp/fix.sh 2>&1)"
           rm -f ~/.ssh/k
