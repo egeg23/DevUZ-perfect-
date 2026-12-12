@@ -62,6 +62,7 @@ jobs:
           pub="$(ssh -i ~/.ssh/k -o IdentitiesOnly=yes -o LogLevel=ERROR "${USER_:-root}@$NL_IP" \
             '[ -f /root/.ssh/nl_pull ] || ssh-keygen -q -t ed25519 -N "" -C nl-migration-temp -f /root/.ssh/nl_pull; cat /root/.ssh/nl_pull.pub')"
           echo "pub=$pub" >> "$GITHUB_OUTPUT"
+          echo "runner=$(curl -s --max-time 10 https://api.ipify.org)" >> "$GITHUB_OUTPUT"
 
       - name: RU — пустить NL, снимок состояния
         uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2
@@ -78,8 +79,10 @@ jobs:
             PHASE="${{ steps.prep.outputs.phase }}"
             PUB='${{ steps.prep.outputs.pub }}'
             $S mkdir -p /root/.ssh
-            $S grep -qF "$PUB" /root/.ssh/authorized_keys 2>/dev/null || echo "from=\"${{ env.NL_IP }}\" $PUB" | $S tee -a /root/.ssh/authorized_keys >/dev/null
-            echo "::notice title=RU::временный ключ NL разрешён (только с адреса NL)"
+            # Связь NL → RU напрямую рвётся: NL ходит через туннель раннера, поэтому разрешён и адрес раннера.
+            $S sed -i '/nl-migration-temp/d' /root/.ssh/authorized_keys
+            echo "from=\"${{ env.NL_IP }},${{ steps.prep.outputs.runner }}\" $PUB" | $S tee -a /root/.ssh/authorized_keys >/dev/null
+            echo "::notice title=RU::временный ключ NL разрешён (только с адресов NL и раннера)"
             # Снимок: что работает на RU — NL поднимет ровно это.
             $S bash -c '
               st=/root/nl-cutover; mkdir -p $st
@@ -144,7 +147,7 @@ jobs:
           n() { echo "$*" >> /tmp/nlog; }
           out() { awk 'BEGIN{m=""} {g=(m==""?$0:m" ¦ "$0); if(length(g)>1400){print m; m=$0} else m=g} END{if(m!="")print m}' /tmp/nlog | sed 's/%/ проц./g; s/::/: /g' | head -9 | sed 's/^/::notice title=NL::/'; }
           trap out EXIT
-          R="ssh -i /root/.ssh/nl_pull -p $RP -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=30 -o ServerAliveInterval=20 -o ServerAliveCountMax=6 -o LogLevel=ERROR"
+          R="ssh -i /root/.ssh/nl_pull -p $RP -o IdentitiesOnly=yes -o HostKeyAlias=ru-old -o StrictHostKeyChecking=accept-new -o ConnectTimeout=30 -o ServerAliveInterval=20 -o ServerAliveCountMax=6 -o LogLevel=ERROR"
           if [ "$PHASE" = diag ]; then
             for t in 1 2 3; do
               e="$($R -o ConnectTimeout=30 -o BatchMode=yes root@$RU true 2>&1)" && { n "попытка $t: вошли"; break; } || n "попытка $t: $(printf '%s' "$e" | tail -1)"
@@ -237,7 +240,8 @@ jobs:
           echo 'echo "NL-SCRIPT-DONE"' >> /tmp/nl.sh
           SSHN="ssh -i $HOME/.ssh/k -o IdentitiesOnly=yes -o ServerAliveInterval=30 -o LogLevel=ERROR ${USER_:-root}@$NL_IP"
           $SSHN 'cat > /root/nl-cutover.sh' < /tmp/nl.sh
-          timeout 5400 $SSHN "PHASE=$PHASE RU=$RU_IP RP=${RU_PORT:-22} bash /root/nl-cutover.sh < /dev/null" | tee /tmp/nl.out
+          # NL → 127.0.0.1:2222 → раннер → RU:22 (напрямую NL → RU соединение рвётся).
+          timeout 5400 $SSHN -o ExitOnForwardFailure=yes -R 2222:$RU_IP:${RU_PORT:-22} "PHASE=$PHASE RU=127.0.0.1 RP=2222 bash /root/nl-cutover.sh < /dev/null" | tee /tmp/nl.out
           grep -q NL-SCRIPT-DONE /tmp/nl.out || { echo "::error::скрипт на NL не дошёл до конца"; exit 1; }
 
       - name: RU — переадресация на NL, ключ NL убрать
