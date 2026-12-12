@@ -52,6 +52,9 @@ jobs:
           P8: ${{ secrets.TIMEWEB_ROOT_PASSWORD }}
           P9: ${{ secrets.VPS_ROOT_PASSWORD }}
           P10: ${{ secrets.NL_VPS_PASSWORD }}
+          OLD_FP: ${{ secrets.VPS_HOST_FP }}
+          OLD_KEY: ${{ secrets.VPS_SSH_KEY }}
+          OLD_USER: ${{ secrets.VPS_USER }}
         shell: bash
         run: |
           set +e -uo pipefail
@@ -91,13 +94,16 @@ jobs:
           fi
           fps="$(ssh-keygen -lf ~/.ssh/known_hosts | awk '{print $2" ("$NF")"}' | tr '\n' ' ')"
           note "ключ сервера: $fps"
+          # Копия RU-сервера несёт тот же ключ сервера, что и старый.
+          if [ -n "${OLD_FP:-}" ]; then
+            ssh-keygen -lf ~/.ssh/known_hosts | grep -qF "$OLD_FP" && note "ключ сервера ТОТ ЖЕ, что у RU-сервера: это его копия" || note "ключ сервера отличается от RU-сервера"
+          fi
           if [ -n "${NL_HOST_FP:-}" ] && ! ssh-keygen -lf ~/.ssh/known_hosts | grep -qF "$NL_HOST_FP"; then
             note "ключ сервера НЕ совпал с NL_HOST_FP — не подключаюсь"
             exit 1
           fi
 
-          out="$(timeout 240 sshpass -e ssh -o StrictHostKeyChecking=yes -o PreferredAuthentications=password \
-            -o PubkeyAuthentication=no -o ConnectTimeout=15 -o NumberOfPasswordPrompts=1 -o LogLevel=ERROR root@"$HOST" 'bash -s' 2>&1 <<'REMOTE'
+          REMOTE_SCRIPT="$(cat <<'REMOTE'
           set -u
           q() { nice -n 19 timeout 20 "$@" 2>/dev/null; }
           . /etc/os-release 2>/dev/null
@@ -122,11 +128,23 @@ jobs:
           echo "каталоги /opt: $(ls /opt 2>/dev/null | tr '\n' ' ')"
           echo "cron root: $(crontab -l 2>/dev/null | grep -cv '^\s*\(#\|$\)') строк; таймеры systemd не системные: $(systemctl list-timers --all --no-legend 2>/dev/null | grep -vc 'systemd-\|apt-\|man-db\|logrotate\|fstrim\|e2scrub\|motd\|dpkg\|update-notifier\|sysstat\|fwupd\|snapd\|ua-timer\|certbot')"
           echo "ключей в authorized_keys root: $(grep -c . /root/.ssh/authorized_keys 2>/dev/null || echo 0)"
-          echo "вход по паролю: $(sshd -T 2>/dev/null | awk '/^passwordauthentication/{print $2}')"
+          echo "вход по паролю: $(sshd -T 2>/dev/null | awk '/^passwordauthentication/{print $2}'), root: $(sshd -T 2>/dev/null | awk '/^permitrootlogin/{print $2}')"
           echo "файрвол: $(command -v ufw >/dev/null && ufw status 2>/dev/null | head -1 || echo ufw нет)"
           REMOTE
           )"
+          out="$(timeout 120 sshpass -e ssh -o StrictHostKeyChecking=yes -o PreferredAuthentications=password \
+            -o PubkeyAuthentication=no -o ConnectTimeout=15 -o NumberOfPasswordPrompts=1 -o LogLevel=ERROR root@"$HOST" 'bash -s' 2>&1 <<<"$REMOTE_SCRIPT")"
           rc=$?
+          if [ "$rc" -ne 0 ] && [ -n "${OLD_KEY:-}" ]; then
+            note "по паролю: $(printf '%s' "$out" | tail -1)"
+            note "пробую ключ выкатки RU-сервера (VPS_SSH_KEY)"
+            printf '%s\n' "$OLD_KEY" > ~/.ssh/old_key; chmod 600 ~/.ssh/old_key
+            out="$(timeout 120 ssh -i ~/.ssh/old_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o PasswordAuthentication=no \
+              -o ConnectTimeout=15 -o LogLevel=ERROR "${OLD_USER:-root}"@"$HOST" 'S=""; [ "$(id -u)" -ne 0 ] && S="sudo -n"; $S bash -s' 2>&1 <<<"$REMOTE_SCRIPT")"
+            rc=$?
+            [ "$rc" -eq 0 ] && note "вошли ключом выкатки RU-сервера"
+            rm -f ~/.ssh/old_key
+          fi
           # Маска: длинные строки букв и цифр (вдруг ключ в имени) — ***.
           while IFS= read -r line; do [ -n "${line// }" ] && note "$line"; done < <(printf '%s\n' "$out" | sed -E 's/[A-Za-z0-9_+=-]{32,}/***/g')
           if [ "$rc" -ne 0 ]; then
