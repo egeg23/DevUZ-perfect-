@@ -161,7 +161,10 @@ jobs:
             exit 1
           fi
           # Связь NL → RU рвётся (12.12.2026: то входит, то нет) — повторы.
-          rs() { local t; for t in 1 2 3 4 5; do rsync -aHAX --numeric-ids --delete --partial --timeout=120 -e "$R" "$@" && return 0; sleep $((t*10)); done; n "rsync не прошёл: ${*: -2:1}"; return 1; }
+          # Код 24 — «файл исчез, пока копировали» (логи живого сервера): это успех.
+          rs() { local t c; for t in 1 2 3 4 5; do rsync -aHAX --numeric-ids --delete --partial --timeout=120 -e "$R" "$@" 2>/tmp/rs.err; c=$?
+              [ $c -eq 0 ] || [ $c -eq 24 ] && return 0; sleep $((t*10)); done
+            n "rsync не прошёл (${*: -2:1}, код $c): $(grep -v 'vanished' /tmp/rs.err | tail -2 | tr '\n' ' ' | cut -c1-300)"; return 1; }
           st=/root/nl-cutover; mkdir -p $st
           rs root@$RU:/root/nl-cutover/ $st/ || { n "снимок RU не забрался"; exit 1; }
 
@@ -175,7 +178,12 @@ jobs:
           for id in $(cut -f2 $st/containers.tsv | sort -u); do
             docker image inspect "$id" >/dev/null 2>&1 && continue
             tag="$(awk -F'\t' -v i="$id" '$2==i{print $3; exit}' $st/containers.tsv)"
-            for t in 1 2 3; do $R root@$RU "docker save '$tag'" | docker load >/dev/null 2>&1; docker image inspect "$id" >/dev/null 2>&1 && break; sleep 10; done
+            # Файлом с докачкой: поток больше гигабайта на этой связи рвётся.
+            f="img-${id#sha256:}.tar"; f="${f:0:30}.tar"
+            $R root@$RU "[ -s /root/nl-img/$f ] || { mkdir -p /root/nl-img && docker save '$tag' -o /root/nl-img/$f.tmp && mv /root/nl-img/$f.tmp /root/nl-img/$f; }"
+            mkdir -p /root/nl-img
+            for t in 1 2 3 4 5 6; do rsync -a --partial --append-verify --timeout=120 -e "$R" root@$RU:/root/nl-img/$f /root/nl-img/$f && break; sleep 10; done
+            docker load -i /root/nl-img/$f >/dev/null 2>&1
             if docker image inspect "$id" >/dev/null 2>&1; then miss=$((miss+1))
             else n "образ $tag не перенёсся"; fi
           done
@@ -188,7 +196,7 @@ jobs:
           rs root@$RU:/var/lib/devuz/ /var/lib/devuz/
           rs root@$RU:/etc/nginx/ /etc/nginx/
           rs root@$RU:/etc/letsencrypt/ /etc/letsencrypt/
-          rs --exclude=.ssh/ --exclude=.cache/ --exclude=nl-cutover/ root@$RU:/root/ /root/
+          rs --exclude=.ssh/ --exclude=.cache/ --exclude=nl-cutover/ --exclude=nl-img/ root@$RU:/root/ /root/
           rs root@$RU:/home/ /home/
           for v in $($R root@$RU "docker volume ls -q"); do
             docker volume inspect "$v" >/dev/null 2>&1 || docker volume create "$v" >/dev/null
