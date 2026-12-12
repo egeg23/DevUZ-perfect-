@@ -1,4 +1,5 @@
-# Переезд RU → NL: дозапуск того, что не поднялось на NL после переключения.
+# Переезд RU → NL: сверка NL с тем, что работало на RU. Только смотрит
+# (дозапуск убран 12.12.2026: в main появилось удаление sunscrypt, #1023).
 name: Переезд RU → NL — дозапуск
 
 on:
@@ -27,19 +28,18 @@ jobs:
           ssh-keygen -lf ~/.ssh/known_hosts | grep -qF SHA256:DnrFCohB1u8Klfdz3uTm7NqExa7KOZMyKdHpLvmhJ54 || exit 1
           printf '%s\n' "$KEY" > ~/.ssh/k; chmod 600 ~/.ssh/k
           cat > /tmp/fix.sh <<'REMOTE'
-          m() { sed -E 's/[A-Za-z0-9_+=\/-]{24,}/***/g; s/(postgres(ql)?|redis|amqp):\/\/[^ ]*/\1:\/\/***/g' | cut -c1-220; }
-          for c in seller-ai-beat seller-ai-worker; do echo "журнал $c: $(docker logs --tail 3 $c 2>&1 | m | tr '\n' ' ')"; done
-          for c in sunscrypt-postgres-1 sunscrypt-redis-1; do docker start $c >/dev/null 2>&1; done; sleep 8
-          for c in sunscrypt-backend-1 sunscrypt-gateway-1 sunscrypt-orchestrator-1 sunscrypt-signals-1 sunscrypt-bot-1 sunscrypt-web-1 mini-excavator; do docker start $c >/dev/null 2>&1 || echo "$c: не стартовал"; done
-          for c in seller-ai-beat seller-ai-worker seller-ai-worker-fast; do docker start $c >/dev/null 2>&1; done
-          sleep 20
-          down=""; for c in $(cat /root/nl-cutover/running.txt); do [ "$(docker inspect -f '{{.State.Running}}' $c 2>/dev/null)" = true ] || down="$down $c"; done
-          echo "не работают после дозапуска:${down:- ничего}"
-          for c in seller-ai-beat seller-ai-worker; do [ "$(docker inspect -f '{{.State.Running}}' $c)" = true ] || echo "журнал $c после запуска: $(docker logs --tail 3 $c 2>&1 | m | tr '\n' ' ')"; done
-          for c in seller-ai-worker seller-ai-worker-fast seller-ai-beat seller-ai-api; do echo "$c: $(docker inspect -f '{{.State.Status}} перезапусков={{.RestartCount}} с {{.State.StartedAt}}' $c | cut -c1-80); ошибок версии redis за 30 мин: $(docker logs --since 30m $c 2>&1 | grep -c VersionMismatch)"; done
-          if command -v pm2 >/dev/null; then echo "pm2: $(pm2 jlist 2>/dev/null | python3 -c 'import sys,json;print(" ".join(p["name"]+"="+p["pm2_env"]["status"] for p in json.load(sys.stdin)))' 2>&1 | cut -c1-300)"; else echo "pm2 нет"; fi
-          echo "слушают: $(ss -Htlnp | awk '$4 !~ /^(127\.|\[::1\])/{n=split($4,a,":"); print a[n]}' | sort -un | tr '\n' ' ')"
-          echo "слушают локально: $(ss -Htlnp | awk '$4 ~ /^127\./{n=split($4,a,":"); print a[n]}' | sort -un | tr '\n' ' ')"
+          # Только смотрит: сверка с тем, что работало на RU перед переключением.
+          st=/root/nl-cutover
+          down=""; for c in $(cat $st/running.txt); do s="$(docker inspect -f '{{.State.Status}}' $c 2>/dev/null || echo нет)"; [ "$s" = running ] || down="$down $c($s)"; done
+          echo "контейнеры: работало на RU $(wc -l < $st/running.txt), сейчас на NL не работают:${down:- ничего}"
+          for c in seller-ai-worker seller-ai-beat; do echo "$c: $(docker inspect -f '{{.State.Status}} перезапусков={{.RestartCount}}' $c)"; done
+          du=""; for u in $(cat $st/units-active.txt); do [ "$(systemctl is-active $u 2>/dev/null)" = active ] || du="$du $u"; done
+          echo "службы и таймеры: работало на RU $(wc -l < $st/units-active.txt), на NL не активны:${du:- ничего}"
+          echo "cron: строк на RU $(grep -cvE '^\s*(#|$)' $st/crontab.txt), на NL $(crontab -l 2>/dev/null | grep -cvE '^\s*(#|$)')"
+          echo "devuz: $(curl -s --max-time 8 -k --resolve devuz.studio:443:127.0.0.1 https://devuz.studio/api/health | head -c 90)"
+          echo "журнал бота DevUz за 10 мин: строк $(journalctl -u devuz-bot --since -10min --no-pager | wc -l), конфликтов 409: $(journalctl -u devuz-bot --since -1h --no-pager | grep -ciE '409|terminated by other')"
+          echo "скаут: $(systemctl is-active devuz-scout), ошибок входа за час: $(journalctl -u devuz-scout --since -1h --no-pager -o cat | grep -cE 'AUTH_KEY|SESSION_REVOKED')"
+          echo "свип: последний запуск $(systemctl show -p LastTriggerUSec --value devuz-reminders.timer)"
           REMOTE
           o="$(timeout 120 ssh -i ~/.ssh/k -o IdentitiesOnly=yes -o LogLevel=ERROR "${USER_:-root}@72.56.78.170" 'cat > /root/nl-fix.sh && bash /root/nl-fix.sh' < /tmp/fix.sh 2>&1)"
           rm -f ~/.ssh/k
