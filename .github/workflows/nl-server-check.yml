@@ -1,0 +1,159 @@
+# Новый сервер в Нидерландах (Timeweb Cloud) — осмотр. Только смотрит.
+#
+# Владелец, 12.12.2026: «Наш новый сервер, чтобы избежать проблем.
+# Подключайся, рут пароль закину в гит секреты». Переезд — #999.
+#
+# Вход — root по паролю из секрета NL_ROOT_PASSWORD (запасные имена ниже:
+# какое из них задано, пишется только именем). Адрес — секрет NL_HOST, без
+# него — адрес из панели Timeweb. Ключ сервера при первом входе
+# записывается отпечатком в журнал: дальше его сверяем (NL_HOST_FP).
+#
+# Журнал задачи публичный: .env и файлы не читаются, только факты о машине,
+# что запущено и чьё. Итог — строками-аннотациями (::notice), их читает
+# сессия разработки. Ничего не меняет, всё с nice и timeout.
+#
+# Главный вопрос первого осмотра: если это копия российского сервера, на
+# ней могут работать боты, скаут и свип — вторая копия отвечала бы клиентам
+# дважды, а скаут с двух адресов теряет сессию Telegram. Это видно в строке
+# «копия RU».
+name: Сервер NL — осмотр
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/intelligent-rubin-gxa65c]
+    paths:
+      - ".github/workflows/nl-server-check.yml"
+      - "deploy/nl/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nl-server-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Осмотр по SSH
+        env:
+          NL_HOST: ${{ secrets.NL_HOST }}
+          NL_HOST_FP: ${{ secrets.NL_HOST_FP }}
+          P1: ${{ secrets.NL_ROOT_PASSWORD }}
+          P2: ${{ secrets.NL_PASSWORD }}
+          P3: ${{ secrets.NL_SSH_PASSWORD }}
+          P4: ${{ secrets.NL_ROOT_PASS }}
+          P5: ${{ secrets.VPS_NL_PASSWORD }}
+          P6: ${{ secrets.NEW_VPS_PASSWORD }}
+          P7: ${{ secrets.ROOT_PASSWORD }}
+          P8: ${{ secrets.TIMEWEB_ROOT_PASSWORD }}
+          P9: ${{ secrets.VPS_ROOT_PASSWORD }}
+          P10: ${{ secrets.NL_VPS_PASSWORD }}
+          OLD_FP: ${{ secrets.VPS_HOST_FP }}
+          OLD_KEY: ${{ secrets.VPS_SSH_KEY }}
+          OLD_USER: ${{ secrets.VPS_USER }}
+        shell: bash
+        run: |
+          set +e -uo pipefail
+          LOG=""
+          note() { LOG="$LOG$*"$'\n'; }
+          # Аннотаций — не больше 10 на шаг, поэтому всё — кусками по 1500 знаков (кириллица — два байта, предел строки 4 КБ).
+          flush() {
+            # Не больше 10 аннотаций на шаг: строки делятся на 9 групп, внутри — через « ¦ ».
+            mapfile -t L < <(printf '%s' "$LOG" | sed -e 's/%/ проц./g' -e 's/::/: /g' | grep -v '^[[:space:]]*$')
+            local n=${#L[@]} per i j msg
+            per=$(( (n + 8) / 9 )); [ "$per" -lt 1 ] && per=1
+            for ((i=0; i<n; i+=per)); do
+              msg=""
+              for ((j=i; j<i+per && j<n; j++)); do msg="$msg${msg:+ ¦ }${L[$j]}"; done
+              echo "::notice title=NL $((i/per+1))::${msg:0:1200}"
+            done
+          }
+          trap flush EXIT
+          names=(NL_ROOT_PASSWORD NL_PASSWORD NL_SSH_PASSWORD NL_ROOT_PASS VPS_NL_PASSWORD NEW_VPS_PASSWORD ROOT_PASSWORD TIMEWEB_ROOT_PASSWORD VPS_ROOT_PASSWORD NL_VPS_PASSWORD)
+          SSHPASS=""; used=""
+          for i in "${!names[@]}"; do
+            v="P$((i+1))"; val="${!v:-}"
+            if [ -n "$val" ] && [ -z "$SSHPASS" ]; then SSHPASS="$val"; used="${names[$i]}"; fi
+          done
+          if [ -z "$SSHPASS" ]; then
+            note "пароля нет: ни один секрет из ${names[*]} не задан"
+            exit 1
+          fi
+          # Вставленный в секрет пароль часто несёт пробел или перенос строки по краям.
+          trimmed="$(printf '%s' "$SSHPASS" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' | tr -d '\r\n')"
+          [ "$trimmed" != "$SSHPASS" ] && note "в пароле были пробелы или перенос строки по краям — убраны"
+          SSHPASS="$trimmed"
+          export SSHPASS
+          note "пароль взят из секрета $used"
+          HOST="${NL_HOST:-72.56.78.170}"
+          [ -n "${NL_HOST:-}" ] && note "адрес — из секрета NL_HOST" || note "адрес — из панели Timeweb (секрета NL_HOST нет)"
+
+          sudo apt-get -qq install -y sshpass >/dev/null 2>&1 || true
+          mkdir -p ~/.ssh
+          if ! timeout 20 ssh-keyscan -T 10 -t ed25519,ecdsa,rsa "$HOST" > ~/.ssh/known_hosts 2>/dev/null || [ ! -s ~/.ssh/known_hosts ]; then
+            note "порт 22 не ответил за 20 секунд"
+            exit 1
+          fi
+          fps="$(ssh-keygen -lf ~/.ssh/known_hosts | awk '{print $2" ("$NF")"}' | tr '\n' ' ')"
+          note "ключ сервера: $fps"
+          # Копия RU-сервера несёт тот же ключ сервера, что и старый.
+          if [ -n "${OLD_FP:-}" ]; then
+            ssh-keygen -lf ~/.ssh/known_hosts | grep -qF "$OLD_FP" && note "ключ сервера ТОТ ЖЕ, что у RU-сервера: это его копия" || note "ключ сервера отличается от RU-сервера"
+          fi
+          if [ -n "${NL_HOST_FP:-}" ] && ! ssh-keygen -lf ~/.ssh/known_hosts | grep -qF "$NL_HOST_FP"; then
+            note "ключ сервера НЕ совпал с NL_HOST_FP — не подключаюсь"
+            exit 1
+          fi
+
+          REMOTE_SCRIPT="$(cat <<'REMOTE'
+          set -u
+          q() { nice -n 19 timeout 20 "$@" 2>/dev/null; }
+          . /etc/os-release 2>/dev/null
+          echo "машина: ${PRETTY_NAME:-?}, ядро $(uname -r), ядер $(nproc), память $(free -h | awk '/Mem:/{print $2" всего, "$7" свободно"}'), swap $(free -h | awk '/Swap:/{print $2}')"
+          echo "диск /: $(df -h / | awk 'NR==2{print $3" занято из "$2", свободно "$4}')"
+          echo "работает: $(uptime -p), создан: $(stat -c %w / 2>/dev/null | cut -c1-16)"
+          echo "страна адреса: $(q curl -s --max-time 8 https://ipinfo.io/country || echo ?)"
+          echo "docker: $(command -v docker >/dev/null && q docker --version | cut -d, -f1 || echo нет), nginx: $(command -v nginx >/dev/null && echo есть || echo нет), node: $(command -v node >/dev/null && q node -v || echo нет)"
+          clone=no; [ -d /opt/devuz ] && clone=yes
+          act=""
+          for u in devuz-bot devuz-ai-staff-bot devuz-scout devuz-reminders.timer devuz-watchdog.timer devuz-backup.timer devuz-claudery-bot devuz-maximova-bot; do
+            s="$(systemctl is-active "$u" 2>/dev/null)"; [ "$s" = active ] && act="$act $u"
+            [ -f "/etc/systemd/system/$u.service" ] || [ -f "/etc/systemd/system/$u" ] && clone=yes
+          done
+          echo "копия RU: $clone; /opt/devuz: $([ -d /opt/devuz ] && echo есть || echo нет), .env: $([ -f /opt/devuz/.env ] && echo есть || echo нет)"
+          echo "запущены службы DevUz:${act:- ни одной}"
+          if command -v docker >/dev/null; then
+            n="$(q docker ps -q | wc -l)"; echo "контейнеров запущено: $n"
+            echo "контейнеры DevUz: $(q docker ps --format '{{.Names}}' | grep -E '^(devuz|sia-cms)' | tr '\n' ' ')"
+            echo "прочие контейнеры: $(q docker ps --format '{{.Names}}' | grep -vE '^(devuz|sia-cms)' | wc -l)"
+          fi
+          echo "слушают снаружи: $(q ss -Htlnp | awk '$4 !~ /^(127\.|\[::1\])/{split($4,a,":"); p=a[length(a)]; match($0,/users:\(\("[^"]+/); n=substr($0,RSTART+9,RLENGTH-9); print p"/"n}' | sort -u -t/ -k1,1n | tr '\n' ' ')"
+          echo "cron root: $(crontab -l 2>/dev/null | grep -cv '^\s*\(#\|$\)') строк; таймеры systemd не системные: $(systemctl list-timers --all --no-legend 2>/dev/null | grep -vc 'systemd-\|apt-\|man-db\|logrotate\|fstrim\|e2scrub\|motd\|dpkg\|update-notifier\|sysstat\|fwupd\|snapd\|ua-timer\|certbot')"
+          echo "ключей в authorized_keys root: $(grep -c . /root/.ssh/authorized_keys 2>/dev/null || echo 0)"
+          echo "вход по паролю: $(sshd -T 2>/dev/null | awk '/^passwordauthentication/{print $2}'), root: $(sshd -T 2>/dev/null | awk '/^permitrootlogin/{print $2}')"
+          echo "файрвол: $(command -v ufw >/dev/null && ufw status 2>/dev/null | head -1 || echo ufw нет)"
+          REMOTE
+          )"
+          out="$(timeout 120 sshpass -e ssh -o StrictHostKeyChecking=yes -o PreferredAuthentications=password \
+            -o PubkeyAuthentication=no -o ConnectTimeout=15 -o NumberOfPasswordPrompts=1 -o LogLevel=ERROR root@"$HOST" 'bash -s' 2>&1 <<<"$REMOTE_SCRIPT")"
+          rc=$?
+          if [ "$rc" -ne 0 ] && [ -n "${OLD_KEY:-}" ]; then
+            note "по паролю: $(printf '%s' "$out" | tail -1)"
+            note "пробую ключ выкатки RU-сервера (VPS_SSH_KEY)"
+            printf '%s\n' "$OLD_KEY" > ~/.ssh/old_key; chmod 600 ~/.ssh/old_key
+            out="$(timeout 120 ssh -i ~/.ssh/old_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o PasswordAuthentication=no \
+              -o ConnectTimeout=15 -o LogLevel=ERROR "${OLD_USER:-root}"@"$HOST" 'S=""; [ "$(id -u)" -ne 0 ] && S="sudo -n"; $S bash -s' 2>&1 <<<"$REMOTE_SCRIPT")"
+            rc=$?
+            [ "$rc" -eq 0 ] && note "вошли ключом выкатки RU-сервера"
+            rm -f ~/.ssh/old_key
+          fi
+          # Маска: длинные строки букв и цифр (вдруг ключ в имени) — ***.
+          while IFS= read -r line; do [ -n "${line// }" ] && note "$line"; done < <(printf '%s\n' "$out" | sed -E 's/[A-Za-z0-9_+=-]{32,}/***/g')
+          if [ "$rc" -ne 0 ]; then
+            note "вход не удался (код $rc): пароль не подошёл или вход root по паролю закрыт"
+            exit 1
+          fi

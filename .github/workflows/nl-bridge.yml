@@ -1,0 +1,46 @@
+# Переезд RU → NL: мост DevUz на RU. С 12.12.2026 секрет VPS_HOST смотрит на
+# NL, поэтому RU здесь — явным адресом и отпечатком ключа (ED25519, снят с
+# NL во время переезда). Этап — первое слово deploy/nl/bridge.md:
+#   on  — RU отдаёт сайт DevUz, пока расходится DNS (данные DevUz в Supabase);
+#   off — сайт DevUz на RU остановлен: DNS разошёлся.
+name: Переезд RU → NL — мост DevUz на RU
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/intelligent-rubin-gxa65c]
+    paths:
+      - "deploy/nl/bridge.md"
+
+permissions:
+  contents: read
+
+jobs:
+  bridge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: deploy/nl
+      - name: RU — сайт DevUz
+        env:
+          KEY: ${{ secrets.VPS_SSH_KEY }}
+          USER_: ${{ secrets.VPS_USER }}
+        shell: bash
+        run: |
+          set +e
+          RU=109.73.198.185
+          mode="$(grep -vE '^[[:space:]]*(#|$)' deploy/nl/bridge.md | head -1 | awk '{print $1}')"
+          case "$mode" in on|off) ;; *) echo "::error::режим '$mode'"; exit 1;; esac
+          mkdir -p ~/.ssh; ssh-keyscan -T 10 -t ed25519 $RU > ~/.ssh/known_hosts 2>/dev/null
+          ssh-keygen -lf ~/.ssh/known_hosts | grep -qF "SHA256:FOXUpSU3kU+OM9NK8vbQ4RUjdNlQVSwqiOLbPInLoU8" || { echo "::error::ключ RU не тот"; exit 1; }
+          printf '%s\n' "$KEY" > ~/.ssh/k; chmod 600 ~/.ssh/k
+          o="$(timeout 90 ssh -i ~/.ssh/k -o IdentitiesOnly=yes -o LogLevel=ERROR "${USER_:-root}@$RU" "MODE=$mode bash -s" 2>&1 <<'REMOTE'
+          S=""; [ "$(id -u)" -ne 0 ] && S="sudo -n"
+          if [ "$MODE" = off ]; then $S docker stop -t 20 devuz >/dev/null 2>&1; else $S docker start devuz >/dev/null 2>&1; sleep 20; fi
+          echo "сервер: $(curl -s --max-time 8 https://api.ipify.org); devuz на RU: $($S docker inspect -f '{{.State.Status}}' devuz); контейнеров на RU работает: $($S docker ps -q | wc -l); службы: $(for u in devuz-bot devuz-scout devuz-reminders.timer; do printf '%s=%s ' $u $($S systemctl is-active $u); done)"
+          REMOTE
+          )"
+          rm -f ~/.ssh/k
+          echo "::notice title=RU мост $mode::$(printf '%s' "$o" | tr '\n' ' ')"

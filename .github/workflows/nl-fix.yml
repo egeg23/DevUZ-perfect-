@@ -1,0 +1,63 @@
+# Переезд RU → NL: сверка NL с тем, что работало на RU. Только смотрит
+# (дозапуск убран 12.12.2026: в main появилось удаление sunscrypt, #1023).
+name: Переезд RU → NL — дозапуск
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/intelligent-rubin-gxa65c]
+    paths:
+      - "deploy/nl/fix.md"
+
+permissions:
+  contents: read
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: NL — дозапуск
+        env:
+          KEY: ${{ secrets.VPS_SSH_KEY }}
+          USER_: ${{ secrets.VPS_USER }}
+        shell: bash
+        run: |
+          set +e
+          mkdir -p ~/.ssh; ssh-keyscan -T 10 -t ed25519 72.56.78.170 > ~/.ssh/known_hosts 2>/dev/null
+          ssh-keygen -lf ~/.ssh/known_hosts | grep -qF SHA256:DnrFCohB1u8Klfdz3uTm7NqExa7KOZMyKdHpLvmhJ54 || exit 1
+          printf '%s\n' "$KEY" > ~/.ssh/k; chmod 600 ~/.ssh/k
+          cat > /tmp/fix.sh <<'REMOTE'
+          # Только смотрит: жив ли ProxyAPI (ключ из хранилища, в журнал не выводится).
+          cat > /tmp/pa.py <<'PY'
+          import json, urllib.request, urllib.error
+          env = {}
+          for l in open("/opt/devuz/.env"):
+              if "=" in l and not l.lstrip().startswith("#"):
+                  k, v = l.rstrip("\n").split("=", 1); env[k.strip()] = v.strip().strip('"').strip("'")
+          url, sk = env["NEXT_PUBLIC_SUPABASE_URL"], env["SUPABASE_SERVICE_ROLE_KEY"]
+          rq = urllib.request.Request(url + "/rest/v1/rpc/app_secret", data=json.dumps({"p_name": "app.PROXYAPI_KEY"}).encode(), headers={"apikey": sk, "Authorization": "Bearer " + sk, "content-type": "application/json"})
+          key = json.load(urllib.request.urlopen(rq, timeout=20))
+          def call(u, body=None):
+              h = {"Authorization": "Bearer " + key, "content-type": "application/json", "anthropic-version": "2023-06-01"}
+              r = urllib.request.Request(u, data=json.dumps(body).encode() if body else None, headers=h)
+              try:
+                  with urllib.request.urlopen(r, timeout=40) as x: return x.status, json.load(x)
+              except urllib.error.HTTPError as e:
+                  try: return e.code, json.load(e)
+                  except Exception: return e.code, {}
+              except Exception as e: return 0, {"error": {"message": str(e)[:120]}}
+          st, b = call("https://api.proxyapi.ru/proxyapi/balance"); print("ProxyAPI баланс:", st, b.get("balance", (b.get("error") or {}) if isinstance(b, dict) else b))
+          for m in ("claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-4-5"):
+              st, b = call("https://api.proxyapi.ru/anthropic/v1/messages", {"model": m, "max_tokens": 5, "messages": [{"role": "user", "content": "ok"}]})
+              e = (b.get("error") or {}) if isinstance(b, dict) else {}
+              print(f"ProxyAPI {m}: {st} {e.get('type','')} {str(e.get('message',''))[:120]}")
+          st, b = call("https://api.proxyapi.ru/openai/v1/chat/completions", {"model": "gpt-5.4-mini", "max_completion_tokens": 5, "messages": [{"role": "user", "content": "ok"}]})
+          e = (b.get("error") or {}) if isinstance(b, dict) else {}
+          print(f"ProxyAPI openai gpt-5.4-mini: {st} {str(e.get('message',''))[:120]}")
+          PY
+          python3 /tmp/pa.py 2>&1 | sed -E 's/[A-Za-z0-9_+=.-]{40,}/***/g'; rm -f /tmp/pa.py
+          REMOTE
+          o="$(timeout 120 ssh -i ~/.ssh/k -o IdentitiesOnly=yes -o LogLevel=ERROR "${USER_:-root}@72.56.78.170" 'cat > /root/nl-fix.sh && bash /root/nl-fix.sh' < /tmp/fix.sh 2>&1)"
+          rm -f ~/.ssh/k
+          i=0; while IFS= read -r l; do [ -n "$l" ] && { i=$((i+1)); [ $i -le 9 ] && echo "::notice title=NL $i::$(printf '%s' "$l" | sed 's/%/ проц./g; s/::/: /g' | cut -c1-1500)"; }; done <<<"$o"

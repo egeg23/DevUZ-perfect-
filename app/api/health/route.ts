@@ -96,7 +96,7 @@ async function probeModel(): Promise<Record<string, unknown>> {
         "content-type": "application/json",
       },
       body: JSON.stringify({
-        model: process.env.ANTHROPIC_MODEL || "claude-opus-5-5",
+        model: process.env.ANTHROPIC_MODEL || "claude-haiku-5-5",
         max_tokens: 1,
         messages: [{ role: "user", content: "." }],
       }),

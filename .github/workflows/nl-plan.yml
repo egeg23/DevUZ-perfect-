@@ -1,0 +1,97 @@
+# Переезд RU → NL: что переключать и что переносить. Только смотрит.
+#
+# Владелец, 12.12.2026: «По итогу мы должны отключить старый сервер и чтобы
+# заработал только новый». NL — копия RU, поэтому настройки nginx и
+# расклад данных читаются с NL (на RU то же самое, данные — на 10 часов
+# новее). Задача:
+#   1) берёт с NL все домены из nginx и смотрит, куда они сейчас указывают
+#      (RU, NL или чужой адрес) — это список для смены DNS;
+#   2) перечисляет данные, которые живут на самом сервере (тома Docker,
+#      папки контейнеров, файлы SQLite) и их размер — это то, что придётся
+#      досинхронизировать с RU в момент переключения.
+# Значения .env и содержимое файлов не читаются.
+name: Переезд RU → NL — опись
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/intelligent-rubin-gxa65c]
+    paths:
+      - "deploy/nl/plan.md"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nl-server-check
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Опись NL и DNS
+        env:
+          NL_HOST: ${{ secrets.NL_HOST }}
+          KEY: ${{ secrets.VPS_SSH_KEY }}
+          USER_: ${{ secrets.VPS_USER }}
+        shell: bash
+        run: |
+          set +e -uo pipefail
+          LOG=""
+          note() { LOG="$LOG$*"$'\n'; }
+          flush() {
+            mapfile -t L < <(printf '%s' "$LOG" | sed -e 's/%/ проц./g' -e 's/::/: /g' | grep -v '^[[:space:]]*$')
+            local n=${#L[@]} per i j msg
+            per=$(( (n + 8) / 9 )); [ "$per" -lt 1 ] && per=1
+            for ((i=0; i<n; i+=per)); do
+              msg=""
+              for ((j=i; j<i+per && j<n; j++)); do msg="$msg${msg:+ ¦ }${L[$j]}"; done
+              echo "::notice title=PLAN $(printf '%02d' $((i/per+1)))::${msg:0:2000}"
+            done
+          }
+          trap flush EXIT
+          NL="${NL_HOST:-72.56.78.170}"; RU="109.73.198.185"
+          mkdir -p ~/.ssh
+          timeout 20 ssh-keyscan -T 10 -t ed25519 "$NL" > ~/.ssh/known_hosts 2>/dev/null
+          ssh-keygen -lf ~/.ssh/known_hosts | grep -qF "SHA256:DnrFCohB1u8Klfdz3uTm7NqExa7KOZMyKdHpLvmhJ54" || { note "NL: ключ сервера не тот"; exit 1; }
+          printf '%s\n' "$KEY" > ~/.ssh/k; chmod 600 ~/.ssh/k
+          out="$(timeout 300 ssh -i ~/.ssh/k -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o PasswordAuthentication=no \
+            -o ConnectTimeout=15 -o LogLevel=ERROR "${USER_:-root}@$NL" 'S=""; [ "$(id -u)" -ne 0 ] && S="sudo -n"; $S bash -s' 2>&1 <<'REMOTE'
+          q() { nice -n 19 ionice -c3 timeout 120 "$@" 2>/dev/null; }
+          nginx -T 2>/dev/null | awk '$1=="server_name"{for(i=2;i<=NF;i++){g=$i; sub(/;$/,"",g); if(g!="_" && g!="localhost" && g ~ /\./) print "DOMAIN " g}}' | sort -u
+          for v in $(docker volume ls -q); do
+            m="$(docker volume inspect -f '{{.Mountpoint}}' "$v")"
+            echo "VOL $v $(q du -sh "$m" | cut -f1)"
+          done
+          for c in $(docker ps -a --format '{{.Names}}'); do
+            docker inspect -f '{{range .Mounts}}{{if eq .Type "bind"}}{{.Source}}{{"\n"}}{{end}}{{end}}' "$c" \
+              | grep -vE '^/(etc|var/run|run|proc|sys|dev)|\.sock$|^$' | while read -r p; do echo "BIND $c $p $(q du -sh "$p" | cut -f1)"; done
+          done
+          for d in /var/lib/devuz /opt/sia-cms /opt/devuz/data; do [ -e "$d" ] && echo "DIR $d $(q du -sh "$d" | cut -f1)"; done
+          q find /opt /srv /root /var/lib/devuz -xdev \( -name '*.db' -o -name '*.sqlite' -o -name '*.sqlite3' \) -size +100k -not -path '*/node_modules/*' -not -path '*/.git/*' -printf 'SQLITE %p %s\n' | head -40
+          echo "CERTS $(ls /etc/letsencrypt/live 2>/dev/null | grep -v README | wc -l)"
+          REMOTE
+          )"
+          rm -f ~/.ssh/k
+          ru=(); nl=(); other=(); none=()
+          while read -r kind a b c; do
+            case "$kind" in
+              DOMAIN)
+                ip="$(getent ahostsv4 "$a" | awk 'NR==1{print $1}')"
+                if [ -z "$ip" ]; then none+=("$a")
+                elif [ "$ip" = "$RU" ]; then ru+=("$a")
+                elif [ "$ip" = "$NL" ]; then nl+=("$a")
+                else other+=("$a→$ip"); fi ;;
+              VOL) note "том Docker: $a — $b" ;;
+              BIND) note "папка контейнера $a: $b — $c" ;;
+              DIR) note "папка: $a — $b" ;;
+              SQLITE) note "SQLite: $a — $((b/1024/1024)) МБ" ;;
+              CERTS) note "сертификатов Let's Encrypt: $a" ;;
+            esac
+          done <<<"$out"
+          note "ДОМЕНЫ на RU (${#ru[@]}): ${ru[*]}"
+          note "ДОМЕНЫ уже на NL (${#nl[@]}): ${nl[*]:-нет}"
+          note "ДОМЕНЫ на чужом адресе (${#other[@]}): ${other[*]:-нет}"
+          note "ДОМЕНЫ без записи (${#none[@]}): ${none[*]:-нет}"

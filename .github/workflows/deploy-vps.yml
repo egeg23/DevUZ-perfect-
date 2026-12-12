@@ -29,6 +29,17 @@ on:
       # Платформа ASAPHARM на devuz.studio/proto: по кнопке, свой контейнер.
       - ".github/workflows/asapharm-stand-prep.yml"
       - ".github/scripts/asapharm-live-e2e.mjs"
+      # Новый сервер NL: осмотр по кнопке, только смотрит.
+      - ".github/workflows/nl-server-check.yml"
+      - ".github/workflows/nl-isolate.yml"
+      - ".github/workflows/nl-compare.yml"
+      - ".github/workflows/nl-plan.yml"
+      - ".github/workflows/nl-cutover.yml"
+      - ".github/workflows/nl-probe.yml"
+      - ".github/workflows/nl-bridge.yml"
+      - ".github/workflows/nl-fix.yml"
+      - ".github/workflows/nl-dns.yml"
+      - ".github/workflows/nl-seller.yml"
       # Замена прокси: ручная, сама перезапускает что нужно.
       - ".github/workflows/vps-proxy.yml"
       # Осмотр связи с сервером: ручной, только смотрит.

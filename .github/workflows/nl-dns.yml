@@ -1,0 +1,92 @@
+# Переезд RU → NL: что отвечают авторитетные DNS-серверы доменов и как сайты
+# открываются по обычному DNS. Только смотрит.
+name: Переезд RU → NL — DNS
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/intelligent-rubin-gxa65c]
+    paths:
+      - "deploy/nl/dns.md"
+
+permissions:
+  contents: read
+
+jobs:
+  dns:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Авторитетные NS и сайты
+        shell: bash
+        run: |
+          set +e
+          sudo apt-get -qq install -y dnsutils >/dev/null 2>&1
+          out=""
+          for z in devuz.studio devuz.work maximov-tech.ru bezagentov.space econsult-group.ru xn----8sbah1aapanlsyhs2n.online; do
+            ns="$(dig +short NS $z | head -1)"
+            line="$z (NS ${ns%.}):"
+            for h in "" www seller consult deputy devuz flirtlab gifterra globalex suleiman usta cases; do
+              case "$z:$h" in maximov-tech.ru:*|*:|*:www|devuz.studio:cases|devuz.studio:usta) ;; *) continue;; esac
+              n="${h:+$h.}$z"; a="$(dig +short A $n @$ns | grep -E '^[0-9.]+$' | head -1)"
+              case "$a" in 72.56.78.170) a=NL;; 109.73.198.185) a=RU;; "") a=нет;; esac
+              line="$line ${h:-@}=$a"
+            done
+            echo "::notice title=NS::$line"
+          done
+          r=""
+          for u in https://devuz.studio/api/health https://cases.devuz.studio/ https://usta.devuz.studio/; do r="$r $u=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 $u);"; done
+          echo "::notice title=сайты::$r"
+
+      - name: Секреты выкатки — сверка без вывода значений
+        env:
+          H: ${{ secrets.VPS_HOST }}
+          F: ${{ secrets.VPS_HOST_FP }}
+        shell: bash
+        run: |
+          h=другой; [ "$H" = 72.56.78.170 ] && h="NL"; [ "$H" = 109.73.198.185 ] && h="RU"
+          f="другой (длина ${#F}, начало $(printf '%s' "$F" | cut -c1-7))"; [ "$F" = "SHA256:DnrFCohB1u8Klfdz3uTm7NqExa7KOZMyKdHpLvmhJ54" ] && f="NL"
+          case "$F" in *DnrFCohB1u8Klfdz3uTm7NqExa7KOZMyKdHpLvmhJ54*) [ "$f" = NL ] || f="$f, но отпечаток NL внутри есть";; esac
+          [ -z "$F" ] && f="пусто"
+          t=""; [ "$(printf '%s' "$H" | tr -d '[:space:]')" != "$H" ] && t=" (в VPS_HOST есть пробелы/перенос)"
+          [ "$(printf '%s' "$F" | tr -d '[:space:]')" != "$F" ] && t="$t (в VPS_HOST_FP есть пробелы/перенос)"
+          echo "::notice title=секреты::VPS_HOST — $h, VPS_HOST_FP — $f$t"
+
+      - name: Вход, как у выкатки
+        continue-on-error: true
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          fingerprint: ${{ secrets.VPS_HOST_FP }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          command_timeout: 1m
+          script: |
+            ip="$(curl -s --max-time 8 https://api.ipify.org)"
+            case "$ip" in 72.56.78.170) w="NL — новый сервер";; 109.73.198.185) w="RU — старый сервер";; *) w="$ip";; esac
+            echo "::notice title=выкатка::вход прошёл, сервер: $w"
+
+      - name: Вход с отпечатком ED25519
+        if: always()
+        continue-on-error: true
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2
+        with:
+          host: 72.56.78.170
+          fingerprint: "SHA256:DnrFCohB1u8Klfdz3uTm7NqExa7KOZMyKdHpLvmhJ54"
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          command_timeout: 30s
+          script: echo "::notice title=отпечаток::ED25519 подходит"
+
+      - name: Вход с отпечатком ECDSA
+        if: always()
+        continue-on-error: true
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2
+        with:
+          host: 72.56.78.170
+          fingerprint: "SHA256:eJQJEK7iUBpE4FUMXT7w9rZrGotYuxe/mJRv4naH1j8"
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          command_timeout: 30s
+          script: echo "::notice title=отпечаток::ECDSA подходит"

@@ -1,0 +1,36 @@
+# Переезд RU → NL: журнал свипа на RU — почему не выходят статьи. Только смотрит.
+name: Переезд RU → NL — seller-ai
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/intelligent-rubin-gxa65c]
+    paths:
+      - "deploy/nl/seller.md"
+
+permissions:
+  contents: read
+
+jobs:
+  seller:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: RU и NL
+        env:
+          KEY: ${{ secrets.VPS_SSH_KEY }}
+          USER_: ${{ secrets.VPS_USER }}
+        shell: bash
+        run: |
+          set +e
+          mkdir -p ~/.ssh
+          ssh-keyscan -T 10 -t ed25519 109.73.198.185 72.56.78.170 > ~/.ssh/known_hosts 2>/dev/null
+          f="$(ssh-keygen -lf ~/.ssh/known_hosts)"
+          echo "$f" | grep -qF SHA256:FOXUpSU3kU+OM9NK8vbQ4RUjdNlQVSwqiOLbPInLoU8 && echo "$f" | grep -qF SHA256:DnrFCohB1u8Klfdz3uTm7NqExa7KOZMyKdHpLvmhJ54 || { echo "::error::ключи серверов не те"; exit 1; }
+          printf '%s\n' "$KEY" > ~/.ssh/k; chmod 600 ~/.ssh/k
+          scr='j="$(journalctl -u devuz-reminders --since "2026-12-09" --no-pager -o short-iso 2>/dev/null)"; echo "строк свипа с 09.12: $(printf "%s" "$j" | wc -l)"; for k in marketing razbor outside "organization" "credit" "x-api-key" "429" "529" "402" "403" "401"; do printf "%s=%s " "$k" "$(printf "%s" "$j" | grep -ci -- "$k")"; done; echo; printf "%s" "$j" | grep -iE "marketing|razbor|статьи|model|модел" | tail -6 | sed -E "s/[A-Za-z0-9_+=-]{24,}/***/g" | cut -c1-220'
+          for h in 109.73.198.185; do
+            o="$(timeout 120 ssh -i ~/.ssh/k -o IdentitiesOnly=yes -o LogLevel=ERROR "${USER_:-root}@$h" "$scr" < /dev/null 2>&1)"
+            i=0; while IFS= read -r l; do [ -n "$l" ] && { i=$((i+1)); [ $i -le 9 ] && echo "::notice title=RU $i::$(printf '%s' "$l" | sed 's/%/ проц./g; s/::/: /g')"; }; done <<<"$o"
+          done
+          rm -f ~/.ssh/k
