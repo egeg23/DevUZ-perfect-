@@ -74,6 +74,10 @@ jobs:
             note "пароля нет: ни один секрет из ${names[*]} не задан"
             exit 1
           fi
+          # Вставленный в секрет пароль часто несёт пробел или перенос строки по краям.
+          trimmed="$(printf '%s' "$SSHPASS" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' | tr -d '\r\n')"
+          [ "$trimmed" != "$SSHPASS" ] && note "в пароле были пробелы или перенос строки по краям — убраны"
+          SSHPASS="$trimmed"
           export SSHPASS
           note "пароль взят из секрета $used"
           HOST="${NL_HOST:-72.56.78.170}"
