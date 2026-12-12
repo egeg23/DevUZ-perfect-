@@ -228,3 +228,84 @@ test("Scout isolated pipeline: failed internal delivery is retried from saved si
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+
+test("Scout isolated pipeline: partial database outage across restart preserves unsaved candidates", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "scout-db-replay-"));
+  const key = "ef".repeat(32);
+  const priorScore = process.env.SCOUT_MIN_SCORE;
+  process.env.SCOUT_MIN_SCORE = "60";
+  const messages: ScoutMessage[] = [1, 2, 3].map(messageId => ({
+    chatId: -1001234567890, messageId, chatTitle: "Synthetic",
+    chatUsername: null, authorTelegramId: null, authorUsername: null,
+    text: "Нужен интернет-магазин для сети аптек, кто может взяться?",
+  }));
+  const persisted = new Map<number, SignalInput>();
+  const notified: number[] = [];
+  const marked: string[] = [];
+  let failSecond = true;
+  const io: ScoutIo = {
+    save: async signal => {
+      if (persisted.has(signal.messageId)) return { outcome: "duplicate" };
+      if (signal.messageId === 2 && failSecond) return { outcome: "failed" };
+      persisted.set(signal.messageId, signal);
+      return { outcome: "inserted", id: String(signal.messageId) };
+    },
+    notify: async notice => {
+      assert.equal(shouldNotify(notice.score, notice.category), true);
+      notified.push(notice.score);
+      return "sent";
+    },
+    markSent: async id => { marked.push(id); },
+    markFailed: async () => { throw new Error("unexpected notification failure"); },
+  };
+  const open = () => {
+    const journal = createScoutJournal<ScoutMessage>(dir, key);
+    const buffer = createBuffer({
+      maxBatch: 20, flushMs: 1000, retryMs: 60000, journal,
+      timer: { set: () => 1, clear: () => {} },
+      onFlush: async batch => {
+        await processBatch(batch, async candidates => candidates.map(c => ({
+          key: c.key, score: 60 + Number(c.key.split(":")[1]),
+          category: "магазин", rationale: "synthetic",
+        })), { io, requireComplete: true });
+      },
+    });
+    return { journal, buffer };
+  };
+  try {
+    const first = open();
+    for (const message of messages) first.buffer.push(message);
+    await first.buffer.flush();
+    assert.deepEqual([...persisted.keys()].sort(), [1, 3]);
+    assert.deepEqual([...marked].sort(), ["1", "3"]);
+    assert.deepEqual([...notified].sort(), [61, 63]);
+    // A partial save must not acknowledge the batch as a completed pass.
+    assert.deepEqual(first.journal.load().map(m => m.messageId).sort(), [1, 2, 3]);
+    assert.equal(first.buffer.failedCount(), 3);
+    await first.buffer.stop();
+    assert.ok(first.journal.load().some(m => m.messageId === 2));
+    assert.equal(notified.length, 2);
+
+    failSecond = false;
+    const restarted = open();
+    await restarted.buffer.flush();
+    assert.deepEqual([...persisted.keys()].sort(), [1, 2, 3]);
+    assert.deepEqual([...marked].sort(), ["1", "2", "3"]);
+    assert.deepEqual([...notified].sort(), [61, 62, 63]);
+    assert.deepEqual(restarted.journal.load(), []);
+    assert.equal(restarted.buffer.failedCount(), 0);
+
+    for (const message of messages) restarted.buffer.push(message);
+    await restarted.buffer.flush();
+    assert.equal(persisted.size, 3);
+    assert.equal(notified.length, 3);
+    assert.equal(marked.length, 3);
+    assert.deepEqual(restarted.journal.load(), []);
+    await restarted.buffer.stop();
+  } finally {
+    if (priorScore === undefined) delete process.env.SCOUT_MIN_SCORE;
+    else process.env.SCOUT_MIN_SCORE = priorScore;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
