@@ -1,4 +1,5 @@
 import { strict as assert } from "node:assert";
+import { readFileSync } from "node:fs";
 import { test, type TestContext } from "node:test";
 import { POST } from "@/app/api/chat/route";
 import { validPromise } from "@/lib/qualify/minute";
@@ -169,4 +170,27 @@ test("website POST: no visible text at 20 seconds issues a signed promise discou
   assert.ok(events.some(e => e.type === "text"));
   assert.deepEqual(events.at(-1), { type: "done", qualified: false });
   assert.equal(urls.length, 1);
+});
+
+// First production rollout: env interpolation must not reopen the route.
+// Remove/update this test only with the separately approved activation PR.
+test("website first deployment: all three Compose approvals are literal zero", async t => {
+  const compose = readFileSync(new URL("../../docker-compose.yml", import.meta.url), "utf8");
+  const flags = [
+    "SITE_CHAT_OPENAI_ENABLED",
+    "SITE_CHAT_OPENAI_RUNTIME_APPROVED",
+    "SITE_CHAT_OPENAI_DATA_APPROVED",
+  ] as const;
+  const pinned = Object.fromEntries(flags.map(flag => {
+    const lines = compose.split(/\\r?\\n/).filter(line => line.trimStart().startsWith(flag + ":"));
+    assert.deepEqual(lines, ["      " + flag + ": '0'"]);
+    return [flag, "0"];
+  })) as Partial<typeof approved>;
+  const urls = setup(t, () => { throw new Error("unexpected network"); }, pinned);
+  const response = await POST(new Request("https://example.invalid/api/chat", {
+    method: "POST", body: "not JSON",
+  }));
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "chat_disabled" });
+  assert.deepEqual(urls, []);
 });

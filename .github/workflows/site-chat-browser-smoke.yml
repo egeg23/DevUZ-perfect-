@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/site-chat-browser-smoke.yml"
+      - "docker-compose.yml"
       - "components/chat/**"
       - "components/sections/contact.tsx"
       - "app/api/chat/**"
