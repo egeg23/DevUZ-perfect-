@@ -54,7 +54,7 @@ jobs:
           P10: ${{ secrets.NL_VPS_PASSWORD }}
         shell: bash
         run: |
-          set -uo pipefail
+          set +e -uo pipefail
           LOG=""
           note() { LOG="$LOG$*"$'\n'; }
           # Аннотаций — не больше 10 на шаг, поэтому всё — кусками по 3000 знаков.
@@ -93,7 +93,7 @@ jobs:
           fi
 
           out="$(timeout 240 sshpass -e ssh -o StrictHostKeyChecking=yes -o PreferredAuthentications=password \
-            -o PubkeyAuthentication=no -o ConnectTimeout=15 -o NumberOfPasswordPrompts=1 root@"$HOST" 'bash -s' 2>&1 <<'REMOTE'
+            -o PubkeyAuthentication=no -o ConnectTimeout=15 -o NumberOfPasswordPrompts=1 -o LogLevel=ERROR root@"$HOST" 'bash -s' 2>&1 <<'REMOTE'
           set -u
           q() { nice -n 19 timeout 20 "$@" 2>/dev/null; }
           . /etc/os-release 2>/dev/null
@@ -124,7 +124,7 @@ jobs:
           )"
           rc=$?
           # Маска: длинные строки букв и цифр (вдруг ключ в имени) — ***.
-          printf '%s\n' "$out" | sed -E 's/[A-Za-z0-9_+=-]{32,}/***/g' | grep -v '^\s*$' | while IFS= read -r line; do note "$line"; done
+          while IFS= read -r line; do [ -n "${line// }" ] && note "$line"; done < <(printf '%s\n' "$out" | sed -E 's/[A-Za-z0-9_+=-]{32,}/***/g')
           if [ "$rc" -ne 0 ]; then
             note "вход не удался (код $rc): пароль не подошёл или вход root по паролю закрыт"
             exit 1
