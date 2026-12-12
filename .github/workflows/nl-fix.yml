@@ -55,5 +55,8 @@ jobs:
           command_timeout: 1m
           script: |
             S=""; [ "$(id -u)" -ne 0 ] && S="sudo -n"
+            echo "::notice title=RU::локальные порты: $($S ss -Htlnp | awk '$4 ~ /^127\./{n=split($4,a,":"); match($0,/users:\(\("[^"]+/); print a[n]"="substr($0,RSTART+9,RLENGTH-9)}' | sort -u | tr '\n' ' ')"
+            echo "::notice title=RU::базы postgres: $($S runuser -u postgres -- psql -Atc "select datname||'='||pg_size_pretty(pg_database_size(datname)) from pg_database where not datistemplate" 2>&1 | tr '\n' ' ' | cut -c1-400); версия: $($S runuser -u postgres -- psql -Atc 'show server_version' 2>&1); каталог: $($S runuser -u postgres -- psql -Atc 'show data_directory' 2>&1)"
+            echo "::notice title=RU::redis ключей: $(redis-cli dbsize 2>&1); mysql: $(systemctl is-active mysql mariadb 2>/dev/null | tr '\n' ' ')"
             echo "::notice title=RU::pm2: $($S bash -lc 'command -v pm2 >/dev/null && pm2 jlist 2>/dev/null | python3 -c "import sys,json;print(\" \".join(p[\"name\"]+\"=\"+p[\"pm2_env\"][\"status\"] for p in json.load(sys.stdin)))"' 2>&1 | cut -c1-300)"
             echo "::notice title=RU::слушают: $($S ss -Htlnp | awk '$4 !~ /^(127\.|\[::1\])/{n=split($4,a,":"); print a[n]}' | sort -un | tr '\n' ' ') ; локально: $($S ss -Htlnp | awk '$4 ~ /^127\./{n=split($4,a,":"); print a[n]}' | sort -un | tr '\n' ' ')"
