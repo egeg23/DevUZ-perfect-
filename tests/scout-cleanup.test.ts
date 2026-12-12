@@ -152,6 +152,8 @@ test("каждый источник лида из кода пропускает 
     "app/api/brief/route.ts",
     "app/api/lead/route.ts",
     "app/api/chat/route.ts",
+    // The route delegates to the handler; include both entrypoint and source owner.
+    "lib/qualify/website-chat-handler.ts",
     "app/api/telegram/webhook/route.ts",
     "lib/admin/outreach-store.ts",
     "lib/admin/outreach-talk-run.ts",
@@ -163,5 +165,6 @@ test("каждый источник лида из кода пропускает 
     for (const m of code.matchAll(/^\s*source: "([a-z]+)",/gm)) used.add(m[1]);
   }
   assert.ok(used.size >= 5, `источников найдено ${used.size}`);
+  assert.ok(used.has("chat"), "источник чата должен проверяться после делегирования route");
   for (const source of used) assert.ok(allowed.has(source), `источник «${source}» база не пропустит`);
 });
