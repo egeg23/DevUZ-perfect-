@@ -1,0 +1,85 @@
+# Удаление Sunscrypt с сервера — по кнопке, один раз.
+#
+# Владелец, 11.12.2026: «Sunscrypt удаляй», 12.12.2026: «Санскрипт удали»
+# (предупреждён, что его база пропадёт безвозвратно). Задача снимает
+# контейнеры и тома проекта sunscrypt, его образы, задачи cron, сайт nginx
+# и сертификат, папку /opt/sunscrypt. Чужие сайты не трогает: файл nginx
+# удаляется, только если в нём нет других доменов, и после `nginx -t`;
+# не прошла проверка — файл возвращается. В конце — проверка DevUz и cron.
+name: Sunscrypt — удалить с сервера
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Впишите sunscrypt, чтобы удалить"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vps-remove-sunscrypt
+  cancel-in-progress: false
+
+jobs:
+  remove:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Проверить подтверждение
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+        run: '[ "$CONFIRM" = "sunscrypt" ] || { echo "нужно вписать sunscrypt"; exit 1; }'
+      - name: Удалить Sunscrypt по SSH
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          fingerprint: ${{ secrets.VPS_HOST_FP }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          command_timeout: 10m
+          script: |
+            set -uo pipefail
+            SUDO=""; [ "$(id -u)" -ne 0 ] && SUDO="sudo -n"
+            D=/opt/sunscrypt
+            echo "== Контейнеры и тома"
+            if [ -f "$D/infra/docker-compose.yml" ]; then
+              ENVF=(); [ -f "$D/.env" ] && ENVF=(--env-file "$D/.env")
+              (cd "$D" && $SUDO timeout 300 docker compose -p sunscrypt "${ENVF[@]}" -f infra/docker-compose.yml down -v --remove-orphans 2>&1 | tail -20)
+            fi
+            left=$($SUDO docker ps -aq --filter label=com.docker.compose.project=sunscrypt)
+            [ -n "$left" ] && $SUDO docker rm -f $left >/dev/null
+            for v in $($SUDO docker volume ls -q | grep -E '^sunscrypt_'); do $SUDO docker volume rm "$v" >/dev/null && echo "  том $v удалён"; done
+            for i in $($SUDO docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '^sunscrypt-'); do $SUDO docker image rm "$i" >/dev/null && echo "  образ $i удалён"; done
+            echo "== cron"
+            [ -f /etc/cron.d/sunscrypt ] && $SUDO rm -f /etc/cron.d/sunscrypt && echo "  /etc/cron.d/sunscrypt удалён"
+            echo "== nginx"
+            T=$(mktemp -d)
+            for f in $($SUDO grep -lis sunscrypt /etc/nginx/sites-enabled/* /etc/nginx/sites-available/* /etc/nginx/conf.d/*.conf 2>/dev/null | sort -u); do
+              other=$($SUDO grep -ohE 'server_name[^;]+' "$f" | sed 's/server_name//' | tr ' ' '\n' | grep -E '\.' | grep -vi sunscrypt | head -1)
+              if [ -n "$other" ]; then echo "  $f: есть другие домены ($other) — не трогаю"; continue; fi
+              $SUDO cp -a "$f" "$T/" && $SUDO rm -f "$f" && echo "  $f удалён"
+              printf '%s\n' "$f" >> "$T/list"
+            done
+            if [ -s "$T/list" ]; then
+              if $SUDO nginx -t >/dev/null 2>&1; then $SUDO systemctl reload nginx && echo "  nginx перечитан"
+              else
+                echo "  nginx -t не прошёл — возвращаю файлы"
+                while read -r f; do $SUDO cp -a "$T/$(basename "$f")" "$f"; done < "$T/list"
+                $SUDO nginx -t 2>&1 | tail -3
+              fi
+            fi
+            echo "== Сертификат"
+            for c in $($SUDO ls /etc/letsencrypt/live 2>/dev/null | grep -i sunscrypt); do $SUDO certbot delete --non-interactive --cert-name "$c" >/dev/null 2>&1 && echo "  сертификат $c удалён"; done
+            echo "== Папка"
+            [ -d "$D" ] && $SUDO rm -rf "$D" && echo "  $D удалена"
+            echo "== Проверка"
+            echo "  контейнеров sunscrypt: $($SUDO docker ps -a --format '{{.Names}}' | grep -c sunscrypt)"
+            echo "  томов sunscrypt: $($SUDO docker volume ls -q | grep -c '^sunscrypt_')"
+            echo "  папка: $([ -e "$D" ] && echo осталась || echo нет)"
+            echo "  nginx: $($SUDO nginx -t >/dev/null 2>&1 && echo ok || echo ОШИБКА)"
+            echo "  служба cron: $(systemctl is-active cron)"
+            echo "  DevUz /api/health: $(curl -s -o /dev/null -w '%{http_code}' -m 10 http://127.0.0.1:3310/api/health)"
+            echo "  диск: $(df -h / | awk 'NR==2{print $4" свободно из "$2}')"
