@@ -25,7 +25,7 @@ import { CALLHELPER_LEAD_HEADING, assignToOwner, owners } from "@/lib/qualify/ca
 import { qualifyLeadTool } from "@/lib/qualify/tool";
 import type { ChatMessage, QualifyToolInput, ScoredLead } from "@/lib/qualify/types";
 import { anthropic } from "@/lib/model-road";
-import { websiteOpenAiTurn, type WebsiteOpenAiConfig } from "@/lib/qualify/openai-website-transport";
+import { websiteOpenAiTurn, WebsiteOpenAiUnavailable, type WebsiteOpenAiConfig } from "@/lib/qualify/openai-website-transport";
 import { recordWebsiteOpenAiUsage } from "@/lib/qualify/openai-website-usage";
 
 const MODEL = process.env.ANTHROPIC_MODEL || "claude-opus-5-5";
@@ -303,6 +303,10 @@ async function qualifyTurn(options: TurnOptions, deps: TurnDependencies): Promis
 
   // Метка расхода — по каналу: сайт, бот и переписка касаний идут одним движком.
   const openAi = source === "chat" ? options.websiteOpenAi : undefined;
+  // The website must fail closed even if an internal caller bypasses the HTTP
+  // handler or forgets to supply its approved site config. Other channels keep
+  // their existing model path.
+  if (source === "chat" && !openAi) throw new WebsiteOpenAiUnavailable();
   const client = openAi ? null : deps.anthropic(`qualify-${source}`);
   const runPass: RunPass = async (body, onText) => {
     if (openAi) {
