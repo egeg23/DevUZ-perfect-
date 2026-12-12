@@ -144,7 +144,7 @@ jobs:
           n() { echo "$*" >> /tmp/nlog; }
           out() { awk 'BEGIN{m=""} {g=(m==""?$0:m" ¦ "$0); if(length(g)>1400){print m; m=$0} else m=g} END{if(m!="")print m}' /tmp/nlog | sed 's/%/ проц./g; s/::/: /g' | head -9 | sed 's/^/::notice title=NL::/'; }
           trap out EXIT
-          R="ssh -i /root/.ssh/nl_pull -p $RP -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o LogLevel=ERROR"
+          R="ssh -i /root/.ssh/nl_pull -p $RP -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=30 -o ServerAliveInterval=20 -o ServerAliveCountMax=6 -o LogLevel=ERROR"
           if [ "$PHASE" = diag ]; then
             for t in 1 2 3; do
               e="$($R -o ConnectTimeout=30 -o BatchMode=yes root@$RU true 2>&1)" && { n "попытка $t: вошли"; break; } || n "попытка $t: $(printf '%s' "$e" | tail -1)"
@@ -153,13 +153,15 @@ jobs:
             n "маршрут до RU: $(timeout 20 tracepath -n -m 12 $RU 2>/dev/null | tail -3 | tr -s ' ' | tr '\n' ';')"
             exit 0
           fi
-          if ! e="$($R -o ConnectTimeout=15 -o BatchMode=yes root@$RU true 2>&1)"; then
+          ok=0; for t in 1 2 3 4 5 6; do e="$($R -o BatchMode=yes root@$RU true 2>&1)" && { ok=1; break; }; sleep 10; done
+          if [ "$ok" -ne 1 ]; then
             tcp="$(timeout 8 bash -c "</dev/tcp/$RU/$RP" 2>&1 && echo открыт || echo закрыт)"
             n "к RU не пускает: порт $RP — $tcp; ssh: $(printf '%s' "$e" | tail -2 | tr '\n' ' ')"
             n "NL наружу: $(curl -s --max-time 8 https://ifconfig.me || echo ?)"
             exit 1
           fi
-          rs() { rsync -aHAX --numeric-ids --delete --partial -e "$R" "$@"; }
+          # Связь NL → RU рвётся (12.12.2026: то входит, то нет) — повторы.
+          rs() { local t; for t in 1 2 3 4 5; do rsync -aHAX --numeric-ids --delete --partial --timeout=120 -e "$R" "$@" && return 0; sleep $((t*10)); done; n "rsync не прошёл: ${*: -2:1}"; return 1; }
           st=/root/nl-cutover; mkdir -p $st
           rs root@$RU:/root/nl-cutover/ $st/ || { n "снимок RU не забрался"; exit 1; }
 
@@ -173,7 +175,8 @@ jobs:
           for id in $(cut -f2 $st/containers.tsv | sort -u); do
             docker image inspect "$id" >/dev/null 2>&1 && continue
             tag="$(awk -F'\t' -v i="$id" '$2==i{print $3; exit}' $st/containers.tsv)"
-            if $R root@$RU "docker save '$tag'" | docker load >/dev/null 2>&1 && docker image inspect "$id" >/dev/null 2>&1; then miss=$((miss+1))
+            for t in 1 2 3; do $R root@$RU "docker save '$tag'" | docker load >/dev/null 2>&1; docker image inspect "$id" >/dev/null 2>&1 && break; sleep 10; done
+            if docker image inspect "$id" >/dev/null 2>&1; then miss=$((miss+1))
             else n "образ $tag не перенёсся"; fi
           done
           n "образов перенесено: $miss"
