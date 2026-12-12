@@ -1,0 +1,24 @@
+name: Scout Mini notification-rule control
+on:
+  push:
+    branches: [codex/scout-openai-migration]
+    paths: [".github/workflows/scout-mini-control.yml", "scout/mini-control.mjs", "lib/scout/prompt.ts", "lib/scout/openai-classify.ts"]
+permissions:
+  contents: read
+concurrency:
+  group: scout-mini-control
+  cancel-in-progress: true
+jobs:
+  benchmark:
+    if: github.ref == 'refs/heads/codex/scout-openai-migration'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Benchmark actual adapter against synthetic messages
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: node --experimental-strip-types scout/mini-control.mjs

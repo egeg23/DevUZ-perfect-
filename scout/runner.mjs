@@ -15,6 +15,8 @@ import telegram from "teleproto";
 import { probeTunnel, startProxyBridge } from "./http-proxy-bridge.mjs";
 import { directWebSocket } from "@/lib/egress.mjs";
 import { createBuffer } from "@/lib/scout/buffer";
+import { createScoutJournal, recoverBeforeIntake } from "@/lib/scout/journal";
+import { scoutOpenAiApproved, scoutProvider } from "@/lib/scout/openai-classify";
 import { openChats } from "@/lib/scout/chats";
 import {
   DIALOG_SYNC_MS,
@@ -39,9 +41,9 @@ import { SAVED_GAP_MS, finishSaved, takeSaved } from "@/lib/scout/saved-outbox";
 import { FILE_MAX, FILES_TOTAL_MAX, finishRead, keepFile, pickDialog, storeName, takeRead } from "@/lib/scout/read-chat";
 import { classify } from "@/lib/scout/classify";
 import { DROP_LABEL } from "@/lib/scout/digest";
-import { EMPTY_PULSE, accumulate, writePulse } from "@/lib/scout/health";
+import { EMPTY_PULSE, accumulate, accumulatePersistenceFailure, writePulse } from "@/lib/scout/health";
 import { shape } from "@/lib/scout/shape";
-import { processBatch } from "@/lib/scout/store";
+import { processBatch, ScoutPersistenceError } from "@/lib/scout/store";
 import { nextStrikes, shouldExit } from "@/lib/scout/watchdog";
 import { markDelivered, markFailed, markSent, markUnreachable, nextQueued } from "@/lib/admin/outreach-queue";
 import { unreachableText, verdictForHandle, verdictForPhone } from "@/lib/admin/outreach-peer";
@@ -108,7 +110,13 @@ const REPLY_MS = Number(process.env.SCOUT_REPLY_MS || 60_000);
 // Как часто смотреть в очередь правок отправленных писем. Правка — дело
 // ручное и редкое, но окно на неё у Telegram 48 часов, так что не медлим.
 const EDIT_MS = Number(process.env.SCOUT_EDIT_MS || 120_000);
+const OPENAI_SCOUT = scoutProvider(process.env) === "openai";
+if (OPENAI_SCOUT && (DRY_RUN || !scoutOpenAiApproved(process.env))) {
+  throw new Error("scout: OpenAI live prerequisites not verified; use isolated synthetic tests instead");
+}
+const journal = OPENAI_SCOUT ? createScoutJournal(process.env.SCOUT_QUEUE_DIR || "", process.env.SCOUT_QUEUE_KEY || "") : undefined;
 const MAX_BATCH = Number(process.env.SCOUT_MAX_BATCH || 20);
+const BATCH_LIMIT = OPENAI_SCOUT ? Math.min(20, Math.max(1, Math.floor(MAX_BATCH) || 20)) : MAX_BATCH;
 
 /** Как часто сторож смотрит на соединение. Два промаха подряд — выход. */
 const WATCHDOG_MS = 5 * 60_000;
@@ -173,7 +181,16 @@ let pulse = {
 };
 
 async function flushBatch(batch) {
-  const run = await processBatch(batch, classify, { rehearsal: DRY_RUN });
+  let run;
+  try {
+    run = await processBatch(batch, classify, { rehearsal: DRY_RUN, requireComplete: OPENAI_SCOUT });
+  } catch (error) {
+    // Keep the last unresolved failure visible even while the listener heartbeat is fresh.
+    pulse = error instanceof ScoutPersistenceError
+      ? accumulatePersistenceFailure(pulse, error.progress)
+      : { ...pulse, batchFailed: true };
+    throw error; // Preserve the existing durable retry path.
+  }
   pulse = accumulate(pulse, run);
 
   // Разбивка отсева — рядом, в той же строке. Отдельной строкой она
@@ -194,8 +211,9 @@ async function flushBatch(batch) {
 
 const buffer = createBuffer({
   flushMs: FLUSH_MS,
-  maxBatch: MAX_BATCH,
+  maxBatch: BATCH_LIMIT,
   onFlush: flushBatch,
+  ...(OPENAI_SCOUT ? { retryMs: 60_000, journal } : {}),
 });
 
 /**
@@ -220,6 +238,8 @@ async function dryRun() {
 }
 
 async function live() {
+  // Replay before connecting accounts or subscribing to new Telegram messages.
+  if (journal) await recoverBeforeIntake(buffer, journal);
   const { Api, TelegramClient } = telegram;
   const { StringSession } = telegram.sessions;
   const { NewMessage } = telegram.events;
@@ -356,9 +376,9 @@ async function live() {
    * группы на ходу — новая группа должна читаться без перезапуска.
    */
   const watching = new Set(roster.opened.map((chat) => chat.id));
-  await writePulse({ ...pulse, at: new Date().toISOString() });
+  await writePulse({ ...pulse, batchFailed: Boolean(pulse.batchFailed || buffer.failedCount()), at: new Date().toISOString() });
   setInterval(() => {
-    void writePulse({ ...pulse, at: new Date().toISOString() });
+    void writePulse({ ...pulse, batchFailed: Boolean(pulse.batchFailed || buffer.failedCount()), at: new Date().toISOString() });
   }, PULSE_MS);
 
   // Сторож. Библиотека переподключается сама, но её цикл обновлений
@@ -495,7 +515,11 @@ async function live() {
       }
       return;
     }
-    buffer.push(shaped);
+    try { buffer.push(shaped); }
+    catch {
+      console.error("scout: unable to commit incoming message to durable queue; stopping for operator review");
+      process.exit(1);
+    }
   }, new NewMessage({}));
 
   const stop = async (signal) => {

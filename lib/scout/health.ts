@@ -46,6 +46,8 @@ export type ScoutPulse = {
   classified: number;
   saved: number;
   notified: number;
+  /** Неуспешный проход, ожидающий повтора; отсутствует в старых снимках. */
+  batchFailed?: boolean;
   /** Разбивка отсева: та же, что в журнале. */
   dropped: Record<string, number>;
 };
@@ -101,17 +103,15 @@ export function diagnose(pulse: ScoutPulse | null, now = Date.now(), locale: Pan
     return { state: "no_chats", says: t.noChats };
   }
 
-  /**
-   * Отсев пропустил, а модель не разобрала — самый коварный случай.
-   *
-   * Так выглядит скаут, запущенный без `NODE_OPTIONS=--use-env-proxy`: чтение
-   * чатов идёт через собственный мост и работает, а обращение к модели —
-   * обычный `fetch`, который с сервера напрямую не проходит. В журнале это
-   * «разобрано 0», то есть неотличимо от «модель ничего не нашла». Отсюда же
-   * читается и потерянный ключ модели.
-   */
-  if (pulse.passedPrefilter > 0 && pulse.classified === 0) {
-    return { state: "model_down", says: t.modelDown(pulse.passedPrefilter) };
+  // A thrown batch never reaches accumulate; a fresh heartbeat alone cannot
+  // prove that the model/database is working.
+  if (pulse.batchFailed) {
+    return { state: "model_down", says: t.batchFailed };
+  }
+
+  // A historical partial result is still a gap, even after some successes.
+  if (pulse.classified < pulse.passedPrefilter) {
+    return { state: "model_down", says: t.modelDown(pulse.passedPrefilter, pulse.classified) };
   }
 
   if (pulse.seen === 0) {
@@ -150,12 +150,28 @@ export function accumulate(
 
   return {
     ...pulse,
+    batchFailed: false,
     seen: pulse.seen + run.seen,
     passedPrefilter: pulse.passedPrefilter + run.passedPrefilter,
     classified: pulse.classified + run.classified,
     saved: pulse.saved + run.saved,
     notified: pulse.notified + run.notified,
     dropped,
+  };
+}
+
+/** Credit irreversible effects from a failed pass, without counting the input
+ * again when the durable queue replays it. The failed pass remains unhealthy.
+ */
+export function accumulatePersistenceFailure(
+  pulse: ScoutPulse,
+  progress: Pick<ScoutPulse, "saved" | "notified">,
+): ScoutPulse {
+  return {
+    ...pulse,
+    batchFailed: true,
+    saved: pulse.saved + progress.saved,
+    notified: pulse.notified + progress.notified,
   };
 }
 
