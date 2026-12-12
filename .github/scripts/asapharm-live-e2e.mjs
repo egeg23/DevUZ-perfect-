@@ -78,6 +78,7 @@ const buyer = viewers[1];
 say(await status(buyer, "admin") === 403, "курсант в админку не попадает (403)");
 await buyer.goto(B + "cabinet/order/2?format=recording");
 const order = await buyer.content();
-say(/value="recording"[^>]*checked/.test(order) && /К оплате · 600\u00a0000 сум/.test(order), "заказ потока «в записи»: 600 000 сум вместо 1 200 000");
+const due = (order.match(/К оплате · ([^<]*)</) || [])[1] || "нет строки «К оплате»";
+say(/value="recording"[^>]*checked/.test(order) && /^600\D?000 /.test(due), "заказ потока «в записи»: к оплате " + due.trim() + " (поток целиком 1 200 000)");
 await browser.close();
 process.exit(results.every(([, ok]) => ok) ? 0 : 1);
