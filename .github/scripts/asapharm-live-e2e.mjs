@@ -79,6 +79,6 @@ say(await status(buyer, "admin") === 403, "курсант в админку не
 await buyer.goto(B + "cabinet/order/2?format=recording");
 const order = await buyer.content();
 const due = (order.match(/К оплате · ([^<]*)</) || [])[1] || "нет строки «К оплате»";
-say(/value="recording"[^>]*checked/.test(order) && /^600\D?000 /.test(due), "заказ потока «в записи»: к оплате " + due.trim() + " (поток целиком 1 200 000)");
+say(/value="recording"[^>]*checked/.test(order) && /^600(?:&nbsp;|\D)?000/.test(due), "заказ потока «в записи»: к оплате " + due.replace(/&nbsp;/g, " ").trim() + " (поток целиком 1 200 000)");
 await browser.close();
 process.exit(results.every(([, ok]) => ok) ? 0 : 1);
