@@ -175,7 +175,7 @@ jobs:
             SB_URL="$(envval NEXT_PUBLIC_SUPABASE_URL)"; SB_KEY="$(envval SUPABASE_SERVICE_ROLE_KEY)"
             CHATS=""
             if [ -n "$SB_URL" ] && [ -n "$SB_KEY" ]; then
-              CHATS="$CHATS $(printf 'url = "%s/rest/v1/staff?select=telegram_user_id&is_active=eq.true&username=ilike.siberian_2&telegram_user_id=not.is.null"\nheader = "apikey: %s"\nheader = "Authorization: Bearer %s"\n' "$SB_URL" "$SB_KEY" "$SB_KEY" | curl -sS -m 15 -K - | grep -oE '"telegram_user_id":"?[0-9]+' | grep -oE '[0-9]+$')"
+              CHATS="$CHATS $(printf 'url = "%s/rest/v1/staff?select=telegram_user_id&is_active=eq.true&username=ilike.*siberian_2*&telegram_user_id=not.is.null"\nheader = "apikey: %s"\nheader = "Authorization: Bearer %s"\n' "$SB_URL" "$SB_KEY" "$SB_KEY" | curl -sS -m 15 -K - | grep -oE '"telegram_user_id":"?[0-9]+' | grep -oE '[0-9]+$')"
             fi
             CHATS="$(printf '%s\n' $CHATS | grep -E '^-?[0-9]+$' | sort -u)"
             MSG=$(mktemp)
@@ -185,4 +185,6 @@ jobs:
               [ -n "$TOKEN" ] && printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "$TOKEN" | curl -fsS -m 20 -K - --data-urlencode "chat_id=$CHAT" --data-urlencode "text@$MSG" -d disable_web_page_preview=true >/dev/null && TO=$((TO + 1))
             done
             rm -f "$MSG" "$BAK"
-            if [ "$TO" -gt 0 ]; then echo "  ссылка и пароль ушли владельцу в Telegram"; else echo "  в Telegram НЕ ушло"; fi
+            if [ "$TO" -gt 0 ]; then echo "  ссылка и пароль ушли владельцу в Telegram"
+            elif [ -z "$CHATS" ]; then echo "  в Telegram НЕ ушло: в «Команде» нет активного сотрудника с ником siberian_2 и привязанным Telegram"
+            else echo "  в Telegram НЕ ушло: бот не смог написать"; fi
