@@ -137,8 +137,8 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
-          timeout 5400 ssh -i ~/.ssh/k -o IdentitiesOnly=yes -o ServerAliveInterval=30 -o LogLevel=ERROR "${USER_:-root}@$NL_IP" \
-            "PHASE=$PHASE RU=$RU_IP RP=${RU_PORT:-22} bash -s" <<'REMOTE'
+          # Скрипт — файлом: ssh внутри него иначе съедает остаток скрипта со stdin.
+          cat > /tmp/nl.sh <<'REMOTE'
           set -u
           : > /tmp/nlog
           n() { echo "$*" >> /tmp/nlog; }
@@ -226,6 +226,11 @@ jobs:
             n "devuz.studio на NL: ${h:-не отвечает}"
           fi
           REMOTE
+          echo 'echo "NL-SCRIPT-DONE"' >> /tmp/nl.sh
+          SSHN="ssh -i $HOME/.ssh/k -o IdentitiesOnly=yes -o ServerAliveInterval=30 -o LogLevel=ERROR ${USER_:-root}@$NL_IP"
+          $SSHN 'cat > /root/nl-cutover.sh' < /tmp/nl.sh
+          timeout 5400 $SSHN "PHASE=$PHASE RU=$RU_IP RP=${RU_PORT:-22} bash /root/nl-cutover.sh < /dev/null" | tee /tmp/nl.out
+          grep -q NL-SCRIPT-DONE /tmp/nl.out || { echo "::error::скрипт на NL не дошёл до конца"; exit 1; }
 
       - name: RU — переадресация на NL, ключ NL убрать
         if: steps.prep.outputs.phase == 'switch'
