@@ -35,11 +35,13 @@ jobs:
           set -euo pipefail
           # Browser and Next run together inside a new network namespace with
           # only lo. No production credentials, no API egress, no real writes.
-          # Legacy key is a dummy: absent OpenAI opt-in must still return 503.
+          # Both keys are dummy. Even with all approvals, the release lock must return 503.
           sudo unshare --net -- env -i PATH="$PATH" HOME="$RUNNER_TEMP/site-chat-home" \
             PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/site-chat-browsers" \
             NEXT_TELEMETRY_DISABLED=1 NEXT_PUBLIC_SITE_URL=http://127.0.0.1:3137 \
-            ANTHROPIC_API_KEY=synthetic-not-a-key bash -euo pipefail <<'ISOLATED'
+            SITE_CHAT_OPENAI_ENABLED=1 SITE_CHAT_OPENAI_RUNTIME_APPROVED=1 \
+            SITE_CHAT_OPENAI_DATA_APPROVED=1 SITE_CHAT_OPENAI_MODEL=synthetic-model \
+            OPENAI_API_KEY=synthetic-not-a-key ANTHROPIC_API_KEY=synthetic-not-a-key bash -euo pipefail <<'ISOLATED'
           mkdir -p "$HOME"
           ip link set lo up
           npm run dev -- --hostname 127.0.0.1 --port 3137 >"$HOME/next.log" 2>&1 &

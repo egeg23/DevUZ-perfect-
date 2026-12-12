@@ -2,6 +2,7 @@ import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
 import { test, type TestContext } from "node:test";
 import { POST } from "@/app/api/chat/route";
+import { handleWebsiteChat } from "@/lib/qualify/website-chat-handler";
 import { validPromise } from "@/lib/qualify/minute";
 import { PROMISE_SECONDS } from "@/lib/promise-terms";
 
@@ -67,11 +68,11 @@ function upstream() {
 }
 
 for (const enabled of [undefined, "", "0", "true"]) {
-  test(`website POST: unapproved enabled value ${String(enabled)} cannot re-enable legacy`, async t => {
+  test(`website handler: unapproved enabled value ${String(enabled)} cannot re-enable legacy`, async t => {
     const urls = setup(t, () => { throw new Error("unexpected network"); }, { SITE_CHAT_OPENAI_ENABLED: enabled });
     // Even with both approvals and both synthetic keys present, the route
     // must short-circuit before parsing or touching any downstream dependency.
-    const response = await POST(new Request("https://example.invalid/api/chat", {
+    const response = await handleWebsiteChat(new Request("https://example.invalid/api/chat", {
       method: "POST",
       body: "not JSON",
     }));
@@ -81,35 +82,35 @@ for (const enabled of [undefined, "", "0", "true"]) {
   });
 }
 
-test("website POST: missing data approval returns the existing 503 form fallback, never legacy", async t => {
+test("website handler: missing data approval returns the existing 503 form fallback, never legacy", async t => {
   const urls = setup(t, () => { throw new Error("unexpected network"); }, { SITE_CHAT_OPENAI_DATA_APPROVED: undefined });
-  const response = await POST(request());
+  const response = await handleWebsiteChat(request());
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), { error: "chat_disabled" });
   assert.deepEqual(urls, []);
 });
 
-test("website POST: configured ALL_PROXY disables the route before network or legacy fallback", async t => {
+test("website handler: configured ALL_PROXY disables the route before network or legacy fallback", async t => {
   const urls = setup(t, () => { throw new Error("unexpected network"); }, { ALL_PROXY: "http://proxy.example.invalid" });
-  const response = await POST(request());
+  const response = await handleWebsiteChat(request());
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), { error: "chat_disabled" });
   assert.deepEqual(urls, []);
 });
 
-test("website POST: provider 429 becomes unavailable SSE, not a success or legacy retry", async t => {
+test("website handler: provider 429 becomes unavailable SSE, not a success or legacy retry", async t => {
   const urls = setup(t, () => new Response("private synthetic upstream detail", { status: 429 }));
-  const response = await POST(request());
+  const response = await handleWebsiteChat(request());
   assert.equal(response.status, 200);
   const text = await response.text();
   assert.equal(text, 'data: {"type":"unavailable"}\n\n');
   assert.equal(urls.length, 1);
 });
 
-test("website POST: broken stream emits unavailable without done or qualification", async t => {
+test("website handler: broken stream emits unavailable without done or qualification", async t => {
   const source = upstream();
   const urls = setup(t, () => source.response);
-  const response = await POST(request());
+  const response = await handleWebsiteChat(request());
   source.send(frame({ content: "Неполный ответ." }));
   source.close();
   const text = await response.text();
@@ -118,11 +119,11 @@ test("website POST: broken stream emits unavailable without done or qualificatio
   assert.equal(urls.length, 1);
 });
 
-test("website POST: visible text arrives before upstream completion and cancels guarantee discount", { timeout: 5000 }, async t => {
+test("website handler: visible text arrives before upstream completion and cancels guarantee discount", { timeout: 5000 }, async t => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const source = upstream();
   const urls = setup(t, () => source.response);
-  const response = await POST(request());
+  const response = await handleWebsiteChat(request());
   assert.match(response.headers.get("content-type") ?? "", /text\/event-stream/);
   const reader = response.body!.getReader();
   // ReplyGuard deliberately holds the last 90 characters. Send enough safe text
@@ -145,11 +146,11 @@ test("website POST: visible text arrives before upstream completion and cancels 
   assert.equal(urls.length, 1);
 });
 
-test("website POST: no visible text at 20 seconds issues a signed promise discount", { timeout: 5000 }, async t => {
+test("website handler: no visible text at 20 seconds issues a signed promise discount", { timeout: 5000 }, async t => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const source = upstream();
   const urls = setup(t, () => source.response);
-  const response = await POST(request());
+  const response = await handleWebsiteChat(request());
   const reader = response.body!.getReader();
   // A short upstream fragment is still buffered by ReplyGuard.
   source.send(frame({ content: "Здравствуйте!" }));
@@ -187,10 +188,25 @@ test("website first deployment: all three Compose approvals are literal zero", a
     return [flag, "0"];
   })) as Partial<typeof approved>;
   const urls = setup(t, () => { throw new Error("unexpected network"); }, pinned);
-  const response = await POST(new Request("https://example.invalid/api/chat", {
+  const response = await handleWebsiteChat(new Request("https://example.invalid/api/chat", {
     method: "POST", body: "not JSON",
   }));
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), { error: "chat_disabled" });
+  assert.deepEqual(urls, []);
+});
+
+// Exercise the real HTTP entry point, not the independently tested handler.
+// Even all approvals and both dummy keys cannot open this release image.
+test("website release lock: actual POST returns 503 with all approvals and zero fetch", async t => {
+  const urls = setup(t, () => { throw new Error("unexpected network"); });
+  for (const req of [request(), new Request("https://example.invalid/api/chat", {
+    method: "POST", body: "not JSON",
+  })]) {
+    const response = await POST(req);
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { error: "chat_disabled" });
+    assert.equal(req.bodyUsed, false);
+  }
   assert.deepEqual(urls, []);
 });
