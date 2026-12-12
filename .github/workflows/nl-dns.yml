@@ -37,3 +37,17 @@ jobs:
           r=""
           for u in https://devuz.studio/api/health https://cases.devuz.studio/ https://usta.devuz.studio/; do r="$r $u=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 $u);"; done
           echo "::notice title=сайты::$r"
+
+      - name: Куда смотрит секрет VPS_HOST
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          fingerprint: ${{ secrets.VPS_HOST_FP }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          command_timeout: 1m
+          script: |
+            ip="$(curl -s --max-time 8 https://api.ipify.org)"
+            case "$ip" in 72.56.78.170) w="NL — новый сервер";; 109.73.198.185) w="RU — старый сервер";; *) w="$ip";; esac
+            echo "::notice title=VPS_HOST::выкатка ходит на: $w"
