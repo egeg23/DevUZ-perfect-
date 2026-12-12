@@ -1,0 +1,139 @@
+# Опись сервера к переезду, по кнопке. Только читает.
+#
+# Владелец, 11.12.2026: «сегодня хотели взять сервер в Нидерландах, сервер в
+# рф у нас убирается». На российском сервере кроме DevUz живут другие
+# проекты: чтобы перенести их и ничего не потерять, нужна опись — что
+# запущено, из какого каталога и репозитория, где лежат данные и сколько
+# они весят, какие домены, сертификаты и задачи по расписанию.
+#
+# Ничего не меняет, всё с nice, ionice и timeout: сервер боевой. Журнал
+# задачи публичный, поэтому .env и содержимое файлов не читаются, у адресов
+# git снимается логин, любая длинная строка букв и цифр (ключи, хеши)
+# заменяется на ***.
+name: Опись сервера к переезду
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inventory:
+    name: Опись сервера
+    runs-on: ubuntu-latest
+    steps:
+      - name: Опись по SSH
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          fingerprint: ${{ secrets.VPS_HOST_FP }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          command_timeout: 25m
+          script: |
+            set -uo pipefail
+            SUDO=""; [ "$(id -u)" -ne 0 ] && SUDO="sudo -n"
+            q() { nice -n 19 ionice -c3 timeout "${T:-60}" "$@" 2>&1; }
+            mask() { sed -E 's#(https?://)[^/@ ]+@#\1#g; s/[A-Za-z0-9_+=-]{32,}/***/g'; }
+            {
+            echo "════ Машина ════"
+            . /etc/os-release 2>/dev/null; echo "система: ${PRETTY_NAME:-?}, ядро $(uname -r)"
+            echo "ядер: $(nproc), память: $(free -h | awk '/Mem:/{print $2" всего, "$7" свободно"}'), swap: $(free -h | awk '/Swap:/{print $2}')"
+            df -h -x tmpfs -x devtmpfs -x overlay | sed 's/^/  /'
+            echo "страна адреса: $(curl -s --max-time 8 https://ipinfo.io/country || echo ?)"
+            echo "время работы: $(uptime -p)"
+
+            echo "════ Контейнеры: проект compose, каталог, образ, порты ════"
+            $SUDO docker ps -a --format '{{.Names}}|{{.Status}}|{{.Image}}|{{.Ports}}|{{.Label "com.docker.compose.project"}}|{{.Label "com.docker.compose.project.working_dir"}}' \
+              | sort -t'|' -k5,5 -k1,1 | awk -F'|' '{printf "  %-30s %-12s проект=%s каталог=%s\n      образ=%s порты=%s\n",$1,substr($2,1,12),$5,$6,$3,$4}'
+
+            echo "════ Где контейнеры хранят данные ════"
+            for c in $($SUDO docker ps -a --format '{{.Names}}' | sort); do
+              m="$($SUDO docker inspect -f '{{range .Mounts}}{{.Type}}:{{if .Name}}{{.Name}}{{else}}{{.Source}}{{end}}->{{.Destination}} {{end}}' "$c")"
+              [ -n "$m" ] && echo "  $c: $m"
+            done
+
+            echo "════ Тома Docker и их размер ════"
+            T=180 q $SUDO docker system df -v | awk '/Local Volumes space usage/{f=1} /Build cache usage/{f=0} f' | sed 's/^/  /' | head -80
+
+            echo "════ Базы в контейнерах ════"
+            for c in $($SUDO docker ps --format '{{.Names}} {{.Image}}' | awk '$2 ~ /postgres|pgvector/{print $1}'); do
+              echo "  $c:"
+              T=30 q $SUDO docker exec "$c" sh -c 'psql -U "${POSTGRES_USER:-postgres}" -d "${POSTGRES_DB:-postgres}" -Atc "select datname, pg_size_pretty(pg_database_size(datname)) from pg_database where not datistemplate"' | sed 's/^/      /'
+            done
+            for c in $($SUDO docker ps --format '{{.Names}} {{.Image}}' | awk '$2 ~ /mysql|mariadb|mongo/{print $1}'); do echo "  $c: $($SUDO docker inspect -f '{{.Config.Image}}' $c) — не postgres, размер по тому выше"; done
+
+            echo "════ Каталоги проектов и размер ════"
+            for d in /opt/* /srv/* /var/www/* /home/* /root; do
+              [ -d "$d" ] || continue
+              echo "  $(T=60 q $SUDO du -sh "$d" | tail -1 | awk '{print $1}')  $d"
+            done
+
+            echo "════ Репозитории git на сервере ════"
+            $SUDO find /opt /srv /var/www /home /root -maxdepth 3 -name .git -type d 2>/dev/null | sort | while read g; do
+              r="${g%/.git}"
+              echo "  $r"
+              echo "      $($SUDO git -C "$r" config --get remote.origin.url) · $($SUDO git -C "$r" rev-parse --abbrev-ref HEAD) · $($SUDO git -C "$r" log -1 --format='%h %cs' 2>/dev/null)"
+            done
+
+            echo "════ Файлы баз SQLite ════"
+            T=120 q $SUDO find /opt /srv /var/www /home /root -maxdepth 6 \( -name '*.sqlite' -o -name '*.sqlite3' -o -name '*.db' \) -size +0 -not -path '*/node_modules/*' -printf '  %s байт  %p\n' | sort -k3 | head -60
+
+            echo "════ Файлы .env (только где лежат) ════"
+            $SUDO find /opt /srv /var/www /home /root -maxdepth 4 -name '.env*' -not -name '*.example' -not -path '*/node_modules/*' 2>/dev/null | sort | sed 's/^/  /'
+
+            echo "════ Свои службы systemd ════"
+            for u in $(ls /etc/systemd/system/*.service /etc/systemd/system/*.timer 2>/dev/null); do
+              n="$(basename "$u")"
+              st="$(systemctl is-active "$n" 2>/dev/null)/$(systemctl is-enabled "$n" 2>/dev/null)"
+              wd="$(grep -m1 '^WorkingDirectory=' "$u" | cut -d= -f2)"
+              ex="$(grep -m1 '^ExecStart=' "$u" | cut -d= -f2- | cut -c1-110)"
+              on="$(grep -m1 '^OnCalendar=' "$u" | cut -d= -f2)"
+              echo "  $n [$st] ${wd:+каталог=$wd }${on:+расписание=$on }${ex:+запуск=$ex}"
+            done
+
+            echo "════ Расписание cron ════"
+            $SUDO crontab -l 2>/dev/null | grep -vE '^\s*(#|$)' | sed 's/^/  root: /'
+            for f in /etc/cron.d/*; do [ -f "$f" ] && grep -vE '^\s*(#|$)|^[A-Z_]+=' "$f" | sed "s#^#  $(basename $f): #"; done
+            for u in $(cut -d: -f1 /etc/passwd); do
+              [ "$u" = root ] && continue
+              $SUDO crontab -l -u "$u" 2>/dev/null | grep -vE '^\s*(#|$)' | sed "s/^/  $u: /"
+            done
+
+            echo "════ nginx: домены и куда ведут ════"
+            for f in /etc/nginx/sites-enabled/* /etc/nginx/conf.d/*.conf; do
+              [ -e "$f" ] || continue
+              names="$(grep -hoE 'server_name[^;]+' "$f" | sed 's/server_name//' | tr -s ' \n' ' ' | sort -u)"
+              to="$(grep -hoE '(proxy_pass|root|alias)\s+[^;]+' "$f" | sort -u | tr '\n' ' ')"
+              echo "  $(basename "$f"):$names"
+              echo "      → $to"
+            done
+            echo "  доп. сниппеты: $(ls /etc/nginx/snippets/devuz-extra 2>/dev/null | tr '\n' ' ')"
+
+            echo "════ Сертификаты ════"
+            for d in /etc/letsencrypt/live/*/; do
+              [ -f "$d/cert.pem" ] || continue
+              end="$($SUDO openssl x509 -enddate -noout -in "$d/cert.pem" | cut -d= -f2)"
+              sans="$($SUDO openssl x509 -noout -ext subjectAltName -in "$d/cert.pem" 2>/dev/null | grep -oE 'DNS:[^,]+' | sed 's/DNS://' | tr '\n' ' ')"
+              echo "  $(basename "$d"): до $end · $sans"
+            done
+
+            echo "════ Куда смотрят домены ════"
+            ME="$(curl -s --max-time 8 https://ipinfo.io/ip)"
+            for n in $(grep -hoE 'server_name[^;]+' /etc/nginx/sites-enabled/* 2>/dev/null | sed 's/server_name//' | tr ' ' '\n' | grep -E '\.' | grep -v '^_$' | sort -u); do
+              ip="$(getent ahostsv4 "$n" | awk 'NR==1{print $1}')"
+              [ "$ip" = "$ME" ] && echo "  ✓ $n → этот сервер" || echo "  · $n → ${ip:-не находится}"
+            done
+
+            echo "════ Порты, открытые наружу ════"
+            $SUDO ss -ltnpH | awk '$4 !~ /^(127\.|\[::1\])/{print "  "$4"  "$6}' | sed -E 's/users:\(\("([^"]+)".*/\1/' | sort -u
+
+            echo "════ Файрвол ════"
+            ($SUDO ufw status 2>/dev/null || echo "ufw нет") | head -20 | sed 's/^/  /'
+
+            echo "════ Пользователи с входом ════"
+            awk -F: '$7 !~ /(nologin|false|sync)$/{print "  "$1" ("$6")"}' /etc/passwd
+            } | mask
+            echo "✓ Опись закончена"

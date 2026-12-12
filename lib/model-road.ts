@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 
 import { directDispatcher } from "@/lib/egress.mjs";
+import { createReserve, currentReserveConfig, openAiFetch, reserveSiteApproved } from "@/lib/llm/reserve";
 import { qwenFetch, qwenFor } from "@/lib/llm/route";
 import { calledTool, nudgedBody, quietHaiku, softenToolChoice } from "@/lib/model-limits";
 import { appSecret } from "@/lib/secrets";
@@ -449,21 +450,35 @@ export function softToolChoice(fetcher: Fetch): Fetch {
   };
 }
 
+/** Две модели про запас (lib/llm/reserve.ts): один на процесс, как дорога. */
+const reserve = createReserve();
+
+/** Кто сейчас отвечает первым — Claude или запасная OpenAI, для /api/health. */
+export const currentProvider = reserve.state;
+
 function meteredFetch(site: string) {
   return async (input: string | URL | Request, init: RequestInit = {}): Promise<Response> => {
     // Место переведено на Qwen (lib/llm/route.ts) — запрос туда, дорога
     // в model_usage — «qwen». Нет настройки — Claude, как всегда.
     const qwen = await qwenFor(site).catch(() => null);
-    const once: Fetch = async (target, options = {}) => {
-      const response = qwen ? await qwenFetch(qwen)(target, options) : await shared.modelFetch(target, options);
+    const metered = (go: Fetch, road?: string): Fetch => async (target, options = {}) => {
+      const response = await go(target, options);
       if (response.ok) {
         const url = typeof target === "string" ? target : target instanceof URL ? target.href : target.url;
-        meter(site, url, response.clone(), qwen ? "qwen" : undefined).catch((error) => console.error("model-road: учёт расхода", error));
+        meter(site, url, response.clone(), road).catch((error) => console.error("model-road: учёт расхода", error));
       }
       return response;
     };
     // Qwen принуждение понимает сам (lib/llm/openai-compat.ts).
-    return qwen ? once(input, init) : softToolChoice(once)(input, init);
+    if (qwen) return metered(qwenFetch(qwen), "qwen")(input, init);
+    const claude = softToolChoice(metered(shared.modelFetch));
+    // Never turn a shared Vault key into consent for this runtime or site.
+    // Check local approvals before loading even a cached reserve configuration.
+    if (!reserveSiteApproved(site)) return claude(input, init);
+    const config = await currentReserveConfig().catch(() => null);
+    if (!config) return claude(input, init);
+    const openai = metered(openAiFetch(config), "openai");
+    return reserve.fetcher(config.main, { claude, openai })(input, init);
   };
 }
 

@@ -1,0 +1,56 @@
+# Read-only check of the single configured deployment host.
+# Never enumerate repository secrets or discover targets automatically.
+# The fingerprint must have been verified independently through the provider.
+# Do not change the configured host or run against a clone before cutover approval.
+name: Серверы в секретах — проверка доступа
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: servers-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require explicit credentials and trusted fingerprint
+        env:
+          HOST: ${{ secrets.VPS_HOST }}
+          USERNAME: ${{ secrets.VPS_USER }}
+          KEY: ${{ secrets.VPS_SSH_KEY }}
+          FINGERPRINT: ${{ secrets.VPS_HOST_FP }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$HOST" || -z "$USERNAME" || -z "$KEY" || ! "$FINGERPRINT" =~ ^SHA256:[A-Za-z0-9+/]{43}$ ]]; then
+            echo "Configured SSH credentials or SHA256 fingerprint unavailable; no connection attempted."
+            exit 1
+          fi
+      - name: Read-only check of configured host
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # same pinned action as deploy-vps.yml
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          fingerprint: ${{ secrets.VPS_HOST_FP }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          command_timeout: 60s
+          script: |
+            set -eu
+            docker_available=false
+            web_running=false
+            if command -v docker >/dev/null 2>&1; then
+              docker_available=true
+              if [ "$(docker inspect --format '{{.State.Running}}' devuz 2>/dev/null || true)" = true ]; then
+                web_running=true
+              fi
+            fi
+            printf 'SERVER_CHECK_EVIDENCE {"ssh":true,"dockerAvailable":%s,"webRunning":%s}\n' "$docker_available" "$web_running"
+            # No arbitrary remote logs, secret values, IPs, API requests or service changes.
+            # This is not evidence of region, clone isolation, or application health.

@@ -1,0 +1,90 @@
+name: Запасная модель — живая проверка OpenAI
+# Короткая проверка на выдуманных данных: SDK Anthropic через перевод
+# lib/llm/reserve.ts ходит в настоящий OpenAI. Без базы и данных клиентов.
+# В журнал — только модель, токены и время.
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/vigilant-bohr-9okovb]
+    paths:
+      - '.github/workflows/llm-reserve-live-smoke.yml'
+      - 'lib/llm/reserve.ts'
+      - 'lib/llm/openai-compat.ts'
+permissions:
+  contents: read
+jobs:
+  smoke:
+    if: github.repository == 'egeg23/DevUZ-perfect-'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Пять синтетических запросов через SDK Anthropic
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          test -n "$OPENAI_API_KEY"
+          cat > tests/reserve-smoke.live.ts <<'TS'
+          import assert from "node:assert/strict";
+          import Anthropic from "@anthropic-ai/sdk";
+          import { openAiFetch, RESERVE_MODEL, RESERVE_MODEL_FAST } from "@/lib/llm/reserve";
+          const config = { apiKey: process.env.OPENAI_API_KEY!, main: "claude" as const, strong: RESERVE_MODEL, fast: RESERVE_MODEL_FAST };
+          const client = new Anthropic({ apiKey: "unused", fetch: openAiFetch(config), maxRetries: 0 });
+          const log = (name: string, start: number, m: { model: string; usage: { input_tokens: number; output_tokens: number } }) =>
+            console.log(JSON.stringify({ case: name, ok: true, ms: Math.round(performance.now() - start), model: m.model, input: m.usage.input_tokens, output: m.usage.output_tokens }));
+
+          let t = performance.now();
+          const fast = await client.messages.create({ model: "claude-haiku-5-5", max_tokens: 200, system: "Отвечай одним словом.", messages: [{ role: "user", content: "Столица Франции?" }] });
+          assert.match(fast.content[0].type === "text" ? fast.content[0].text : "", /париж|paris/i);
+          assert.match(fast.model, /mini/);
+          log("haiku→fast", t, fast);
+
+          t = performance.now();
+          const tool = await client.messages.create({
+            model: "claude-opus-5-5", max_tokens: 400,
+            system: "Ты принимаешь заявки студии. Передай заявку инструментом.",
+            messages: [{ role: "user", content: "Меня зовут Тестовый Клиент, нужен сайт для пекарни, бюджет 500 долларов." }],
+            tools: [{ name: "qualify_lead", description: "Передать заявку", input_schema: { type: "object", properties: { name: { type: "string" }, need: { type: "string" } }, required: ["name", "need"] } }],
+            tool_choice: { type: "tool", name: "qualify_lead" },
+          });
+          const call = tool.content.find((b) => b.type === "tool_use");
+          assert.ok(call && call.type === "tool_use" && call.name === "qualify_lead", "инструмент не вызван");
+          assert.equal(tool.stop_reason, "tool_use");
+          log("opus→strong tool", t, tool);
+
+          t = performance.now();
+          const stream = client.messages.stream({ model: "claude-opus-5-5", max_tokens: 300, system: "Ты вежливый менеджер студии.", messages: [{ role: "user", content: "Здравствуйте, вы делаете сайты?" }] });
+          const streamed = await stream.finalMessage();
+          assert.ok(streamed.content[0].type === "text" && streamed.content[0].text.length > 5);
+          log("stream", t, streamed);
+
+          t = performance.now();
+          const dialog = await client.messages.create({
+            model: "claude-sonnet-5-5", max_tokens: 300,
+            messages: [
+              { role: "user", content: "Запомни число 7." },
+              { role: "assistant", content: "Запомнил." },
+              { role: "user", content: "Какое число? Ответь цифрой." },
+            ],
+          });
+          assert.match(dialog.content[0].type === "text" ? dialog.content[0].text : "", /7/);
+          log("dialog", t, dialog);
+
+          // Картинка 8×8, красная.
+          const png = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP4z8CAFWEXHbQSACj/P8Fu7N9hAAAAAElFTkSuQmCC";
+          t = performance.now();
+          const image = await client.messages.create({
+            model: "claude-haiku-5-5", max_tokens: 200,
+            messages: [{ role: "user", content: [{ type: "text", text: "Какого цвета картинка? Одно слово." }, { type: "image", source: { type: "base64", media_type: "image/png", data: png } }] }],
+          });
+          assert.ok(image.content[0].type === "text" && image.content[0].text.length > 0);
+          log("image", t, image);
+          TS
+          node --import ./tests/alias-hook.mjs --import ./tests/tsx-hook.mjs tests/reserve-smoke.live.ts

@@ -512,6 +512,12 @@ for i in $(seq 1 30); do
   if docker compose exec -T web node -e "fetch('http://127.0.0.1:3000/api/health',{signal:AbortSignal.timeout(5000)}).then(async r=>{if(!r.ok)return false;const b=await r.json();return b.ok===true&&b.commit===process.argv[1]}).then(ok=>process.exit(ok?0:1)).catch(()=>process.exit(1))" "$GIT_COMMIT" 2>/dev/null; then
     echo "✓ Готово: $GIT_COMMIT (health commit verified; checkout $CHECKOUT_SHA)"
 
+    # Read-only evidence of local approvals in the running container.
+    # Not a region check or proof of provider availability. Never read Vault.
+    if ! timeout 10 docker compose exec -T web node --input-type=module < "$APP_DIR/scripts/llm-reserve-runtime-report.mjs" 2>/dev/null; then
+      echo "LLM_RESERVE_RUNTIME_EVIDENCE unavailable" >&2
+    fi
+
     # Меню команд и профиль бота (имя, описания, аватар) — при каждой
     # выкатке, тем же секретом, что и свип:
     # без меню человек не узнает ни про /ref, ни про /payout.
