@@ -62,9 +62,15 @@ jobs:
           note() { LOG="$LOG$*"$'\n'; }
           # Аннотаций — не больше 10 на шаг, поэтому всё — кусками по 1500 знаков (кириллица — два байта, предел строки 4 КБ).
           flush() {
-            local esc chunk
-            esc="$(printf '%s' "$LOG" | sed -e 's/%/%25/g' | awk 'BEGIN{ORS="%0A"}{print}')"
-            while [ -n "$esc" ]; do chunk="${esc:0:1500}"; esc="${esc:1500}"; echo "::notice title=NL::$chunk"; done
+            # Не больше 10 аннотаций на шаг: строки делятся на 9 групп, внутри — через « ¦ ».
+            mapfile -t L < <(printf '%s' "$LOG" | sed -e 's/%/ проц./g' -e 's/::/: /g' | grep -v '^[[:space:]]*$')
+            local n=${#L[@]} per i j msg
+            per=$(( (n + 8) / 9 )); [ "$per" -lt 1 ] && per=1
+            for ((i=0; i<n; i+=per)); do
+              msg=""
+              for ((j=i; j<i+per && j<n; j++)); do msg="$msg${msg:+ ¦ }${L[$j]}"; done
+              echo "::notice title=NL $((i/per+1))::${msg:0:1200}"
+            done
           }
           trap flush EXIT
           names=(NL_ROOT_PASSWORD NL_PASSWORD NL_SSH_PASSWORD NL_ROOT_PASS VPS_NL_PASSWORD NEW_VPS_PASSWORD ROOT_PASSWORD TIMEWEB_ROOT_PASSWORD VPS_ROOT_PASSWORD NL_VPS_PASSWORD)
