@@ -1,0 +1,40 @@
+# Переезд RU → NL: мост на время DNS. RU не может соединиться с NL (12.12.2026:
+# порты NL с RU закрыты), переадресация 80/443 не работает. Пока DNS
+# расходится, RU отдаёт сайт DevUz сам: данные DevUz — в Supabase, общей для
+# обоих серверов. Боты, свип и чужие проекты на RU остаются выключены
+# (у них локальные базы — два сервера разошлись бы).
+name: Переезд RU → NL — мост DevUz на RU
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/intelligent-rubin-gxa65c]
+    paths:
+      - "deploy/nl/bridge.md"
+
+permissions:
+  contents: read
+
+jobs:
+  bridge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: RU — снять переадресацию, поднять сайт DevUz
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          fingerprint: ${{ secrets.VPS_HOST_FP }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          command_timeout: 3m
+          script: |
+            S=""; [ "$(id -u)" -ne 0 ] && S="sudo -n"
+            NL=72.56.78.170
+            $S iptables -t nat -D PREROUTING -p tcp -m multiport --dports 80,443 -j DNAT --to-destination $NL 2>/dev/null
+            $S iptables -t nat -D POSTROUTING -d $NL -p tcp -m multiport --dports 80,443 -j MASQUERADE 2>/dev/null
+            echo "::notice title=RU::переадресация снята: DNAT осталось $($S iptables -t nat -S PREROUTING | grep -c $NL)"
+            $S docker start devuz >/dev/null 2>&1
+            sleep 25
+            echo "::notice title=RU::сайт DevUz на RU: $(curl -s --max-time 10 -k --resolve devuz.studio:443:127.0.0.1 https://devuz.studio/api/health | head -c 60); службы DevUz: $(for u in devuz-bot devuz-scout devuz-reminders.timer; do printf '%s=%s ' $u $($S systemctl is-active $u); done)"
