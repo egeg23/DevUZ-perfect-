@@ -62,7 +62,7 @@ test("бот: предел стоит после сотрудников и до 
 });
 
 test("чат сайта: предел на всех за сутки — та же форма, что без ключа", () => {
-  const chat = read("app/api/chat/route.ts");
+  const chat = read("lib/qualify/website-chat-handler.ts");
   assert.match(chat, /rateLimit\("chat:all", \{ limit: CHAT_DAY_CAP, windowMs: 24 \* 3600_000 \}\)/);
   const capAt = chat.indexOf('rateLimit("chat:all"');
   assert.match(chat.slice(capAt, capAt + 200), /chat_disabled/);
@@ -78,12 +78,12 @@ test("скидка по гарантии — только подпись сер�
   assert.equal(validPromise(KEY, issueWindow(KEY, T0), T0 + 1000), false);
   assert.equal(validPromise(KEY, "mp_zzz_0000", T0), false);
 
-  for (const file of ["app/api/chat/route.ts", "app/api/handoff/route.ts"]) {
+  for (const file of ["lib/qualify/website-chat-handler.ts", "app/api/handoff/route.ts"]) {
     const source = read(file);
     assert.doesNotMatch(source, /body\.discount/, `${file}: флаг скидки из браузера`);
     assert.match(source, /checkPromise\(body\.promise\)/, `${file}: подпись гарантии не проверяется`);
   }
-  const chat = read("app/api/chat/route.ts");
+  const chat = read("lib/qualify/website-chat-handler.ts");
   assert.match(chat, /promiseClaim\(\)/);
   assert.match(chat, /reason: "promise", claim: token/);
   const panel = read("components/chat/chat-panel.tsx");

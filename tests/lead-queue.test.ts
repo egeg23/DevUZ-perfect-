@@ -166,7 +166,7 @@ test("очередь на всех входах, крупный заказ — �
   for (const file of ["lib/qualify/engine.ts", "app/api/lead/route.ts", "app/api/brief/route.ts"]) {
     assert.match(read(file), /routeNewLead\(/, `${file} рассылает лид мимо очереди`);
   }
-  assert.match(read("lib/qualify/engine.ts"), /route\.ownerOnly\s*\n?\s*\? await sendLead/);
+  assert.match(read("lib/qualify/engine.ts"), /route\.ownerOnly\s*\n?\s*\? await deps\.sendLead/);
   assert.match(read("app/api/brief/route.ts"), /route\.ownerOnly\s*\n?\s*\? sendLead/);
 });
 

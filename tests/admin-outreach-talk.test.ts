@@ -127,8 +127,8 @@ test("квалификация по касанию дописывается в �
   const engine = read("lib/qualify/engine.ts");
   // Лид касания уже за кем-то закреплён; новый на его месте оказался бы
   // ничей — а владелец просил обратного: «лид фиксируется за тем, кто нажал».
-  assert.match(engine, /if \(options\.existing\) \{\s*\n[\s\S]{0,400}?leadId = await updateLead\(options\.existing\.requestNo/);
-  assert.match(engine, /\} else if \(!leadId\) \{\s*\n\s+leadId = await saveLead/, "saveLead должен быть в ветке else");
+  assert.match(engine, /if \(options\.existing\) \{\s*\n[\s\S]{0,400}?leadId = await deps\.updateLead\(options\.existing\.requestNo/);
+  assert.match(engine, /\} else if \(!leadId\) \{\s*\n\s+leadId = await deps\.saveLead/, "saveLead должен быть в ветке else");
   // Бриф уходит тому, за кем лид, а не в общий чат отдела.
   assert.match(engine, /to: options\.existing\.notify/);
 });
