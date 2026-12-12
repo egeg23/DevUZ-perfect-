@@ -28,18 +28,16 @@ jobs:
           ssh-keygen -lf ~/.ssh/known_hosts | grep -qF SHA256:DnrFCohB1u8Klfdz3uTm7NqExa7KOZMyKdHpLvmhJ54 || exit 1
           printf '%s\n' "$KEY" > ~/.ssh/k; chmod 600 ~/.ssh/k
           cat > /tmp/fix.sh <<'REMOTE'
-          # Только смотрит: сверка с тем, что работало на RU перед переключением.
-          st=/root/nl-cutover
-          down=""; for c in $(cat $st/running.txt); do s="$(docker inspect -f '{{.State.Status}}' $c 2>/dev/null | head -1)"; [ -z "$s" ] && s=нет; [ "$s" = running ] || down="$down $c($s)"; done
-          echo "контейнеры: работало на RU $(wc -l < $st/running.txt), сейчас на NL не работают:${down:- ничего}"
-          for c in seller-ai-worker seller-ai-beat; do echo "$c: $(docker inspect -f '{{.State.Status}} перезапусков={{.RestartCount}}' $c)"; done
-          du=""; for u in $(cat $st/units-active.txt); do [ "$(systemctl is-active $u 2>/dev/null)" = active ] || du="$du $u"; done
-          echo "службы и таймеры: работало на RU $(wc -l < $st/units-active.txt), на NL не активны:${du:- ничего}"
-          echo "cron: строк на RU $(grep -cvE '^\s*(#|$)' $st/crontab.txt), на NL $(crontab -l 2>/dev/null | grep -cvE '^\s*(#|$)')"
-          echo "devuz: $(curl -s --max-time 8 -k --resolve devuz.studio:443:127.0.0.1 https://devuz.studio/api/health | head -c 90)"
-          echo "журнал бота DevUz за 10 мин: строк $(journalctl -u devuz-bot --since -10min --no-pager | wc -l), конфликтов 409: $(journalctl -u devuz-bot --since -1h --no-pager | grep -ciE '409|terminated by other')"
-          echo "скаут: $(systemctl is-active devuz-scout), ошибок входа за час: $(journalctl -u devuz-scout --since -1h --no-pager -o cat | grep -cE 'AUTH_KEY|SESSION_REVOKED')"
-          echo "свип: последний запуск $(systemctl show -p LastTriggerUSec --value devuz-reminders.timer)"
+          # Только смотрит: почему не выходят статьи — счёт ошибок модели в журнале сайта, без текста.
+          L="$(docker logs --since 36h devuz 2>&1)"
+          c() { printf '%s' "$L" | grep -ciE "$1"; }
+          echo "журнал сайта за 36 ч (с переезда — NL): строк $(printf '%s' "$L" | wc -l)"
+          echo "ключ отвергнут (401/invalid x-api-key): $(c 'invalid x-api-key|authentication_error|401')"
+          echo "организация/баланс (403/402/credit/organization): $(c 'organization|credit balance|billing|permission_error|402|403')"
+          echo "перегруз (429/529/overloaded): $(c 'rate_limit|overloaded|529|429')"
+          echo "статьи: строк про marketing $(c 'marketing'), про razbor $(c 'razbor'), про outside $(c 'outside')"
+          echo "последние строки об ошибке модели: $(printf '%s' "$L" | grep -iE 'anthropic|model-trouble|organization|x-api-key|credit' | tail -3 | sed -E 's/[A-Za-z0-9_+=-]{24,}/***/g' | cut -c1-200 | tr '\n' ' ')"
+          echo "ключи в .env (только есть/нет): ANTHROPIC_API_KEY=$(grep -q '^ANTHROPIC_API_KEY=.\+' /opt/devuz/.env && echo есть || echo нет), OPENAI_API_KEY=$(grep -q '^OPENAI_API_KEY=.\+' /opt/devuz/.env && echo есть || echo нет), LLM_RESERVE=$(grep -oP '^LLM_RESERVE=\K.*' /opt/devuz/.env || echo нет)"
           REMOTE
           o="$(timeout 120 ssh -i ~/.ssh/k -o IdentitiesOnly=yes -o LogLevel=ERROR "${USER_:-root}@72.56.78.170" 'cat > /root/nl-fix.sh && bash /root/nl-fix.sh' < /tmp/fix.sh 2>&1)"
           rm -f ~/.ssh/k
