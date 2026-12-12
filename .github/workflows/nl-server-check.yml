@@ -60,11 +60,11 @@ jobs:
           set +e -uo pipefail
           LOG=""
           note() { LOG="$LOG$*"$'\n'; }
-          # Аннотаций — не больше 10 на шаг, поэтому всё — кусками по 3000 знаков.
+          # Аннотаций — не больше 10 на шаг, поэтому всё — кусками по 1500 знаков (кириллица — два байта, предел строки 4 КБ).
           flush() {
             local esc chunk
             esc="$(printf '%s' "$LOG" | sed -e 's/%/%25/g' | awk 'BEGIN{ORS="%0A"}{print}')"
-            while [ -n "$esc" ]; do chunk="${esc:0:3000}"; esc="${esc:3000}"; echo "::notice title=NL::$chunk"; done
+            while [ -n "$esc" ]; do chunk="${esc:0:1500}"; esc="${esc:1500}"; echo "::notice title=NL::$chunk"; done
           }
           trap flush EXIT
           names=(NL_ROOT_PASSWORD NL_PASSWORD NL_SSH_PASSWORD NL_ROOT_PASS VPS_NL_PASSWORD NEW_VPS_PASSWORD ROOT_PASSWORD TIMEWEB_ROOT_PASSWORD VPS_ROOT_PASSWORD NL_VPS_PASSWORD)
