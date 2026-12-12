@@ -86,7 +86,7 @@ jobs:
             print("\n\n".join(out))
             PY
             TOKEN="$(envval TELEGRAM_BOT_TOKEN)"
-            CHATS=" $(rest 'staff?select=telegram_user_id&is_active=eq.true&username=ilike.siberian_2&telegram_user_id=not.is.null' | grep -oE '"telegram_user_id":"?[0-9]+' | grep -oE '[0-9]+$')"
+            CHATS=" $(rest 'staff?select=telegram_user_id&is_active=eq.true&username=ilike.*siberian_2*&telegram_user_id=not.is.null' | grep -oE '"telegram_user_id":"?[0-9]+' | grep -oE '[0-9]+$')"
             CHATS="$(printf '%s\n' $CHATS | grep -E '^-?[0-9]+$' | sort -u)"
             PROXY="$(envval HTTPS_PROXY)"
             send() {
