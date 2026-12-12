@@ -1,0 +1,199 @@
+# Платформа ASAPHARM Academy на devuz.studio/proto/… — выкладка по кнопке.
+#
+# Владелец, 12.12.2026: «Для asapharm мы делаем на нашем сервере… Мы
+# тестируем сначала тут, дальше выкатываемся на сервер», и следом: «почему
+# мы поднимаем стенд, а не используем стандартную систему
+# devuz.studio/proto/********… Просто закрой паролем её и имя пользователя
+# devuz». Платформа (кабинеты, оплаты, база) — отдельное приложение из
+# закрытого egeg23/asapharm-academy, его образ собирает и публикует в ghcr
+# сам тот репозиторий (метка main). Эта задача:
+# - забирает образ, запускает контейнер asapharm-stand (127.0.0.1:17497) в
+#   тестовом режиме: вымышленные аккаунты, коды входа и учебные платежи на
+#   <путь>/qa/; не поднялся — прежний контейнер обратно;
+# - nginx devuz.studio: путь /proto/asapharm-academy-cloud-preview-20261210demo/
+#   под паролем (логин devuz), файл в /etc/nginx/snippets/devuz-extra;
+# - адрес и пароль — владельцу ботом, в публичный лог — нет.
+# Ключ входа и пароль при повторе не меняются. DevUz не перезапускается.
+name: ASAPHARM — платформа на devuz.studio/proto
+
+on:
+  workflow_dispatch:
+    inputs:
+      password:
+        description: "Свой пароль стенда (4-64 латинских букв и цифр). Пусто — прежний"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  # Образ ASAPHARM закрытый: сервер входит в ghcr токеном этой задачи на
+  # время скачивания. Пакету нужен доступ «Read» для этого репозитория
+  # (Package settings → Manage Actions access).
+  packages: read
+
+concurrency:
+  group: asapharm-stand
+  cancel-in-progress: false
+
+jobs:
+  stand:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Выложить на сервер
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
+        env:
+          DEPLOY_TOKEN: ${{ github.token }}
+          DEPLOY_ACTOR: ${{ github.actor }}
+          STAND_PASS: ${{ inputs.password }}
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          fingerprint: ${{ secrets.VPS_HOST_FP }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          envs: DEPLOY_TOKEN,DEPLOY_ACTOR,STAND_PASS
+          command_timeout: 12m
+          script: |
+            set -uo pipefail
+            umask 077
+            SUDO=""; [ "$(id -u)" -ne 0 ] && SUDO="sudo -n"
+            ROOT=/opt/asapharm-academy-staging
+            PORT=17497
+            KEY=asapharm-academy-cloud-preview-20261210demo
+            PATHP="/proto/$KEY/"
+            ORIGIN=https://devuz.studio
+            IMAGE=ghcr.io/egeg23/asapharm-academy:main
+            NAME=asapharm-stand
+            HT=/etc/nginx/asapharm-stand.htpasswd
+            SN=/etc/nginx/snippets/devuz-extra
+
+            echo "== Настройки"
+            $SUDO install -d -m 700 "$ROOT"
+            [ -d "$ROOT/data" ] || $SUDO install -d -m 700 -o 1000 -g 1000 "$ROOT/data"
+            if ! $SUDO test -s "$ROOT/app.env"; then
+              printf 'ASAPHARM_STAGE_MODE=qa\nASAPHARM_LOGIN_SECRET=%s\nASAPHARM_DIRECTORS=+998000000001\n' "$(openssl rand -hex 32)" | $SUDO tee "$ROOT/app.env" >/dev/null
+            fi
+            $SUDO sed -i '/^ASAPHARM_PUBLIC_ORIGIN=/d' "$ROOT/app.env"
+            echo "ASAPHARM_PUBLIC_ORIGIN=$ORIGIN" | $SUDO tee -a "$ROOT/app.env" >/dev/null
+            $SUDO chmod 600 "$ROOT/app.env"
+            if [ -n "$STAND_PASS" ] && ! printf '%s' "$STAND_PASS" | grep -qE '^[A-Za-z0-9]{4,64}$'; then
+              echo "  пароль не принят: 4-64 латинских букв и цифр"; exit 1
+            fi
+            if [ -n "$STAND_PASS" ] || ! $SUDO test -s "$ROOT/.stand-pass" || ! $SUDO test -s "$HT"; then
+              PASS="${STAND_PASS:-$(openssl rand -base64 18 | tr -d '/+=' | cut -c1-16)}"
+              printf '%s\n' "$PASS" | $SUDO tee "$ROOT/.stand-pass" >/dev/null
+              printf 'devuz:%s\n' "$(openssl passwd -apr1 "$PASS")" | $SUDO tee "$HT" >/dev/null
+            fi
+            $SUDO chown root:www-data "$HT" 2>/dev/null; $SUDO chmod 640 "$HT"
+            echo "  готово"
+
+            echo "== Прежний отдельный адрес — убираю"
+            if [ -e /etc/nginx/sites-available/asapharm-stand ]; then
+              CERT=$($SUDO grep -oE '/etc/letsencrypt/live/[^/]+' /etc/nginx/sites-available/asapharm-stand | head -1 | xargs -r basename)
+              $SUDO rm -f /etc/nginx/sites-enabled/asapharm-stand /etc/nginx/sites-available/asapharm-stand
+              if $SUDO nginx -t >/dev/null 2>&1; then $SUDO systemctl reload nginx; echo "  сайт убран"; fi
+              [ -n "$CERT" ] && $SUDO certbot delete --non-interactive --cert-name "$CERT" >/dev/null 2>&1 && echo "  сертификат убран"
+            else
+              echo "  нет"
+            fi
+
+            echo "== Образ"
+            DC=$(mktemp -d)
+            printf '%s' "$DEPLOY_TOKEN" | $SUDO env DOCKER_CONFIG="$DC" docker login ghcr.io -u "$DEPLOY_ACTOR" --password-stdin >/dev/null 2>&1
+            if ! $SUDO env DOCKER_CONFIG="$DC" timeout 600 docker pull -q "$IMAGE" >/dev/null 2>&1; then
+              $SUDO rm -rf "$DC"
+              echo "  образ НЕ скачался: пакету asapharm-academy нужен доступ Read для DevUZ-perfect- (Manage Actions access)"; exit 1
+            fi
+            $SUDO rm -rf "$DC"
+            unset DEPLOY_TOKEN
+            REV=$($SUDO docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$IMAGE")
+            printf '%s' "$REV" | grep -qE '^[0-9a-f]{40}$' || { echo "  у образа нет ревизии"; exit 1; }
+            echo "  ревизия ${REV:0:12}"
+
+            echo "== Контейнер"
+            HAS_OLD=false
+            if $SUDO docker inspect "$NAME" >/dev/null 2>&1; then
+              HAS_OLD=true
+              $SUDO docker rm -f "$NAME-prev" >/dev/null 2>&1
+              $SUDO docker stop -t 20 "$NAME" >/dev/null && $SUDO docker rename "$NAME" "$NAME-prev"
+            fi
+            $SUDO docker run -d --name "$NAME" --restart unless-stopped \
+              --env-file "$ROOT/app.env" -e ASAPHARM_RELEASE_SHA="$REV" \
+              -e ASAPHARM_LOGIN_DB=/var/lib/asapharm/academy.sqlite -e ASAPHARM_COURSE_DB=/var/lib/asapharm/academy.sqlite \
+              -e ASAPHARM_CERT_DB=/var/lib/asapharm/certificates.sqlite \
+              -v "$ROOT/data:/var/lib/asapharm" -p "127.0.0.1:$PORT:4797" \
+              --memory 600m --cpus 1 --cap-drop ALL --security-opt no-new-privileges:true "$IMAGE" >/dev/null
+            OK=false
+            for i in $(seq 1 40); do
+              st=$($SUDO docker inspect --format '{{.State.Health.Status}}' "$NAME" 2>/dev/null)
+              [ "$st" = healthy ] && { OK=true; break; }
+              sleep 2
+            done
+            if $OK; then
+              $SUDO docker rm -f "$NAME-prev" >/dev/null 2>&1
+              echo "  поднят (ревизия ${REV:0:12})"
+            else
+              echo "  НЕ поднялся:"; $SUDO docker logs --tail 15 "$NAME" 2>&1 | sed 's/^/    /'
+              $SUDO docker rm -f "$NAME" >/dev/null
+              if $HAS_OLD; then $SUDO docker rename "$NAME-prev" "$NAME" && $SUDO docker start "$NAME" >/dev/null && echo "  прежний контейнер возвращён"; fi
+              exit 1
+            fi
+
+            echo "== nginx devuz.studio"
+            if ! $SUDO grep -Rqs 'snippets/devuz-extra' /etc/nginx/sites-enabled/; then echo "  в nginx сайта нет include devuz-extra"; exit 1; fi
+            $SUDO install -d -m 755 "$SN"
+            BAK=$(mktemp); $SUDO test -f "$SN/asapharm.conf" && $SUDO cp "$SN/asapharm.conf" "$BAK"
+            cat <<NGX | $SUDO tee "$SN/asapharm.conf" >/dev/null
+            # Платформа ASAPHARM Academy (тестовый режим), закрыта паролем. Задача asapharm-stand-prep.yml.
+            location ^~ $PATHP {
+                auth_basic "ASAPHARM";
+                auth_basic_user_file $HT;
+                client_max_body_size 60m;
+                add_header X-Robots-Tag "noindex, nofollow" always;
+                proxy_pass http://127.0.0.1:$PORT;
+                proxy_http_version 1.1;
+                proxy_set_header Host \$host;
+                proxy_set_header X-Real-IP \$remote_addr;
+                proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+                proxy_set_header X-Forwarded-Proto \$scheme;
+                proxy_set_header Upgrade \$http_upgrade;
+                proxy_set_header Connection "upgrade";
+                proxy_read_timeout 300s;
+            }
+            NGX
+            if $SUDO nginx -t >/dev/null 2>&1; then $SUDO systemctl reload nginx && echo "  путь добавлен"
+            else
+              echo "  nginx -t не прошёл — возвращаю"
+              if [ -s "$BAK" ]; then $SUDO cp "$BAK" "$SN/asapharm.conf"; else $SUDO rm -f "$SN/asapharm.conf"; fi
+              $SUDO nginx -t 2>&1 | tail -3; exit 1
+            fi
+
+            echo "== Проверка снаружи"
+            sleep 2
+            P="$($SUDO cat "$ROOT/.stand-pass")"
+            echo "  без пароля: $(curl -s -o /dev/null -w '%{http_code}' -m 15 "$ORIGIN$PATHP")"
+            echo "  с паролем, сайт: $(curl -s -o /dev/null -w '%{http_code}' -m 15 -u "devuz:$P" "$ORIGIN$PATHP")"
+            echo "  с паролем, проверка: $(curl -s -o /dev/null -w '%{http_code}' -m 15 -u "devuz:$P" "${ORIGIN}${PATHP}qa/")"
+            echo "  с паролем, кабинет: $(curl -s -o /dev/null -w '%{http_code}' -m 15 -u "devuz:$P" "${ORIGIN}${PATHP}cabinet")"
+            echo "  devuz.studio: $(curl -s -o /dev/null -w '%{http_code}' -m 15 "$ORIGIN/")"
+
+            # Ссылка и пароль — только владельцу.
+            envval() { $SUDO grep -m1 "^$1=" /opt/devuz/.env 2>/dev/null | cut -d= -f2- | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/"; }
+            TOKEN="$(envval TELEGRAM_BOT_TOKEN)"
+            SB_URL="$(envval NEXT_PUBLIC_SUPABASE_URL)"; SB_KEY="$(envval SUPABASE_SERVICE_ROLE_KEY)"
+            CHATS=""
+            if [ -n "$SB_URL" ] && [ -n "$SB_KEY" ]; then
+              CHATS="$CHATS $(printf 'url = "%s/rest/v1/staff?select=telegram_user_id&is_active=eq.true&username=ilike.*siberian_2*&telegram_user_id=not.is.null"\nheader = "apikey: %s"\nheader = "Authorization: Bearer %s"\n' "$SB_URL" "$SB_KEY" "$SB_KEY" | curl -sS -m 15 -K - | grep -oE '"telegram_user_id":"?[0-9]+' | grep -oE '[0-9]+$')"
+            fi
+            CHATS="$(printf '%s\n' $CHATS | grep -E '^-?[0-9]+$' | sort -u)"
+            MSG=$(mktemp)
+            printf '🧪 ASAPHARM Academy — платформа для проверки\nСайт: %s%s\nТестовые аккаунты и коды входа: %s%sqa/\nЛогин: devuz\nПароль: %s\n\nНомера директора, менеджера и курсанта — на странице проверки. Платежи учебные.' "$ORIGIN" "$PATHP" "$ORIGIN" "$PATHP" "$P" > "$MSG"
+            TO=0
+            for CHAT in $CHATS; do
+              [ -n "$TOKEN" ] && printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "$TOKEN" | curl -fsS -m 20 -K - --data-urlencode "chat_id=$CHAT" --data-urlencode "text@$MSG" -d disable_web_page_preview=true >/dev/null && TO=$((TO + 1))
+            done
+            rm -f "$MSG" "$BAK"
+            if [ "$TO" -gt 0 ]; then echo "  ссылка и пароль ушли владельцу в Telegram"
+            elif [ -z "$CHATS" ]; then echo "  в Telegram НЕ ушло: в «Команде» нет активного сотрудника с ником siberian_2 и привязанным Telegram"
+            else echo "  в Telegram НЕ ушло: бот не смог написать"; fi

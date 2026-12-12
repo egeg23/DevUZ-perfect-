@@ -20,6 +20,14 @@ on:
       - ".github/workflows/vps-inventory.yml"
       # Серверы в секретах: по кнопке, только смотрит.
       - ".github/workflows/servers-check.yml"
+      # Ссылка на макет владельцу: по кнопке, только читает базу.
+      - ".github/workflows/proto-link.yml"
+      # Новый сервер NL: по кнопке, только смотрит.
+      - ".github/workflows/nl-check.yml"
+      # Удаление Sunscrypt: по кнопке, разово.
+      - ".github/workflows/vps-remove-sunscrypt.yml"
+      # Платформа ASAPHARM на devuz.studio/proto: по кнопке, свой контейнер.
+      - ".github/workflows/asapharm-stand-prep.yml"
       # Новый сервер NL: осмотр по кнопке, только смотрит.
       - ".github/workflows/nl-server-check.yml"
       - ".github/workflows/nl-isolate.yml"

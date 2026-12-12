@@ -25,6 +25,10 @@ var hs=$('.hs');
 if(hs){
   var posters=$$('.hs-p',hs),caps=$$('.hs-cap',hs),intro=$('.hs-intro',hs),dots=$$('.hs-steps i',hs),words=$$('h1 .w>span',hs);
   var NK=posters.length-1,want=0,cur=-1,raf=0;
+  /* Видео (боевой сайт, hero-video.js): ход даёт время ролика, а не
+     прокрутка. Заголовок первого экрана держится весь первый ролик, иначе
+     он уходил бы за 2 секунды, не дав себя прочитать. */
+  var VID=hs.classList.contains('hs-vid'),IO=VID?.8:.1;
   function sm(t){t=cl(t);return t*t*(3-2*t)}
   function prog(){var r=hs.getBoundingClientRect(),span=r.height-innerHeight;return span>0?cl(-r.top/span):0}
   /* Подписи и точки стоят у своих ключевых кадров: ролики равной длины,
@@ -33,7 +37,7 @@ if(hs){
      смена постеров, а не застывшая смесь двух (владелец, 13.11.2026). */
   function paint(p){
     var u=cl(p)*NK,a,i;
-    a=1-sm((u-.1)/.3);intro.style.opacity=a.toFixed(3);intro.style.transform='translateY('+((a-1)*28).toFixed(1)+'px)';intro.classList.toggle('off',a<.4);
+    a=1-sm((u-IO)/.3);intro.style.opacity=a.toFixed(3);intro.style.transform='translateY('+((a-1)*28).toFixed(1)+'px)';intro.classList.toggle('off',a<.4);
     for(i=0;i<words.length;i++)words[i].style.setProperty('--u',cl((u-i*.05)/.08).toFixed(3));
     caps.forEach(function(el,j){var c=j+2,last=j===caps.length-1,x=sm((u-(c-.42))/.22)*(last?1:1-sm((u-(c+.2))/.22));
       el.style.opacity=x.toFixed(3);el.style.transform='translateY('+((1-x)*26).toFixed(1)+'px)';el.classList.toggle('on',x>.5)});
@@ -55,9 +59,10 @@ if(hs){
      скролить в другую сторону, скачет»). */
   var hsK=0,hsW=0;
   function hsFix(){if(innerWidth===hsW)return;hsW=innerWidth;hs.style.height='';hsK=hsK||hs.offsetHeight/innerHeight;hs.style.height=Math.round(hsK*innerHeight)+'px'}
-  if(!REDUCED){hsFix();addEventListener('resize',hsFix)}
+  if(VID)W.cfHs=function(p){want=cur=cl(p);paint(cur)};
+  else if(!REDUCED){hsFix();addEventListener('resize',hsFix)}
   if(REDUCED)$('#hs-load').classList.add('ok');
-  else{addEventListener('scroll',poke,{passive:true});addEventListener('resize',poke);poke()}
+  else if(!VID){addEventListener('scroll',poke,{passive:true});addEventListener('resize',poke);poke()}
 }
 /* Сами кадры и видео: движок пролёта Nek и салона красоты как есть
    (nek/land.js, вставляет gen.mjs). Свой движок на телефоне владельца трижды
