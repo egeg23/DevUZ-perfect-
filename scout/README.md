@@ -343,3 +343,50 @@ printed. It does not decrypt existing records, prove fsync/disk persistence,
 verify the previous key, confirm exclusive worker ownership or perform the
 production database/Telegram acceptance test. A full journal needs reviewed
 recovery, not deletion or rekeying. No database writes or client messages.
+
+## Production acceptance evidence (after #999 cutover gates)
+
+Do not use the old live dry-run or start a second live listener for acceptance.
+The legacy proxy instructions above apply only to the legacy provider, never to
+the OpenAI host smoke or worker.
+
+Record the deployed commit, host identity verified against the provider's
+trusted SSH fingerprint, service/user, supported execution region, direct
+network path, and the approvals for key provisioning, data transfer, retention
+and the isolated internal test destination. Record only status, not secret
+values, raw chat content or contact identifiers. A GitHub runner success or
+the database region does not establish the worker's location.
+
+After these gates, use the standalone synthetic-only host smoke first. A
+successful smoke proves neither durable database storage nor Telegram delivery.
+Before a full-path test, establish a reviewed test source and internal test
+destination, prevent all customer-facing outreach/replies and isolate the
+test from normal lead routing. If that separation cannot be demonstrated,
+stop; do not use the normal live input or live dry-run as a substitute.
+
+For a single uniquely identified synthetic candidate and its replay, capture
+the following evidence without recording the actual message or recipient:
+
+- prefilter accepts the candidate; a complete verdict is received from the
+  selected model; the threshold is 60; usage is recorded for the invocation;
+- exactly one signal row exists for the test chat/message pair before and after
+  replay; check the actual database uniqueness constraint on
+  `(chat_id, message_id)` and the resulting count, not just the in-memory
+  mock. Do not weaken this constraint or delete existing data for acceptance;
+- the approved internal test destination receives the expected notice and
+  the row is marked delivered. Replaying the same persisted input must not
+  create another signal or send another immediate notice;
+- the queue acknowledges the test record only after the required processing
+  succeeds; check heartbeat, classified/candidate totals and unresolved
+  failures, then verify the next normal scheduled pass in the approved
+  environment.
+
+Run provider/database outage and restart scenarios on an isolated copy, not by
+deliberately breaking production. A failed notification can be retried from the
+saved row; the Telegram send and database delivery marker are not atomic.
+A crash or ambiguous acknowledgement between send and mark can cause a repeat
+internal notice. Unique signal storage is not an exactly-once Telegram delivery
+guarantee. Do not claim otherwise or blindly replay ambiguous sends during
+acceptance. Any stronger delivery guarantee requires separate design/review.
+Preserve the encrypted journal and key during rollback, and report separately
+which checks passed, which were blocked, and which remain unproved.
