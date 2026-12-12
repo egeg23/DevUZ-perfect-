@@ -40,6 +40,14 @@ import { serviceClient } from "@/lib/supabase";
  * шлюза — повод тут же попробовать прокси, пробовать его первым в каждом
  * следующем запросе, пока шлюз не заработает, и сразу написать владельцу.
  *
+ * И ещё одного: закрыт сам Anthropic — ключ не принят, кончились деньги,
+ * организация отключена (401, 402, 403 или 400 с текстом об организации,
+ * балансе, оплате). 10.12.2026 Anthropic отключил организацию студии, и
+ * двое суток молчало всё, что зовёт модель, хотя ProxyAPI с теми же
+ * моделями работал. Повтор по прямой дороге не поможет — этот же запрос
+ * тут же уходит через ProxyAPI, дальше три часа через него, потом снова
+ * пробуем Anthropic (новый ключ в .env подхватится и после перезапуска).
+ *
  * Модели, которая не принимает принудительный инструмент (Sonnet 5.5),
  * запрос переписывается здесь же — `softToolChoice`.
  *
@@ -73,6 +81,16 @@ export function planRoads(state: RoadState, now: number, hasKey: boolean): Model
  */
 export function gatewayRefused(status: number): boolean {
   return status === 401 || status === 402 || status === 403;
+}
+
+/**
+ * Anthropic закрыт для нас, а не занят и не ошибка запроса: ключ не принят,
+ * нет денег, организация отключена. 400 считается закрытием только с текстом
+ * об организации или балансе — иначе это дефект запроса, и шлюз его не исправит.
+ */
+export function anthropicClosed(status: number, body: string): boolean {
+  if (status === 401 || status === 402 || status === 403) return true;
+  return status === 400 && /organization (has been )?(disabled|on hold)|organization_on_hold|credit balance|billing/i.test(body);
 }
 
 /** Тот же запрос — к ProxyAPI: другой адрес, ключ шлюза вместо ключа Anthropic, мимо прокси. */
@@ -156,6 +174,14 @@ export function createModelFetch(deps: Deps = {}) {
       try {
         if (road === "proxy") {
           const response = await fetchImpl(url, init);
+          const next = order[i + 1];
+          if (next === "proxyapi" && response.status >= 400 && response.status <= 403) {
+            const body = await response.clone().text().catch(() => "");
+            if (anthropicClosed(response.status, body)) {
+              console.error(`model-road: Anthropic закрыт (${response.status}) — иду через ProxyAPI`);
+              continue;
+            }
+          }
           arrive("proxy");
           return response;
         }

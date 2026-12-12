@@ -182,7 +182,7 @@ test("модель выбирается на каждый узел отдель�
   }
 
   const chat = read("lib/qualify/engine.ts");
-  assert.match(chat, /ANTHROPIC_MODEL \|\| "claude-opus-5-5"/, "чат на сайте съехал с Опуса — там продажа");
+  assert.match(chat, /ANTHROPIC_MODEL \|\| "claude-haiku-5-5"/, "первая линия на сайте и в боте — Хайку (владелец, 12.12.2026)");
 });
 
 /**

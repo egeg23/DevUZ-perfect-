@@ -25,10 +25,15 @@ import { CALLHELPER_LEAD_HEADING, assignToOwner, owners } from "@/lib/qualify/ca
 import { qualifyLeadTool } from "@/lib/qualify/tool";
 import type { ChatMessage, QualifyToolInput, ScoredLead } from "@/lib/qualify/types";
 import { anthropic } from "@/lib/model-road";
+import { effortFor } from "@/lib/model-limits";
 import { websiteOpenAiTurn, type WebsiteOpenAiConfig } from "@/lib/qualify/openai-website-transport";
 import { recordWebsiteOpenAiUsage } from "@/lib/qualify/openai-website-usage";
 
-const MODEL = process.env.ANTHROPIC_MODEL || "claude-opus-5-5";
+// Первая линия — Хайку (владелец, 12.12.2026: «Хайку на первой линии на
+// сайте, в чат боте»). Модель меняется переменной ANTHROPIC_MODEL без выкатки.
+const MODEL = process.env.ANTHROPIC_MODEL || "claude-haiku-5-5";
+/** У Хайку нет серверной подмены при отказе и нет параметра усилия в нашей дороге. */
+const IS_HAIKU = /haiku/i.test(MODEL);
 
 /** Запасной канал, который ассистент называет, если доставка не удалась. */
 const SUPPORT_TELEGRAM = company.telegram;
@@ -373,11 +378,13 @@ async function qualifyTurn(options: TurnOptions, deps: TurnDependencies): Promis
     tools: [qualifyLeadTool as unknown as Anthropic.Beta.BetaToolUnion],
     // Разговор с посетителем не требует глубоких размышлений, а вот
     // задержка в нём видна сразу — отсюда пониженный уровень усилий.
-    output_config: { effort: "low" as const },
+    ...effortFor(MODEL, "low"),
     // Если запрос упрётся в отказ классификатора, ответ доиграет
-    // резервная модель, а не оборвётся посреди диалога с клиентом.
-    betas: ["server-side-fallback-2026-07-01" as const],
-    fallbacks: "default" as const,
+    // резервная модель, а не оборвётся посреди диалога с клиентом. У Хайку
+    // серверной подмены нет — параметр она не примет.
+    ...(IS_HAIKU
+      ? {}
+      : { betas: ["server-side-fallback-2026-07-01" as const], fallbacks: "default" as const }),
   };
 
   const firstMessage = await runPass({ ...shared, messages }, pushText);

@@ -359,3 +359,51 @@ test("у каждого вызова модели своя метка — по �
   assert.match(road, /from\("model_usage"\)\.insert/);
   assert.match(road, /meter\(site, url, response\.clone\(\)[^)]*\)\.catch/, "учёт не должен ронять ответ");
 });
+
+test("Anthropic закрыт (организация отключена, ключ, деньги) — тот же запрос через ProxyAPI, три часа там", async () => {
+  // 10.12.2026 Anthropic отключил организацию студии, ProxyAPI с теми же моделями работал.
+  const disabled = JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: "This organization has been disabled." } });
+  for (const [status, body] of [[400, disabled], [401, "{}"], [402, "{}"], [403, "{}"]] as const) {
+    let clock = 1_000_000;
+    const seen: ModelRoad[] = [];
+    const road = createModelFetch({
+      fetchImpl: async (url) => {
+        const r: ModelRoad = url.startsWith(PROXYAPI_BASE) ? "proxyapi" : "proxy";
+        seen.push(r);
+        return r === "proxy" ? new Response(body, { status }) : new Response(JSON.stringify({ ok: true }), { status: 200 });
+      },
+      key: async () => "pa-key",
+      direct: () => DIRECT,
+      now: () => clock,
+      onSwitch: () => {},
+      onSettle: () => {},
+      onGateway: () => {},
+    });
+    const call = () => road.modelFetch(ANTHROPIC_URL, { method: "POST", headers: { "x-api-key": "k" }, body: "{}" });
+    assert.equal((await call()).status, 200, `${status}: клиент получил отказ Anthropic`);
+    assert.deepEqual(seen, ["proxy", "proxyapi"], `${status}`);
+    assert.equal(road.state().road, "proxyapi");
+    seen.length = 0;
+    clock += RETRY_PROXY_MS - 1;
+    await call();
+    assert.deepEqual(seen, ["proxyapi"], `${status}: три часа не ходим в закрытый Anthropic`);
+  }
+});
+
+test("400 без слов об организации или балансе — дефект запроса: на ProxyAPI не уходим", async () => {
+  const seen: ModelRoad[] = [];
+  const road = createModelFetch({
+    fetchImpl: async (url) => {
+      const r: ModelRoad = url.startsWith(PROXYAPI_BASE) ? "proxyapi" : "proxy";
+      seen.push(r);
+      return new Response(JSON.stringify({ error: { message: "max_tokens: field required" } }), { status: 400 });
+    },
+    key: async () => "pa-key",
+    direct: () => DIRECT,
+    onSwitch: () => {},
+    onSettle: () => {},
+    onGateway: () => {},
+  });
+  assert.equal((await road.modelFetch(ANTHROPIC_URL, { method: "POST", body: "{}" })).status, 400);
+  assert.deepEqual(seen, ["proxy"]);
+});
