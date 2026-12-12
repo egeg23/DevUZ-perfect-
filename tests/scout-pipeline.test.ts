@@ -7,7 +7,7 @@ import { createBuffer } from "@/lib/scout/buffer";
 import { createScoutJournal } from "@/lib/scout/journal";
 import { classifyOpenAi, prepareScoutBatch, SCOUT_OPENAI_MODEL } from "@/lib/scout/openai-classify";
 import { SCOUT_OPENAI_SYSTEM } from "@/lib/scout/prompt";
-import { processBatch, shouldNotify, type ScoutIo, type ScoutMessage } from "@/lib/scout/store";
+import { processBatch, shouldNotify, resendUnnotifiedSignals, noticeFrom, type SignalInput, type ScoutIo, type ScoutMessage } from "@/lib/scout/store";
 import type { ScoutCandidate } from "@/lib/scout/classify";
 import { scoutUsage } from "@/lib/scout/usage";
 
@@ -132,6 +132,99 @@ test("Scout isolated pipeline: outage, durable replay, complete verdicts, thresh
   } finally {
     if (priorScore === undefined) delete process.env.SCOUT_MIN_SCORE;
     else process.env.SCOUT_MIN_SCORE = priorScore;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("Scout isolated pipeline: failed internal delivery is retried from saved signal, not duplicate intake", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "scout-delivery-"));
+  const key = "cd".repeat(32);
+  const oldChannel = process.env.TELEGRAM_SCOUT_CHANNEL_ID;
+  const oldScore = process.env.SCOUT_MIN_SCORE;
+  process.env.TELEGRAM_SCOUT_CHANNEL_ID = "synthetic-only";
+  process.env.SCOUT_MIN_SCORE = "60";
+  const message: ScoutMessage = {
+    chatId: -1001234567890, messageId: 42, chatTitle: "Synthetic",
+    chatUsername: null, authorTelegramId: null, authorUsername: null,
+    text: "Нужен интернет-магазин для сети аптек, кто может взяться?",
+  };
+  let saved: SignalInput | undefined;
+  let saveCalls = 0;
+  let notifyCalls = 0;
+  let attempts = 0;
+  let delivered = false;
+  const io: ScoutIo = {
+    save: async input => {
+      saveCalls++;
+      if (saved) return { outcome: "duplicate" };
+      saved = input;
+      return { outcome: "inserted", id: "fixture-42" };
+    },
+    notify: async notice => {
+      assert.equal(shouldNotify(notice.score, notice.category), true);
+      notifyCalls++;
+      return notifyCalls === 1 ? "failed" : "sent";
+    },
+    markSent: async id => { assert.equal(id, "fixture-42"); delivered = true; },
+    markFailed: async (id, count) => { assert.equal(id, "fixture-42"); attempts = count; },
+  };
+  const open = () => {
+    const journal = createScoutJournal<ScoutMessage>(dir, key);
+    const buffer = createBuffer({
+      maxBatch: 20, flushMs: 1000, retryMs: 60000, journal,
+      timer: { set: () => 1, clear: () => {} },
+      onFlush: async batch => {
+        const run = await processBatch(batch, async candidates => candidates.map(c => ({
+          key: c.key, score: 60, category: "магазин", rationale: "synthetic",
+        })), { io, requireComplete: true });
+        assert.equal(run.classified, 1);
+      },
+    });
+    return { journal, buffer };
+  };
+  try {
+    const first = open();
+    first.buffer.push(message);
+    await first.buffer.flush();
+    assert.ok(saved);
+    assert.equal(saveCalls, 1);
+    assert.equal(notifyCalls, 1);
+    assert.equal(attempts, 1);
+    assert.equal(delivered, false);
+    assert.deepEqual(first.journal.load(), []); // durable DB row owns delivery retry
+    await first.buffer.stop();
+
+    const restarted = open();
+    restarted.buffer.push(message);
+    await restarted.buffer.flush();
+    assert.equal(saveCalls, 2);
+    assert.equal(notifyCalls, 1); // duplicate input must not send directly
+    assert.deepEqual(restarted.journal.load(), []);
+    await restarted.buffer.stop();
+
+    const resendIo = {
+      load: async () => {
+        if (!saved || delivered) return [];
+        const n = noticeFrom(saved);
+        return [{
+          id: "fixture-42", chat_title: n.chatTitle, message_link: n.link,
+          author_username: n.authorUsername, excerpt: n.excerpt,
+          score: n.score, category: n.category, rationale: n.rationale,
+          notify_attempts: attempts,
+        }];
+      },
+      notify: io.notify, markSent: io.markSent, markFailed: io.markFailed,
+    };
+    assert.deepEqual(await resendUnnotifiedSignals(resendIo), { sent: 1, failed: 0 });
+    assert.equal(delivered, true);
+    assert.equal(notifyCalls, 2);
+    assert.deepEqual(await resendUnnotifiedSignals(resendIo), { sent: 0, failed: 0 });
+    assert.equal(notifyCalls, 2);
+  } finally {
+    if (oldChannel === undefined) delete process.env.TELEGRAM_SCOUT_CHANNEL_ID;
+    else process.env.TELEGRAM_SCOUT_CHANNEL_ID = oldChannel;
+    if (oldScore === undefined) delete process.env.SCOUT_MIN_SCORE;
+    else process.env.SCOUT_MIN_SCORE = oldScore;
     rmSync(dir, { recursive: true, force: true });
   }
 });
