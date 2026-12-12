@@ -28,6 +28,7 @@ on:
       - ".github/workflows/nl-cutover.yml"
       - ".github/workflows/nl-probe.yml"
       - ".github/workflows/nl-bridge.yml"
+      - ".github/workflows/nl-fix.yml"
       - "deploy/nl/**"
       # Замена прокси: ручная, сама перезапускает что нужно.
       - ".github/workflows/vps-proxy.yml"

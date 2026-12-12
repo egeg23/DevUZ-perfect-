@@ -1,0 +1,59 @@
+# Переезд RU → NL: дозапуск того, что не поднялось на NL после переключения.
+name: Переезд RU → NL — дозапуск
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/intelligent-rubin-gxa65c]
+    paths:
+      - "deploy/nl/fix.md"
+
+permissions:
+  contents: read
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: NL — дозапуск
+        env:
+          KEY: ${{ secrets.VPS_SSH_KEY }}
+          USER_: ${{ secrets.VPS_USER }}
+        shell: bash
+        run: |
+          set +e
+          mkdir -p ~/.ssh; ssh-keyscan -T 10 -t ed25519 72.56.78.170 > ~/.ssh/known_hosts 2>/dev/null
+          ssh-keygen -lf ~/.ssh/known_hosts | grep -qF SHA256:DnrFCohB1u8Klfdz3uTm7NqExa7KOZMyKdHpLvmhJ54 || exit 1
+          printf '%s\n' "$KEY" > ~/.ssh/k; chmod 600 ~/.ssh/k
+          cat > /tmp/fix.sh <<'REMOTE'
+          m() { sed -E 's/[A-Za-z0-9_+=\/-]{24,}/***/g; s/(postgres(ql)?|redis|amqp):\/\/[^ ]*/\1:\/\/***/g' | cut -c1-220; }
+          for c in seller-ai-beat seller-ai-worker; do echo "журнал $c: $(docker logs --tail 3 $c 2>&1 | m | tr '\n' ' ')"; done
+          for c in sunscrypt-postgres-1 sunscrypt-redis-1; do docker start $c >/dev/null 2>&1; done; sleep 8
+          for c in sunscrypt-backend-1 sunscrypt-gateway-1 sunscrypt-orchestrator-1 sunscrypt-signals-1 sunscrypt-bot-1 sunscrypt-web-1 mini-excavator; do docker start $c >/dev/null 2>&1 || echo "$c: не стартовал"; done
+          for c in seller-ai-beat seller-ai-worker seller-ai-worker-fast; do docker start $c >/dev/null 2>&1; done
+          sleep 20
+          down=""; for c in $(cat /root/nl-cutover/running.txt); do [ "$(docker inspect -f '{{.State.Running}}' $c 2>/dev/null)" = true ] || down="$down $c"; done
+          echo "не работают после дозапуска:${down:- ничего}"
+          for c in seller-ai-beat seller-ai-worker; do [ "$(docker inspect -f '{{.State.Running}}' $c)" = true ] || echo "журнал $c после запуска: $(docker logs --tail 3 $c 2>&1 | m | tr '\n' ' ')"; done
+          if command -v pm2 >/dev/null; then echo "pm2: $(pm2 jlist 2>/dev/null | python3 -c 'import sys,json;print(" ".join(p["name"]+"="+p["pm2_env"]["status"] for p in json.load(sys.stdin)))' 2>&1 | cut -c1-300)"; else echo "pm2 нет"; fi
+          echo "слушают: $(ss -Htlnp | awk '$4 !~ /^(127\.|\[::1\])/{n=split($4,a,":"); print a[n]}' | sort -un | tr '\n' ' ')"
+          echo "слушают локально: $(ss -Htlnp | awk '$4 ~ /^127\./{n=split($4,a,":"); print a[n]}' | sort -un | tr '\n' ' ')"
+          REMOTE
+          o="$(timeout 120 ssh -i ~/.ssh/k -o IdentitiesOnly=yes -o LogLevel=ERROR "${USER_:-root}@72.56.78.170" 'cat > /root/nl-fix.sh && bash /root/nl-fix.sh' < /tmp/fix.sh 2>&1)"
+          rm -f ~/.ssh/k
+          while IFS= read -r l; do [ -n "$l" ] && echo "::notice title=NL::$(printf '%s' "$l" | sed 's/%/ проц./g; s/::/: /g')"; done <<<"$o"
+
+      - name: RU — pm2 и что слушает
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          fingerprint: ${{ secrets.VPS_HOST_FP }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          command_timeout: 1m
+          script: |
+            S=""; [ "$(id -u)" -ne 0 ] && S="sudo -n"
+            echo "::notice title=RU::pm2: $($S bash -lc 'command -v pm2 >/dev/null && pm2 jlist 2>/dev/null | python3 -c "import sys,json;print(\" \".join(p[\"name\"]+\"=\"+p[\"pm2_env\"][\"status\"] for p in json.load(sys.stdin)))"' 2>&1 | cut -c1-300)"
+            echo "::notice title=RU::слушают: $($S ss -Htlnp | awk '$4 !~ /^(127\.|\[::1\])/{n=split($4,a,":"); print a[n]}' | sort -un | tr '\n' ' ') ; локально: $($S ss -Htlnp | awk '$4 ~ /^127\./{n=split($4,a,":"); print a[n]}' | sort -un | tr '\n' ' ')"
