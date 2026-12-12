@@ -22,6 +22,8 @@ on:
       - ".github/workflows/servers-check.yml"
       # Ссылка на макет владельцу: по кнопке, только читает базу.
       - ".github/workflows/proto-link.yml"
+      # Новый сервер NL: по кнопке, только смотрит.
+      - ".github/workflows/nl-check.yml"
       # Замена прокси: ручная, сама перезапускает что нужно.
       - ".github/workflows/vps-proxy.yml"
       # Осмотр связи с сервером: ручной, только смотрит.

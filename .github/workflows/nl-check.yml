@@ -1,0 +1,77 @@
+# Новый сервер в Амстердаме — осмотр по кнопке, только смотрит.
+#
+# Владелец, 12.12.2026: «Сервер подключили». Доступ — секреты NL_HOST,
+# NL_USER, NL_PASSWORD или NL_SSH_KEY, по желанию NL_PORT и NL_HOST_FP.
+# Задача заходит на сервер и смотрит систему, ресурсы, страну, что уже
+# стоит (Docker, nginx, certbot), открытые порты и доступ к OpenAI,
+# Anthropic, Telegram и GitHub. Ничего не ставит и не меняет.
+# Лог публичный: адрес, логин и пароль GitHub прячет, и мы их не печатаем.
+name: Новый сервер (NL) — осмотр
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nl-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Какие секреты заданы и ключ сервера
+        env:
+          H: ${{ secrets.NL_HOST }}
+          U: ${{ secrets.NL_USER }}
+          P: ${{ secrets.NL_PASSWORD }}
+          K: ${{ secrets.NL_SSH_KEY }}
+          PORT: ${{ secrets.NL_PORT || 22 }}
+          FP: ${{ secrets.NL_HOST_FP }}
+        run: |
+          for v in H:NL_HOST U:NL_USER P:NL_PASSWORD K:NL_SSH_KEY FP:NL_HOST_FP; do
+            n=${v%%:*}; printf '%-12s %s\n' "${v#*:}" "$([ -n "${!n}" ] && echo задан || echo пусто)"
+          done
+          [ -n "$H" ] || { echo "нет NL_HOST — заходить некуда"; exit 1; }
+          echo "отпечатки ключа сервера (для NL_HOST_FP):"
+          ssh-keyscan -T 10 -p "$PORT" "$H" 2>/dev/null | ssh-keygen -lf - 2>/dev/null | awk '{print "  "$4" "$2}' | sort -u || true
+      - name: Осмотр по SSH (только чтение)
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
+        with:
+          host: ${{ secrets.NL_HOST }}
+          username: ${{ secrets.NL_USER || 'root' }}
+          password: ${{ secrets.NL_PASSWORD }}
+          key: ${{ secrets.NL_SSH_KEY }}
+          fingerprint: ${{ secrets.NL_HOST_FP }}
+          port: ${{ secrets.NL_PORT || 22 }}
+          command_timeout: 5m
+          script: |
+            set +e
+            ip4() { sed -E 's/[0-9]{1,3}(\.[0-9]{1,3}){3}/x.x.x.x/g'; }
+            . /etc/os-release 2>/dev/null
+            echo "== Машина"
+            echo "система: ${PRETTY_NAME:-?}, ядро $(uname -r), архитектура $(uname -m)"
+            echo "ядер: $(nproc), вход: $(id -un), uptime: $(uptime -p)"
+            free -h | sed 's/^/  /'
+            df -h -x tmpfs -x devtmpfs -x overlay -x squashfs | sed 's/^/  /'
+            lsblk -d -o NAME,SIZE,ROTA,TYPE 2>/dev/null | sed 's/^/  /'
+            echo "где: $(curl -s -m 8 https://ipinfo.io/json | tr -d '\n' | grep -oE '"(city|country|org)": *"[^"]*"' | cut -d'"' -f4 | paste -sd, -)"
+            echo "== Что уже стоит"
+            for c in docker nginx certbot caddy git node python3 ufw fail2ban-client; do printf '  %-16s %s\n' "$c" "$(command -v $c >/dev/null && echo есть || echo нет)"; done
+            docker --version 2>/dev/null | sed 's/^/  /'; docker compose version 2>/dev/null | sed 's/^/  /'
+            echo "  контейнеров: $(docker ps -aq 2>/dev/null | wc -l)"
+            echo "== Безопасность"
+            echo "  ufw: $(ufw status 2>/dev/null | head -1)"
+            echo "  вход по паролю в sshd: $(sshd -T 2>/dev/null | grep -i '^passwordauthentication' | awk '{print $2}')"
+            echo "  root по ssh: $(sshd -T 2>/dev/null | grep -i '^permitrootlogin' | awk '{print $2}')"
+            echo "  ключей в authorized_keys: $(grep -c . ~/.ssh/authorized_keys 2>/dev/null || echo 0)"
+            echo "  обновления ждут: $(apt list --upgradable 2>/dev/null | grep -c upgradable)"
+            echo "== Слушают снаружи"
+            ss -ltnpH 2>/dev/null | awk '{print "  "$4"  "$6}' | grep -vE '127\.0\.0|\[::1\]' | ip4
+            echo "== Дороги наружу (код ответа)"
+            for u in https://api.openai.com/v1/models https://api.anthropic.com/v1/models https://api.telegram.org/ https://ghcr.io/v2/ https://github.com https://registry.npmjs.org/ https://api.wildberries.ru https://api-seller.ozon.ru; do
+              printf '  %-36s %s\n' "${u#https://}" "$(curl -s -o /dev/null -m 10 -w '%{http_code} %{time_total}s' "$u")"
+            done
