@@ -21,6 +21,10 @@ on:
 
 permissions:
   contents: read
+  # Образ ASAPHARM закрытый: сервер входит в ghcr токеном этой задачи на
+  # время скачивания. Пакету нужен доступ «Read» для этого репозитория
+  # (Package settings → Manage Actions access).
+  packages: read
 
 concurrency:
   group: asapharm-stand
@@ -33,12 +37,16 @@ jobs:
     steps:
       - name: Выложить на сервер
         uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
+        env:
+          DEPLOY_TOKEN: ${{ github.token }}
+          DEPLOY_ACTOR: ${{ github.actor }}
         with:
           host: ${{ secrets.VPS_HOST }}
           fingerprint: ${{ secrets.VPS_HOST_FP }}
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
           port: ${{ secrets.VPS_PORT || 22 }}
+          envs: DEPLOY_TOKEN,DEPLOY_ACTOR
           command_timeout: 12m
           script: |
             set -uo pipefail
@@ -82,9 +90,14 @@ jobs:
             fi
 
             echo "== Образ"
-            if ! $SUDO timeout 600 docker pull -q "$IMAGE" >/dev/null 2>&1; then
-              echo "  образ НЕ скачался: нет в ghcr или нет доступа"; exit 1
+            DC=$(mktemp -d)
+            printf '%s' "$DEPLOY_TOKEN" | $SUDO env DOCKER_CONFIG="$DC" docker login ghcr.io -u "$DEPLOY_ACTOR" --password-stdin >/dev/null 2>&1
+            if ! $SUDO env DOCKER_CONFIG="$DC" timeout 600 docker pull -q "$IMAGE" >/dev/null 2>&1; then
+              $SUDO rm -rf "$DC"
+              echo "  образ НЕ скачался: пакету asapharm-academy нужен доступ Read для DevUZ-perfect- (Manage Actions access)"; exit 1
             fi
+            $SUDO rm -rf "$DC"
+            unset DEPLOY_TOKEN
             REV=$($SUDO docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$IMAGE")
             printf '%s' "$REV" | grep -qE '^[0-9a-f]{40}$' || { echo "  у образа нет ревизии"; exit 1; }
             echo "  ревизия ${REV:0:12}"
