@@ -28,7 +28,15 @@ async function waitPlay(p, from = 0, tries = 25) {
   return await playTime(p);
 }
 const results = [];
+const say = (ok, name) => { results.push([name, ok]); console.log((ok ? "✅ " : "❌ ") + name); };
 const host = await login("+998000000001");
+host.on("response", async (r) => {
+  if (!/\/media$|\/live\//.test(new URL(r.url()).pathname) || r.request().method() !== "POST") return;
+  let action = ""; try { action = new URLSearchParams(r.request().postData() || "").get("action") || ""; } catch {}
+  console.log("  ведущий → " + (action || "POST") + " " + new URL(r.url()).pathname.split("/").slice(-3).join("/") + ": " + r.status());
+});
+host.on("console", (m) => { if (m.type() === "error") console.log("  консоль ведущего: " + m.text().slice(0, 200)); });
+const hostStatus = () => host.evaluate(() => document.getElementById("live-media-status")?.textContent || "");
 await host.goto(B + "cabinet/hosting");
 const room = new URL(await host.locator('a[href*="/lesson/"]').first().getAttribute("href"), B).href;
 await host.goto(room);
@@ -41,25 +49,26 @@ for (const phone of ["+998000000004", "+998000000003"]) {
   viewers.push(v);
 }
 await viewers[0].waitForTimeout(5000);
-results.push(["зритель пришёл раньше камеры, видео ещё нет", (await playTime(viewers[0])) === 0]);
+say((await playTime(viewers[0])) === 0, "зритель пришёл раньше камеры, видео ещё нет");
 await host.waitForSelector("#live-camera:not([disabled])", { timeout: 20000 });
 await host.click("#live-camera");
+try { await host.waitForSelector("#live-stop:not([disabled])", { timeout: 30000 }); say(true, "камера ведущего ушла на видеосервер"); }
+catch { say(false, "камера ведущего не ушла на видеосервер: «" + await hostStatus() + "»"); await host.screenshot({ path: "live-host.png" }); await browser.close(); process.exit(1); }
 const t1 = await waitPlay(viewers[0]);
-results.push(["курсант видит эфир (" + t1.toFixed(1) + " с)", t1 > 2]);
+say(t1 > 2, "курсант видит эфир (" + t1.toFixed(1) + " с)");
 const t1b = await playTime(viewers[1]);
-results.push(["второй зритель: " + (t1b > 2 ? "видит" : "не видит (нет доступа к уроку?)"), true]);
+say(true, "второй зритель: " + (t1b > 2 ? "видит" : "не видит (нет доступа к уроку?)"));
 await host.click("#live-stop");
 await host.waitForTimeout(6000);
 await host.waitForSelector("#live-camera:not([disabled])", { timeout: 20000 });
 await host.click("#live-camera");
 const base2 = 0;
 const t2 = await waitPlay(viewers[0], base2);
-results.push(["после выключения и нового включения камеры видео вернулось (" + t2.toFixed(1) + " с)", t2 > 2]);
+say(t2 > 2, "после выключения и нового включения камеры видео вернулось (" + t2.toFixed(1) + " с)");
 // Комнату не закрываем: закрытый эфир второй раз не открыть до перезапуска стенда,
 // а владелец проверяет эфир следом руками. Камеру выключаем.
 await host.click("#live-stop");
-results.push(["камера выключена, комната открыта для ручной проверки", true]);
+say(true, "камера выключена, комната открыта для ручной проверки");
 await host.screenshot({ path: "live-host.png" }); await viewers[0].screenshot({ path: "live-viewer.png" });
 await browser.close();
-for (const [name, ok] of results) console.log((ok ? "✅ " : "❌ ") + name);
 process.exit(results.every(([, ok]) => ok) ? 0 : 1);

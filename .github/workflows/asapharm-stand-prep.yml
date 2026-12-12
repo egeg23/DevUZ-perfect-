@@ -289,3 +289,18 @@ jobs:
           npx --yes playwright@1.63.0 install --with-deps chromium >/dev/null 2>&1 || npx --yes playwright@1.63.0 install chromium >/dev/null
           echo "Порт WebRTC 8189 снаружи: $(timeout 5 bash -c '</dev/tcp/devuz.studio/8189' && echo открыт || echo закрыт)"
           node asapharm-live-e2e.mjs
+      - name: Журнал видеосервера, если эфир не прошёл
+        if: ${{ failure() && inputs.e2e }}
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          fingerprint: ${{ secrets.VPS_HOST_FP }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          command_timeout: 2m
+          script: |
+            # Только служебные строки: без адресов посетителей и паролей.
+            echo "== MediaMTX"; docker logs --since 15m asapharm-media 2>&1 | sed -E 's/[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/x.x.x.x/g; s/(pass|password|key)[=:][^ ]*/\1=***/Ig' | tail -60
+            echo "== Шлюз эфира в приложении"; docker logs --since 15m asapharm-stand 2>&1 | grep -iE 'live|whip|mediamtx|gateway|publish' | sed -E 's/[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/x.x.x.x/g; s/(pass|password|key|Bearer)[=: ][^ ]*/\1 ***/Ig' | tail -30
+            echo "== Конфиг (без паролей)"; grep -vE 'pass|user' /opt/asapharm-academy-staging/mediamtx.yml | grep -E 'webrtc|ice|hls|api' | head -30
