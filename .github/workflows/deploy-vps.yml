@@ -24,6 +24,7 @@ on:
       - ".github/workflows/nl-server-check.yml"
       - ".github/workflows/nl-isolate.yml"
       - ".github/workflows/nl-compare.yml"
+      - ".github/workflows/nl-plan.yml"
       - "deploy/nl/**"
       # Замена прокси: ручная, сама перезапускает что нужно.
       - ".github/workflows/vps-proxy.yml"
