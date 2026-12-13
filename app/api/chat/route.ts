@@ -1,10 +1,10 @@
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// First rollout is form-only. Neither environment variables nor Compose
-// overrides may activate this image. Change only in the separately reviewed
-// activation PR after runtime region, API credentials and data approval.
-const SITE_CHAT_RELEASE_APPROVED: boolean = false;
+// Открыт владельцем 13.12.2026: «Восстанови все функции которые работали
+// через апи». Что отвечает — решает handler: разрешённый OpenAI, иначе Claude
+// по секрету SITE_CHAT_MODEL, иначе 503 и форма заявки.
+const SITE_CHAT_RELEASE_APPROVED: boolean = true;
 
 export async function POST(request: Request) {
   if (!SITE_CHAT_RELEASE_APPROVED) {

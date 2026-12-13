@@ -196,17 +196,27 @@ test("website first deployment: all three Compose approvals are literal zero", a
   assert.deepEqual(urls, []);
 });
 
-// Exercise the real HTTP entry point, not the independently tested handler.
-// Even all approvals and both dummy keys cannot open this release image.
-test("website release lock: actual POST returns 503 with all approvals and zero fetch", async t => {
-  const urls = setup(t, () => { throw new Error("unexpected network"); });
-  for (const req of [request(), new Request("https://example.invalid/api/chat", {
-    method: "POST", body: "not JSON",
-  })]) {
-    const response = await POST(req);
-    assert.equal(response.status, 503);
-    assert.deepEqual(await response.json(), { error: "chat_disabled" });
-    assert.equal(req.bodyUsed, false);
-  }
+// Exercise the real HTTP entry point. The release lock was lifted by the
+// owner on 13.12.2026; the route must now delegate to the handler, which keeps
+// every gate: without OpenAI approvals and without SITE_CHAT_MODEL=claude it
+// still answers 503 before reading the body.
+test("website route: POST goes to the handler; closed gates still give 503 without network", async t => {
+  const urls = setup(t, () => { throw new Error("unexpected network"); }, { SITE_CHAT_OPENAI_DATA_APPROVED: undefined });
+  const req = new Request("https://example.invalid/api/chat", { method: "POST", body: "not JSON" });
+  const response = await POST(req);
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "chat_disabled" });
+  assert.equal(req.bodyUsed, false);
+  assert.deepEqual(urls, []);
+});
+
+test("website handler: SITE_CHAT_MODEL=claude opens the chat on Claude, not on OpenAI", async t => {
+  const urls = setup(t, () => { throw new Error("unexpected network"); }, { SITE_CHAT_OPENAI_DATA_APPROVED: undefined });
+  const before = process.env.SITE_CHAT_MODEL;
+  process.env.SITE_CHAT_MODEL = "claude";
+  t.after(() => { if (before === undefined) delete process.env.SITE_CHAT_MODEL; else process.env.SITE_CHAT_MODEL = before; });
+  const response = await handleWebsiteChat(new Request("https://example.invalid/api/chat", { method: "POST", body: "not JSON" }));
+  // Past the gate: the body is parsed (400), and OpenAI was never called.
+  assert.equal(response.status, 400);
   assert.deepEqual(urls, []);
 });

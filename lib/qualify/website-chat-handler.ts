@@ -1,4 +1,5 @@
 import { refFromHeader } from "@/lib/partners/ref-cookie";
+import { appSecret } from "@/lib/secrets";
 import { codeFromQuery } from "@/lib/partners/rules";
 import { isLocale, type Locale } from "@/lib/i18n";
 import { modelTrouble } from "@/lib/model-trouble";
@@ -30,11 +31,23 @@ function badRequest(message: string, status = 400) {
   return Response.json({ error: message }, { status });
 }
 
+/**
+ * Чат сайта на Claude (первая линия — Хайку, дорога — `lib/model-road.ts`,
+ * сейчас через ProxyAPI). Владелец, 12–13.12.2026: «Хайку на первой линии на
+ * сайте, в чат боте», «Восстанови все функции которые работали через апи».
+ * Включается секретом `app.SITE_CHAT_MODEL` = claude, без выкатки; разрешённый
+ * OpenAI (три SITE_CHAT_OPENAI_*) главнее.
+ */
+export async function siteChatOnClaude(): Promise<boolean> {
+  const value = await appSecret("SITE_CHAT_MODEL").catch(() => null);
+  return (value ?? "").trim().toLowerCase() === "claude";
+}
+
 export async function handleWebsiteChat(request: Request) {
   const websiteOpenAi = websiteOpenAiConfig();
-  if (!websiteOpenAi) {
-    // После миграции сайт не возвращается к Anthropic даже при наличии общего
-    // ключа. Без явного разрешения OpenAI — только штатная форма заявки.
+  if (!websiteOpenAi && !(await siteChatOnClaude())) {
+    // Без разрешения OpenAI и без секрета `SITE_CHAT_MODEL` = claude — только
+    // штатная форма заявки.
     return Response.json({ error: "chat_disabled" }, { status: 503 });
   }
 
@@ -175,7 +188,7 @@ export async function handleWebsiteChat(request: Request) {
           history,
           locale,
           source: "chat",
-          websiteOpenAi,
+          websiteOpenAi: websiteOpenAi ?? undefined,
           origin: { entryPath: page, entryRef: came },
           alreadyQualified,
           // Держали первую реплику сами — скидка по гарантии уже в этой заявке.

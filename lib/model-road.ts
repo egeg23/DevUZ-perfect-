@@ -68,9 +68,15 @@ export type RoadState = {
   retryAt: number;
 };
 
-/** По каким дорогам и в каком порядке идёт следующий запрос. */
-export function planRoads(state: RoadState, now: number, hasKey: boolean): ModelRoad[] {
+/**
+ * По каким дорогам и в каком порядке идёт следующий запрос. `first` —
+ * «ProxyAPI первым»: секрет `MODEL_ROAD` = proxyapi (владелец, 13.12.2026:
+ * «Замени ключи везде на proxyapi… Ничего не должно останавливаться»).
+ * Тогда прямая дорога — только запасная, если шлюз не ответил или отказал.
+ */
+export function planRoads(state: RoadState, now: number, hasKey: boolean, first = false): ModelRoad[] {
   if (!hasKey) return ["proxy"];
+  if (first) return ["proxyapi", "proxy"];
   if (state.road === "proxyapi" && now < state.retryAt) return ["proxyapi"];
   return ["proxy", "proxyapi"];
 }
@@ -122,6 +128,8 @@ type Deps = {
   /** Первая дорога процесса — сверить с той, что объявлена владельцу. */
   onSettle?: (road: ModelRoad) => void | Promise<void>;
   onGateway?: (event: GatewayEvent) => void | Promise<void>;
+  /** Секрет `MODEL_ROAD`: «proxyapi» — шлюз первым. */
+  roadFirst?: () => Promise<string | null>;
 };
 
 /** Что случилось со шлюзом: отказал (и с каким ответом) или снова отвечает. */
@@ -137,6 +145,7 @@ export function createModelFetch(deps: Deps = {}) {
   const onSwitch = deps.onSwitch ?? announceSwitch;
   const onGateway = deps.onGateway ?? announceGateway;
   const onSettle = deps.onSettle ?? settleAnnounced;
+  const roadFirst = deps.roadFirst ?? (() => appSecret("MODEL_ROAD"));
   const state: RoadState = { road: "proxy", retryAt: 0 };
   /** Шлюз отказал и с тех пор ни разу не ответил по-настоящему. */
   let refused = false;
@@ -167,7 +176,8 @@ export function createModelFetch(deps: Deps = {}) {
   async function modelFetch(input: string | URL | Request, init: RequestInit = {}): Promise<Response> {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     const gatewayKey = await key().catch(() => null);
-    const order = planRoads(state, now(), Boolean(gatewayKey));
+    const first = ((await roadFirst().catch(() => null)) ?? "").trim().toLowerCase() === "proxyapi";
+    const order = planRoads(state, now(), Boolean(gatewayKey), first);
 
     let lastError: unknown;
     for (let i = 0; i < order.length; i++) {
