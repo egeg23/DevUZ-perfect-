@@ -28,15 +28,14 @@ jobs:
           ssh-keygen -lf ~/.ssh/known_hosts | grep -qF SHA256:DnrFCohB1u8Klfdz3uTm7NqExa7KOZMyKdHpLvmhJ54 || exit 1
           printf '%s\n' "$KEY" > ~/.ssh/k; chmod 600 ~/.ssh/k
           cat > /tmp/fix.sh <<'REMOTE'
-          # Только смотрит: кто слушает 8090 и 3001, кто ходит в базу bezagenta, где bezagentov в nginx.
-          echo "8090: $(ss -ltnp 2>/dev/null | grep -E ':8090 ' | grep -oE 'users:\(\("[^"]+",pid=[0-9]+' | head -2 | tr '\n' ' ') $(docker ps --format '{{.Names}} {{.Ports}}' | grep -E ':8090->' )"
-          pid=$(ss -ltnp 2>/dev/null | grep -E ':8090 ' | grep -oE 'pid=[0-9]+' | head -1 | cut -d= -f2); [ -n "$pid" ] && echo "8090 процесс: $(ps -o args= -p $pid | cut -c1-200) cwd=$(readlink /proc/$pid/cwd) unit=$(ps -o unit= -p $pid 2>/dev/null)"
-          echo "3001: $(docker ps --format '{{.Names}} {{.Ports}}' | grep -E ':3001->')"
-          echo "сети bezagenta_postgres: $(docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' bezagenta_postgres) | соседи: $(for n in $(docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' bezagenta_postgres); do docker network inspect -f '{{range .Containers}}{{.Name}} {{end}}' $n; done)"
-          echo "порты bezagenta_postgres: $(docker port bezagenta_postgres | tr '\n' ' ') compose: $(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' bezagenta_postgres flirtlab mini-excavator | tr '\n' ' ')"
-          echo "bezagentov в nginx enabled: $(grep -rlE 'bezagentov|flirtlab' /etc/nginx/sites-enabled /etc/nginx/conf.d | tr '\n' ' ')"
-          echo "кто ещё ходит к 5432 bezagenta (env): $(grep -rlE 'bezagenta' /opt/*/.env /opt/*/*/.env 2>/dev/null | tr '\n' ' ')"
-          ls /opt/bezagentov | head -20 | tr '\n' ' '; echo
+          # Только смотрит.
+          echo "flirtlab server_name в: $(grep -rlE 'server_name[^;]*flirtlab' /etc/nginx/ 2>/dev/null | tr '\n' ' ')"
+          echo "8090 в nginx: $(grep -rlE '127.0.0.1:8090|localhost:8090' /etc/nginx/sites-enabled /etc/nginx/conf.d 2>/dev/null | tr '\n' ' ')"
+          echo "3001 в nginx: $(grep -rlE '127.0.0.1:3001|localhost:3001' /etc/nginx/sites-enabled /etc/nginx/conf.d 2>/dev/null | tr '\n' ' ')"
+          echo "flirtlab порт: $(docker port flirtlab | tr '\n' ' ') | в nginx: $(for p in $(docker port flirtlab | grep -oE ':[0-9]+$' | tr -d :); do grep -rlE "127.0.0.1:$p|localhost:$p" /etc/nginx/sites-enabled /etc/nginx/conf.d; done | tr '\n' ' ')"
+          echo "market-consult: $(docker inspect -f '{{.Config.Image}} {{index .Config.Labels "com.docker.compose.project.working_dir"}}' market-consult)"
+          echo "zone flirtlab используют: $(z=$(grep -oE 'zone=[a-z_]+' /etc/nginx/conf.d/flirtlab-ratelimit.conf | cut -d= -f2 | tr '\n' '|'); grep -rlE "${z%|}" /etc/nginx/sites-enabled | tr '\n' ' ')"
+          echo "сертификаты: $(ls /etc/letsencrypt/live 2>/dev/null | grep -iE 'flirt|bez|econs|xn--|excav' | tr '\n' ' ')"
           REMOTE
           o="$(timeout 300 ssh -i ~/.ssh/k -o IdentitiesOnly=yes -o LogLevel=ERROR "${USER_:-root}@72.56.78.170" 'cat > /root/nl-fix.sh && bash /root/nl-fix.sh' < /tmp/fix.sh 2>&1)"
           rm -f ~/.ssh/k
