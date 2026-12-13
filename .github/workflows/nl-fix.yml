@@ -33,7 +33,7 @@ jobs:
           for f in /etc/nginx/sites-enabled/mini-excavator /etc/nginx/sites-enabled/econsult-group.ru.conf /etc/nginx/conf.d/flirtlab-ratelimit.conf; do
             [ -e "$f" ] && { mkdir -p "$T$(dirname "$f")"; mv "$f" "$T$(dirname "$f")/"; }
           done
-          nginx -t 2>&1 | grep -v 'syntax is ok\|test is successful' | head -3 | cut -c1-400
+          nginx -t 2>&1 | grep -vE 'warn|syntax is ok|test is successful' | head -3 | cut -c1-500
           cp -a "$T/etc/nginx/." /etc/nginx/; nginx -t >/dev/null 2>&1 && echo "файлы возвращены, nginx в порядке"
           z=$(grep -oE 'zone=[A-Za-z_0-9]+' /etc/nginx/conf.d/flirtlab-ratelimit.conf | cut -d= -f2 | sort -u | tr '\n' ' '); echo "зоны flirtlab: $z"
           for x in $z; do echo "$x используется: $(grep -rlE "zone=$x\b" /etc/nginx/sites-enabled /etc/nginx/conf.d /etc/nginx/nginx.conf | tr '\n' ' ')"; done
