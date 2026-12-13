@@ -28,16 +28,15 @@ jobs:
           ssh-keygen -lf ~/.ssh/known_hosts | grep -qF SHA256:DnrFCohB1u8Klfdz3uTm7NqExa7KOZMyKdHpLvmhJ54 || exit 1
           printf '%s\n' "$KEY" > ~/.ssh/k; chmod 600 ~/.ssh/k
           cat > /tmp/fix.sh <<'REMOTE'
-          # Только смотрит: что на NL относится к flirtlab, bezagentov, econsult, мини-экскаватору.
-          P='flirtlab|bezagentov|econsult|excavator|ekskavator|8sbah1aapanlsyhs2n|mini-ex'
-          echo "nginx: $(grep -rlE "$P" /etc/nginx/sites-enabled /etc/nginx/conf.d /etc/nginx/sites-available 2>/dev/null | tr '\n' ' ')"
-          echo "контейнеры: $(docker ps -a --format '{{.Names}}|{{.Image}}|{{.Status}}' | grep -iE "$P|flirt|bez|econs|excav|mini" | tr '\n' ' ')"
-          echo "тома: $(docker volume ls --format '{{.Name}}' | grep -iE "$P|flirt|bez|econs|excav|mini" | tr '\n' ' ')"
-          echo "службы: $(systemctl list-unit-files --no-legend 2>/dev/null | grep -iE "flirt|bez|econs|excav|mini" | awk '{print $1}' | tr '\n' ' ')"
-          echo "каталоги: $(ls -d /opt/* /var/www/* /root/* /home/*/* 2>/dev/null | grep -iE "flirt|bez|econs|excav|mini" | while read d; do echo -n "$d($(du -sh "$d" 2>/dev/null | cut -f1)) "; done)"
-          echo "cron: $(crontab -l 2>/dev/null | grep -icE "flirt|bez|econs|excav|mini")"
-          echo "pm2: $(command -v pm2 >/dev/null && pm2 jlist 2>/dev/null | python3 -c 'import sys,json;print(" ".join(x["name"] for x in json.load(sys.stdin)))' | tr ' ' '\n' | grep -iE "flirt|bez|econs|excav|mini" | tr '\n' ' ')"
-          for f in $(grep -rlE "$P" /etc/nginx/sites-enabled 2>/dev/null); do echo "$f: $(grep -E 'server_name|proxy_pass|root ' "$f" | tr -s ' ' | tr '\n' ';' | cut -c1-600)"; done
+          # Только смотрит: кто слушает 8090 и 3001, кто ходит в базу bezagenta, где bezagentov в nginx.
+          echo "8090: $(ss -ltnp 2>/dev/null | grep -E ':8090 ' | grep -oE 'users:\(\("[^"]+",pid=[0-9]+' | head -2 | tr '\n' ' ') $(docker ps --format '{{.Names}} {{.Ports}}' | grep -E ':8090->' )"
+          pid=$(ss -ltnp 2>/dev/null | grep -E ':8090 ' | grep -oE 'pid=[0-9]+' | head -1 | cut -d= -f2); [ -n "$pid" ] && echo "8090 процесс: $(ps -o args= -p $pid | cut -c1-200) cwd=$(readlink /proc/$pid/cwd) unit=$(ps -o unit= -p $pid 2>/dev/null)"
+          echo "3001: $(docker ps --format '{{.Names}} {{.Ports}}' | grep -E ':3001->')"
+          echo "сети bezagenta_postgres: $(docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' bezagenta_postgres) | соседи: $(for n in $(docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' bezagenta_postgres); do docker network inspect -f '{{range .Containers}}{{.Name}} {{end}}' $n; done)"
+          echo "порты bezagenta_postgres: $(docker port bezagenta_postgres | tr '\n' ' ') compose: $(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' bezagenta_postgres flirtlab mini-excavator | tr '\n' ' ')"
+          echo "bezagentov в nginx enabled: $(grep -rlE 'bezagentov|flirtlab' /etc/nginx/sites-enabled /etc/nginx/conf.d | tr '\n' ' ')"
+          echo "кто ещё ходит к 5432 bezagenta (env): $(grep -rlE 'bezagenta' /opt/*/.env /opt/*/*/.env 2>/dev/null | tr '\n' ' ')"
+          ls /opt/bezagentov | head -20 | tr '\n' ' '; echo
           REMOTE
           o="$(timeout 300 ssh -i ~/.ssh/k -o IdentitiesOnly=yes -o LogLevel=ERROR "${USER_:-root}@72.56.78.170" 'cat > /root/nl-fix.sh && bash /root/nl-fix.sh' < /tmp/fix.sh 2>&1)"
           rm -f ~/.ssh/k
