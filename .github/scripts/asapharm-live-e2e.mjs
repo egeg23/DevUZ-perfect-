@@ -74,6 +74,12 @@ await host.screenshot({ path: "live-host.png" }); await viewers[0].screenshot({ 
 const status = async (page, path) => (await page.goto(B + path)).status();
 say(await status(host, "admin") === 200 && /class="admin-nav"/.test(await host.content()), "директор: админка открывается со своим меню");
 say(await status(host, "admin/payments") === 200 && /payment\/payme/.test(await host.content()), "директор: «Подключение оплат» с адресами Payme и Click");
+if (await host.$("#pay-uzum button[value=check]")) {
+  await Promise.all([host.waitForNavigation(), host.click("#pay-uzum button[value=check]")]);
+  const note = (await host.textContent("#pay-uzum .pay-note").catch(() => "")) || "нет ответа";
+  say(/Связь есть/.test(note), "«Проверить связь» Uzum Nasiya из админки: " + note.replace(/\s+/g, " ").trim().slice(0, 90));
+  say(await host.$("#pay-payme input[name=ASAPHARM_PAYME_MERCHANT_KEY][type=password]") !== null, "поля ключей Payme в админке, ключ — скрытым полем");
+}
 const buyer = viewers[1];
 say(await status(buyer, "admin") === 403, "курсант в админку не попадает (403)");
 await buyer.goto(B + "cabinet/order/2?format=recording");
