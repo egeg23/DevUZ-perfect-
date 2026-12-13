@@ -87,6 +87,7 @@ export function gatewayRefused(status: number): boolean {
  * Anthropic закрыт для нас, а не занят и не ошибка запроса: ключ не принят,
  * нет денег, организация отключена. 400 считается закрытием только с текстом
  * об организации или балансе — иначе это дефект запроса, и шлюз его не исправит.
+ * С 10.12.2026 организация отключена: до нового ключа всё идёт через ProxyAPI.
  */
 export function anthropicClosed(status: number, body: string): boolean {
   if (status === 401 || status === 402 || status === 403) return true;
