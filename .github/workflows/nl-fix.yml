@@ -28,18 +28,16 @@ jobs:
           ssh-keygen -lf ~/.ssh/known_hosts | grep -qF SHA256:DnrFCohB1u8Klfdz3uTm7NqExa7KOZMyKdHpLvmhJ54 || exit 1
           printf '%s\n' "$KEY" > ~/.ssh/k; chmod 600 ~/.ssh/k
           cat > /tmp/fix.sh <<'REMOTE'
-          # Хайку на первой линии (владелец, 12.12.2026): ANTHROPIC_MODEL в .env
-          # сайта стоял на Opus. Копия .env — рядом, сайт пересоздаётся, бот перезапускается.
-          set -u
-          cd /opt/devuz || { echo "нет /opt/devuz"; exit 0; }
-          was="$(grep -E '^ANTHROPIC_MODEL=' .env | cut -d= -f2-)"
-          cp -p .env ".env.before-haiku-$(date +%Y%m%d%H%M)"
-          if grep -qE '^ANTHROPIC_MODEL=' .env; then sed -i 's/^ANTHROPIC_MODEL=.*/ANTHROPIC_MODEL=claude-haiku-5-5/' .env; else echo 'ANTHROPIC_MODEL=claude-haiku-5-5' >> .env; fi
-          echo "ANTHROPIC_MODEL: было ${was:-пусто}, стало $(grep -E '^ANTHROPIC_MODEL=' .env | cut -d= -f2-)"
-          docker compose up -d --no-build web >/dev/null 2>&1; echo "сайт пересоздан: $?"
-          systemctl restart devuz-bot.service; echo "бот: $(systemctl is-active devuz-bot.service)"
-          for i in $(seq 1 30); do docker compose exec -T web node -e "fetch('http://127.0.0.1:3000/api/health').then(async r=>{const b=await r.json();console.log(b.ok,b.commit,b.model);process.exit(r.ok?0:1)}).catch(()=>process.exit(1))" 2>/dev/null && break; sleep 3; done
-          echo "в контейнере: $(docker compose exec -T web printenv ANTHROPIC_MODEL 2>/dev/null)"
+          # Только смотрит: что на NL относится к flirtlab, bezagentov, econsult, мини-экскаватору.
+          P='flirtlab|bezagentov|econsult|excavator|ekskavator|8sbah1aapanlsyhs2n|mini-ex'
+          echo "nginx: $(grep -rlE "$P" /etc/nginx/sites-enabled /etc/nginx/conf.d /etc/nginx/sites-available 2>/dev/null | tr '\n' ' ')"
+          echo "контейнеры: $(docker ps -a --format '{{.Names}}|{{.Image}}|{{.Status}}' | grep -iE "$P|flirt|bez|econs|excav|mini" | tr '\n' ' ')"
+          echo "тома: $(docker volume ls --format '{{.Name}}' | grep -iE "$P|flirt|bez|econs|excav|mini" | tr '\n' ' ')"
+          echo "службы: $(systemctl list-unit-files --no-legend 2>/dev/null | grep -iE "flirt|bez|econs|excav|mini" | awk '{print $1}' | tr '\n' ' ')"
+          echo "каталоги: $(ls -d /opt/* /var/www/* /root/* /home/*/* 2>/dev/null | grep -iE "flirt|bez|econs|excav|mini" | while read d; do echo -n "$d($(du -sh "$d" 2>/dev/null | cut -f1)) "; done)"
+          echo "cron: $(crontab -l 2>/dev/null | grep -icE "flirt|bez|econs|excav|mini")"
+          echo "pm2: $(command -v pm2 >/dev/null && pm2 jlist 2>/dev/null | python3 -c 'import sys,json;print(" ".join(x["name"] for x in json.load(sys.stdin)))' | tr ' ' '\n' | grep -iE "flirt|bez|econs|excav|mini" | tr '\n' ' ')"
+          for f in $(grep -rlE "$P" /etc/nginx/sites-enabled 2>/dev/null); do echo "$f: $(grep -E 'server_name|proxy_pass|root ' "$f" | tr -s ' ' | tr '\n' ';' | cut -c1-600)"; done
           REMOTE
           o="$(timeout 300 ssh -i ~/.ssh/k -o IdentitiesOnly=yes -o LogLevel=ERROR "${USER_:-root}@72.56.78.170" 'cat > /root/nl-fix.sh && bash /root/nl-fix.sh' < /tmp/fix.sh 2>&1)"
           rm -f ~/.ssh/k
