@@ -87,8 +87,8 @@ const order = await buyer.content();
 const due = (order.match(/К оплате · ([^<]*)</) || [])[1] || "нет строки «К оплате»";
 say(/value="recording"[^>]*checked/.test(order) && /^600(?:&nbsp;|\D)?000/.test(due), "заказ потока «в записи»: к оплате " + due.replace(/&nbsp;/g, " ").trim() + " (поток целиком 1 200 000)");
 // Демо-вход в один клик (в конце: сессия директора заменит сессию ведущего).
-const guest = await (await browser.newContext({ httpCredentials: AUTH })).newPage();
 for (const [role, place, title] of [["Директор", "admin", "Кабинет владельца"], ["Курсант", "cabinet", "Кабинет курсанта"]]) {
+  const guest = await (await browser.newContext({ httpCredentials: AUTH })).newPage();
   await guest.goto(B + "admin");
   const button = guest.locator(".dz-demo-btn b", { hasText: new RegExp("^" + role + "$") });
   if (!(await button.count())) { say(false, "демо-вход: на странице входа нет кнопки «" + role + "»"); continue; }
