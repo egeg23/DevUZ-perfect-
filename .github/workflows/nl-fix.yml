@@ -28,16 +28,16 @@ jobs:
           ssh-keygen -lf ~/.ssh/known_hosts | grep -qF SHA256:DnrFCohB1u8Klfdz3uTm7NqExa7KOZMyKdHpLvmhJ54 || exit 1
           printf '%s\n' "$KEY" > ~/.ssh/k; chmod 600 ~/.ssh/k
           cat > /tmp/fix.sh <<'REMOTE'
-          # Только проверка: какая ошибка nginx без файлов четырёх проектов. Файлы всегда возвращаются.
-          T=$(mktemp -d)
-          for f in /etc/nginx/sites-enabled/mini-excavator /etc/nginx/sites-enabled/econsult-group.ru.conf /etc/nginx/conf.d/flirtlab-ratelimit.conf; do
-            [ -e "$f" ] && { mkdir -p "$T$(dirname "$f")"; mv "$f" "$T$(dirname "$f")/"; }
-          done
-          nginx -t 2>&1 | grep -vE 'warn|syntax is ok|test is successful' | head -3 | cut -c1-500
-          cp -a "$T/etc/nginx/." /etc/nginx/; nginx -t >/dev/null 2>&1 && echo "файлы возвращены, nginx в порядке"
-          z=$(grep -oE 'zone=[A-Za-z_0-9]+' /etc/nginx/conf.d/flirtlab-ratelimit.conf | cut -d= -f2 | sort -u | tr '\n' ' '); echo "зоны flirtlab: $z"
-          for x in $z; do echo "$x используется: $(grep -rlE "zone=$x\b" /etc/nginx/sites-enabled /etc/nginx/conf.d /etc/nginx/nginx.conf | tr '\n' ' ')"; done
-          docker exec bezagenta_postgres sh -c 'psql -U "${POSTGRES_USER:-postgres}" -d postgres -Atc "select datname, pg_size_pretty(pg_database_size(datname)) from pg_database"' 2>&1 | tr '\n' ' '; echo
+          # Только смотрит (grep -R: в sites-enabled ссылки).
+          E="/etc/nginx/sites-enabled /etc/nginx/conf.d /etc/nginx/snippets /etc/nginx/nginx.conf"
+          echo "flirtlab: $(grep -RlE 'flirtlab' $E 2>/dev/null | tr '\n' ' ')"
+          echo "bezagentov: $(grep -RlE 'bezagentov' $E 2>/dev/null | tr '\n' ' ')"
+          echo "8090: $(grep -RlE ':8090' $E 2>/dev/null | tr '\n' ' ')"
+          echo "3001: $(grep -RlE ':3001' $E 2>/dev/null | tr '\n' ' ')"
+          echo "3100: $(grep -RlE ':3100' $E 2>/dev/null | tr '\n' ' ')"
+          echo "5433: $(grep -RlE ':5433|5433' /opt/*/.env /opt/*/*/.env /opt/*/docker-compose.yml 2>/dev/null | tr '\n' ' ')"
+          for f in $(grep -RlE 'flirtlab|bezagentov|:8090|:3001|:3100' /etc/nginx/sites-enabled 2>/dev/null); do echo "$f -> $(readlink -f $f): $(grep -E 'server_name' "$f" | tr -s ' ' | sort -u | tr '\n' ';' | cut -c1-300)"; done
+          ls -la /etc/nginx/sites-enabled | awk 'NR>1{print $9,$10,$11}' | tr '\n' ';' | cut -c1-1400
           REMOTE
           o="$(timeout 300 ssh -i ~/.ssh/k -o IdentitiesOnly=yes -o LogLevel=ERROR "${USER_:-root}@72.56.78.170" 'cat > /root/nl-fix.sh && bash /root/nl-fix.sh' < /tmp/fix.sh 2>&1)"
           rm -f ~/.ssh/k
