@@ -64,9 +64,13 @@ devuz»; «Запустить тестовый прямой эфир?».
   «ASAPHARM — платформа на devuz.studio/proto» (`asapharm-stand-prep.yml`):
   контейнер `asapharm-stand` (тестовый режим `ASAPHARM_STAGE_MODE=qa`:
   вымышленные номера, коды входа на `…/qa/codes`, учебные платежи), путь
-  `/proto/asapharm-academy-cloud-preview-20261210demo/` под паролем nginx,
-  логин `devuz`, пароль — поле `password` задачи (виден в запуске: репозиторий
-  открытый). Пакету образа нужен «Manage Actions access → DevUZ-perfect- → Read».
+  `/proto/asapharm-academy-cloud-preview-20261210demo/`. **Вход открыт, без
+  логина и пароля** (владелец, 13.12.2026: «Сделай вход без имени
+  пользователя и пароля»), демо-вход ролей в один клик — `…/qa/`. Закрыть
+  снова — поле `access` задачи = `password` (логин `devuz`, пароль — поле
+  `password`, виден в запуске: репозиторий открытый); выбор помнит
+  `.stand-access` на сервере. Поисковикам стенд закрыт (`X-Robots-Tag`).
+  Пакету образа нужен «Manage Actions access → DevUZ-perfect- → Read».
 - Видео эфира — контейнер `asapharm-media` (MediaMTX 1.22.1, сеть хоста,
   300 МБ): ведущий шлёт WebRTC на порт 8189 (UDP и TCP), зрители — HLS
   `/asapharm-live/<поток>/` через nginx (`proxy_redirect`: MediaMTX уводит на
