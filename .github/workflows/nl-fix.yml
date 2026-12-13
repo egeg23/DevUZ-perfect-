@@ -37,7 +37,7 @@ jobs:
           cp -a "$T/etc/nginx/." /etc/nginx/; nginx -t >/dev/null 2>&1 && echo "файлы возвращены, nginx в порядке"
           z=$(grep -oE 'zone=[A-Za-z_0-9]+' /etc/nginx/conf.d/flirtlab-ratelimit.conf | cut -d= -f2 | sort -u | tr '\n' ' '); echo "зоны flirtlab: $z"
           for x in $z; do echo "$x используется: $(grep -rlE "zone=$x\b" /etc/nginx/sites-enabled /etc/nginx/conf.d /etc/nginx/nginx.conf | tr '\n' ' ')"; done
-          docker exec bezagenta_postgres sh -c 'psql -U "${POSTGRES_USER:-postgres}" -Atc "select datname, pg_size_pretty(pg_database_size(datname)) from pg_database"' 2>&1 | tr '\n' ' '; echo
+          docker exec bezagenta_postgres sh -c 'psql -U "${POSTGRES_USER:-postgres}" -d postgres -Atc "select datname, pg_size_pretty(pg_database_size(datname)) from pg_database"' 2>&1 | tr '\n' ' '; echo
           REMOTE
           o="$(timeout 300 ssh -i ~/.ssh/k -o IdentitiesOnly=yes -o LogLevel=ERROR "${USER_:-root}@72.56.78.170" 'cat > /root/nl-fix.sh && bash /root/nl-fix.sh' < /tmp/fix.sh 2>&1)"
           rm -f ~/.ssh/k
