@@ -32,7 +32,7 @@ type Seen = { url: string; road: ModelRoad; headers: Headers; dispatcher: unknow
 
 type Behaviour = { proxy: "ok" | "dead" | number; proxyapi?: "ok" | "dead" | number };
 
-function rig(behaviour: Behaviour, key: string | null = "pa-key") {
+function rig(behaviour: Behaviour, key: string | null = "pa-key", first: string | null = null) {
   let clock = 1_000_000;
   const seen: Seen[] = [];
   const switches: ModelRoad[] = [];
@@ -48,6 +48,7 @@ function rig(behaviour: Behaviour, key: string | null = "pa-key") {
   const road = createModelFetch({
     fetchImpl,
     key: async () => key,
+    roadFirst: async () => first,
     direct: () => DIRECT,
     now: () => clock,
     onSwitch: (to) => {
@@ -74,6 +75,26 @@ test("порядок дорог: без ключа — только прокси
   assert.deepEqual(planRoads({ road: "proxy", retryAt: 0 }, 0, true), ["proxy", "proxyapi"]);
   assert.deepEqual(planRoads({ road: "proxyapi", retryAt: 100 }, 50, true), ["proxyapi"]);
   assert.deepEqual(planRoads({ road: "proxyapi", retryAt: 100 }, 100, true), ["proxy", "proxyapi"]);
+});
+
+test("MODEL_ROAD=proxyapi: шлюз первым, Anthropic не трогаем; шлюз отказал — прямая дорога", async () => {
+  assert.deepEqual(planRoads({ road: "proxy", retryAt: 0 }, 0, true, true), ["proxyapi", "proxy"]);
+  assert.deepEqual(planRoads({ road: "proxy", retryAt: 0 }, 0, false, true), ["proxy"], "без ключа шлюза — как раньше");
+
+  const r = rig({ proxy: "ok", proxyapi: "ok" }, "pa-key", " ProxyAPI ");
+  assert.equal((await r.call()).status, 200);
+  assert.deepEqual(r.seen.map((s) => s.road), ["proxyapi"], "запрос ушёл в Anthropic мимо шлюза");
+
+  const down = rig({ proxy: "ok", proxyapi: "dead" }, "pa-key", "proxyapi");
+  assert.equal((await down.call()).status, 200);
+  assert.deepEqual(down.seen.map((s) => s.road), ["proxyapi", "proxy"]);
+
+  const refused = rig({ proxy: "ok", proxyapi: 402 }, "pa-key", "proxyapi");
+  assert.equal((await refused.call()).status, 200, "шлюз без денег — ответ должен прийти прямой дорогой");
+
+  const off = rig({ proxy: "ok", proxyapi: "ok" }, "pa-key", "anthropic");
+  await off.call();
+  assert.deepEqual(off.seen.map((s) => s.road), ["proxy"], "другое значение — прежний порядок");
 });
 
 test("прокси умер — тот же запрос уходит через ProxyAPI: Bearer, без ключа Anthropic, мимо прокси", async () => {
