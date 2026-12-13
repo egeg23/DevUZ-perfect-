@@ -28,14 +28,27 @@ jobs:
           ssh-keygen -lf ~/.ssh/known_hosts | grep -qF SHA256:DnrFCohB1u8Klfdz3uTm7NqExa7KOZMyKdHpLvmhJ54 || exit 1
           printf '%s\n' "$KEY" > ~/.ssh/k; chmod 600 ~/.ssh/k
           cat > /tmp/fix.sh <<'REMOTE'
-          # Только смотрит.
-          echo "flirtlab server_name в: $(grep -rlE 'server_name[^;]*flirtlab' /etc/nginx/ 2>/dev/null | tr '\n' ' ')"
-          echo "8090 в nginx: $(grep -rlE '127.0.0.1:8090|localhost:8090' /etc/nginx/sites-enabled /etc/nginx/conf.d 2>/dev/null | tr '\n' ' ')"
-          echo "3001 в nginx: $(grep -rlE '127.0.0.1:3001|localhost:3001' /etc/nginx/sites-enabled /etc/nginx/conf.d 2>/dev/null | tr '\n' ' ')"
-          echo "flirtlab порт: $(docker port flirtlab | tr '\n' ' ') | в nginx: $(for p in $(docker port flirtlab | grep -oE ':[0-9]+$' | tr -d :); do grep -rlE "127.0.0.1:$p|localhost:$p" /etc/nginx/sites-enabled /etc/nginx/conf.d; done | tr '\n' ' ')"
-          echo "market-consult: $(docker inspect -f '{{.Config.Image}} {{index .Config.Labels "com.docker.compose.project.working_dir"}}' market-consult)"
-          echo "zone flirtlab используют: $(z=$(grep -oE 'zone=[a-z_]+' /etc/nginx/conf.d/flirtlab-ratelimit.conf | cut -d= -f2 | tr '\n' '|'); grep -rlE "${z%|}" /etc/nginx/sites-enabled | tr '\n' ' ')"
-          echo "сертификаты: $(ls /etc/letsencrypt/live 2>/dev/null | grep -iE 'flirt|bez|econs|xn--|excav' | tr '\n' ' ')"
+          # Владелец, 13.12.2026: «Да удаляй эти проекты и не парься» — flirtlab, bezagentov,
+          # econsult (market-consult), мини-экскаватор. Сначала архив в /root, потом удаление.
+          set -u
+          B=/root/deleted-projects-20261213; mkdir -p "$B/nginx"
+          docker exec bezagenta_postgres sh -c 'pg_dumpall -U "${POSTGRES_USER:-postgres}"' 2>/dev/null | gzip > "$B/bezagenta.sql.gz"; echo "дамп bezagenta: $(du -h "$B/bezagenta.sql.gz" | cut -f1)"
+          tar czf "$B/opt.tgz" /opt/bezagentov /opt/flirtlab /opt/mini-excavator /opt/market-consult 2>/dev/null; t=$?; echo "архив /opt: $t $(du -h "$B/opt.tgz" | cut -f1)"
+          [ "$t" -le 1 ] && [ -s "$B/opt.tgz" ] || { echo "архив не получился — стоп"; exit 0; }
+          for f in /etc/nginx/sites-enabled/mini-excavator /etc/nginx/sites-enabled/econsult-group.ru.conf /etc/nginx/sites-available/mini-excavator /etc/nginx/sites-available/bezagentov /etc/nginx/sites-available/flirtlab.maximov-tech.ru.conf /etc/nginx/sites-available/econsult-group.ru.conf /etc/nginx/conf.d/flirtlab-ratelimit.conf; do
+            [ -e "$f" ] && { d="$B/nginx$(dirname "$f")"; mkdir -p "$d"; mv "$f" "$d/"; }
+          done
+          if nginx -t >/dev/null 2>&1; then systemctl reload nginx; echo "nginx: перечитан"; else
+            cp -a "$B/nginx/etc/nginx/." /etc/nginx/; echo "nginx -t не прошёл — файлы возвращены, стоп"; nginx -t 2>&1 | tail -2; exit 0; fi
+          docker rm -f flirtlab bezagenta_postgres d09199198a36_bezagenta_postgres mini-excavator market-consult >/dev/null 2>&1; echo "контейнеры удалены: $?"
+          docker volume rm bezagenta_postgres_data bezagenta_redis_data bezagentov_redis-data >/dev/null 2>&1; echo "тома удалены: $?"
+          for n in $(docker network ls --format '{{.Name}}' | grep -iE 'bezagent|flirtlab|mini-excavator|market-consult'); do docker network rm "$n" >/dev/null 2>&1; done
+          docker rmi flirtlab:latest mini-excavator_mini-excavator market-consult:latest >/dev/null 2>&1; echo "образы удалены: $?"
+          tar czf "$B/letsencrypt.tgz" /etc/letsencrypt/live/econsult-group.ru /etc/letsencrypt/live/flirtlab.maximov-tech.ru /etc/letsencrypt/live/xn----8sbah1aapanlsyhs2n.online /etc/letsencrypt/renewal/econsult-group.ru.conf /etc/letsencrypt/renewal/flirtlab.maximov-tech.ru.conf /etc/letsencrypt/renewal/xn----8sbah1aapanlsyhs2n.online.conf 2>/dev/null
+          for c in econsult-group.ru flirtlab.maximov-tech.ru xn----8sbah1aapanlsyhs2n.online; do certbot delete --non-interactive --cert-name "$c" >/dev/null 2>&1; done; echo "сертификаты: $(ls /etc/letsencrypt/live | grep -ciE 'flirt|econs|xn--')"
+          rm -rf /opt/bezagentov /opt/flirtlab /opt/mini-excavator /opt/market-consult; echo "каталоги удалены"
+          echo "осталось: $(docker ps -a --format '{{.Names}}' | grep -ciE 'flirt|bezagent|excav|market-consult') контейнеров; архив $(du -sh "$B" | cut -f1) в $B; диск свободно $(df -h / | awk 'NR==2{print $4}')"
+          for h in devuz.studio maximov-tech.ru seller.maximov-tech.ru consult.maximov-tech.ru; do echo -n "$h $(curl -sk -o /dev/null -w '%{http_code}' --max-time 15 --resolve $h:443:127.0.0.1 https://$h/) "; done; echo
           REMOTE
           o="$(timeout 300 ssh -i ~/.ssh/k -o IdentitiesOnly=yes -o LogLevel=ERROR "${USER_:-root}@72.56.78.170" 'cat > /root/nl-fix.sh && bash /root/nl-fix.sh' < /tmp/fix.sh 2>&1)"
           rm -f ~/.ssh/k
