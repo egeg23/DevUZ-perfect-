@@ -168,16 +168,27 @@ jobs:
               ips: ['127.0.0.1/32']
               permissions:
               - action: read
+            pathDefaults:
+              record: yes
+              recordPath: /recordings/%path_%Y-%m-%d_%H-%M-%S-%f
+              recordFormat: fmp4
+              recordSegmentDuration: 1h
+              recordDeleteAfter: 7d
             paths:
               all_others:
             MTXCONF
             $SUDO sed -i 's/^            //' "$ROOT/mediamtx.yml"
+            # Запись эфира: MediaMTX пишет в data/recordings, после «Завершить эфир» платформа
+            # прячет её в зашифрованный архив data/video. Оба работают от uid 1000.
+            $SUDO mkdir -p "$ROOT/data/recordings" "$ROOT/data/video"
+            $SUDO chown 1000:1000 "$ROOT/data/recordings" "$ROOT/data/video" "$ROOT/mediamtx.yml"
+            $SUDO chmod 700 "$ROOT/data/recordings" "$ROOT/data/video"
             $SUDO chmod 600 "$ROOT/mediamtx.yml"
             if ! $SUDO timeout 300 docker pull -q "$MTX_IMAGE" >/dev/null 2>&1; then echo "  образ MediaMTX не скачался"; exit 1; fi
             $SUDO docker rm -f "$MTX" >/dev/null 2>&1
-            $SUDO docker run -d --name "$MTX" --restart unless-stopped --network host \
+            $SUDO docker run -d --name "$MTX" --restart unless-stopped --network host --user 1000:1000 \
               --memory 300m --cpus 1 --cap-drop ALL --security-opt no-new-privileges:true \
-              -v "$ROOT/mediamtx.yml:/mediamtx.yml:ro" "$MTX_IMAGE" >/dev/null
+              -v "$ROOT/mediamtx.yml:/mediamtx.yml:ro" -v "$ROOT/data/recordings:/recordings" "$MTX_IMAGE" >/dev/null
             sleep 3
             if $SUDO ufw status 2>/dev/null | grep -q '^Status: active'; then
               $SUDO ufw allow 8189/udp >/dev/null; $SUDO ufw allow 8189/tcp >/dev/null
@@ -204,6 +215,7 @@ jobs:
               --add-host host.docker.internal:host-gateway \
               -e ASAPHARM_QA_LIVE_WHIP=http://host.docker.internal:8889 -e ASAPHARM_QA_LIVE_API=http://host.docker.internal:9997 \
               -e ASAPHARM_QA_LIVE_USER=academy -e ASAPHARM_QA_LIVE_PASS="$MTXPASS" \
+              -e ASAPHARM_QA_LIVE_RECORDINGS=/var/lib/asapharm/recordings -e ASAPHARM_VIDEO_DIR=/var/lib/asapharm/video \
               --memory 600m --cpus 1 --cap-drop ALL --security-opt no-new-privileges:true "$IMAGE" >/dev/null
             OK=false
             for i in $(seq 1 40); do

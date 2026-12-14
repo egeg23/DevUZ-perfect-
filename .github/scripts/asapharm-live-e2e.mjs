@@ -86,6 +86,51 @@ await buyer.goto(B + "cabinet/order/2?format=recording");
 const order = await buyer.content();
 const due = (order.match(/К оплате · ([^<]*)</) || [])[1] || "нет строки «К оплате»";
 say(/value="recording"[^>]*checked/.test(order) && /^600(?:&nbsp;|\D)?000/.test(due), "заказ потока «в записи»: к оплате " + due.replace(/&nbsp;/g, " ").trim() + " (поток целиком 1 200 000)");
+// Запись эфира: вторая комната, камера ~15 с, «Завершить эфир» — запись уходит в
+// архив на сервере, курсант с доступом смотрит её в защищённом плеере.
+await host.goto(B + "cabinet/hosting");
+const recHref = await host.locator('a[href*="/lesson/"]', { hasText: "Эфир с записью" }).first().getAttribute("href").catch(() => null);
+const recId = (String(recHref).match(/\/lesson\/(\d+)/) || [])[1];
+if (!recId) say(false, "запись эфира: нет комнаты «Эфир с записью»");
+else {
+  await host.goto(new URL(recHref, B).href);
+  const open2 = host.locator('form[action$="/room"] button[value="open"]');
+  if (await open2.count()) await Promise.all([host.waitForLoadState("networkidle"), open2.click()]);
+  await host.waitForSelector("#live-camera:not([disabled])", { timeout: 20000 });
+  await host.click("#live-camera");
+  await host.waitForSelector("#live-stop:not([disabled])", { timeout: 30000 }).catch(() => {});
+  await host.waitForTimeout(15000);
+  await host.click("#live-stop").catch(() => {});
+  await host.waitForTimeout(3000);
+  await Promise.all([host.waitForLoadState("networkidle"), host.click('form[action$="/room"] button[value="close"]')]);
+  const student = viewers[0];
+  const lessonUrl = B + "cabinet/lesson/" + recId;
+  let ready = false;
+  for (let i = 0; i < 30 && !ready; i++) {
+    await student.goto(lessonUrl);
+    if (await student.$('form input[name="name"]')) {
+      await student.fill('form input[name="name"]', "Тестовый Курсант");
+      await Promise.all([student.waitForLoadState("networkidle"), student.click('form:has(input[name="name"]) button')]);
+    }
+    ready = !!(await student.$("[data-avp]"));
+    if (!ready) await student.waitForTimeout(5000);
+  }
+  say(ready, "запись эфира собрана в архив и появилась у курсанта");
+  if (ready) {
+    await student.click(".avp-wait");
+    let t = 0;
+    for (let i = 0; i < 25 && t <= 2; i++) { await student.waitForTimeout(1500); t = await student.evaluate(() => document.querySelector("[data-avp] video")?.currentTime || 0); }
+    say(t > 2, "курсант смотрит запись после разворота (" + t.toFixed(1) + " с)");
+    const list = await student.evaluate((u) => fetch(u).then((r) => r.text()), lessonUrl + "/v/index.m3u8");
+    say(/METHOD=AES-128/.test(list), "куски записи зашифрованы (AES-128), ключ — по сессии курсанта");
+    const page = await student.content();
+    say(/controlslist="nodownload/.test(page) && !/asaloc-/.test(page), "плеер без «скачать», номер архива на странице не виден");
+    await student.screenshot({ path: "live-recording.png" });
+    const stranger = await (await browser.newContext({ httpCredentials: AUTH })).newPage();
+    const keyStatus = (await stranger.goto(lessonUrl + "/v/key")).status();
+    say(keyStatus === 403, "без входа ключ записи не отдаётся (" + keyStatus + ")");
+  }
+}
 // Демо-вход в один клик (в конце: сессия директора заменит сессию ведущего).
 for (const [role, place, title] of [["Директор", "admin", "Кабинет владельца"], ["Курсант", "cabinet", "Кабинет курсанта"]]) {
   const guest = await (await browser.newContext({ httpCredentials: AUTH })).newPage();
