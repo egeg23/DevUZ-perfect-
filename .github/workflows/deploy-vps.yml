@@ -39,6 +39,7 @@ on:
       - ".github/workflows/nl-bridge.yml"
       - ".github/workflows/nl-fix.yml"
       - ".github/workflows/nl-dns.yml"
+      - ".github/workflows/nl-leftover.yml"
       - ".github/workflows/nl-seller.yml"
       # Замена прокси: ручная, сама перезапускает что нужно.
       - ".github/workflows/vps-proxy.yml"

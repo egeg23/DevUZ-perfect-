@@ -1,0 +1,73 @@
+# Переезд RU → NL: есть ли на старом сервере (RU) файлы новее или которых нет
+# на новом (NL). Только смотрит. Перед удалением RU (владелец, 14.12.2026:
+# «Можно удалять старый сервер?»). В журнал — только каталоги и числа.
+name: Переезд RU → NL — что осталось только на RU
+
+on:
+  push:
+    branches: [claude/intelligent-rubin-gxa65c]
+    paths:
+      - "deploy/nl/leftover.md"
+
+permissions:
+  contents: read
+
+jobs:
+  leftover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Сверка RU и NL
+        env:
+          KEY: ${{ secrets.VPS_SSH_KEY }}
+          USER_: ${{ secrets.VPS_USER }}
+        shell: bash
+        run: |
+          set +e
+          RU=109.73.198.185; NL=72.56.78.170
+          mkdir -p ~/.ssh
+          ssh-keyscan -T 10 -t ed25519 $RU $NL > ~/.ssh/known_hosts 2>/dev/null
+          ssh-keygen -lf ~/.ssh/known_hosts | grep -qF "SHA256:FOXUpSU3kU+OM9NK8vbQ4RUjdNlQVSwqiOLbPInLoU8" || { echo "::error::ключ RU не тот"; exit 1; }
+          ssh-keygen -lf ~/.ssh/known_hosts | grep -qF "SHA256:DnrFCohB1u8Klfdz3uTm7NqExa7KOZMyKdHpLvmhJ54" || { echo "::error::ключ NL не тот"; exit 1; }
+          printf '%s\n' "$KEY" > ~/.ssh/k; chmod 600 ~/.ssh/k
+          S="ssh -i $HOME/.ssh/k -o IdentitiesOnly=yes -o LogLevel=ERROR"
+          # Файлы RU, изменённые с 11.12.2026 (копия NL снята 12.12), без журналов, кэшей и удалённых проектов.
+          timeout 600 $S "${USER_:-root}@$RU" 'bash -s' > ru.tsv 2>ru.err <<'REMOTE'
+          S=""; [ "$(id -u)" -ne 0 ] && S="sudo -n"
+          $S find /opt /root /home /srv /var/www /etc /var/lib/devuz /var/spool/cron /var/lib/docker/volumes -xdev -type f -newermt '2026-12-11 00:00' \
+            -not -path '*/node_modules/*' -not -path '*/.git/*' -not -path '*/.cache/*' -not -path '*/__pycache__/*' -not -path '*/.npm/*' \
+            -not -path '*/log/*' -not -path '*/logs/*' -not -name '*.log' -not -name '*.log.*' -not -path '/etc/ssh/*' -not -path '/etc/letsencrypt/*' \
+            -not -path '/opt/bezagentov/*' -not -path '/opt/flirtlab/*' -not -path '/opt/mini-excavator/*' -not -path '/opt/market-consult/*' \
+            -not -path '/root/.claude/*' -not -path '/root/.pm2/*' -not -path '/root/.bash_history' \
+            -printf '%p\t%s\t%T@\n' 2>/dev/null
+          REMOTE
+          echo "::notice title=RU::файлов изменено с 11.12: $(wc -l < ru.tsv), $(awk -F'\t' '{s+=$2} END{printf "%.0f МБ", s/1048576}' ru.tsv)"
+          cut -f1 ru.tsv > paths.txt
+          timeout 600 $S "${USER_:-root}@$NL" 'S=""; [ "$(id -u)" -ne 0 ] && S="sudo -n"; while IFS= read -r p; do $S stat -c "%n	%s	%Y" -- "$p" 2>/dev/null || printf "%s\t-\t-\n" "$p"; done' < paths.txt > nl.tsv 2>nl.err
+          rm -f ~/.ssh/k
+          python3 - <<'PY'
+          import collections
+          nl = {}
+          for l in open("nl.tsv", encoding="utf-8", errors="replace"):
+              p, s, t = (l.rstrip("\n").split("\t") + ["", "", ""])[:3]
+              nl[p] = (s, t)
+          miss = collections.Counter(); newer = collections.Counter(); mb = collections.Counter()
+          for l in open("ru.tsv", encoding="utf-8", errors="replace"):
+              p, s, t = (l.rstrip("\n").split("\t") + ["", "", ""])[:3]
+              d = "/".join(p.split("/")[:5])
+              ns, nt = nl.get(p, ("-", "-"))
+              if ns == "-":
+                  miss[d] += 1; mb[d] += int(s or 0)
+              elif ns != s and nt != "-" and float(t or 0) > float(nt):
+                  newer[d] += 1; mb[d] += int(s or 0)
+          out = ["нет на NL: %d файлов; на RU новее: %d" % (sum(miss.values()), sum(newer.values()))]
+          for d in sorted(set(miss) | set(newer), key=lambda x: -mb[x])[:40]:
+              out.append("%s — нет %d, новее %d, %.1f МБ" % (d, miss[d], newer[d], mb[d] / 1048576))
+          msg = []
+          for line in out:
+              if sum(len(x) for x in msg) + len(line) > 1400:
+                  print("::notice title=RU→NL::" + " | ".join(msg).replace("%", " проц.")); msg = []
+              msg.append(line)
+          if msg: print("::notice title=RU→NL::" + " | ".join(msg).replace("%", " проц."))
+          PY
+          [ -s ru.err ] && echo "::notice title=ошибки::$(head -c 300 ru.err | tr '\n' ' ') $(head -c 300 nl.err | tr '\n' ' ')"
