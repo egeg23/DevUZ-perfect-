@@ -1,0 +1,125 @@
+# Статьи: цепочка моделей Anthropic → OpenAI → ProxyAPI (lib/llm/seo-chain.ts).
+#
+# Владелец, 14.12.2026: «в случае недоступности ключа антропик все падало…
+# порядок приоритета: Antropic api > OpenAi API > proxy api». Второму шагу
+# нужен ключ OpenAI на сервере: в .env его может не быть, а в секретах
+# GitHub он есть (им ходит «Запасная модель — живая проверка OpenAI»).
+#
+# Задача на сервере:
+# 1. Говорит, что есть (да / нет): ключи Anthropic, OpenAI, ProxyAPI в .env
+#    и в хранилище, прокси в .env.
+# 2. Ключа OpenAI нет ни в .env, ни в хранилище — кладёт ключ из секретов
+#    GitHub в хранилище (app.OPENAI_API_KEY, функция app_secret_put).
+#    Сайт читает хранилище сам, перезапуск не нужен.
+# 3. С сервера спрашивает каждую модель одним коротким выдуманным запросом —
+#    в журнал только код ответа: 200 — отвечает, 401/403 — ключ или
+#    организация закрыты, 402 — нет денег.
+#
+# Ключей и ответов моделей в журнале нет: репозиторий открытый.
+name: "Статьи: цепочка моделей — проверка"
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: seo-chain
+  cancel-in-progress: false
+
+jobs:
+  chain:
+    name: Ключи и три модели с сервера
+    runs-on: ubuntu-latest
+    steps:
+      - name: Проверить по SSH
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
+        env:
+          VPS_APP_DIR_IN: ${{ secrets.VPS_APP_DIR }}
+          OPENAI_KEY_IN: ${{ secrets.OPENAI_API_KEY }}
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          fingerprint: ${{ secrets.VPS_HOST_FP }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          envs: VPS_APP_DIR_IN,OPENAI_KEY_IN
+          command_timeout: 5m
+          script: |
+            set -uo pipefail
+            APP_DIR="${VPS_APP_DIR_IN:-/opt/devuz}"
+            cd "$APP_DIR" || { echo "✗ нет каталога приложения"; exit 1; }
+            envval() { grep -m1 "^$1=" .env 2>/dev/null | cut -d= -f2- | sed -E "s/^[\"']//; s/[\"']\$//"; }
+            has() { [ -n "$1" ] && echo да || echo нет; }
+
+            SB_URL="$(envval NEXT_PUBLIC_SUPABASE_URL)"
+            SB_KEY="$(envval SUPABASE_SERVICE_ROLE_KEY)"
+            [ -n "$SB_URL" ] && [ -n "$SB_KEY" ] || { echo "✗ в .env нет адреса или ключа базы"; exit 1; }
+
+            # Секрет из хранилища — значением в переменную, в журнал не идёт.
+            vault() {
+              printf 'url = "%s/rest/v1/rpc/app_secret"\nheader = "apikey: %s"\nheader = "Authorization: Bearer %s"\nheader = "Content-Type: application/json"\ndata = "{\\"p_name\\":\\"app.%s\\"}"\n' \
+                "$SB_URL" "$SB_KEY" "$SB_KEY" "$1" | curl -sS --max-time 20 --noproxy '*' -K - 2>/dev/null \
+                | node -e 'let s="";process.stdin.on("data",c=>s+=c).on("end",()=>{try{const v=JSON.parse(s);if(typeof v==="string")process.stdout.write(v.trim())}catch{}})' 2>/dev/null || true
+            }
+
+            A_KEY="$(envval ANTHROPIC_API_KEY)"
+            O_ENV="$(envval OPENAI_API_KEY)"
+            O_VAULT="$(vault OPENAI_API_KEY)"
+            P_KEY="$(envval PROXYAPI_KEY)"; [ -n "$P_KEY" ] || P_KEY="$(vault PROXYAPI_KEY)"
+            PROXY="$(envval HTTPS_PROXY)"
+
+            echo "════ Что есть ════"
+            echo "Anthropic, ключ в .env:       $(has "$A_KEY")"
+            echo "OpenAI, ключ в .env:          $(has "$O_ENV")"
+            echo "OpenAI, ключ в хранилище:     $(has "$O_VAULT")"
+            echo "OpenAI, ключ в GitHub:        $(has "$OPENAI_KEY_IN")"
+            echo "ProxyAPI, ключ:               $(has "$P_KEY")"
+            echo "Прокси в .env:                $(has "$PROXY")"
+            echo "SEO_CHAIN в .env:             $(envval SEO_CHAIN)"
+
+            O_KEY="${O_ENV:-$O_VAULT}"
+            if [ -z "$O_KEY" ] && [ -n "$OPENAI_KEY_IN" ]; then
+              BODY="$(K="$OPENAI_KEY_IN" node -e 'process.stdout.write(JSON.stringify({p_name:"app.OPENAI_API_KEY",p_value:process.env.K}))')"
+              CODE="$(printf 'url = "%s/rest/v1/rpc/app_secret_put"\nheader = "apikey: %s"\nheader = "Authorization: Bearer %s"\nheader = "Content-Type: application/json"\n' \
+                "$SB_URL" "$SB_KEY" "$SB_KEY" | curl -sS -o /dev/null -w '%{http_code}' --max-time 20 --noproxy '*' -K - --data-binary "$BODY" 2>/dev/null || true)"
+              case "$CODE" in
+                200|204) echo "✓ ключ OpenAI из GitHub положен в хранилище (app.OPENAI_API_KEY)"; O_KEY="$OPENAI_KEY_IN" ;;
+                *) echo "✗ хранилище не приняло ключ OpenAI (код ${CODE:-000})" ;;
+              esac
+            fi
+
+            echo
+            echo "════ Модели с сервера (код ответа) ════"
+            # Anthropic — как ходит сайт: через прокси из .env, если он задан.
+            A="000"
+            if [ -n "$A_KEY" ]; then
+              A="$( { printf 'header = "x-api-key: %s"\n' "$A_KEY"; [ -n "$PROXY" ] && printf 'proxy = "%s"\n' "$PROXY"; } \
+                | curl -sS -o /dev/null -w '%{http_code}' --max-time 30 -K - https://api.anthropic.com/v1/messages \
+                  -H 'anthropic-version: 2023-06-01' -H 'content-type: application/json' \
+                  -d '{"model":"claude-haiku-5-5","max_tokens":5,"messages":[{"role":"user","content":"Ответь: да"}]}' 2>/dev/null || true)"
+            fi
+            echo "1. Anthropic:  ${A:-000}"
+            O="000"
+            if [ -n "$O_KEY" ]; then
+              O="$(printf 'header = "authorization: Bearer %s"\n' "$O_KEY" \
+                | curl -sS -o /dev/null -w '%{http_code}' --max-time 30 --noproxy '*' -K - https://api.openai.com/v1/chat/completions \
+                  -H 'content-type: application/json' \
+                  -d '{"model":"gpt-5.4-mini","max_completion_tokens":20,"messages":[{"role":"user","content":"Ответь: да"}]}' 2>/dev/null || true)"
+            fi
+            echo "2. OpenAI:     ${O:-000}"
+            P="000"
+            if [ -n "$P_KEY" ]; then
+              P="$(printf 'header = "authorization: Bearer %s"\n' "$P_KEY" \
+                | curl -sS -o /dev/null -w '%{http_code}' --max-time 30 --noproxy '*' -K - https://api.proxyapi.ru/anthropic/v1/messages \
+                  -H 'anthropic-version: 2023-06-01' -H 'content-type: application/json' \
+                  -d '{"model":"claude-haiku-5-5","max_tokens":5,"messages":[{"role":"user","content":"Ответь: да"}]}' 2>/dev/null || true)"
+            fi
+            echo "3. ProxyAPI:   ${P:-000}"
+
+            echo
+            if [ "$A" = "200" ]; then echo "Статьи пойдут через Anthropic.";
+            elif [ "$O" = "200" ]; then echo "Anthropic не отвечает — статьи пойдут через OpenAI.";
+            elif [ "$P" = "200" ]; then echo "Anthropic и OpenAI не отвечают — статьи пойдут через ProxyAPI.";
+            else echo "✗ Ни одна модель не ответила — статьи стоят."; exit 1; fi
