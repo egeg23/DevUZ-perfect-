@@ -54,7 +54,7 @@ jobs:
           miss = collections.Counter(); newer = collections.Counter(); mb = collections.Counter()
           for l in open("ru.tsv", encoding="utf-8", errors="replace"):
               p, s, t = (l.rstrip("\n").split("\t") + ["", "", ""])[:3]
-              d = "/".join(p.split("/")[:5])
+              d = "/".join(p.split("/")[:7 if p.startswith("/var/lib/docker/volumes/") else 5])
               ns, nt = nl.get(p, ("-", "-"))
               if ns == "-":
                   miss[d] += 1; mb[d] += int(s or 0)
