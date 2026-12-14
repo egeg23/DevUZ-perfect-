@@ -1,5 +1,6 @@
 import { directDispatcher, roadFetch } from "@/lib/egress.mjs";
 import { plannerIdeas } from "@/lib/seo/keyword-planner-store";
+import { ENOUGH_RELATED, firecrawlSerp } from "@/lib/seo/serp";
 import { appSecret } from "@/lib/secrets";
 
 /**
@@ -109,7 +110,12 @@ export type KeywordResearch = {
    * подключён — `ok: false` с причиной, статья идёт с двумя источниками.
    */
   planner?: SourceResult;
-  /** Сопутствующие запросы для модели: оба источника, без повторов. */
+  /**
+   * Выдача Google через Firecrawl (lib/seo/serp.ts) — третьим, только когда
+   * Вордстат, планировщик и Trends вместе дали меньше `ENOUGH_RELATED` фраз.
+   */
+  firecrawl?: SourceResult;
+  /** Сопутствующие запросы для модели: все источники, без повторов. */
   related: string[];
 };
 
@@ -374,15 +380,23 @@ export function interleave(a: SourceResult, b: SourceResult): SourceResult {
   return { ok: true, phrases };
 }
 
-export async function keywordResearch(query: string, region: KeywordRegion = UZ_REGION): Promise<KeywordResearch> {
+export async function keywordResearch(
+  query: string,
+  region: KeywordRegion = UZ_REGION,
+  deps: {
+    serp?: (query: string, region: KeywordRegion) => Promise<SourceResult>;
+    trends?: (query: string, geo: string, times: readonly string[]) => Promise<SourceResult>;
+  } = {},
+): Promise<KeywordResearch> {
   const ladder = [query, ...broaderQueries(query)];
   const yandex = region.wordstat;
+  const trendsAsk = deps.trends ?? ((q: string, geo: string, times: readonly string[]) => googleTrendsRelated(q, undefined, geo, times));
   const [wordstat, trends, planner] = await Promise.all([
     yandex === null
       ? Promise.resolve<SourceResult>({ ok: false, reason: "в этом регионе Яндексом не ищут — Вордстат не спрашивали" })
       : firstWithData(ladder, (q) => wordstatTop(q, yandex), wordstatEmpty),
     // Исходную фразу Trends смотрит и за пять лет, шире — за год.
-    firstWithData(ladder, (q, step) => googleTrendsRelated(q, undefined, region.trends, step === 0 ? [TRENDS_TIME, TRENDS_LONG] : [TRENDS_TIME]), trendsEmpty),
+    firstWithData(ladder, (q, step) => trendsAsk(q, region.trends, step === 0 ? [TRENDS_TIME, TRENDS_LONG] : [TRENDS_TIME]), trendsEmpty),
     // Планировщик идеи даёт и по редкой фразе — лесенка ему не нужна.
     region.geo ? plannerIdeas(query, region.geo) : Promise.resolve<SourceResult>({ ok: false, reason: "у региона нет страны для планировщика" }),
   ]);
@@ -391,5 +405,14 @@ export async function keywordResearch(query: string, region: KeywordRegion = UZ_
   const related = region.mixed
     ? mergeRelated(query, interleave(wordstat, planner), trends)
     : mergeRelated(query, planner, wordstat, trends);
-  return { query, trends, wordstat, planner, related };
+  // Третьим — выдача Google через Firecrawl (владелец, 14.12.2026): только
+  // если первых мало, кредиты не тратятся на то, что уже есть.
+  if (related.length >= ENOUGH_RELATED) {
+    return { query, trends, wordstat, planner, firecrawl: { ok: false, reason: "не нужен: Вордстат, планировщик и Trends дали достаточно" }, related };
+  }
+  const firecrawl = await (deps.serp ?? firecrawlSerp)(query, region);
+  const withSerp = region.mixed
+    ? mergeRelated(query, interleave(wordstat, planner), trends, firecrawl)
+    : mergeRelated(query, planner, wordstat, trends, firecrawl);
+  return { query, trends, wordstat, planner, firecrawl, related: withSerp };
 }

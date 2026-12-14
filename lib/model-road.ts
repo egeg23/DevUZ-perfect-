@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 
 import { directDispatcher } from "@/lib/egress.mjs";
 import { createReserve, currentReserveConfig, openAiFetch, reserveSiteApproved } from "@/lib/llm/reserve";
+import { createSeoChain, seoChainOn, seoOpenAiConfig, type ChainStep } from "@/lib/llm/seo-chain";
 import { qwenFetch, qwenFor } from "@/lib/llm/route";
 import { calledTool, nudgedBody, quietHaiku, softenToolChoice } from "@/lib/model-limits";
 import { appSecret } from "@/lib/secrets";
@@ -508,6 +509,8 @@ function meteredFetch(site: string) {
     };
     // Qwen принуждение понимает сам (lib/llm/openai-compat.ts).
     if (qwen) return metered(qwenFetch(qwen), "qwen")(input, init);
+    // Статьи под запросы — Anthropic → OpenAI → ProxyAPI (lib/llm/seo-chain.ts).
+    if (await seoChainOn(site, appSecret)) return (await seoSteps(metered))(input, init);
     const claude = softToolChoice(metered(shared.modelFetch));
     // Never turn a shared Vault key into consent for this runtime or site.
     // Check local approvals before loading even a cached reserve configuration.
@@ -517,6 +520,43 @@ function meteredFetch(site: string) {
     const openai = metered(openAiFetch(config), "openai");
     return reserve.fetcher(config.main, { claude, openai })(input, init);
   };
+}
+
+/** Цепочка статей: один на процесс, как дорога. */
+const seoChain = createSeoChain();
+
+/** Кто последним ответил статье и кто отдыхает — для /api/health. */
+export const currentSeoChain = seoChain.state;
+
+/**
+ * Дороги цепочки статей. Anthropic — как всегда ходили к нему (прокси из
+ * окружения, если задан), OpenAI и ProxyAPI — напрямую: обоим прокси не нужен.
+ * Нет ключа OpenAI или ProxyAPI — шага нет.
+ */
+async function seoSteps(metered: (go: Fetch, road?: string) => Fetch): Promise<Fetch> {
+  const [openai, gatewayKey] = await Promise.all([
+    seoOpenAiConfig(appSecret).catch(() => null),
+    appSecret("PROXYAPI_KEY").catch(() => null),
+  ]);
+  const direct: Fetch = (input, init = {}) => {
+    const dispatcher = directDispatcher();
+    return fetch(input, dispatcher ? ({ ...init, dispatcher } as RequestInit) : init);
+  };
+  const steps: Partial<Record<ChainStep, Fetch>> = {
+    anthropic: softToolChoice(metered((input, init) => fetch(input, init), "anthropic")),
+  };
+  if (openai) {
+    steps.openai = metered(openAiFetch(openai, (url, init) => direct(url, init)), "openai");
+  }
+  if (gatewayKey) {
+    const gateway: Fetch = (input, init = {}) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const request = toProxyApi(url, init, gatewayKey, directDispatcher());
+      return fetch(request.url, request.init as RequestInit);
+    };
+    steps.proxyapi = softToolChoice(metered(gateway, "proxyapi"));
+  }
+  return seoChain.fetcher(steps);
 }
 
 /**
