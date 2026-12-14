@@ -23,8 +23,13 @@ on:
         description: "Свой пароль стенда (4-64 латинских букв и цифр). Пусто — прежний"
         required: false
         default: ""
+      access:
+        description: "Вход на стенд: keep — как сейчас, open — без логина и пароля, password — логин devuz и пароль"
+        type: choice
+        options: [keep, open, password]
+        default: keep
       e2e:
-        description: "После выкладки — проверка эфира браузером с тестовой камерой (нужен пароль стенда в поле выше)"
+        description: "После выкладки — проверка эфира браузером с тестовой камерой (стенд под паролем — нужен пароль в поле выше)"
         type: boolean
         default: false
 
@@ -50,13 +55,14 @@ jobs:
           DEPLOY_TOKEN: ${{ github.token }}
           DEPLOY_ACTOR: ${{ github.actor }}
           STAND_PASS: ${{ inputs.password }}
+          STAND_ACCESS: ${{ inputs.access }}
         with:
           host: ${{ secrets.VPS_HOST }}
           fingerprint: ${{ secrets.VPS_HOST_FP }}
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
           port: ${{ secrets.VPS_PORT || 22 }}
-          envs: DEPLOY_TOKEN,DEPLOY_ACTOR,STAND_PASS
+          envs: DEPLOY_TOKEN,DEPLOY_ACTOR,STAND_PASS,STAND_ACCESS
           command_timeout: 12m
           script: |
             set -uo pipefail
@@ -88,6 +94,17 @@ jobs:
               PASS="${STAND_PASS:-$(openssl rand -base64 18 | tr -d '/+=' | cut -c1-16)}"
               printf '%s\n' "$PASS" | $SUDO tee "$ROOT/.stand-pass" >/dev/null
               printf 'devuz:%s\n' "$(openssl passwd -apr1 "$PASS")" | $SUDO tee "$HT" >/dev/null
+            fi
+            # Вход: открыт или по паролю. Выбор помнит файл .stand-access, «keep» его не трогает.
+            case "${STAND_ACCESS:-keep}" in
+              open|password) echo "$STAND_ACCESS" | $SUDO tee "$ROOT/.stand-access" >/dev/null ;;
+            esac
+            [ -n "$STAND_PASS" ] && [ "${STAND_ACCESS:-keep}" = keep ] && echo password | $SUDO tee "$ROOT/.stand-access" >/dev/null
+            ACCESS="$($SUDO cat "$ROOT/.stand-access" 2>/dev/null || echo password)"
+            if [ "$ACCESS" = open ]; then
+              AUTH='auth_basic off;'; echo "  вход: открыт, без логина и пароля"
+            else
+              AUTH="auth_basic \"ASAPHARM\"; auth_basic_user_file $HT;"; echo "  вход: логин devuz и пароль"
             fi
             $SUDO chown root:www-data "$HT" 2>/dev/null; $SUDO chmod 640 "$HT"
             echo "  готово"
@@ -151,16 +168,27 @@ jobs:
               ips: ['127.0.0.1/32']
               permissions:
               - action: read
+            pathDefaults:
+              record: yes
+              recordPath: /recordings/%path_%Y-%m-%d_%H-%M-%S-%f
+              recordFormat: fmp4
+              recordSegmentDuration: 1h
+              recordDeleteAfter: 7d
             paths:
               all_others:
             MTXCONF
             $SUDO sed -i 's/^            //' "$ROOT/mediamtx.yml"
+            # Запись эфира: MediaMTX пишет в data/recordings, после «Завершить эфир» платформа
+            # прячет её в зашифрованный архив data/video. Оба работают от uid 1000.
+            $SUDO mkdir -p "$ROOT/data/recordings" "$ROOT/data/video"
+            $SUDO chown 1000:1000 "$ROOT/data/recordings" "$ROOT/data/video" "$ROOT/mediamtx.yml"
+            $SUDO chmod 700 "$ROOT/data/recordings" "$ROOT/data/video"
             $SUDO chmod 600 "$ROOT/mediamtx.yml"
             if ! $SUDO timeout 300 docker pull -q "$MTX_IMAGE" >/dev/null 2>&1; then echo "  образ MediaMTX не скачался"; exit 1; fi
             $SUDO docker rm -f "$MTX" >/dev/null 2>&1
-            $SUDO docker run -d --name "$MTX" --restart unless-stopped --network host \
+            $SUDO docker run -d --name "$MTX" --restart unless-stopped --network host --user 1000:1000 \
               --memory 300m --cpus 1 --cap-drop ALL --security-opt no-new-privileges:true \
-              -v "$ROOT/mediamtx.yml:/mediamtx.yml:ro" "$MTX_IMAGE" >/dev/null
+              -v "$ROOT/mediamtx.yml:/mediamtx.yml:ro" -v "$ROOT/data/recordings:/recordings" "$MTX_IMAGE" >/dev/null
             sleep 3
             if $SUDO ufw status 2>/dev/null | grep -q '^Status: active'; then
               $SUDO ufw allow 8189/udp >/dev/null; $SUDO ufw allow 8189/tcp >/dev/null
@@ -187,6 +215,7 @@ jobs:
               --add-host host.docker.internal:host-gateway \
               -e ASAPHARM_QA_LIVE_WHIP=http://host.docker.internal:8889 -e ASAPHARM_QA_LIVE_API=http://host.docker.internal:9997 \
               -e ASAPHARM_QA_LIVE_USER=academy -e ASAPHARM_QA_LIVE_PASS="$MTXPASS" \
+              -e ASAPHARM_QA_LIVE_RECORDINGS=/var/lib/asapharm/recordings -e ASAPHARM_VIDEO_DIR=/var/lib/asapharm/video \
               --memory 600m --cpus 1 --cap-drop ALL --security-opt no-new-privileges:true "$IMAGE" >/dev/null
             OK=false
             for i in $(seq 1 40); do
@@ -209,10 +238,9 @@ jobs:
             $SUDO install -d -m 755 "$SN"
             BAK=$(mktemp); $SUDO test -f "$SN/asapharm.conf" && $SUDO cp "$SN/asapharm.conf" "$BAK"
             cat <<NGX | $SUDO tee "$SN/asapharm.conf" >/dev/null
-            # Платформа ASAPHARM Academy (тестовый режим), закрыта паролем. Задача asapharm-stand-prep.yml.
+            # Платформа ASAPHARM Academy (тестовый режим). Вход — $ACCESS. Задача asapharm-stand-prep.yml.
             location ^~ $PATHP {
-                auth_basic "ASAPHARM";
-                auth_basic_user_file $HT;
+                $AUTH
                 client_max_body_size 60m;
                 add_header X-Robots-Tag "noindex, nofollow" always;
                 proxy_pass http://127.0.0.1:$PORT;
@@ -255,7 +283,7 @@ jobs:
             echo "== Проверка снаружи"
             sleep 2
             P="$($SUDO cat "$ROOT/.stand-pass")"
-            echo "  без пароля: $(curl -s -o /dev/null -w '%{http_code}' -m 15 "$ORIGIN$PATHP")"
+            echo "  без пароля (открыт — 200, под паролем — 401): $(curl -s -o /dev/null -w '%{http_code}' -m 15 "$ORIGIN$PATHP")"
             echo "  с паролем, сайт: $(curl -s -o /dev/null -w '%{http_code}' -m 15 -u "devuz:$P" "$ORIGIN$PATHP")"
             echo "  с паролем, проверка: $(curl -s -o /dev/null -w '%{http_code}' -m 15 -u "devuz:$P" "${ORIGIN}${PATHP}qa/")"
             echo "  с паролем, кабинет: $(curl -s -o /dev/null -w '%{http_code}' -m 15 -u "devuz:$P" "${ORIGIN}${PATHP}cabinet")"
@@ -275,7 +303,8 @@ jobs:
             fi
             CHATS="$(printf '%s\n' $CHATS | grep -E '^-?[0-9]+$' | sort -u)"
             MSG=$(mktemp)
-            printf '🧪 ASAPHARM Academy — платформа для проверки\nСайт: %s%s\nТестовые аккаунты и коды входа: %s%sqa/\nЛогин: devuz\nПароль: %s\n\nНомера директора, менеджера и курсанта — на странице проверки. Платежи учебные.' "$ORIGIN" "$PATHP" "$ORIGIN" "$PATHP" "$P" > "$MSG"
+            if [ "$ACCESS" = open ]; then LOGIN='Вход открыт, без логина и пароля'; else LOGIN="$(printf 'Логин: devuz\nПароль: %s' "$P")"; fi
+            printf '🧪 ASAPHARM Academy — платформа для проверки\nСайт: %s%s\nВход в один клик: %s%sqa/\n%s\n\nПлатежи учебные.' "$ORIGIN" "$PATHP" "$ORIGIN" "$PATHP" "$LOGIN" > "$MSG"
             TO=0
             for CHAT in $CHATS; do
               [ -n "$TOKEN" ] && printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "$TOKEN" | curl -fsS -m 20 -K - --data-urlencode "chat_id=$CHAT" --data-urlencode "text@$MSG" -d disable_web_page_preview=true >/dev/null && TO=$((TO + 1))
@@ -286,20 +315,24 @@ jobs:
             else echo "  в Telegram НЕ ушло: бот не смог написать"; fi
 
       - uses: actions/checkout@v4
-        if: ${{ inputs.e2e && inputs.password != '' }}
+        if: ${{ inputs.e2e }}
         with:
           sparse-checkout: .github/scripts
       - name: Проверка эфира браузером
-        if: ${{ inputs.e2e && inputs.password != '' }}
+        if: ${{ inputs.e2e }}
         env:
           STAND_PASS: ${{ inputs.password }}
         run: |
-          echo "::add-mask::$STAND_PASS"
+          [ -n "$STAND_PASS" ] && echo "::add-mask::$STAND_PASS"
           mkdir -p /tmp/e2e && cp .github/scripts/asapharm-live-e2e.mjs /tmp/e2e/
           cd /tmp/e2e && npm init -y >/dev/null && npm i -s playwright@1.63.0 >/dev/null
           # Ubuntu 26.04 у раннера Playwright знает не всегда: без системных пакетов, как в razbor-shots.yml.
           npx --yes playwright@1.63.0 install --with-deps chromium >/dev/null 2>&1 || npx --yes playwright@1.63.0 install chromium >/dev/null
           echo "Порт WebRTC 8189 снаружи: $(timeout 5 bash -c '</dev/tcp/devuz.studio/8189' && echo открыт || echo закрыт)"
+          # Видео урока для проверки загрузчика: HEVC, чтобы сервер прошёл и путь перекодировки.
+          command -v ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg >/dev/null)
+          ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc2=size=1280x720:rate=25:duration=12 -f lavfi -i sine=frequency=500:duration=12 \
+            -c:v libx265 -preset ultrafast -tag:v hvc1 -c:a aac -y lesson.mov
           node asapharm-live-e2e.mjs
       - name: Журнал видеосервера, если эфир не прошёл
         if: ${{ failure() && inputs.e2e }}
