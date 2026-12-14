@@ -329,6 +329,10 @@ jobs:
           # Ubuntu 26.04 у раннера Playwright знает не всегда: без системных пакетов, как в razbor-shots.yml.
           npx --yes playwright@1.63.0 install --with-deps chromium >/dev/null 2>&1 || npx --yes playwright@1.63.0 install chromium >/dev/null
           echo "Порт WebRTC 8189 снаружи: $(timeout 5 bash -c '</dev/tcp/devuz.studio/8189' && echo открыт || echo закрыт)"
+          # Видео урока для проверки загрузчика: HEVC, чтобы сервер прошёл и путь перекодировки.
+          command -v ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg >/dev/null)
+          ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc2=size=1280x720:rate=25:duration=12 -f lavfi -i sine=frequency=500:duration=12 \
+            -c:v libx265 -preset ultrafast -tag:v hvc1 -c:a aac -y lesson.mov
           node asapharm-live-e2e.mjs
       - name: Журнал видеосервера, если эфир не прошёл
         if: ${{ failure() && inputs.e2e }}
