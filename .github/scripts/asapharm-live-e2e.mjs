@@ -131,6 +131,70 @@ else {
     say(keyStatus === 403, "без входа ключ записи не отдаётся (" + keyStatus + ")");
   }
 }
+// Загрузчик видеокурсов: директор заводит курс в записи, раздел, видеоурок, загружает
+// файл (HEVC — сервер перекодирует), публикует и даёт доступ; курсант смотрит урок.
+{
+  const COURSE = "Видеокурс проверки загрузчика";
+  const card = () => host.locator("details").filter({ hasText: COURSE }).first();
+  const openCard = async () => { await card().evaluate((d) => { d.open = true; }); };
+  const send = async (form) => Promise.all([host.waitForLoadState("load"), form.locator("button[type=submit]").click()]);
+  const reveal = (form) => form.evaluate((f) => { const d = f.closest("details"); if (d) d.open = true; });
+  await host.goto(B + "admin/editor");
+  const course = host.locator('form:has(input[name=action][value="course"])');
+  await reveal(course);
+  await course.locator("[name=title_ru]").fill(COURSE);
+  await course.locator("[name=title_uz]").fill("Yuklagich tekshiruvi videokursi");
+  await course.locator("[name=price]").fill("450000");
+  await course.locator("[name=mode]").selectOption("recording");
+  await course.locator("[name=days]").fill("90");
+  await send(course);
+  await openCard();
+  const mod = card().locator('form:has(input[name=action][value="module"])');
+  await reveal(mod);
+  await mod.locator("[name=title_ru]").fill("Раздел 1");
+  await mod.locator("[name=title_uz]").fill("1-bo‘lim");
+  await send(mod);
+  await openCard();
+  const les = card().locator('form:has(input[name=action][value="lesson"])').first();
+  await reveal(les);
+  await les.locator("[name=title_ru]").fill("Видеоурок проверки");
+  await les.locator("[name=title_uz]").fill("Tekshiruv video darsi");
+  await les.locator("[name=kind]").selectOption("video");
+  await send(les);
+  await openCard();
+  const picker = card().locator("[data-vup] input[type=file]").first();
+  if (!(await picker.count())) say(false, "загрузчик: у видеоурока нет кнопки «Загрузить видео»");
+  else {
+    const t0 = Date.now();
+    await picker.setInputFiles("lesson.mov");
+    await host.waitForFunction(() => /Видео загружено/.test(document.querySelector("[data-vup] .vup-state")?.textContent || ""), null, { timeout: 240000 }).catch(() => {});
+    await openCard();
+    const state = (await card().locator("[data-vup] .vup-state").first().textContent().catch(() => "")) || "нет ответа";
+    say(/Видео загружено · 0:1[12]/.test(state), "загрузчик: видео загружено и обработано за " + Math.round((Date.now() - t0) / 1000) + " с (" + state.trim() + ")");
+    await send(card().locator('form:has(input[name=action][value="publish"])'));
+    await openCard();
+    const grant = card().locator('form:has(input[name=action][value="grant"])');
+    await reveal(grant);
+    await grant.locator("[name=phone]").fill("+998000000004");
+    await send(grant);
+    const student = viewers[0];
+    await student.goto(B + "cabinet");
+    const link = student.locator("a", { hasText: "Видеоурок проверки" }).first();
+    if (!(await link.count())) say(false, "загрузчик: курсант с доступом не видит урок");
+    else {
+      await Promise.all([student.waitForLoadState("load"), link.click()]);
+      if (await student.$('form input[name="name"]')) {
+        await student.fill('form input[name="name"]', "Тестовый Курсант");
+        await Promise.all([student.waitForLoadState("load"), student.click('form:has(input[name="name"]) button')]);
+      }
+      await student.click(".avp-wait").catch(() => {});
+      let t = 0;
+      for (let i = 0; i < 25 && t <= 2; i++) { await student.waitForTimeout(1500); t = await student.evaluate(() => document.querySelector("[data-avp] video")?.currentTime || 0); }
+      say(t > 2, "загрузчик: курсант с купленным доступом смотрит урок (" + t.toFixed(1) + " с)");
+      await student.screenshot({ path: "course-video.png" });
+    }
+  }
+}
 // Демо-вход в один клик (в конце: сессия директора заменит сессию ведущего).
 for (const [role, place, title] of [["Директор", "admin", "Кабинет владельца"], ["Курсант", "cabinet", "Кабинет курсанта"]]) {
   const guest = await (await browser.newContext({ httpCredentials: AUTH })).newPage();
