@@ -2,6 +2,7 @@
 // тестовую камеру, курсант смотрит, камера перезапускается, эфир закрывается.
 // Запускает задача asapharm-stand-prep.yml с галочкой e2e. Пароль стенда — STAND_PASS.
 import { chromium } from "playwright";
+import { readFileSync } from "node:fs";
 const O = process.env.ORIGIN || "https://devuz.studio";
 const B = O + "/proto/asapharm-academy-cloud-preview-20261210demo/";
 const AUTH = process.env.STAND_PASS ? { username: "devuz", password: process.env.STAND_PASS } : undefined;
@@ -135,46 +136,38 @@ else {
 // файл (HEVC — сервер перекодирует), публикует и даёт доступ; курсант смотрит урок.
 {
   const COURSE = "Видеокурс проверки загрузчика";
-  const card = () => host.locator("details").filter({ hasText: COURSE }).first();
-  const openCard = async () => { await card().evaluate((d) => { d.open = true; }); };
   const send = async (form) => Promise.all([host.waitForLoadState("load"), form.locator("button[type=submit]").click()]);
-  const reveal = (form) => form.evaluate((f) => { const d = f.closest("details"); if (d) d.open = true; });
-  await host.goto(B + "admin/editor");
+  // Мастер курса: шаг 1 — название, формат, цена; дальше сразу «Программа».
+  await host.goto(B + "admin/editor?new=1");
   const course = host.locator('form:has(input[name=action][value="course"])');
-  await reveal(course);
   await course.locator("[name=title_ru]").fill(COURSE);
-  await course.locator("[name=title_uz]").fill("Yuklagich tekshiruvi videokursi");
-  await course.locator("[name=price]").fill("450000");
-  await course.locator("[name=mode]").selectOption("recording");
+  await course.locator("input[name=mode][value=recording]").check();
   await course.locator("[name=days]").fill("90");
+  await course.locator("[name=price]").fill("450000");
   await send(course);
-  await openCard();
-  const mod = card().locator('form:has(input[name=action][value="module"])');
-  await reveal(mod);
+  const wizardUrl = host.url();
+  say(/step=2/.test(wizardUrl), "мастер курса: после шага «О курсе» открылась «Программа»");
+  const mod = host.locator('form:has(input[name=action][value="module"])');
   await mod.locator("[name=title_ru]").fill("Раздел 1");
-  await mod.locator("[name=title_uz]").fill("1-bo‘lim");
   await send(mod);
-  await openCard();
-  const les = card().locator('form:has(input[name=action][value="lesson"])').first();
-  await reveal(les);
-  await les.locator("[name=title_ru]").fill("Видеоурок проверки");
-  await les.locator("[name=title_uz]").fill("Tekshiruv video darsi");
-  await les.locator("[name=kind]").selectOption("video");
-  await send(les);
-  await openCard();
-  const picker = card().locator("[data-vup] input[type=file]").first();
-  if (!(await picker.count())) say(false, "загрузчик: у видеоурока нет кнопки «Загрузить видео»");
+  // Загрузка раздела целиком: файл становится уроком.
+  const picker = host.locator("[data-bulk] input[type=file]").first();
+  if (!(await picker.count())) say(false, "загрузчик: у раздела нет кнопки «Загрузить видео раздела»");
   else {
     const t0 = Date.now();
-    await picker.setInputFiles("lesson.mov");
+    await picker.setInputFiles({ name: "01_Видеоурок проверки.mov", mimeType: "video/quicktime", buffer: readFileSync("lesson.mov") });
     await host.waitForFunction(() => /Видео загружено/.test(document.querySelector("[data-vup] .vup-state")?.textContent || ""), null, { timeout: 240000 }).catch(() => {});
-    await openCard();
-    const state = (await card().locator("[data-vup] .vup-state").first().textContent().catch(() => "")) || "нет ответа";
-    say(/Видео загружено · 0:1[12]/.test(state), "загрузчик: видео загружено и обработано за " + Math.round((Date.now() - t0) / 1000) + " с (" + state.trim() + ")");
-    await send(card().locator('form:has(input[name=action][value="publish"])'));
-    await openCard();
-    const grant = card().locator('form:has(input[name=action][value="grant"])');
-    await reveal(grant);
+    await host.waitForLoadState("load");
+    const state = (await host.locator("[data-vup] .vup-state").first().textContent().catch(() => "")) || "нет ответа";
+    say(/Видео загружено · 0:1[12]/.test(state), "загрузчик: видео раздела загружено и обработано за " + Math.round((Date.now() - t0) / 1000) + " с (" + state.trim() + ")");
+    const named = await host.locator(".cw-name", { hasText: "Видеоурок проверки" }).count();
+    say(named > 0, "загрузчик: урок назван по имени файла");
+    await Promise.all([host.waitForLoadState("load"), host.locator("button", { hasText: "Сделать пробным" }).first().click()]);
+    await host.goto(wizardUrl.replace(/step=\d/, "step=4"));
+    const publish = host.locator('form:has(input[name=action][value="publish"])');
+    say(await publish.count() > 0, "мастер курса: проверка перед запуском пройдена");
+    await send(publish);
+    const grant = host.locator('form:has(input[name=action][value="grant"])');
     await grant.locator("[name=phone]").fill("+998000000004");
     await send(grant);
     const student = viewers[0];
