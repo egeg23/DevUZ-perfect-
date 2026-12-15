@@ -225,6 +225,7 @@ jobs:
               $TLS && { echo "tls-listening-port=5349"; echo "cert=/turn/cert.pem"; echo "pkey=/turn/key.pem"; } || echo "no-tls"
               echo "no-dtls"
               echo "min-port=49160"; echo "max-port=49200"
+              echo "listening-ip=$PUB"; echo "relay-ip=$PUB"
               echo "external-ip=$PUB"
               echo "realm=devuz.studio"
               echo "use-auth-secret"
@@ -255,7 +256,12 @@ jobs:
               $SUDO ufw allow 5349/tcp >/dev/null; $SUDO ufw allow 49160:49200/udp >/dev/null
               echo "  файрвол: 3478, 5349 и реле 49160-49200 открыты"
             fi
-            if [ "$($SUDO docker inspect --format '{{.State.Running}}' "$TURN" 2>/dev/null)" = true ] && $SUDO ss -lntu | grep -q ':3478 '; then
+            TURN_OK=false
+            for i in $(seq 1 20); do
+              if [ "$($SUDO docker inspect --format '{{.State.Running}}' "$TURN" 2>/dev/null)" = true ] && $SUDO ss -lntu | grep -q ':3478 '; then TURN_OK=true; break; fi
+              sleep 1
+            done
+            if $TURN_OK; then
               echo "  работает ($TURN_IMAGE, TLS: $TLS)"
             else echo "  НЕ поднялся:"; $SUDO docker logs --tail 15 "$TURN" 2>&1 | grep -v -i secret | sed 's/^/    /'; exit 1; fi
             TURN_URLS="turn:devuz.studio:3478?transport=udp,turn:devuz.studio:3478?transport=tcp"
