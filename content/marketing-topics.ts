@@ -20,7 +20,7 @@
 export type MarketingTopicKind = "explainer" | "case" | "mistake" | "niche";
 
 /** Поисковый запрос, под который пишется статья, — свой на каждом языке. */
-export type TopicQuery = { ru?: string; uz?: string };
+export type TopicQuery = { ru?: string; uz?: string; en?: string; pl?: string };
 
 export type MarketingTopic = {
   key: string;
@@ -193,7 +193,7 @@ const CASES: CaseSeed[] = [
  * Google цифр не даёт. Для них взята самая обычная формулировка, а сколько
  * их ищут на самом деле, смена спрашивает у Вордстата перед статьёй.
  */
-const MISTAKES: Array<{ key: string; brief: string; query: Required<TopicQuery> }> = [
+const MISTAKES: Array<{ key: string; brief: string; query: Required<Pick<TopicQuery, "ru" | "uz">> }> = [
   { key: "target-bez-pikselya", brief: "Таргет без пикселя на сайте: почему реклама в Instagram не учится и дорожает", query: { ru: "таргет в Instagram", uz: "Instagram target" } },
   { key: "reklama-na-glavnuyu", brief: "Реклама ведёт на главную страницу сайта вместо отдельной страницы под предложение", query: { ru: "лендинг", uz: "landing page" } },
   { key: "otvet-v-direkt", brief: "Ответ в директ через час и позже: как заявки уходят к конкурентам", query: { ru: "продажи в Instagram", uz: "Instagram orqali sotish" } },
@@ -267,7 +267,7 @@ const CHANNELS: Array<{ key: string; in: string; uz: string }> = [
  * Вордстат по Узбекистану без входа в аккаунт Яндекса цифр не показывает —
  * когда доступ появится, запросы сверяются и с ним.
  */
-const EXPLAINERS: Array<{ key: string; slug: string; query: Required<TopicQuery>; brief: string }> = [
+const EXPLAINERS: Array<{ key: string; slug: string; query: Required<Pick<TopicQuery, "ru" | "uz">>; brief: string }> = [
   {
     key: "smm",
     slug: "chto-takoe-smm",

@@ -19,7 +19,7 @@ import type { ArticleLocale, ArticleText } from "@/lib/marketing/articles-store"
 export type CheckProblem = { locale: ArticleLocale | "both"; text: string };
 
 const CYRILLIC = /[Ѐ-ӿ]/;
-const MONEY = /(\$\s*\d|\d\s*(\$|€|₽|сум|so[‘'’`ʻ]?m|руб|доллар|dollar|млн\s*(сум|so)|mln\s*so))/i;
+const MONEY = /(\$\s*\d|[£€]\s*\d|\d\s*(\$|€|£|₽|zł|сум|so[‘'’`ʻ]?m|руб|доллар|dollar|euro|pound|złot|млн\s*(сум|so)|mln\s*so))/i;
 const FORBIDDEN = [/the\s+agency/i, /https?:\/\//i, /www\./i];
 
 /** Числа текста как строки цифр: «12 000» → «12000», «1,5» → «15». */
@@ -39,7 +39,11 @@ function length(what: string, value: string, min: number, max: number): string |
 }
 
 /** Служебные слова запроса: их в заголовке может и не быть. */
-const STOP = new Set(["что", "такое", "как", "это", "для", "nima", "qanday", "uchun", "va"]);
+const STOP = new Set([
+  "что", "такое", "как", "это", "для", "nima", "qanday", "uchun", "va",
+  "what", "is", "how", "to", "for", "the", "of", "in", "and", "with", "your",
+  "co", "jak", "jest", "dla", "na", "się", "czym",
+]);
 
 /**
  * Слова запроса, которые должны быть в тексте, — по началу слова: «реклама
@@ -143,6 +147,10 @@ export function checkArticle(topic: MarketingTopic, locale: ArticleLocale, artic
     // кириллица (15.12.2026, статья о Яндексе ушла с «Яндекс» в узбекском).
     const words = cyrillicWords(text).slice(0, 6).join(", ");
     problems.push(`В узбекском тексте есть кириллица — только латиница. Кириллицей: ${words}.`);
+  }
+  if ((locale === "en" || locale === "pl") && CYRILLIC.test(text)) {
+    const words = cyrillicWords(text).slice(0, 6).join(", ");
+    problems.push(`В ${locale === "en" ? "английском" : "польском"} тексте есть кириллица. Кириллицей: ${words}.`);
   }
   if (locale === "ru" && !CYRILLIC.test(article.title)) {
     problems.push("Русский заголовок без русских слов.");

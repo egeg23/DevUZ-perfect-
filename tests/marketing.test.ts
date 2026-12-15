@@ -104,10 +104,13 @@ test("страница в меню, в подвале и в карте сайт�
   assert.equal(MARKETING_PATH, "marketing");
 });
 
-test("статьи — только на русском и узбекском, адреса строятся одним местом", () => {
+test("статьи — на русском, узбекском, английском и польском, адреса строятся одним местом", () => {
   assert.equal(isArticleLocale("ru"), true);
   assert.equal(isArticleLocale("uz"), true);
-  assert.equal(isArticleLocale("en"), false);
+  assert.equal(isArticleLocale("en"), true);
+  assert.equal(isArticleLocale("pl"), true);
+  assert.equal(isArticleLocale("uk"), false);
+  assert.equal(isArticleLocale("zh"), false);
   assert.equal(articleHref("ru", "keys-old-spice"), "/ru/marketing/articles/keys-old-spice");
   assert.equal(articleHref("uz"), "/uz/marketing#articles");
 });
@@ -250,11 +253,11 @@ test("ответ модели разбирается, даже если поля
   assert.equal(parseText("просто текст"), null);
 });
 
-test("статья на сайте: Article и хлебные крошки, связка ru ↔ uz, ссылка на калькулятор", () => {
+test("статья на сайте: Article и хлебные крошки, связка по своим языкам, ссылка на калькулятор", () => {
   const page = read("app/[locale]/marketing/articles/[slug]/page.tsx");
   assert.match(page, /"@type": "Article"/);
   assert.match(page, /breadcrumbSchema\(/);
-  assert.match(page, /alternates: \{ ru: path, uz: path \}/);
+  assert.match(page, /alternates: Object\.fromEntries\(article\.locales\.map/);
   assert.match(page, /#calculator/);
   const section = read("app/[locale]/marketing/page.tsx");
   assert.match(section, /faqSchema\(faq\)/);
