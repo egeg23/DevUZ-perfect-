@@ -69,6 +69,37 @@ say(t2 > 2, "после выключения и нового включения 
 // Комнату не закрываем: закрытый эфир второй раз не открыть до перезапуска стенда,
 // а владелец проверяет эфир следом руками. Камеру выключаем.
 await host.click("#live-stop");
+// TURN: ведущий выходит в эфир только через реле (как из сети, где закрыт UDP и порт 8189).
+// Отдельная вкладка ведущего с iceTransportPolicy = relay; зритель смотрит HLS как обычно.
+{
+  const relay = await host.context().newPage();
+  await relay.addInitScript(() => {
+    const Native = window.RTCPeerConnection;
+    window.RTCPeerConnection = function (config = {}) { return new Native({ ...config, iceTransportPolicy: "relay" }); };
+    window.RTCPeerConnection.prototype = Native.prototype;
+  });
+  let ice = null;
+  relay.on("response", async (r) => {
+    if (r.request().method() !== "POST" || !/action=ice/.test(r.request().postData() || "")) return;
+    try { ice = await r.json(); } catch { ice = {}; }
+  });
+  await host.waitForTimeout(6000);
+  await relay.goto(room);
+  await relay.waitForSelector("#live-camera:not([disabled])", { timeout: 20000 });
+  await relay.click("#live-camera");
+  const urls = (ice?.iceServers || []).flatMap((x) => [].concat(x.urls || []));
+  say(urls.some((u) => /^turns?:/.test(u)), "TURN: ведущий получил временный логин реле (" + (urls.map((u) => u.split(":")[0] + ":" + (u.split("?")[1] || "")).join(", ") || "нет адресов") + ")");
+  let relayed = false;
+  try { await relay.waitForSelector("#live-stop:not([disabled])", { timeout: 40000 }); relayed = true; } catch {}
+  say(relayed, "TURN: камера ушла на видеосервер только через реле" + (relayed ? "" : ": «" + (await relay.evaluate(() => document.getElementById("live-media-status")?.textContent || "")) + "»"));
+  if (relayed) {
+    const base = await playTime(viewers[0]);
+    const t3 = await waitPlay(viewers[0], base);
+    say(t3 > base + 2, "TURN: курсант видит эфир ведущего через реле (" + (t3 - base).toFixed(1) + " с)");
+    await relay.click("#live-stop").catch(() => {});
+  }
+  await relay.close();
+}
 say(true, "камера выключена, комната открыта для ручной проверки");
 await host.screenshot({ path: "live-host.png" }); await viewers[0].screenshot({ path: "live-viewer.png" });
 // Админка отдельно от кабинета, подключение оплат, покупка потока в записи.
