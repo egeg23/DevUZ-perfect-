@@ -14,7 +14,7 @@ jobs:
         env:
           SY_HOST: ${{ secrets.SYANIE_HOST }}
           SY_USER: ${{ secrets.SYANIE_USER }}
-          SY_FP: ${{ secrets.SYANIE_HOST_FP }}
+          SY_FP: 'SHA256:loraZL0+ma4z/CPX9t9NN5UMqBj19uknkYCkc5aEgWs'
           SY_KEY: ${{ secrets.SYANIE_SSH_KEY }}
           SY_PASS: ${{ secrets.SYANIE_PASSWORD }}
           SY_PORT: ${{ secrets.SYANIE_PORT }}
