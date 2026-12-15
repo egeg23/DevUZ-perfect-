@@ -1,0 +1,121 @@
+name: "Сияние Севера: проверка amoCRM только чтение"
+on:
+  push:
+    branches: [codex/syanie-amo-readonly-20261215]
+    paths: [.github/workflows/syanie-amo-readonly-once.yml]
+permissions: {}
+jobs:
+  probe:
+    if: github.actor == 'egeg23'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Проверить аккаунт и воронки, не читая заявки
+        env:
+          SY_HOST: ${{ secrets.SYANIE_HOST }}
+          SY_USER: ${{ secrets.SYANIE_USER }}
+          SY_FP: ${{ secrets.SYANIE_HOST_FP }}
+          SY_KEY: ${{ secrets.SYANIE_SSH_KEY }}
+          SY_PASS: ${{ secrets.SYANIE_PASSWORD }}
+          SY_PORT: ${{ secrets.SYANIE_PORT }}
+        run: |
+          set -euo pipefail
+          umask 077
+          if [[ -z "${SY_HOST:-}" || -z "${SY_USER:-}" || -z "${SY_FP:-}" ]]; then
+            echo "SSH диагностика остановлена: недостаёт хоста, пользователя или доверенного отпечатка."
+            exit 1
+          fi
+          W="$(mktemp -d)"
+          trap 'rm -rf "$W"' EXIT
+          P="${SY_PORT:-22}"
+          if ! timeout 12 ssh-keyscan -T 8 -p "$P" -- "$SY_HOST" > "$W/scan" 2>/dev/null; then
+            echo "SSH диагностика остановлена: сервер не ответил на проверку ключа."
+            exit 1
+          fi
+          : > "$W/known"
+          while IFS= read -r line; do
+            printf '%s\n' "$line" > "$W/one"
+            fp="$(ssh-keygen -lf "$W/one" 2>/dev/null | awk '{print $2}' || true)"
+            if [[ "$fp" == "$SY_FP" ]]; then printf '%s\n' "$line" >> "$W/known"; fi
+          done < "$W/scan"
+          if [[ ! -s "$W/known" ]]; then echo "SSH диагностика остановлена: отпечаток не совпал."; exit 1; fi
+          opts=(-o UserKnownHostsFile="$W/known" -o GlobalKnownHostsFile=/dev/null -o StrictHostKeyChecking=yes -o ConnectTimeout=10 -o LogLevel=ERROR -p "$P")
+          if [[ -n "${SY_KEY:-}" ]]; then
+            printf '%s\n' "$SY_KEY" > "$W/key"
+            client=(ssh -i "$W/key" -o IdentitiesOnly=yes -o BatchMode=yes "${opts[@]}")
+          elif [[ -n "${SY_PASS:-}" ]] && command -v sshpass >/dev/null; then
+            export SSHPASS="$SY_PASS"
+            client=(sshpass -e ssh -o PubkeyAuthentication=no -o NumberOfPasswordPrompts=1 "${opts[@]}")
+          else
+            echo "SSH диагностика остановлена: доступ с проверкой отпечатка не настроен."
+            exit 1
+          fi
+          cat > "$W/probe.mjs" <<'PROBE'
+          import { DatabaseSync } from 'node:sqlite';
+          import { join } from 'node:path';
+          import { amoBase } from '/app/lib/amo.mjs';
+          import { sealer } from '/app/lib/crypt.mjs';
+          export async function inspect({ file, secret, request = fetch }) {
+            let db, value;
+            try {
+              db = new DatabaseSync(file, { readOnly: true });
+              const get = db.prepare('select v from settings where k = ?');
+              value = Object.fromEntries(['amo.domain','amo.token','amo.pipeline','amo.status','amo.auto'].map((key) => [key, get.get(key)?.v ?? '']));
+            } catch { return { result: 'settings_unavailable' }; }
+            finally { db?.close(); }
+            if (!value['amo.domain'] || !value['amo.token']) return { result: 'not_configured' };
+            const host = amoBase(value['amo.domain']);
+            if (!host) return { result: 'invalid_domain' };
+            let auth;
+            try { auth = sealer(secret).open(value['amo.token']); }
+            catch { return { result: 'token_unreadable' }; }
+            if (!auth) return { result: 'token_unreadable' };
+            async function get(path, parse) {
+              const start = Date.now();
+              try {
+                const r = await request(host + path, { method: 'GET', redirect: 'error', headers: { Authorization: 'Bearer ' + auth }, signal: AbortSignal.timeout(8000) });
+                const base = { http: r.status, ms: Date.now() - start };
+                if (!r.ok) { await r.body?.cancel(); return base; }
+                try { return { ...base, ...parse(await r.json()) }; }
+                catch { return { ...base, bad_response: true }; }
+              } catch (e) {
+                return { result: e?.name === 'TimeoutError' || e?.name === 'AbortError' ? 'timeout' : 'transport_failure', ms: Date.now() - start };
+              }
+            }
+            const [account, pipelines] = await Promise.all([
+              get('/api/v4/account', (a) => ({ valid_account: typeof a?.name === 'string' && !!a.name.trim() })),
+              get('/api/v4/leads/pipelines', (a) => {
+                const catalog = a?._embedded?.pipelines;
+                if (!Array.isArray(catalog)) return { bad_response: true };
+                const usable = (p) => (p?._embedded?.statuses ?? []).filter((s) => ![142,143].includes(s.id) && s.type !== 1);
+                const selected = catalog.find((p) => String(p.id) === value['amo.pipeline']);
+                return { usable_pipelines: catalog.filter((p) => usable(p).length).length, selected_stage_exists: usable(selected).some((s) => String(s.id) === value['amo.status']) };
+              }),
+            ]);
+            return { account, pipelines, auto: value['amo.auto'] === '1' };
+          }
+          try {
+           const result = await inspect({ file: join(process.env.DATA_DIR || '/data', 'syanie.db'), secret: process.env.APP_SECRET });
+           console.log(JSON.stringify(result));
+          } catch { console.log(JSON.stringify({ result: 'probe_failed' })); }
+          PROBE
+          if ! timeout 35 "${client[@]}" -- "$SY_USER@$SY_HOST" 'if docker ps --format "{{.Names}}" >/dev/null 2>&1; then exec docker exec -i syanie-app node --input-type=module -; else exec sudo -n docker exec -i syanie-app node --input-type=module -; fi' < "$W/probe.mjs" > "$W/result" 2> "$W/error"; then
+            echo "SSH диагностика не завершилась; настройки на сервере не меняли."
+            exit 1
+          fi
+          python3 - "$W/result" <<'VALIDATE'
+          import json, sys
+          labels = {"result","account","pipelines","http","ms","bad_response","valid_account","usable_pipelines","selected_stage_exists","auto"}
+          states = {"settings_unavailable","not_configured","invalid_domain","token_unreadable","timeout","transport_failure","probe_failed"}
+          def clean(x):
+              if isinstance(x,dict): return all(k in labels and clean(v) for k,v in x.items())
+              if type(x) is str: return x in states
+              return type(x) in (int,bool)
+          try:
+              with open(sys.argv[1]) as f: out = json.load(f)
+              assert isinstance(out,dict) and out and clean(out)
+              print(json.dumps(out))
+          except Exception:
+              print("Диагностика дала неожиданный ответ, скрыт из журнала.")
+              sys.exit(1)
+          VALIDATE
