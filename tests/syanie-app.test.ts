@@ -40,6 +40,10 @@ function fakeNet() {
     }
     if (url.includes("amocrm.ru")) {
       if (url.endsWith("/api/v4/account")) return ok({ name: "Сияние Севера" });
+      if (url.endsWith("/api/v4/leads/pipelines") && ["Bearer stage-drift", "Bearer pipeline-drift"].includes(init.headers.Authorization)) {
+        const id = init.headers.Authorization === "Bearer stage-drift" ? 7 : 9;
+        return ok({ _embedded: { pipelines: [{ id, name: "Изменённая", is_main: true, _embedded: { statuses: [{ id: 3, name: "Новый этап" }] } }] } });
+      }
       if (url.endsWith("/api/v4/leads/pipelines") && init.headers.Authorization === "Bearer fake-refused") return ok({ ignored: "private diagnostic" }, 403);
       if (url.endsWith("/api/v4/leads/pipelines") && url.includes("empty.amocrm.ru")) return ok({ _embedded: { pipelines: [] } });
       if (url.endsWith("/api/v4/leads/pipelines") && url.includes("next.amocrm.ru")) return ok({ _embedded: { pipelines: [{ id: 8, name: "Другая", is_main: true, _embedded: { statuses: [{ id: 20, name: "Новая", type: 0 }] } }] } });
@@ -1073,4 +1077,24 @@ test("amoCRM: состояние ожидания и ошибка видны р�
   await amoSave(button, message, "Проверяем…", "Готово", async () => {});
   assert.equal(message.textContent, "Готово");
   assert.equal(button.textContent, "Сохранить");
+});
+
+test("amoCRM: исчезнувшая воронка или стадия выключает автоотправку до подтверждения", async () => {
+  for (const [token, expectedPipeline] of [["stage-drift", "7"], ["pipeline-drift", "9"]]) {
+    const a = await boot();
+    try {
+      assert.equal((await a.adminPost("/setup", { code: "setup-42", login: "test-owner", name: "Тест", pass: "synthetic-password" })).status, 200);
+      const link = (domain: string, token: string) => a.adminPost("/connect/amo", { domain, token });
+      assert.equal((await link("siyanie", "mock-works")).status, 200);
+      assert.equal((await a.adminPost("/amo/options", { pipeline: 7, status: 2, auto: true })).status, 200);
+      assert.equal((await link("siyanie", token)).status, 200);
+      const state = (await a.call("/api/admin/settings")).json.amo;
+      assert.deepEqual([state.pipeline, state.status, state.auto], [expectedPipeline, "3", false]);
+      const lead = await a.call("/api/lead", { src: "booking", name: "Синтетический тест", phone: "+79990000000", consent: true });
+      assert.equal(lead.status, 200);
+      assert.ok(!a.net.calls.some((c) => c.url.endsWith("/leads/complex")), "нельзя автоматически отправить в неподтверждённый этап");
+      assert.equal((await a.adminPost("/amo/options", { pipeline: expectedPipeline, status: 3, auto: true })).status, 200);
+      assert.equal((await a.call("/api/admin/settings")).json.amo.auto, true);
+    } finally { await a.close(); }
+  }
 });

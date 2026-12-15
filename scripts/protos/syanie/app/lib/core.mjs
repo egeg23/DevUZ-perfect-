@@ -137,12 +137,14 @@ export function makeCore({ db, secret, publicUrl = "", fetchImpl = fetch, now = 
       if (!acc || typeof acc.name !== "string" || !acc.name.trim()) throw new Error("amoCRM не вернула имя аккаунта. Подключение не изменено.");
       const pipes = await c.pipelines();
       const usable = pipes.filter((p) => p.statuses.length);
-      const chosen = (!newAccount && usable.find((p) => String(p.id) === getS("amo.pipeline"))) || usable.find((p) => p.main) || usable[0];
+      const oldPipeline = !newAccount && usable.find((p) => String(p.id) === getS("amo.pipeline"));
+      const oldStage = oldPipeline && oldPipeline.statuses.find((p) => String(p.id) === getS("amo.status"));
+      const chosen = oldPipeline || usable.find((p) => p.main) || usable[0];
       if (!chosen) throw new Error("В amoCRM нет доступной воронки с рабочим этапом. Подключение не изменено.");
-      const savedStage = !newAccount && chosen.statuses.find((p) => String(p.id) === getS("amo.status"));
       setS("amo.domain", String(domain).trim()); setS("amo.token", keep); setS("amo.account", acc.name);
-      setS("amo.pipeline", chosen.id); setS("amo.status", (savedStage || chosen.statuses[0]).id);
-      if (newAccount || getS("amo.auto") === "") setS("amo.auto", "0");
+      setS("amo.pipeline", chosen.id); setS("amo.status", (oldStage || chosen.statuses[0]).id);
+      // Автоотправка допустима только в ранее подтверждённый и всё ещё доступный этап.
+      if (!oldStage || getS("amo.auto") === "") setS("amo.auto", "0");
       note(by, `Подключил amoCRM (${acc?.name || domain})`);
       return { account: acc?.name || "", pipelines: pipes };
     },
