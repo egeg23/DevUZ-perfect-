@@ -30,6 +30,7 @@ function api(path,body){
     if(r.status===401&&path!=='/login'){ME=null;boot();throw new Error(j.error||'Войдите')}
     if(!r.ok)throw new Error(j.error||'Не получилось, попробуйте ещё раз');return j})})}
 var tmr=0;function toast(t){var e=$('#toast');e.textContent=t;e.hidden=false;clearTimeout(tmr);tmr=setTimeout(function(){e.hidden=true},3200)}
+function amoSave(btn,msg,wait,ok,run){if(btn.disabled)return;var label=btn.textContent;btn.disabled=true;btn.textContent=wait;msg.className='hint';msg.textContent=wait;return Promise.resolve().then(run).then(function(){msg.textContent=ok},function(e){msg.className='err';msg.textContent=e.message||'Не удалось сохранить настройки amoCRM.'}).finally(function(){btn.disabled=false;btn.textContent=label})}
 function busy(btn,p){if(btn){btn.disabled=true}return p.then(function(x){if(btn)btn.disabled=false;return x},function(e){if(btn)btn.disabled=false;toast(e.message);throw e})}
 
 /* ── Вход и первый запуск ────────────────────────────────────────── */
@@ -145,7 +146,7 @@ function drawConv(){var box=$('#md');if(!box)return;var c=CONV;
 
 /* ── Подключения ─────────────────────────────────────────────────── */
 VIEWS.podklyucheniya=function(v){v.innerHTML=pg('Подключения','Вставьте ключи один раз, дальше всё работает само.')+'<div id="cz"><p class="hint">Загружаем…</p></div>';api('/settings').then(drawConn)};
-function drawConn(s){var box=$('#cz');if(!box)return;var ro=!owner();
+function drawConn(s,amoConfirmed){var box=$('#cz');if(!box)return;var ro=!owner();
   box.innerHTML=(ro?'<div class="todo"><p>Подключения меняет главный врач. Вы видите, что подключено.</p></div><br>':'')+'<div class="conn">'+
   /* amoCRM */
   '<section class="cd cx"><div class="cx-h"><span class="dot'+(s.amo.on?' on':'')+'"></span><h2>amoCRM</h2></div>'+
@@ -153,7 +154,7 @@ function drawConn(s){var box=$('#cz');if(!box)return;var ro=!owner();
     (ro?'':'<form id="f-amo" class="grid"><label class="f">Поддомен amoCRM<input name="domain" placeholder="siyanie или siyanie.amocrm.ru" value="'+h(s.amo.domain)+'" autocomplete="off"></label>'+
       '<label class="f">Долгосрочный токен<input name="token" type="password" autocomplete="off" placeholder="'+(s.amo.hasToken?'сохранён, вставьте новый, чтобы заменить':'вставьте токен')+'"></label>'+
       '<div class="hint">Где взять: amoCRM → «amoМаркет» → «⋯» → «Создать интеграцию» → «Внешняя интеграция», галочки «Доступ к данным аккаунта» → «Сохранить». Во вкладке «Ключи и доступы» нажмите «Сгенерировать токен» и скопируйте его сюда.</div>'+
-      '<div class="row"><button class="btn" type="submit">'+(s.amo.on?'Проверить и сохранить':'Подключить')+'</button>'+(s.amo.on?'<button type="button" class="btn danger" data-off="amo">Отключить</button>':'')+'</div></form>')+
+      '<div class="row"><button class="btn" type="submit">'+(s.amo.on?'Проверить и сохранить':'Подключить')+'</button>'+(s.amo.on?'<button type="button" class="btn danger" data-off="amo">Отключить</button>':'')+'</div><p class="hint" id="amo-result" role="status" aria-atomic="true"></p></form>')+
   '</section>'+
   /* Telegram */
   '<section class="cd cx"><div class="cx-h"><span class="dot'+(s.tg.on?' on':'')+'"></span><h2>Telegram-бот</h2></div>'+
@@ -181,7 +182,9 @@ function drawConn(s){var box=$('#cz');if(!box)return;var ro=!owner();
   if(!s.publicUrl)box.insertAdjacentHTML('afterbegin','<div class="todo"><p>У сервера не задан адрес сайта (DOMAIN в .env): Telegram и Wazzup не смогут присылать сообщения.</p></div><br>');
   function form(id,name,read){var f=$('#'+id);if(!f)return;f.onsubmit=function(e){e.preventDefault();var b=$('button[type=submit]',f),v=read(f);
     busy(b,api('/connect/'+name,v)).then(function(){toast('Подключено');return api('/settings')}).then(drawConn)}}
-  form('f-amo','amo',function(f){return{domain:f.domain.value.trim(),token:f.token.value.trim()}});
+  var af=$('#f-amo'),am=$('#amo-result');if(af){if(amoConfirmed)am.textContent='Подключение проверено и сохранено. Настройте воронку и автоотправку ниже.';
+    af.onsubmit=function(e){e.preventDefault();var b=$('button[type=submit]',af),v={domain:af.elements.domain.value.trim(),token:af.elements.token.value.trim()};
+      amoSave(b,am,'Проверяем подключение…','Подключение сохранено.',function(){return api('/connect/amo',v).then(function(){af.elements.token.value='';return api('/settings').then(function(x){drawConn(x,true)},function(){throw new Error('Подключение сохранено, но панель не обновилась. Перезагрузите страницу.')})})})}}
   form('f-tg','tg',function(f){return{token:f.token.value.trim()}});
   form('f-wz','wz',function(f){return{key:f.key.value.trim()}});
   var fs=$('#f-seo');if(fs)fs.onsubmit=function(e){e.preventDefault();busy($('button[type=submit]',fs),api('/seo',{metrika:fs.metrika.value.trim(),yandex:fs.yandex.value.trim(),google:fs.google.value.trim()})).then(function(){toast('Сохранено, сайт обновлён');return api('/settings')}).then(drawConn)};
@@ -192,10 +195,10 @@ function amoOptions(s,ro){api('/amo/pipelines').then(function(r){var box=$('#amo
   box.innerHTML='<label class="f">Воронка<select id="ap"'+(ro?' disabled':'')+'>'+ps.map(function(p){return'<option value="'+p.id+'"'+(cur&&p.id===cur.id?' selected':'')+'>'+h(p.name)+'</option>'}).join('')+'</select></label>'+
     '<label class="f">Этап для новых заявок<select id="as"'+(ro?' disabled':'')+'></select></label>'+
     '<label class="switch"><input type="checkbox" id="aa"'+(s.amo.auto?' checked':'')+(ro?' disabled':'')+'>Новые заявки сразу в amoCRM</label>'+
-    (ro?'':'<div><button type="button" class="btn ghost sm" id="asave">Сохранить</button></div>');
+    (ro?'':'<div><button type="button" class="btn ghost sm" id="asave">Сохранить</button><p class="hint" id="amo-options-result" role="status" aria-atomic="true"></p></div>');
   function stages(){var p=ps.filter(function(x){return String(x.id)===$('#ap').value})[0];$('#as').innerHTML=(p?p.statuses:[]).map(function(x){return'<option value="'+x.id+'"'+(String(x.id)===String(s.amo.status)?' selected':'')+'>'+h(x.name)+'</option>'}).join('')}
   $('#ap').onchange=stages;stages();
-  var sv=$('#asave');if(sv)sv.onclick=function(){busy(sv,api('/amo/options',{pipeline:$('#ap').value,status:$('#as').value,auto:$('#aa').checked})).then(function(){toast('Сохранено')})}}).catch(function(e){var box=$('#amo-opt');if(box)box.innerHTML='<p class="err">'+h(e.message)+'</p>'})}
+  var sv=$('#asave');if(sv)sv.onclick=function(){amoSave(sv,$('#amo-options-result'),'Сохраняем настройки…','Настройки amoCRM сохранены.',function(){return api('/amo/options',{pipeline:$('#ap').value,status:$('#as').value,auto:$('#aa').checked})})}}).catch(function(e){var box=$('#amo-opt');if(box)box.innerHTML='<p class="err">'+h(e.message)+'</p>'})}
 
 /* ── Команда ─────────────────────────────────────────────────────── */
 VIEWS.komanda=function(v){v.innerHTML=pg('Команда','Кто входит в админку')+'<div class="grid" id="tz"><p class="hint">Загружаем…</p></div>';api('/users').then(drawTeam)};

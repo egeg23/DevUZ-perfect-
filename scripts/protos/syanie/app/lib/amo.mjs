@@ -43,15 +43,24 @@ export function amoClient({ domain, token }, fetchImpl = fetch) {
   const base = amoBase(domain);
   async function call(path, init = {}) {
     if (!base || !token) throw new Error("amoCRM не подключена");
-    const r = await fetchImpl(base + path, {
-      ...init,
-      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...(init.headers || {}) },
-      signal: AbortSignal.timeout(15000),
-    });
-    const text = await r.text();
-    if (r.status === 401) throw new Error("amoCRM не приняла токен (401): проверьте долгосрочный токен");
-    if (!r.ok) throw new Error(`amoCRM ответила ${r.status}: ${text.slice(0, 200)}`);
-    return text ? JSON.parse(text) : null;
+    const stage = path === "/api/v4/account" ? "аккаунт" : path === "/api/v4/leads/pipelines" ? "воронки" : "сделка";
+    let r, text;
+    try {
+      r = await fetchImpl(base + path, {
+        ...init,
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...(init.headers || {}) },
+        signal: AbortSignal.timeout(15000),
+      });
+      text = await r.text();
+    } catch (e) {
+      if (e?.name === "TimeoutError" || e?.name === "AbortError") throw new Error(`amoCRM не ответила за 15 секунд (${stage}). Повторите проверку позже.`);
+      throw new Error(`Сервер клиники не смог связаться с amoCRM (${stage}).`);
+    }
+    if (r.status === 401) throw new Error(`amoCRM не приняла токен (401, ${stage}): проверьте долгосрочный токен.`);
+    if (r.status === 403) throw new Error(`amoCRM запретила доступ (403, ${stage}): проверьте права интеграции.`);
+    if (!r.ok) throw new Error(`amoCRM ответила HTTP ${r.status} (${stage}).`);
+    try { return text ? JSON.parse(text) : null; }
+    catch { throw new Error(`amoCRM вернула неожиданный ответ (${stage}). Проверьте адрес аккаунта.`); }
   }
   return {
     base,

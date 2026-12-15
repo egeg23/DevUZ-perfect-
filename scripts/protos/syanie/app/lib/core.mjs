@@ -127,20 +127,34 @@ export function makeCore({ db, secret, publicUrl = "", fetchImpl = fetch, now = 
 
   const connect = {
     async amo({ domain, token: tk }, by) {
-      if (!amoBase(domain)) throw new Error("Поддомен amoCRM: например, siyanie или siyanie.amocrm.ru");
-      const keep = tk || getS("amo.token");
-      if (!keep) throw new Error("Вставьте долгосрочный токен");
-      const c = amoClient({ domain, token: keep }, fetchImpl);
+      const base = amoBase(domain);
+      if (!base) throw new Error("Поддомен amoCRM: например, siyanie или siyanie.amocrm.ru");
+      const oldBase = amoBase(getS("amo.domain")), newAccount = base !== oldBase;
+      const keep = String(tk || "").trim() || (newAccount ? "" : getS("amo.token"));
+      if (!keep) throw new Error(newAccount && oldBase ? "Для другого аккаунта amoCRM вставьте его долгосрочный токен." : "Вставьте долгосрочный токен");
+      const c = amoClient({ domain: base, token: keep }, fetchImpl);
       const acc = await c.account();
+      if (!acc || typeof acc.name !== "string" || !acc.name.trim()) throw new Error("amoCRM не вернула имя аккаунта. Подключение не изменено.");
       const pipes = await c.pipelines();
-      setS("amo.domain", domain); setS("amo.token", keep); setS("amo.account", acc?.name || "");
-      if (!getS("amo.pipeline")) { const main = pipes.find((p) => p.main) || pipes[0]; if (main) { setS("amo.pipeline", main.id); setS("amo.status", main.statuses[0]?.id || ""); } }
-      if (getS("amo.auto") === "") setS("amo.auto", "1");
+      const usable = pipes.filter((p) => p.statuses.length);
+      const chosen = (!newAccount && usable.find((p) => String(p.id) === getS("amo.pipeline"))) || usable.find((p) => p.main) || usable[0];
+      if (!chosen) throw new Error("В amoCRM нет доступной воронки с рабочим этапом. Подключение не изменено.");
+      const savedStage = !newAccount && chosen.statuses.find((p) => String(p.id) === getS("amo.status"));
+      setS("amo.domain", String(domain).trim()); setS("amo.token", keep); setS("amo.account", acc.name);
+      setS("amo.pipeline", chosen.id); setS("amo.status", (savedStage || chosen.statuses[0]).id);
+      if (newAccount || getS("amo.auto") === "") setS("amo.auto", "0");
       note(by, `Подключил amoCRM (${acc?.name || domain})`);
       return { account: acc?.name || "", pipelines: pipes };
     },
     amoPipelines: () => amo().pipelines(),
-    amoOptions({ pipeline, status, auto }, by) { setS("amo.pipeline", pipeline || ""); setS("amo.status", status || ""); setS("amo.auto", auto ? "1" : "0"); note(by, "Поменял настройки amoCRM"); },
+    async amoOptions({ pipeline, status, auto }, by) {
+      if (typeof auto !== "boolean") throw new Error("Укажите режим отправки заявок.");
+      const picked = (await amo().pipelines()).find((p) => String(p.id) === String(pipeline));
+      const stage = picked?.statuses.find((p) => String(p.id) === String(status));
+      if (!stage) throw new Error("Выберите доступную воронку и рабочий этап в amoCRM. Настройки не изменены.");
+      setS("amo.pipeline", picked.id); setS("amo.status", stage.id); setS("amo.auto", auto ? "1" : "0");
+      note(by, "Поменял настройки amoCRM");
+    },
     async tg({ token: tk }, by) {
       if (!/^\d+:[\w-]{30,}$/.test(String(tk || "").trim())) throw new Error("Токен бота выглядит так: 123456:ABC… (его даёт @BotFather)");
       const c = tgClient(String(tk).trim(), fetchImpl, tgRelay), me = await c.me();
