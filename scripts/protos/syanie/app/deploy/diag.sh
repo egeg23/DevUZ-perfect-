@@ -35,8 +35,10 @@ import { DatabaseSync } from "node:sqlite";
 import { sealer } from "file:///app/lib/crypt.mjs";
 const db = new DatabaseSync("/data/syanie.db", { readOnly: true });
 const all = (q, ...a) => db.prepare(q).all(...a), get = (q, ...a) => db.prepare(q).get(...a);
-const day = (t) => new Date(t + 7 * 36e5).toISOString().slice(0, 10);
-const tm = (t) => t ? new Date(t + 7 * 36e5).toISOString().slice(0, 16).replace("T", " ") + " (Томск)" : "—";
+/* Даты — «14.12 21:41»: с точками, чтобы маска телефонов их не трогала. */
+const iso = (t) => new Date(t + 7 * 36e5).toISOString();
+const day = (t) => { const s = iso(t); return s.slice(8, 10) + "." + s.slice(5, 7); };
+const tm = (t) => { if (!t) return "—"; const s = iso(t); return s.slice(8, 10) + "." + s.slice(5, 7) + "." + s.slice(2, 4) + " " + s.slice(11, 16) + " Томск"; };
 const now = Date.now();
 const last = get("select max(at) at, count(*) n from leads");
 console.log(`заявок всего: ${last.n} · последняя: ${tm(last.at)}`);
@@ -73,6 +75,10 @@ if (tok2 && S["amo.domain"] && !tok2.startsWith("!")) {
   try { const r = await fetch(`https://${S["amo.domain"]}/api/v4/account`, { headers: { Authorization: "Bearer " + tok2 }, signal: AbortSignal.timeout(15000) }); console.log("amoCRM /account: " + r.status); }
   catch (e) { console.log("amoCRM /account: " + (e.cause?.code || e.message)); }
 }
+console.log("подключения и входы в журнале админки:");
+for (const r of all("select at, who, t from log where t like '%Telegram%' or t like '%amoCRM%' or t like '%Wazzup%' or t like '%одключ%' or t like '%сотрудник%' or t like '%Вход%' order by id desc limit 15")) console.log(`  ${tm(r.at)} ${r.who}: ${r.t.slice(0, 120)}`);
+const st = all("select status, count(*) n from leads group by status"); console.log("статусы заявок: " + st.map((r) => r.status + " " + r.n).join(", "));
+const lastSeen = get("select max(last_at) at, count(*) n from sessions"); console.log(`входы в админку: сессий ${lastSeen.n}, последняя активность ${tm(lastSeen.at)}`);
 console.log("журнал админки (последние 15):");
 for (const r of all("select at, who, t from log order by id desc limit 15")) console.log(`  ${tm(r.at)} ${r.who}: ${r.t.slice(0, 120)}`);
 const ch = all("select channel, count(*) n, max(last_at) at from convs group by channel");
