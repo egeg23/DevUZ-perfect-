@@ -410,4 +410,7 @@ jobs:
             # Только служебные строки: без адресов посетителей и паролей.
             echo "== MediaMTX"; docker logs --since 15m asapharm-media 2>&1 | sed -E 's/[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/x.x.x.x/g; s/(pass|password|key)[=:][^ ]*/\1=***/Ig' | tail -60
             echo "== Шлюз эфира в приложении"; docker logs --since 15m asapharm-stand 2>&1 | grep -iE 'live|whip|mediamtx|gateway|publish' | sed -E 's/[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/x.x.x.x/g; s/(pass|password|key|Bearer)[=: ][^ ]*/\1 ***/Ig' | tail -30
+            echo "== TURN (coturn)"; docker logs --since 15m asapharm-turn 2>&1 | grep -viE 'secret|credential' | sed -E 's/[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/x.x.x.x/g' | tail -40
+            PUBIP=$(getent ahostsv4 devuz.studio | awk 'NR==1{print $1}')
+            if ip -4 -o addr | grep -qF " $PUBIP/"; then echo "  внешний адрес стоит на сетевой карте сервера"; else echo "  внешнего адреса на сетевой карте нет (NAT провайдера)"; fi
             echo "== Конфиг (без паролей)"; grep -vE 'pass|user' /opt/asapharm-academy-staging/mediamtx.yml | grep -E 'webrtc|ice|hls|api' | head -30
