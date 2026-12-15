@@ -97,7 +97,7 @@ test("причины словами: уровень доступа, отозва
 
 test("статьи: планировщик третьим источником и первым в сопутствующих; не подключён — статья идёт дальше", () => {
   const source = read("lib/seo/keywords.ts");
-  assert.match(source, /region\.geo \? plannerIdeas\(query, region\.geo\)/);
+  assert.match(source, /firstWithData\(ladder, \(q\) => \(deps\.planner \?\? plannerIdeas\)\(q, region\.geo!\), plannerEmpty\)/);
   assert.match(source, /mergeRelated\(query, planner, wordstat, trends\)/);
   const store = read("lib/seo/keyword-planner-store.ts");
   assert.match(store, /if \(!account\) return \{ ok: false, reason: "планировщик Google Ads не подключён" \};/);

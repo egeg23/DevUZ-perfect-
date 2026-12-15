@@ -346,6 +346,9 @@ export function broaderQueries(query: string, max = 2): string[] {
 export function wordstatEmpty(r: SourceResult): boolean {
   return !r.ok && /запросов нет/.test(r.reason);
 }
+export function plannerEmpty(r: SourceResult): boolean {
+  return !r.ok && /поисков нет/.test(r.reason);
+}
 export function trendsEmpty(r: SourceResult): boolean {
   return !r.ok && /редкий|нет данных/.test(r.reason);
 }
@@ -386,6 +389,7 @@ export async function keywordResearch(
   deps: {
     serp?: (query: string, region: KeywordRegion) => Promise<SourceResult>;
     trends?: (query: string, geo: string, times: readonly string[]) => Promise<SourceResult>;
+    planner?: (query: string, geo: number | readonly number[]) => Promise<SourceResult>;
   } = {},
 ): Promise<KeywordResearch> {
   const ladder = [query, ...broaderQueries(query)];
@@ -397,8 +401,12 @@ export async function keywordResearch(
       : firstWithData(ladder, (q) => wordstatTop(q, yandex), wordstatEmpty),
     // Исходную фразу Trends смотрит и за пять лет, шире — за год.
     firstWithData(ladder, (q, step) => trendsAsk(q, region.trends, step === 0 ? [TRENDS_TIME, TRENDS_LONG] : [TRENDS_TIME]), trendsEmpty),
-    // Планировщик идеи даёт и по редкой фразе — лесенка ему не нужна.
-    region.geo ? plannerIdeas(query, region.geo) : Promise.resolve<SourceResult>({ ok: false, reason: "у региона нет страны для планировщика" }),
+    // Планировщик — тоже лесенкой: на длинную фразу статьи («продвижение
+    // кофейни в Яндексе») он с 28.11 по 14.12.2026 почти всегда отвечал
+    // «поисков нет», хотя кабинет работал и короткие фразы давали числа.
+    region.geo
+      ? firstWithData(ladder, (q) => (deps.planner ?? plannerIdeas)(q, region.geo!), plannerEmpty)
+      : Promise.resolve<SourceResult>({ ok: false, reason: "у региона нет страны для планировщика" }),
   ]);
   // Планировщик первым: у него поиски в Google. Где ищут и в Яндексе
   // (`mixed`), Вордстат идёт с ним вперемежку и начинает.

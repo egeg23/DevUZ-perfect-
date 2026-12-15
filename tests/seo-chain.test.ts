@@ -232,3 +232,27 @@ test("сбор запросов: Firecrawl — третьим и только к
   const kw = read("lib/seo/keywords.ts");
   assert.ok(kw.indexOf("related.length >= ENOUGH_RELATED") < kw.indexOf("firecrawlSerp)(query, region)"));
 });
+
+test("планировщик Google — лесенкой: длинная фраза молчит, короче — числа", async () => {
+  // 28.11–14.12.2026 на фразы статей («продвижение кофейни в Яндексе»)
+  // планировщик отвечал «поисков нет», хотя кабинет работал.
+  const asked: string[] = [];
+  const planner = async (q: string): Promise<SourceResult> => {
+    asked.push(q);
+    return q.split(" ").length > 2
+      ? { ok: false, reason: "в планировщике по этой стране поисков нет" }
+      : { ok: true, phrases: [{ phrase: "продвижение кофейни", value: 40 }] };
+  };
+  const rare = async (): Promise<SourceResult> => ({ ok: false, reason: "запрос редкий — Trends данных не даёт" });
+  const serp = async (): Promise<SourceResult> => ({ ok: false, reason: "нет" });
+  const r = await keywordResearch("продвижение кофейни в Яндексе", { wordstat: null, trends: "RU", geo: 2860 }, { planner, trends: rare, serp });
+  assert.deepEqual(asked, ["продвижение кофейни в Яндексе", "продвижение кофейни Яндексе", "продвижение кофейни"]);
+  assert.equal(r.planner?.ok, true);
+  assert.equal((r.planner as { asked?: string }).asked, "продвижение кофейни");
+
+  // Сбой (не «поисков нет») — шире не спрашиваем.
+  asked.length = 0;
+  const down = async (q: string): Promise<SourceResult> => (asked.push(q), { ok: false, reason: "Google не принял вход" });
+  await keywordResearch("продвижение кофейни в Яндексе", { wordstat: null, trends: "RU", geo: 2860 }, { planner: down, trends: rare, serp });
+  assert.deepEqual(asked, ["продвижение кофейни в Яндексе"]);
+});
