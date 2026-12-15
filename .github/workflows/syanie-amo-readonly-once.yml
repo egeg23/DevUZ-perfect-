@@ -65,7 +65,7 @@ jobs:
               value = Object.fromEntries(['amo.domain','amo.token','amo.pipeline','amo.status','amo.auto'].map((key) => [key, get.get(key)?.v ?? '']));
             } catch { return { result: 'settings_unavailable' }; }
             finally { db?.close(); }
-            if (!value['amo.domain'] || !value['amo.token']) return { result: 'not_configured' };
+            if (!value['amo.domain'] || !value['amo.token']) return { result: 'not_configured', has_domain: !!value['amo.domain'], has_token: !!value['amo.token'] };
             const host = amoBase(value['amo.domain']);
             if (!host) return { result: 'invalid_domain' };
             let auth;
@@ -107,7 +107,7 @@ jobs:
           fi
           python3 - "$W/result" <<'VALIDATE'
           import json, sys
-          labels = {"result","account","pipelines","http","ms","bad_response","valid_account","usable_pipelines","selected_stage_exists","auto"}
+          labels = {"result","account","pipelines","http","ms","bad_response","valid_account","usable_pipelines","selected_stage_exists","auto","has_domain","has_token"}
           states = {"settings_unavailable","not_configured","invalid_domain","token_unreadable","timeout","transport_failure","probe_failed"}
           def clean(x):
               if isinstance(x,dict): return all(k in labels and clean(v) for k,v in x.items())
