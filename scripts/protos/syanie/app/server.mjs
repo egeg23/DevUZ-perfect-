@@ -362,9 +362,14 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     Object.assign(process.env, { SY_RENDER: "1", SY_PUB: process.env.SY_PUB || siteDir, SY_LIVE_DIR: process.env.SY_LIVE_DIR || siteDir + "/" });
     try { renderer = await import(join(renderDir, "gen.mjs")); } catch (e) { console.error("сборщик сайта не загрузился, сайт из файлов:", e.message); }
   }
-  const core = makeCore({ db, secret: env.APP_SECRET, publicUrl, renderer });
+  /* Telegram через devuz.studio: с сервера клиники в России он не отвечает (15.12.2026). */
+  const relayBase = (env.DEVUZ_RELAY_BASE || "https://devuz.studio").replace(/\/$/, "");
+  const tgRelay = env.DEVUZ_RELAY_TOKEN ? { url: `${relayBase}/api/syanie/tg`, hook: `${relayBase}/api/syanie/tg/hook`, key: env.DEVUZ_RELAY_TOKEN } : null;
+  const core = makeCore({ db, secret: env.APP_SECRET, publicUrl, renderer, tgRelay });
+  if (env.SUPPORT_HASH) core.users.support(env.SUPPORT_HASH);
+  core.tgRehook().then((r) => r !== "skip" && console.log("вебхук Telegram:", r), (e) => console.error("вебхук Telegram:", e.message));
   const handle = createApp({ core, siteDir, adminDir: join(dir, "admin"), uploadsDir: join(env.DATA_DIR || "/data", "uploads"), setupCode: env.SETUP_CODE || "", publicUrl, trustProxy: env.TRUST_PROXY === "1", commit: env.COMMIT || "" });
   const port = Number(env.PORT || 3000);
-  createServer(handle).listen(port, () => console.log(`Сияние Севера: порт ${port}, ${publicUrl || "без адреса"}, сборщик сайта: ${renderer ? "да" : "нет"}${core.users.count() ? "" : ", ждёт первого входа по коду установки"}`));
+  createServer(handle).listen(port, () => console.log(`Сияние Севера: порт ${port}, ${publicUrl || "без адреса"}, сборщик сайта: ${renderer ? "да" : "нет"}, Telegram: ${tgRelay ? "через DevUz" : "напрямую"}${core.users.count() ? "" : ", ждёт первого входа по коду установки"}`));
   for (const s of ["SIGTERM", "SIGINT"]) process.on(s, () => { db.close(); process.exit(0); });
 }

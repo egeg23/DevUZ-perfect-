@@ -24,7 +24,13 @@ const cut = (s, n) => String(s == null ? "" : s).replace(/[\u0000-\u0008\u000b-\
 
 export const PING_DELAY_MS = 90_000;
 
-export function makeCore({ db, secret, publicUrl = "", fetchImpl = fetch, now = () => Date.now(), renderer = null, pingDelayMs = PING_DELAY_MS }) {
+/* Вход техподдержки DevUz (владелец, 15.12.2026): выкатка кладёт в .env
+   только отпечаток пароля (SUPPORT_HASH), пароль — в хранилище студии. */
+export const SUPPORT_LOGIN = "devuz-support";
+export const SUPPORT_NAME = "Техподдержка DevUz";
+
+/* tgRelay — { url, hook, key }: Telegram через devuz.studio (lib/tg.mjs). */
+export function makeCore({ db, secret, publicUrl = "", fetchImpl = fetch, now = () => Date.now(), renderer = null, pingDelayMs = PING_DELAY_MS, tgRelay = null }) {
   const box = sealer(secret);
 
   /* ── Настройки и журнал ─────────────────────────────────────────── */
@@ -34,7 +40,21 @@ export function makeCore({ db, secret, publicUrl = "", fetchImpl = fetch, now = 
 
   /* ── Сотрудники и вход ──────────────────────────────────────────── */
   const users = {
-    count: () => db.get("select count(*) n from users").n,
+    /* Вход техподдержки не считается: код установки остаётся у клиники. */
+    count: () => db.get("select count(*) n from users where login <> ?", SUPPORT_LOGIN).n,
+    support(hash) {
+      if (!/^s1:[A-Za-z0-9+/=]{8,}:[A-Za-z0-9+/=]{8,}$/.test(String(hash || ""))) return false;
+      const u = db.get("select id, pass from users where login = ?", SUPPORT_LOGIN);
+      if (!u) {
+        db.run("insert into users(login, name, role, pass, created_at) values(?, ?, 'owner', ?, ?)", SUPPORT_LOGIN, SUPPORT_NAME, hash, now());
+        note("выкатка", `Заведён вход ${SUPPORT_NAME} (Главный врач)`);
+      } else if (u.pass !== hash) {
+        db.run("update users set pass = ? where id = ?", hash, u.id);
+        db.run("delete from sessions where user_id = ?", u.id);
+        note("выкатка", `${SUPPORT_NAME}: сменён пароль`);
+      }
+      return true;
+    },
     list: () => db.all("select id, login, name, role, disabled, created_at from users order by id"),
     add({ login, name, role, pass }, by) {
       login = cut(login, 40).toLowerCase(); name = cut(name, 80);
@@ -89,7 +109,9 @@ export function makeCore({ db, secret, publicUrl = "", fetchImpl = fetch, now = 
 
   /* ── Подключения ────────────────────────────────────────────────── */
   const amo = () => amoClient({ domain: getS("amo.domain"), token: getS("amo.token") }, fetchImpl);
-  const tg = () => tgClient(getS("tg.token"), fetchImpl);
+  const tg = () => tgClient(getS("tg.token"), fetchImpl, tgRelay);
+  /* Куда Telegram шлёт обновления бота: через нас, если Telegram идёт через нас. */
+  const tgHookUrl = () => (tgRelay ? tgRelay.hook : `${publicUrl}/api/tg/hook`);
   const wz = () => wzClient(getS("wz.key"), fetchImpl);
 
   function settingsView() {
@@ -121,9 +143,9 @@ export function makeCore({ db, secret, publicUrl = "", fetchImpl = fetch, now = 
     amoOptions({ pipeline, status, auto }, by) { setS("amo.pipeline", pipeline || ""); setS("amo.status", status || ""); setS("amo.auto", auto ? "1" : "0"); note(by, "Поменял настройки amoCRM"); },
     async tg({ token: tk }, by) {
       if (!/^\d+:[\w-]{30,}$/.test(String(tk || "").trim())) throw new Error("Токен бота выглядит так: 123456:ABC… (его даёт @BotFather)");
-      const c = tgClient(String(tk).trim(), fetchImpl), me = await c.me();
+      const c = tgClient(String(tk).trim(), fetchImpl, tgRelay), me = await c.me();
       const hook = token(24);
-      if (publicUrl) await c.setHook(`${publicUrl}/api/tg/hook`, hook);
+      if (publicUrl || tgRelay) await c.setHook(tgHookUrl(), hook);
       setS("tg.token", String(tk).trim()); setS("tg.bot", me.username || ""); setS("tg.secret", hook); site.changed();
       note(by, `Подключил Telegram-бота @${me.username}`);
       return { bot: me.username };
@@ -463,9 +485,20 @@ export function makeCore({ db, secret, publicUrl = "", fetchImpl = fetch, now = 
     };
   }
 
+  /* При запуске: бот подключён, а вебхук смотрит не туда (включили или сняли
+     пересылку через devuz.studio) — переставляем, секрет прежний. */
+  async function tgRehook() {
+    if (!getS("tg.token") || !getS("tg.secret") || !(publicUrl || tgRelay)) return "skip";
+    const c = tg(), want = tgHookUrl(), info = await c.hookInfo();
+    if (info?.url === want) return "ok";
+    await c.setHook(want, getS("tg.secret"));
+    note("система", tgRelay ? "Telegram-бот: обновления через сервер DevUz" : "Telegram-бот: обновления напрямую");
+    return "moved";
+  }
+
   return {
     users, auth, leads, inbox, siteChat, connect, settingsView, summary, site, seoPing: pinger,
-    tgUpdate, wzHook, getS, setS, note,
+    tgUpdate, wzHook, tgRehook, getS, setS, note,
     log: (limit = 200) => db.all("select at, who, t from log order by id desc limit ?", limit),
     tgSecret: () => getS("tg.secret"), wzSecret: () => getS("wz.secret"),
   };
