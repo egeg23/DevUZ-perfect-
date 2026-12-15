@@ -58,7 +58,7 @@ export function makeCore({ db, secret, publicUrl = "", fetchImpl = fetch, now = 
     list: () => db.all("select id, login, name, role, disabled, created_at from users order by id"),
     add({ login, name, role, pass }, by) {
       login = cut(login, 40).toLowerCase(); name = cut(name, 80);
-      if (!/^[a-z0-9._-]{3,40}$/.test(login)) throw new Error("Логин: от 3 знаков, латиница, цифры, точка или дефис");
+      if (!/^[a-z0-9._@+-]{3,40}$/.test(login)) throw new Error("Логин: от 3 знаков, латиница, цифры, точка, дефис или почта");
       if (!name) throw new Error("Укажите имя");
       if (!ROLES[role]) throw new Error("Нет такой роли");
       if (String(pass || "").length < 8) throw new Error("Пароль не короче 8 знаков");
