@@ -60,6 +60,64 @@ export function missingStems(query: string, text: string): string[] {
   return queryStems(query).filter((stem) => !words.some((w) => w.startsWith(stem)));
 }
 
+/** Слова с кириллицей, без повторов. */
+export function cyrillicWords(text: string): string[] {
+  const found = text.match(/[\p{L}\p{M}ʻʼ‘’'-]*[Ѐ-ӿ][\p{L}\p{M}ʻʼ‘’'-]*/gu) ?? [];
+  return [...new Set(found)];
+}
+
+const BRANDS: Record<string, string> = {
+  яндекс: "Yandex",
+  гугл: "Google",
+  инстаграм: "Instagram",
+  телеграм: "Telegram",
+  ютуб: "YouTube",
+};
+
+const UZ_LATIN: Record<string, string> = {
+  а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ё: "yo", ж: "j", з: "z", и: "i", й: "y",
+  к: "k", л: "l", м: "m", н: "n", о: "o", п: "p", р: "r", с: "s", т: "t", у: "u", ф: "f",
+  х: "x", ц: "ts", ч: "ch", ш: "sh", щ: "sh", ъ: "'", ы: "i", ь: "", э: "e", ю: "yu", я: "ya",
+  ў: "o'", қ: "q", ғ: "g'", ҳ: "h",
+};
+
+/** Слово кириллицей — латиницей по узбекскому алфавиту; бренды — их написанием. */
+export function uzLatinWord(word: string): string {
+  const brand = Object.entries(BRANDS).find(([cyr]) => word.toLowerCase().startsWith(cyr));
+  if (brand) {
+    const [cyr, latin] = brand;
+    return latin + uzLatinWord(word.slice(cyr.length));
+  }
+  let out = "";
+  for (const ch of word) {
+    const low = ch.toLowerCase();
+    const mapped = UZ_LATIN[low];
+    if (mapped === undefined) out += ch;
+    else out += ch !== low && mapped ? mapped.charAt(0).toUpperCase() + mapped.slice(1) : mapped;
+  }
+  return out;
+}
+
+/**
+ * Узбекская версия, где модель оставила несколько слов кириллицей, —
+ * латиницей кодом. Больше `max` слов — не чиним: это уже не латиница с
+ * вкраплением, а текст не на том алфавите.
+ */
+export function latinizeUz(article: ArticleText, max = 8): ArticleText | null {
+  const all = [article.title, article.description, ...article.paragraphs, ...article.tips].join("\n");
+  const words = cyrillicWords(all);
+  if (!words.length || words.length > max) return null;
+  const fix = (value: string) =>
+    value.replace(/[\p{L}\p{M}ʻʼ‘’'-]*[Ѐ-ӿ][\p{L}\p{M}ʻʼ‘’'-]*/gu, (w) => uzLatinWord(w));
+  return {
+    ...article,
+    title: fix(article.title),
+    description: fix(article.description),
+    paragraphs: article.paragraphs.map(fix),
+    tips: article.tips.map(fix),
+  };
+}
+
 export function checkArticle(topic: MarketingTopic, locale: ArticleLocale, article: ArticleText): CheckProblem[] {
   const problems: string[] = [];
   const text = allText(article);
@@ -81,7 +139,10 @@ export function checkArticle(topic: MarketingTopic, locale: ArticleLocale, artic
   if (article.tips.some((tip) => tip.length > 260)) problems.push("Совет длиннее 260 знаков.");
 
   if (locale === "uz" && CYRILLIC.test(text)) {
-    problems.push("В узбекском тексте есть кириллица — только латиница.");
+    // Слова — модели при повторе: без них она трижды не находила, где
+    // кириллица (15.12.2026, статья о Яндексе ушла с «Яндекс» в узбекском).
+    const words = cyrillicWords(text).slice(0, 6).join(", ");
+    problems.push(`В узбекском тексте есть кириллица — только латиница. Кириллицей: ${words}.`);
   }
   if (locale === "ru" && !CYRILLIC.test(article.title)) {
     problems.push("Русский заголовок без русских слов.");

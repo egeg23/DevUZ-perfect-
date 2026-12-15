@@ -50,7 +50,7 @@ test("не хватает запроса в описании — код став
 test("три попытки, починка после них и второй круг Google Trends", () => {
   const run = readFileSync(new URL("../lib/marketing/articles-run.ts", import.meta.url), "utf8");
   assert.match(run, /for \(let attempt = 0; attempt < 3; attempt \+= 1\)/);
-  assert.match(run, /const placed = placeQuery\(topic, locale, lastText\);\s*if \(placed && !checkArticle\(topic, locale, placed\)\.length\) return placed;/);
+  assert.match(run, /const placed = placeQuery\(topic, locale, latin \?\? lastText\);\s*if \(placed && !checkArticle\(topic, locale, placed\)\.length\) return placed;/);
   const keywords = readFileSync(new URL("../lib/seo/keywords.ts", import.meta.url), "utf8");
   assert.match(keywords, /for \(let round = 0; round < 2; round \+= 1\)/);
   assert.match(keywords, /if \(!\/429\/\.test\(last\.reason\)\) return last;/);

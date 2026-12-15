@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { marketingCandidates, type MarketingTopic } from "@/content/marketing-topics";
 import { TASHKENT_OFFSET_MS, todayInTashkent } from "@/lib/admin/pulse";
 import { buildPayload, sendPing } from "@/lib/indexnow";
-import { checkArticle, missingStems, type CheckProblem } from "@/lib/marketing/article-check";
+import { checkArticle, latinizeUz, missingStems, type CheckProblem } from "@/lib/marketing/article-check";
 import {
   ARTICLE_LOCALES,
   articleHref,
@@ -223,7 +223,11 @@ async function writeChecked(
     if (result.text) lastText = result.text;
   }
   if (lastText) {
-    const placed = placeQuery(topic, locale, lastText);
+    // Несколько слов кириллицей в узбекской версии — латиницей кодом
+    // (15.12.2026: статья не вышла из-за «Яндекс» в узбекском тексте).
+    const latin = locale === "uz" ? latinizeUz(lastText) : null;
+    if (latin && !checkArticle(topic, locale, latin).length) return latin;
+    const placed = placeQuery(topic, locale, latin ?? lastText);
     if (placed && !checkArticle(topic, locale, placed).length) return placed;
   }
   return notes.map((p) => p.text).join(" ");
