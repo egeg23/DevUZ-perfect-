@@ -1,0 +1,93 @@
+# Проверка заявок сайта «Сияние Севера» на сервере клиники — только чтение
+# (владелец, 15.12.2026: «По сиянию севера — перестали падать заявки с сайта,
+# проверь»). Сервер клиники глушит ошибки Telegram и amoCRM молча, поэтому
+# смотрим на нём самом: заявки в базе по дням, ошибки amoCRM, бот Telegram и
+# его вебхук, дорога наружу, журнал контейнера (deploy/diag.sh).
+#
+# Репозиторий открытый, журнал задачи видят все: отчёт в журнал не идёт. Его
+# кладёт наш сервер в stats_snapshots «syanie-diag:<время>» (ключ базы — из
+# .env приложения), в журнал — одна строка. Телефоны в отчёте замаскированы.
+name: "Сияние Севера: проверка заявок"
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/**"]
+    paths:
+      - "scripts/protos/syanie/app/deploy/diag.sh"
+      - ".github/workflows/syanie-diag.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: syanie-diag
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    name: Осмотр сервера клиники
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/protos/syanie/app/deploy
+      - name: Осмотр и отчёт в нашу базу
+        env:
+          SY_HOST: ${{ secrets.SYANIE_HOST }}
+          SY_FP: ${{ secrets.SYANIE_HOST_FP }}
+          SY_USER: ${{ secrets.SYANIE_USER }}
+          SY_KEY: ${{ secrets.SYANIE_SSH_KEY }}
+          SY_PASS: ${{ secrets.SYANIE_PASSWORD }}
+          SY_PORT: ${{ secrets.SYANIE_PORT }}
+          V_HOST: ${{ secrets.VPS_HOST }}
+          V_FP: ${{ secrets.VPS_HOST_FP }}
+          V_USER: ${{ secrets.VPS_USER }}
+          V_KEY: ${{ secrets.VPS_SSH_KEY }}
+          V_PORT: ${{ secrets.VPS_PORT }}
+          V_DIR: ${{ secrets.VPS_APP_DIR }}
+        run: |
+          set -uo pipefail
+          umask 077
+          W="$RUNNER_TEMP/d"; mkdir -p "$W" ~/.ssh
+          # Ключ сервера: с отпечатком из секрета — только тот, без него — первый увиденный.
+          known() { # host port fp file
+            timeout 25 ssh-keyscan -T 15 -p "$2" "$1" > "$W/scan" 2>/dev/null
+            if [ -n "$3" ]; then
+              ssh-keygen -lf "$W/scan" 2>/dev/null | grep -qF "$3" || { echo "::error::ключ сервера $5 не совпал с отпечатком"; return 1; }
+            fi
+            cp "$W/scan" "$4"
+          }
+          SP="${SY_PORT:-22}"; VP="${V_PORT:-22}"
+          known "$SY_HOST" "$SP" "$SY_FP" "$W/kh_sy" клиники || exit 1
+          OPT=(-o UserKnownHostsFile="$W/kh_sy" -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -p "$SP")
+          if [ -n "$SY_KEY" ]; then
+            printf '%s\n' "$SY_KEY" > "$W/k_sy"; chmod 600 "$W/k_sy"
+            SSH=(ssh -i "$W/k_sy" -o BatchMode=yes "${OPT[@]}")
+          else
+            command -v sshpass >/dev/null || sudo apt-get install -y -qq sshpass >/dev/null
+            export SSHPASS="$SY_PASS"
+            SSH=(sshpass -e ssh -o PubkeyAuthentication=no "${OPT[@]}")
+          fi
+          if ! timeout 240 "${SSH[@]}" "$SY_USER@$SY_HOST" 'bash -s' < scripts/protos/syanie/app/deploy/diag.sh > "$W/report" 2> "$W/err"; then
+            echo "осмотр сервера клиники не прошёл до конца (код $?), в отчёт ушло $(wc -l < "$W/report") строк"
+          fi
+          [ -s "$W/report" ] || { echo "::error::сервер клиники ничего не ответил"; exit 1; }
+
+          # Отчёт — в нашу базу через наш сервер, ключ базы — там, в .env.
+          known "$V_HOST" "$VP" "$V_FP" "$W/kh_v" студии || exit 1
+          printf '%s\n' "$V_KEY" > "$W/k_v"; chmod 600 "$W/k_v"
+          STAMP="$(date -u +%Y%m%dT%H%M)"
+          base64 -w0 "$W/report" | timeout 60 ssh -i "$W/k_v" -o BatchMode=yes -o UserKnownHostsFile="$W/kh_v" -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -p "$VP" "$V_USER@$V_HOST" \
+            "APP_DIR='${V_DIR:-/opt/devuz}' STAMP='$STAMP' bash -s" <<'SH' || { echo "::error::отчёт не записался в базу"; exit 1; }
+          set -uo pipefail
+          B64="$(cat)"
+          envval() { grep -m1 "^$1=" "$APP_DIR/.env" 2>/dev/null | cut -d= -f2- | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/"; }
+          SB_URL="$(envval NEXT_PUBLIC_SUPABASE_URL)"; SB_KEY="$(envval SUPABASE_SERVICE_ROLE_KEY)"
+          [ -n "$SB_URL" ] && [ -n "$SB_KEY" ] || exit 1
+          BODY="$(printf '%s' "$B64" | base64 -d | python3 -c 'import json,sys,os; print(json.dumps({"key":"syanie-diag:"+os.environ["STAMP"],"computed_at":__import__("datetime").datetime.utcnow().isoformat()+"Z","payload":{"report":sys.stdin.read()}}))')"
+          printf 'url = "%s/rest/v1/stats_snapshots?on_conflict=key"\nheader = "apikey: %s"\nheader = "Authorization: Bearer %s"\nheader = "Content-Type: application/json"\nheader = "Prefer: resolution=merge-duplicates"\n' "$SB_URL" "$SB_KEY" "$SB_KEY" \
+            | timeout 30 curl -fsS --max-time 25 -K - -X POST --data-binary "$BODY" >/dev/null
+          SH
+          echo "осмотр прошёл: отчёт в базе студии, ключ syanie-diag:$STAMP ($(wc -l < "$W/report") строк)"
