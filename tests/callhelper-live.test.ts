@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync } from "node:fs";
 import http2 from "node:http2";
+import net from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { audioChunk, frame, frameReader, joinFinals, openStt, readResponse, resetSttSession, sessionOptions } from "@/lib/callhelper/stt-stream";
+import { audioChunk, errText, frame, frameReader, joinFinals, openStt, readResponse, resetSttSession, sessionOptions, setSttTestRoad, sttProxy } from "@/lib/callhelper/stt-stream";
 
 /** Сообщения protobuf для ответов поддельного Яндекса. */
 const v = (n: number): number[] => (n > 127 ? [(n % 128) | 128, ...v(Math.floor(n / 128))] : [n]);
@@ -117,4 +122,85 @@ test("поток распознавания: отказ Яндекса и мол
   const nowhere = await openStt("ключ", "каталог", { host: "http://127.0.0.1:1", finishMs: 500 }).end();
   assert.ok("error" in nowhere && nowhere.error === "stt_down");
   resetSttSession();
+});
+
+/** Сертификат поддельного Яндекса на localhost; нет openssl — null. */
+function selfSigned(): { key: string; cert: string } | null {
+  try {
+    const dir = mkdtempSync(join(tmpdir(), "stt-tls-"));
+    execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost", "-keyout", join(dir, "k.pem"), "-out", join(dir, "c.pem")], { stdio: "ignore" });
+    return { key: readFileSync(join(dir, "k.pem"), "utf8"), cert: readFileSync(join(dir, "c.pem"), "utf8") };
+  } catch {
+    return null;
+  }
+}
+
+test("поток распознавания: прямая дорога закрыта — тоннелем через прокси из окружения", async (t) => {
+  const pem = selfSigned();
+  if (!pem) return t.skip("нет openssl");
+  // Поддельный Яндекс по TLS: прямо до него не достучаться (адрес — закрытый порт), только тоннелем.
+  const server = http2.createSecureServer({ key: pem.key, cert: pem.cert });
+  server.on("stream", (stream) => {
+    stream.on("data", () => {});
+    stream.on("end", () => {
+      stream.respond({ ":status": 200, "content-type": "application/grpc" }, { waitForTrailers: true });
+      stream.on("wantTrailers", () => stream.sendTrailers({ "grpc-status": "0" }));
+      stream.write(frame(final("сумма кусается")));
+      stream.end();
+    });
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const realPort = (server.address() as net.AddressInfo).port;
+
+  let auth = "";
+  let target = "";
+  const proxy = net.createServer((client) => {
+    client.once("data", (head) => {
+      const text = head.toString("latin1");
+      target = /^CONNECT (\S+)/.exec(text)?.[1] ?? "";
+      auth = /Proxy-Authorization: Basic (\S+)/i.exec(text)?.[1] ?? "";
+      const up = net.connect(realPort, "127.0.0.1", () => {
+        client.write("HTTP/1.1 200 Connection established\r\n\r\n");
+        client.pipe(up).pipe(client);
+      });
+      up.on("error", () => client.destroy());
+    });
+  });
+  await new Promise<void>((r) => proxy.listen(0, "127.0.0.1", r));
+  const proxyPort = (proxy.address() as net.AddressInfo).port;
+
+  resetSttSession();
+  setSttTestRoad({ env: { HTTPS_PROXY: `http://us%40er:p%3Ass@127.0.0.1:${proxyPort}` }, ca: pem.cert, directMs: 300 });
+  try {
+    const live = openStt("ключ", "каталог", { host: "https://localhost:1" });
+    live.write(new Uint8Array(20_000));
+    assert.deepEqual(await live.end(), { text: "сумма кусается" }, "звук, пришедший до соединения, не потерялся");
+    assert.equal(target, "localhost:1", "тоннель — до адреса Яндекса");
+    assert.equal(Buffer.from(auth, "base64").toString(), "us@er:p:ss", "логин и пароль прокси — раскодированными");
+    // Вторая реплика — тем же соединением, без новой попытки напрямую.
+    const again = openStt("ключ", "каталог", { host: "https://localhost:1" });
+    again.write(new Uint8Array(20_000));
+    assert.deepEqual(await again.end(), { text: "сумма кусается" });
+  } finally {
+    setSttTestRoad(null);
+    resetSttSession();
+    proxy.close();
+    server.close();
+  }
+});
+
+test("поток распознавания: без прокси причина обрыва — словом, прокси только http(s)", async () => {
+  resetSttSession();
+  setSttTestRoad({ env: {} });
+  try {
+    const res = await openStt("ключ", "каталог", { host: "https://127.0.0.1:1", finishMs: 300 }).end();
+    assert.ok("error" in res && /ECONNREFUSED/.test(res.detail), JSON.stringify(res));
+  } finally {
+    setSttTestRoad(null);
+    resetSttSession();
+  }
+  const agg = Object.assign(new AggregateError([Object.assign(new Error("x"), { code: "ETIMEDOUT" }), Object.assign(new Error("y"), { code: "ENETUNREACH" })], ""), { code: "ETIMEDOUT" });
+  assert.match(errText(agg), /ETIMEDOUT.*ENETUNREACH/, "у AggregateError пустое сообщение — берём причины адресов");
+  assert.equal(sttProxy({ HTTPS_PROXY: "socks5://h:1" }), null);
+  assert.equal(sttProxy({ HTTP_PROXY: "http://h:3128" })?.port, "3128");
 });
