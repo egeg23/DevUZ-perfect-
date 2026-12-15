@@ -79,11 +79,20 @@ console.log("подключения и входы в журнале админк
 for (const r of all("select at, who, t from log where t like '%Telegram%' or t like '%amoCRM%' or t like '%Wazzup%' or t like '%одключ%' or t like '%сотрудник%' or t like '%Вход%' order by id desc limit 15")) console.log(`  ${tm(r.at)} ${r.who}: ${r.t.slice(0, 120)}`);
 const st = all("select status, count(*) n from leads group by status"); console.log("статусы заявок: " + st.map((r) => r.status + " " + r.n).join(", "));
 const lastSeen = get("select max(last_at) at, count(*) n from sessions"); console.log(`входы в админку: сессий ${lastSeen.n}, последняя активность ${tm(lastSeen.at)}`);
+const f = get("select min(at) at, count(*) n from log"); console.log(`журнал админки: записей ${f.n}, первая ${tm(f.at)} · пользователей ${get("select count(*) n from users").n} · первая заявка ${tm(get("select min(at) at from leads").at)}`);
+console.log("первые 10 записей журнала:"); for (const r of all("select at, who, t from log order by id limit 10")) console.log(`  ${tm(r.at)} ${r.who}: ${r.t.slice(0, 120)}`);
 console.log("журнал админки (последние 15):");
 for (const r of all("select at, who, t from log order by id desc limit 15")) console.log(`  ${tm(r.at)} ${r.who}: ${r.t.slice(0, 120)}`);
 const ch = all("select channel, count(*) n, max(last_at) at from convs group by channel");
 console.log("переписки: " + ch.map((r) => `${r.channel} ${r.n} (последняя ${tm(r.at)})`).join(" · "));
 JS
+
+say "════ Где лежат базы ════"
+$DK inspect -f '{{range .Mounts}}{{.Type}} {{.Source}} → {{.Destination}}{{"\n"}}{{end}}' syanie-app 2>&1
+$DK volume ls --format '{{.Name}}' 2>&1 | head -20
+${DK%docker} find / -xdev \( -name 'syanie.db*' -o -name '*.db' -path '*syan*' \) -printf '%Td.%Tm.%Ty %TH:%TM · %k КБ · %p\n' 2>/dev/null | head -30
+ls -la /opt/syanie /opt/syanie/data 2>&1 | head -40
+ls -la /opt/syanie/data/*.bak* /opt/syanie/*.bak* /root/*syan* 2>/dev/null | head
 
 say "════ Журнал сайта за 7 дней (ошибки) ════"
 L="$($DK logs --since 168h syanie-app 2>&1)"
