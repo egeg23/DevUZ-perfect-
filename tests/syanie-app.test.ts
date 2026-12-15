@@ -998,3 +998,12 @@ test("сияние на сервере клиники: вход техподде
     assert.match(read("server.mjs"), /core\.users\.support\(env\.SUPPORT_HASH\)/);
   } finally { await a.close(); }
 });
+
+test("сияние на сервере клиники: логин — почта тоже (врач вводит e-mail)", async () => {
+  const a = await boot();
+  try {
+    a.core.users.add({ login: " Doctor.Name09@Mail.ru ", name: "Врач", role: "owner", pass: "пароль-врача-1" }, "тест");
+    assert.equal((await a.adminPost("/login", { login: "doctor.name09@mail.ru", pass: "пароль-врача-1" })).status, 200);
+    assert.throws(() => a.core.users.add({ login: "врач", name: "В", role: "owner", pass: "пароль-врача-1" }, "тест"), /Логин/);
+  } finally { await a.close(); }
+});
