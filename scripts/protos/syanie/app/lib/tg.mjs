@@ -5,19 +5,28 @@
    Обновления приходят вебхуком с секретом в заголовке
    X-Telegram-Bot-Api-Secret-Token. */
 
-export function tgClient(token, fetchImpl = fetch) {
+/* relay — { url, key }: с сервера клиники в России Telegram не отвечает
+   (15.12.2026), поэтому запросы идут через devuz.studio (/api/syanie/tg),
+   ответ — тот же, что у Telegram. Без relay — напрямую, как раньше. */
+export function tgClient(token, fetchImpl = fetch, relay = null) {
   async function call(method, body) {
     if (!token) throw new Error("Telegram-бот не подключён");
-    const r = await fetchImpl(`https://api.telegram.org/bot${token}/${method}`, {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}),
-      signal: AbortSignal.timeout(15000),
-    });
+    const r = relay
+      ? await fetchImpl(relay.url, {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + relay.key },
+        body: JSON.stringify({ token, method, body: body || {} }), signal: AbortSignal.timeout(25000),
+      })
+      : await fetchImpl(`https://api.telegram.org/bot${token}/${method}`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}),
+        signal: AbortSignal.timeout(15000),
+      });
     const j = await r.json().catch(() => ({}));
     if (!j.ok) throw new Error(r.status === 401 || r.status === 404 ? "Telegram не принял токен бота" : `Telegram: ${j.description || r.status}`);
     return j.result;
   }
   return {
     me: () => call("getMe"),
+    hookInfo: () => call("getWebhookInfo"),
     setHook: (url, secret) => call("setWebhook", { url, secret_token: secret, allowed_updates: ["message"], drop_pending_updates: false }),
     dropHook: () => call("deleteWebhook", {}),
     send: (chat, text, extra = {}) => call("sendMessage", { chat_id: chat, text: String(text).slice(0, 4096), disable_web_page_preview: true, ...extra }),
