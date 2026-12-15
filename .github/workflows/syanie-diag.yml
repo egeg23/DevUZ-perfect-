@@ -79,8 +79,8 @@ jobs:
           known "$V_HOST" "$VP" "$V_FP" "$W/kh_v" студии || exit 1
           printf '%s\n' "$V_KEY" > "$W/k_v"; chmod 600 "$W/k_v"
           STAMP="$(date -u +%Y%m%dT%H%M)"
-          base64 -w0 "$W/report" | timeout 60 ssh -i "$W/k_v" -o BatchMode=yes -o UserKnownHostsFile="$W/kh_v" -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -p "$VP" "$V_USER@$V_HOST" \
-            "APP_DIR='${V_DIR:-/opt/devuz}' STAMP='$STAMP' bash -s" <<'SH' || { echo "::error::отчёт не записался в базу"; exit 1; }
+          # На stdin — сначала скрипт, потом отчёт: bash -s читает построчно, а cat в скрипте забирает остаток.
+          cat > "$W/store.sh" <<'SH'
           set -uo pipefail
           B64="$(cat)"
           envval() { grep -m1 "^$1=" "$APP_DIR/.env" 2>/dev/null | cut -d= -f2- | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/"; }
@@ -90,4 +90,6 @@ jobs:
           printf 'url = "%s/rest/v1/stats_snapshots?on_conflict=key"\nheader = "apikey: %s"\nheader = "Authorization: Bearer %s"\nheader = "Content-Type: application/json"\nheader = "Prefer: resolution=merge-duplicates"\n' "$SB_URL" "$SB_KEY" "$SB_KEY" \
             | timeout 30 curl -fsS --max-time 25 -K - -X POST --data-binary "$BODY" >/dev/null
           SH
+          { cat "$W/store.sh"; base64 -w0 "$W/report"; } | timeout 60 ssh -i "$W/k_v" -o BatchMode=yes -o UserKnownHostsFile="$W/kh_v" -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -p "$VP" "$V_USER@$V_HOST" \
+            "APP_DIR='${V_DIR:-/opt/devuz}' STAMP='$STAMP' bash -s" || { echo "::error::отчёт не записался в базу"; exit 1; }
           echo "осмотр прошёл: отчёт в базе студии, ключ syanie-diag:$STAMP ($(wc -l < "$W/report") строк)"
