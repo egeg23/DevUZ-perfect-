@@ -155,8 +155,11 @@ export async function sentPosts(limit = 20): Promise<OutsidePost[]> {
 export async function readyPost(id: string): Promise<OutsidePost | null> {
   const db = serviceClient();
   if (!db || !/^[0-9a-f-]{36}$/i.test(id)) return null;
-  const { data } = await db.from("outside_posts").select(COLUMNS).eq("id", id).maybeSingle();
-  const post = data ? asPost(data as Record<string, unknown>) : null;
+  const query = (columns: string) => db.from("outside_posts").select(columns).eq("id", id).maybeSingle();
+  let { data, error } = await query(COLUMNS);
+  if (error?.code === "42703") ({ data, error } = await query(COLUMNS_0181));
+  if (error) return null;
+  const post = data ? asPost(data as unknown as Record<string, unknown>) : null;
   return post?.status === "ready" ? post : null;
 }
 
