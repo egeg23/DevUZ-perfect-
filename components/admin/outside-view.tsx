@@ -17,7 +17,7 @@ import { outsideDict, platformDict } from "@/content/admin-panel/outside";
 import { helpAnchor } from "@/lib/admin/help";
 import { pick, type PanelLocale, type Picked } from "@/lib/admin/i18n";
 import type { AutoState, DirectCheck } from "@/lib/outside/auto-store";
-import { PLATFORM, toHtml, toPlain, type LinkState } from "@/lib/outside/posts";
+import { outsideDraftAnchor, PLATFORM, toHtml, toPlain, type LinkState } from "@/lib/outside/posts";
 import type { OutsidePost } from "@/lib/outside/store";
 
 /** «07.11 15:40» по Ташкенту. */
@@ -140,7 +140,7 @@ export function OutsideView({
           // Посты (Tenchat, ВКонтакте, Telegram) — простым текстом, HTML им ни к чему.
           const html = spec.headings[1] === 0 ? undefined : toHtml(post.body, post.platform, post.topic_key);
           return (
-            <article key={post.id} className="space-y-3 rounded-xl border border-line bg-surface p-4">
+            <article key={post.id} id={outsideDraftAnchor(post.id)} className="scroll-mt-24 space-y-3 rounded-xl border border-line bg-surface p-4">
               <div className="flex flex-wrap items-center gap-2 text-xs text-faint">
                 <span className="rounded-md border border-line px-2 py-0.5 font-semibold text-text">{pf[post.platform]}</span>
                 <span>{t.query(post.query)}</span>
