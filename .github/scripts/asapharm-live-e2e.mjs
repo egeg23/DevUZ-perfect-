@@ -140,14 +140,14 @@ await host.click("#live-stop");
   });
   await host.waitForTimeout(6000);
   await relay.goto(room);
-  await relay.waitForSelector("#live-camera:not([disabled])", { timeout: 20000 });
+  // Сначала дождаться первого ответа комнаты: до него клиент ещё не включает камеру.
+  await relay.waitForFunction(() => document.querySelector("#live-viewers")?.textContent.length > 0);
   await relay.click("#live-camera");
-  await relay.waitForSelector("#live-stop:not([disabled])", { timeout: 40000 });
-  const urls = (ice?.iceServers || []).flatMap((x) => [].concat(x.urls || []));
-  say(urls.some((u) => /^turns?:/.test(u)), "TURN: ведущий получил временный логин реле (" + (urls.map((u) => u.split(":")[0] + ":" + (u.split("?")[1] || "")).join(", ") || "нет адресов") + ")");
   let relayed = false;
   try { await relay.waitForSelector("#live-stop:not([disabled])", { timeout: 40000 }); relayed = true; } catch {}
-  say(relayed, "TURN: камера ушла на видеосервер только через реле" + (relayed ? "" : ": «" + (await relay.evaluate(() => document.getElementById("live-media-status")?.textContent || "")) + "»"));
+  const urls = (ice?.iceServers || []).flatMap((x) => [].concat(x.urls || []));
+  say(urls.some((u) => /^turns?:/.test(u)), "TURN: ведущий получил настройки реле");
+  say(relayed, "TURN: камера ведущего через реле");
   if (relayed) {
     const base = await playTime(viewers[0]);
     const t3 = await waitPlay(viewers[0], base);
@@ -186,6 +186,7 @@ else {
   const open2 = host.locator('form[action$="/room"] button[value="open"]');
   if (await open2.count()) await Promise.all([host.waitForLoadState("networkidle"), open2.click()]);
   await host.waitForSelector("#live-camera:not([disabled])", { timeout: 20000 });
+  await host.waitForFunction(() => document.querySelector("#live-viewers")?.textContent.length > 0);
   await host.click("#live-camera");
   await host.waitForSelector("#live-stop:not([disabled])", { timeout: 30000 }).catch(() => {});
   await host.waitForTimeout(15000);
