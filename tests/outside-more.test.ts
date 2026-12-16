@@ -15,6 +15,7 @@ import {
   siteTopics,
   telegramPostHtml,
   vkWallParams,
+  withFocusedOutsideDraft,
 } from "@/lib/outside/posts";
 import { channelName, channelPostUrl, channelVerdict } from "@/lib/outside/tgchannel";
 import { VK_API, groupOf, hasWall, vkReason, vkRequest, wallUrl } from "@/lib/outside/vk";
@@ -143,15 +144,32 @@ test("«Требует внимания»: ручной черновик ждё�
     outsideWaiting: [
       { id: "a", label: "vc.ru: старый", at: "2026-11-09T10:00:00Z" },
       { id: "b", label: "Дзен: свежий", at: "2026-11-20T10:00:00Z" },
+      { id: "c", label: "TenChat: сбой", at: "2026-11-21T10:00:00Z", rejected: true },
+      { id: "d", label: "Telegram: старый сбой", at: "2026-11-09T10:00:00Z", rejected: true },
     ],
   };
   const row = attentionOf(base).find((a) => a.kind === "outside");
   assert.ok(row && row.kind === "outside");
   assert.equal(row.n, 1);
   assert.equal(row.days, 13);
-  assert.equal(row.links[0].href, "/admin/outside");
+  assert.equal(row.links[0].href, "/admin/outside?draft=a#outside-draft-a");
+  const failed = attentionOf(base).find((a) => a.kind === "outsideRejected");
+  assert.ok(failed && failed.kind === "outsideRejected");
+  assert.equal(failed.n, 2);
+  assert.equal(failed.level, "red");
+  assert.deepEqual(failed.links.map((link) => link.href), ["/admin/outside?draft=c#outside-draft-c", "/admin/outside?draft=d#outside-draft-d"]);
+  assert.ok(!attentionOf({ ...base, role: "manager" }).some((a) => a.kind === "outsideRejected"));
   assert.equal(OUTSIDE_STALE_DAYS, 7);
   assert.ok(!attentionOf({ ...base, role: "manager" }).some((a) => a.kind === "outside"), "менеджеру — нет");
+});
+
+test("оповещение открывает старый черновик вне последних 200 без дублей", () => {
+  const recent = Array.from({ length: 200 }, (_, i) => ({ id: `new-${i}` }));
+  const old = { id: "old-draft" };
+  assert.deepEqual(withFocusedOutsideDraft(recent, old), [old, ...recent]);
+  assert.equal(withFocusedOutsideDraft(recent, recent[0]), recent);
+  assert.equal(withFocusedOutsideDraft(recent, null), recent);
+  assert.equal(recent.length, 200);
 });
 
 test("vc.ru: черновик — блоками их редактора, вход ключами в заголовке, пароль только в хранилище", async () => {
