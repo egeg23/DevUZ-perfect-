@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer, type Server } from "node:http";
 import { test } from "node:test";
+import { runInNewContext } from "node:vm";
 
 /**
  * Боевой сайт CZECHFARM на сервере компании (владелец, 10.11.2026: клиент
@@ -1463,4 +1464,50 @@ test("czechfarm: на главной сцена по прокрутке, отд�
   assert.match(home, /class="hs-pp" data-st="pause" aria-label="Пауза"/);
   assert.match(home, /\.hs\.hs-vid\{height:100vh;height:100svh\}/);
   assert.ok(readFileSync(join(site(), "ar/index.html"), "utf8").includes("رحلة المنتج"));
+});
+
+test("czechfarm: резкий скролл удерживает страницу на показанном кадре до края сцены", () => {
+  const span = 7200;
+  const viewport = { scrollY: 0, scrollTo({ top }: { top: number }) { this.scrollY = top; } };
+  const handlers: Record<string, (event: any) => void> = {};
+  const scene = {
+    w: viewport, hs: { getBoundingClientRect: () => ({ top: -viewport.scrollY, height: span + 800 }) },
+    d: { body: { style: {} }, documentElement: { matches: () => false } }, innerHeight: 800,
+    want: 0, cur: 0, raf: 0, dir: 1, ready: true, F: 361, VN: 721, vok: false,
+    cl: (x: number) => Math.min(1, Math.max(0, x)), paint() {}, draw() {},
+    prog: () => Math.min(1, viewport.scrollY / span), requestAnimationFrame: () => 1,
+    addEventListener(name: string, handler: (event: any) => void) { handlers[name] = handler; },
+  };
+  Object.assign(viewport, { cfHs() {} });
+  const controller = runInNewContext(readFileSync(new URL("hero-scroll.js", ROOT), "utf8") + "\n;({loop,poke})", scene);
+  let now = 0;
+  function tick() {
+    controller.loop(now);
+    controller.poke(); // Browser dispatches scroll after the controller moves the viewport.
+    now += 20;
+    assert.ok(Math.abs(viewport.scrollY - span * scene.cur) <= 1);
+  }
+  function wheel(deltaY: number) {
+    let prevented = false;
+    handlers.wheel({ cancelable: true, deltaY, deltaMode: 0, preventDefault() { prevented = true; } });
+    return prevented;
+  }
+  assert.ok(wheel(24000));
+  for (let i = 0; i <= 50; i++) tick();
+  assert.ok(Math.abs(scene.cur * 360 - 48) < 0.0001);
+  assert.ok(wheel(-24000));
+  for (let i = 0; i < 51; i++) tick();
+  assert.equal(scene.cur, 0);
+  assert.equal(wheel(-100), false);
+  assert.ok(wheel(24000));
+  for (let i = 0; i < 380; i++) tick();
+  assert.equal(scene.cur, 1);
+  assert.equal(wheel(100), false);
+  viewport.scrollY += 600;
+  controller.poke();
+  assert.equal(wheel(150), false);
+  assert.ok(wheel(-24000));
+  tick();
+  tick();
+  assert.ok(scene.cur < 1 && scene.cur > 0.99);
 });
