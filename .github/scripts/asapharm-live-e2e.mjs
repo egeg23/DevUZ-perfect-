@@ -28,6 +28,21 @@ async function waitPlay(p, from = 0, tries = 25) {
   for (let i = 0; i < tries; i++) { await p.waitForTimeout(2000); const t = await playTime(p); if (t > from + 2) return t; }
   return await playTime(p);
 }
+// requestVideoFrameCallback вызывается при выдаче кадра композитору. Сравниваем
+// показываемые кадры в общем окне, сохраняя исходные документы обеих вкладок.
+async function measureViewers(viewers, phase) {
+  const starts = await Promise.all(viewers.map((p) => p.evaluate(() => window.academyFrames)));
+  const counts = await Promise.all(viewers.map(async (p, i) => {
+    await p.waitForFunction((start) => window.academyFrames >= start + 5, starts[i], { timeout: 50000, polling: 250 });
+    return p.evaluate(() => window.academyFrames);
+  }));
+  await new Promise((resolve) => setTimeout(resolve, 6000));
+  for (const [i, p] of viewers.entries()) {
+    const end = await p.evaluate(() => window.academyFrames);
+    say(end - counts[i] >= 5, phase + ", зритель " + (i + 1) + ": +" + (end - counts[i]) + " показанных кадров");
+  }
+}
+
 const results = [];
 const say = (ok, name) => { results.push([name, ok]); console.log((ok ? "✅ " : "❌ ") + name); };
 const host = await login("+998000000001");
@@ -74,10 +89,22 @@ const room = new URL(await host.locator('a[href*="/lesson/"]').first().getAttrib
 await host.goto(room);
 const startBtn = host.locator('form[action$="/room"] button[value="open"]');
 if (await startBtn.count()) await Promise.all([host.waitForLoadState("networkidle"), startBtn.click()]);
+const access = await host.request.post(B + "admin/learners", {
+  form: { action: "grant", id: "1", phone: "+998000000003" },
+});
+if (!access.ok()) throw new Error("Не удалось зачислить второго зрителя: " + access.status());
 const viewers = [];
 for (const phone of ["+998000000004", "+998000000003"]) {
   const v = await login(phone);
   await v.goto(room.replace("/cabinet/hosting", "/cabinet"));
+  await v.locator("#live-video").evaluate((video) => {
+    window.academyFrames = 0;
+    function countFrame() {
+      window.academyFrames++;
+      video.requestVideoFrameCallback(countFrame);
+    }
+    video.requestVideoFrameCallback(countFrame);
+  });
   viewers.push(v);
 }
 await viewers[0].waitForTimeout(5000);
@@ -86,18 +113,14 @@ await host.waitForSelector("#live-camera:not([disabled])", { timeout: 20000 });
 await host.click("#live-camera");
 try { await host.waitForSelector("#live-stop:not([disabled])", { timeout: 30000 }); say(true, "камера ведущего ушла на видеосервер"); }
 catch { say(false, "камера ведущего не ушла на видеосервер: «" + await hostStatus() + "»"); await host.screenshot({ path: "live-host.png" }); await browser.close(); process.exit(1); }
-const t1 = await waitPlay(viewers[0]);
-say(t1 > 2, "курсант видит эфир (" + t1.toFixed(1) + " с)");
+await measureViewers(viewers, "камера включена");
 await pcLog(host, "ведущего");
-const t1b = await playTime(viewers[1]);
-say(true, "второй зритель: " + (t1b > 2 ? "видит" : "не видит (нет доступа к уроку?)"));
 await host.click("#live-stop", { timeout: 5000 }).catch(() => {});
 await host.waitForTimeout(6000);
 await host.waitForSelector("#live-camera:not([disabled])", { timeout: 20000 });
 await host.click("#live-camera");
-const base2 = 0;
-const t2 = await waitPlay(viewers[0], base2);
-say(t2 > 2, "после выключения и нового включения камеры видео вернулось (" + t2.toFixed(1) + " с)");
+await measureViewers(viewers, "после перезапуска камеры");
+await pcLog(host, "повторное подключение");
 // Комнату не закрываем: закрытый эфир второй раз не открыть до перезапуска стенда,
 // а владелец проверяет эфир следом руками. Камеру выключаем.
 await host.click("#live-stop");
@@ -119,6 +142,7 @@ await host.click("#live-stop");
   await relay.goto(room);
   await relay.waitForSelector("#live-camera:not([disabled])", { timeout: 20000 });
   await relay.click("#live-camera");
+  await relay.waitForSelector("#live-stop:not([disabled])", { timeout: 40000 });
   const urls = (ice?.iceServers || []).flatMap((x) => [].concat(x.urls || []));
   say(urls.some((u) => /^turns?:/.test(u)), "TURN: ведущий получил временный логин реле (" + (urls.map((u) => u.split(":")[0] + ":" + (u.split("?")[1] || "")).join(", ") || "нет адресов") + ")");
   let relayed = false;
