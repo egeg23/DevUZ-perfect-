@@ -753,6 +753,16 @@ export function checkDue(row: { published_at: string | null; link_checked_at: st
 
 export type CardLine = { platform: Platform; title: string };
 
+/** Общий якорь для строки на главной и карточки черновика. */
+export function outsideDraftAnchor(id: string): string {
+  return `outside-draft-${id.replace(/[^a-z0-9-]/gi, "-")}`;
+}
+
+/** Свежие публикации не должны вытолкнуть старый черновик, на который ведёт оповещение. */
+export function withFocusedOutsideDraft<T extends { id: string }>(recent: T[] | null, draft: T | null): T[] | null {
+  return draft && !recent?.some((post) => post.id === draft.id) ? [draft, ...(recent ?? [])] : recent;
+}
+
 /** Текст карточки в бот (HTML Telegram): что готово, что ждёт с прошлых недель. */
 export function weekCardText(
   made: readonly CardLine[],
