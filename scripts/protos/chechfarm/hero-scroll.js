@@ -1,88 +1,101 @@
-/* Included inside the archived scene engine on the production homepage. */
-var previousTick = null;
+/* Each pair of consecutive hero posters bounds one complete clip. */
+var chapterCount = hs.querySelectorAll('.hs-p').length - 1;
+var clip = null;
 var drivenY = null;
-var touchPoint = null;
-var touchHandled = false;
+var wheelTime = -Infinity;
+var wheelCaptured = false;
+var touchOrigin = null;
+var touchCaptured = false;
 
 function poke() {
-  // Native navigation (including Skip scene) takes control immediately.
   if (drivenY === null || Math.abs(w.scrollY - drivenY) > 1) {
+    // Links, the scrollbar and scroll restoration remain native.
+    clip = null;
     drivenY = null;
-    want = prog();
+    cur = want = prog();
   }
   if (!raf) raf = requestAnimationFrame(loop);
 }
 
-function drive(event, pixels) {
-  if (!pixels || !event.cancelable || event.defaultPrevented ||
+function trigger(event, pixels) {
+  if (!pixels || chapterCount < 1 || !event.cancelable || event.defaultPrevented ||
       d.body.style.overflow === 'hidden' || d.documentElement.matches('.cf-wait, .cfi')) return false;
   var rect = hs.getBoundingClientRect();
   var span = rect.height - innerHeight;
   var offset = -rect.top;
-  var destination = offset + pixels;
-  if (span <= 0 || (offset < -1 && destination < 0) ||
-      (offset > span + 1 && destination > span)) return false;
-  if ((pixels > 0 && offset >= span - 1 && cur === 1) ||
-      (pixels < 0 && offset <= 1 && cur === 0)) return false;
+  if (span <= 0 || (offset < -1 && offset + pixels < 0) ||
+      (offset > span + 1 && offset + pixels > span)) return false;
 
+  if (!clip) {
+    // Use the physical position when the user re-enters from outside.
+    if (drivenY === null) cur = cl(offset / span);
+    var position = cur * chapterCount;
+    var next = pixels > 0 ? Math.floor(position + 0.00001) + 1 : Math.ceil(position - 0.00001) - 1;
+    if (next < 0 || next > chapterCount) return false;
+    want = next / chapterCount;
+    dir = Math.sign(want - cur);
+    // Constant speed for 80% of the time, then linear braking to rest.
+    // The integral of that velocity over the whole clip is 0.9.
+    var duration = Math.abs(want - cur) * ((VN || F) - 1) * 1000 / (48 * 0.9);
+    clip = {from:cur, to:want, duration:duration, elapsed:0, last:null};
+    drivenY = w.scrollY;
+    if (!raf) raf = requestAnimationFrame(loop);
+  }
   event.preventDefault();
-  // On reversal, discard the unplayed part of the previous gesture.
-  var base = drivenY === null || (want - cur) * pixels < 0 ? cur : want;
-  // A gesture entering from the page below first travels to the sticky edge.
-  if (offset > span) pixels += offset - span;
-  if (offset < 0) pixels += offset;
-  want = cl(base + pixels / span);
-  drivenY = w.scrollY;
-  if (!raf) raf = requestAnimationFrame(loop);
   return true;
 }
 
 addEventListener('wheel', function(event) {
-  if (event.ctrlKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+  if (event.ctrlKey || !event.deltaY || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+  var sameGesture = event.timeStamp - wheelTime < 180;
+  wheelTime = event.timeStamp;
+  if (sameGesture && wheelCaptured) {
+    if (event.cancelable) event.preventDefault();
+    return;
+  }
   var unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? innerHeight : 1;
-  drive(event, event.deltaY * unit);
+  wheelCaptured = trigger(event, event.deltaY * unit);
 }, {passive:false});
 
 addEventListener('touchstart', function(event) {
-  touchPoint = event.touches.length === 1 ? event.touches[0] : null;
-  touchHandled = false;
+  touchOrigin = event.touches.length === 1 ? event.touches[0] : null;
+  touchCaptured = false;
 }, {passive:true});
 addEventListener('touchmove', function(event) {
-  if (!touchPoint || event.touches.length !== 1) { touchPoint = null; return; }
-  var next = event.touches[0];
-  var dy = touchPoint.clientY - next.clientY;
-  var dx = touchPoint.clientX - next.clientX;
-  touchPoint = next;
-  if (Math.abs(dx) > Math.abs(dy)) return;
-  if (drive(event, dy)) touchHandled = true;
-  else if (touchHandled && event.cancelable && dy && (cur === 1 && dy > 0 || cur === 0 && dy < 0)) {
-    // A canceled touch cannot resume native panning until the finger lifts.
-    event.preventDefault();
-    drivenY = null;
-    w.scrollBy({top:dy, behavior:'instant'});
+  if (!touchOrigin || event.touches.length !== 1) return;
+  if (touchCaptured) {
+    if (event.cancelable) event.preventDefault();
+    return;
   }
+  var dy = touchOrigin.clientY - event.touches[0].clientY;
+  var dx = touchOrigin.clientX - event.touches[0].clientX;
+  if (Math.abs(dy) < 6 || Math.abs(dx) > Math.abs(dy)) return;
+  touchCaptured = trigger(event, dy);
 }, {passive:false});
 
 function loop(now) {
   raf = 0;
-  if (drivenY !== null && Math.abs(w.scrollY - drivenY) > 1) {
+  if (clip && Math.abs(w.scrollY - drivenY) > 1) {
+    clip = null;
     drivenY = null;
-    want = prog();
+    cur = want = prog();
   }
-  var elapsed = previousTick === null ? 0 : Math.min(50, Math.max(0, now - previousTick));
-  var distance = want - cur;
-  var limit = 48 * elapsed / (1000 * ((vok ? VN : F) - 1));
-  if (distance) dir = Math.sign(distance);
-  cur = Math.abs(distance) <= limit ? want : cur + dir * limit;
-  if (drivenY !== null) {
+  if (clip) {
+    if (clip.last !== null) clip.elapsed += Math.min(50, Math.max(0, now - clip.last));
+    clip.last = now;
+    var t = Math.min(1, clip.elapsed / clip.duration);
+    var brake = Math.max(0, t - 0.8);
+    var progress = (t - 2.5 * brake * brake) / 0.9;
+    cur = t === 1 ? clip.to : clip.from + (clip.to - clip.from) * progress;
+    want = clip.to;
     var rect = hs.getBoundingClientRect();
     var y = Math.round(w.scrollY + rect.top + cur * (rect.height - innerHeight));
     if (y !== Math.round(w.scrollY)) w.scrollTo({top:y, behavior:'instant'});
     drivenY = w.scrollY;
+    if (t === 1) clip = null;
   }
   paint(cur);
   w.cfHs(cur);
   if (ready) draw();
-  previousTick = cur === want ? null : now;
-  if (cur !== want) raf = requestAnimationFrame(loop);
+  if (clip) raf = requestAnimationFrame(loop);
 }

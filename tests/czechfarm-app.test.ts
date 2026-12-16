@@ -1466,12 +1466,12 @@ test("czechfarm: на главной сцена по прокрутке, отд�
   assert.ok(readFileSync(join(site(), "ar/index.html"), "utf8").includes("رحلة المنتج"));
 });
 
-test("czechfarm: резкий скролл удерживает страницу на показанном кадре до края сцены", () => {
+test("czechfarm: один жест проигрывает ровно один ролик до плавной остановки", () => {
   const span = 7200;
   const viewport = { scrollY: 0, scrollTo({ top }: { top: number }) { this.scrollY = top; } };
   const handlers: Record<string, (event: any) => void> = {};
   const scene = {
-    w: viewport, hs: { getBoundingClientRect: () => ({ top: -viewport.scrollY, height: span + 800 }) },
+    w: viewport, hs: { querySelectorAll: () => Array(6), getBoundingClientRect: () => ({ top: -viewport.scrollY, height: span + 800 }) },
     d: { body: { style: {} }, documentElement: { matches: () => false } }, innerHeight: 800,
     want: 0, cur: 0, raf: 0, dir: 1, ready: true, F: 361, VN: 721, vok: false,
     cl: (x: number) => Math.min(1, Math.max(0, x)), paint() {}, draw() {},
@@ -1489,25 +1489,48 @@ test("czechfarm: резкий скролл удерживает страницу
   }
   function wheel(deltaY: number) {
     let prevented = false;
-    handlers.wheel({ cancelable: true, deltaY, deltaMode: 0, preventDefault() { prevented = true; } });
+    handlers.wheel({ cancelable: true, timeStamp: now, deltaY, deltaMode: 0, preventDefault() { prevented = true; } });
     return prevented;
   }
-  assert.ok(wheel(24000));
-  for (let i = 0; i <= 50; i++) tick();
-  assert.ok(Math.abs(scene.cur * 360 - 48) < 0.0001);
-  assert.ok(wheel(-24000));
-  for (let i = 0; i < 51; i++) tick();
-  assert.equal(scene.cur, 0);
-  assert.equal(wheel(-100), false);
-  assert.ok(wheel(24000));
-  for (let i = 0; i < 380; i++) tick();
-  assert.equal(scene.cur, 1);
+  assert.ok(wheel(1));
+  for (let i = 0; i < 50; i++) tick();
+  const steady = scene.cur;
+  tick();
+  const step = scene.cur - steady;
+  assert.ok(step > 0 && step * 720 <= 48 * 0.020 + 1e-8);
+  for (let i = 0; i < 110; i++) {
+    assert.ok(wheel(200)); // A continuous trackpad tail is one gesture.
+    tick();
+  }
+  const braking = scene.cur;
+  tick();
+  assert.ok(scene.cur > braking && scene.cur - braking < step / 2);
+  for (let i = 0; i < 80; i++) { assert.ok(wheel(30)); tick(); }
+  assert.equal(scene.cur, 0.2);
+
+  function swipe(type: string, y: number) {
+    handlers[type]({ touches: [{clientX: 100, clientY: y}], cancelable: true, preventDefault() {} });
+  }
+  swipe("touchstart", 400);
+  swipe("touchmove", 300);
+  for (let i = 0; i < 200; i++) tick();
+  swipe("touchmove", 150); // The same finger is still down after the stop.
+  tick();
+  assert.equal(scene.cur, 0.4);
+  swipe("touchstart", 200);
+  swipe("touchmove", 300);
+  for (let i = 0; i < 200; i++) tick();
+  assert.equal(scene.cur, 0.2);
+  for (const stop of [0.4, 0.6, 0.8, 1]) {
+    assert.ok(wheel(24000));
+    for (let i = 0; i < 200; i++) tick();
+    assert.equal(scene.cur, stop);
+  }
   assert.equal(wheel(100), false);
   viewport.scrollY += 600;
   controller.poke();
   assert.equal(wheel(150), false);
   assert.ok(wheel(-24000));
-  tick();
-  tick();
-  assert.ok(scene.cur < 1 && scene.cur > 0.99);
+  for (let i = 0; i < 200; i++) tick();
+  assert.equal(scene.cur, 0.8);
 });
