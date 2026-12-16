@@ -64,6 +64,28 @@ function nekScene() {
       if (!body.includes(from)) throw new Error("nek/land.js изменился: нет " + from);
       body = body.replace(from, to);
     }
+    // Use the active medium's frame count: the mobile MP4 has twice as many frames.
+    const cappedLoop = `var previousTick = null;
+  function loop(now) {
+    raf = 0;
+    var elapsed = previousTick === null ? 0 : Math.min(50, Math.max(0, now - previousTick));
+    var distance = want - cur;
+    var limit = 48 * elapsed / (1000 * ((vok ? VN : F) - 1));
+    if (distance) dir = Math.sign(distance);
+    cur = Math.abs(distance) <= limit ? want : cur + dir * limit;
+    paint(cur);
+    w.cfHs(cur);
+    if (ready) draw();
+    previousTick = cur === want ? null : now;
+    if (cur !== want) raf = requestAnimationFrame(loop);
+  }
+  `;
+    const start = body.indexOf("function loop(){");
+    const end = body.indexOf("function poke(){", start);
+    if (start < 0 || end < start) throw new Error("nek/land.js: scene loop missing");
+    body = body.slice(0, start) + cappedLoop + body.slice(end)
+      .replace("want=prog();paint(want);", "want=prog();")
+      .replaceAll("cur=want=prog();", "want=prog();");
     /* Заставка загрузки (preHtml): ход загрузки кадров или видео — ей, конец
        загрузки или отказ — ей же (владелец DevUz, 23.11.2026: «Пока не
        прогрузится эта сцена целиком, сайт не показывается… сделать реальный
@@ -76,16 +98,10 @@ function nekScene() {
   }
   return `(function(){${helpers}\n${body}\n})()`;
 }
-/* Первый экран боевого сайта — видео 48 к/с, идёт само (владелец DevUz,
-   12.12.2026: «замени скролл анимацию на видео 40-50 кадров в секунду. Не
-   нравится им прокрутка. Но не удаляй, просто архивируй в текущем положении
-   её»; «Делаем у них на сервере»). Сцена по прокрутке — в архиве как есть:
-   nekScene, seq/, scene.py; вернуть — CF_HERO=scroll при сборке. Макет
-   остаётся на прокрутке. Видео собирает scene-video.py в Actions
-   (czechfarm-scene-video.yml); пока его нет в vid/ — сборка тоже на прокрутке. */
+/* На боевом сайте сцена управляется прокруткой. CF_HERO=video включает автономный ролик. */
 const VIDEO_META = existsSync(DIR + "video.json") ? JSON.parse(readFileSync(DIR + "video.json", "utf8")) : null;
-const VIDEO_ON = process.env.CF_PROD === "1" && process.env.CF_HERO !== "scroll" && !!VIDEO_META && ["d", "m"].every((k) => existsSync(new URL(`../../../public/protos/chechfarm/vid/${k}.bin`, import.meta.url)));
-if (process.env.CF_PROD === "1") console.error(VIDEO_ON ? `первый экран: видео ${VIDEO_META.fps} к/с` : "первый экран: сцена по прокрутке (архив)");
+const VIDEO_ON = process.env.CF_PROD === "1" && process.env.CF_HERO === "video" && !!VIDEO_META && ["d", "m"].every((k) => existsSync(new URL(`../../../public/protos/chechfarm/vid/${k}.bin`, import.meta.url)));
+if (process.env.CF_PROD === "1") console.error(VIDEO_ON ? `первый экран: видео ${VIDEO_META.fps} к/с` : "первый экран: сцена по прокрутке, предел 48 кадров/с");
 const PREMIUM = readFileSync(DIR + "premium.js", "utf8");
 if (!PREMIUM.includes("__NEK_SCENE__;")) throw new Error("premium.js: нет места для движка сцены");
 /* Боевой сайт: на телефоне шапка возвращается через 1 с после прокрутки
