@@ -1510,4 +1510,36 @@ test("czechfarm: резкий скролл удерживает страницу
   tick();
   tick();
   assert.ok(scene.cur < 1 && scene.cur > 0.99);
+
+  // On mobile a released swipe must coast, and touching again must brake it.
+  scene.vok = true;
+  function touch(type: string, y?: number) {
+    handlers[type]({ touches: y === undefined ? [] : [{clientX: 100, clientY: y}],
+      timeStamp: now, cancelable: true, preventDefault() {} });
+  }
+  touch("touchstart", 200);
+  tick();
+  touch("touchmove", 212);
+  tick();
+  touch("touchend");
+  const releasedAt = scene.cur;
+  for (let i = 0; i < 10; i++) {
+    const before = scene.cur;
+    tick();
+    assert.ok((before - scene.cur) * (scene.VN - 1) <= 48 * 0.020 + 1e-8);
+  }
+  assert.ok(scene.cur < releasedAt - 12 / span);
+  touch("touchstart", 212);
+  const stoppedAt = scene.cur;
+  for (let i = 0; i < 10; i++) tick();
+  assert.equal(scene.cur, stoppedAt);
+  touch("touchmove", 200);
+  tick();
+  tick();
+  assert.ok(scene.cur > stoppedAt);
+  for (let i = 0; i < 10; i++) tick();
+  const heldAt = scene.cur;
+  touch("touchend");
+  for (let i = 0; i < 10; i++) tick();
+  assert.equal(scene.cur, heldAt);
 });
