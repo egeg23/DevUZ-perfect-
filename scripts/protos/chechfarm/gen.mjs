@@ -64,27 +64,11 @@ function nekScene() {
       if (!body.includes(from)) throw new Error("nek/land.js изменился: нет " + from);
       body = body.replace(from, to);
     }
-    // Use the active medium's frame count: the mobile MP4 has twice as many frames.
-    const cappedLoop = `var previousTick = null;
-  function loop(now) {
-    raf = 0;
-    var elapsed = previousTick === null ? 0 : Math.min(50, Math.max(0, now - previousTick));
-    var distance = want - cur;
-    var limit = 48 * elapsed / (1000 * ((vok ? VN : F) - 1));
-    if (distance) dir = Math.sign(distance);
-    cur = Math.abs(distance) <= limit ? want : cur + dir * limit;
-    paint(cur);
-    w.cfHs(cur);
-    if (ready) draw();
-    previousTick = cur === want ? null : now;
-    if (cur !== want) raf = requestAnimationFrame(loop);
-  }
-  `;
+    const scrollController = readFileSync(DIR + "hero-scroll.js", "utf8");
     const start = body.indexOf("function loop(){");
-    const end = body.indexOf("function poke(){", start);
+    const end = body.indexOf("addEventListener('scroll',poke", start);
     if (start < 0 || end < start) throw new Error("nek/land.js: scene loop missing");
-    body = body.slice(0, start) + cappedLoop + body.slice(end)
-      .replace("want=prog();paint(want);", "want=prog();")
+    body = body.slice(0, start) + scrollController + body.slice(end)
       .replaceAll("cur=want=prog();", "want=prog();");
     /* Заставка загрузки (preHtml): ход загрузки кадров или видео — ей, конец
        загрузки или отказ — ей же (владелец DevUz, 23.11.2026: «Пока не
