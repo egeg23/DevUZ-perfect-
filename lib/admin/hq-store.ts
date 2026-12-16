@@ -55,22 +55,27 @@ import type { Grade } from "@/lib/admin/finance";
 import { firecrawlBalance, firecrawlKey } from "@/lib/firecrawl";
 import { SLOW_MS, memo } from "@/lib/memo";
 import { serviceClient } from "@/lib/supabase";
-import { HAND_PLATFORMS, PLATFORM, isPlatform } from "@/lib/outside/posts";
+import { PLATFORMS, PLATFORM, isPlatform } from "@/lib/outside/posts";
 
-/** Ручные черновики статей на площадках, которые ждут человека (vc.ru, Дзен, Tenchat). Таблицы нет — пусто. */
-async function outsideWaiting(): Promise<{ id: string; label: string; at: string }[]> {
+/** Черновики, за которыми очередь не начинает следующий материал. Ошибку держим в карточке, не копируем на главную. */
+async function outsideWaiting(): Promise<{ id: string; label: string; at: string; rejected: boolean }[]> {
   const db = serviceClient();
   if (!db) return [];
-  const { data, error } = await db
-    .from("outside_posts")
-    .select("id, platform, title, created_at")
+  const query = (columns: string) => db.from("outside_posts").select(columns)
     .eq("status", "ready")
-    .in("platform", HAND_PLATFORMS as unknown as string[])
+    .in("platform", [...PLATFORMS])
     .order("created_at", { ascending: true })
     .limit(20);
+  let { data, error } = await query("id, platform, title, created_at, publish_error");
+  if (error?.code === "42703") ({ data, error } = await query("id, platform, title, created_at"));
   if (error) return [];
-  return ((data ?? []) as Record<string, unknown>[]).flatMap((r) =>
-    isPlatform(r.platform) ? [{ id: String(r.id), label: `${PLATFORM[r.platform].name}: ${String(r.title ?? "").slice(0, 80)}`, at: String(r.created_at ?? "") }] : [],
+  return ((data ?? []) as unknown as Record<string, unknown>[]).flatMap((r) =>
+    isPlatform(r.platform) ? [{
+      id: String(r.id),
+      label: `${PLATFORM[r.platform].name}: ${String(r.title ?? "").slice(0, 80)}`,
+      at: String(r.created_at ?? ""),
+      rejected: typeof r.publish_error === "string" && Boolean(r.publish_error.trim()),
+    }] : [],
   );
 }
 
