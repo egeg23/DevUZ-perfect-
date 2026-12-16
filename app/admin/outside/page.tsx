@@ -29,7 +29,7 @@ export default async function OutsidePage({ searchParams }: { searchParams: Prom
     canChoose ? readAuto() : Promise.resolve(null),
     vcruReady(),
     tenchatReady(),
-    searchParams.then(({ draft }) => typeof draft === "string" ? readyPost(draft) : null),
+    searchParams.then(({ draft }) => typeof draft === "string" ? readyPost(draft, true) : null),
   ]);
   const posts = withFocusedOutsideDraft(recentPosts, focused);
   return (
