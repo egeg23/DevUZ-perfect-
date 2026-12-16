@@ -1,19 +1,32 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { revalidatePath } from "next/cache";
 
-import { marketingCandidates, type MarketingTopic } from "@/content/marketing-topics";
+import { MARKETING_TOPICS, marketingCandidates, type MarketingTopic } from "@/content/marketing-topics";
 import { TASHKENT_OFFSET_MS, todayInTashkent } from "@/lib/admin/pulse";
 import { buildPayload, sendPing } from "@/lib/indexnow";
 import { checkArticle, latinizeUz, missingStems, type CheckProblem } from "@/lib/marketing/article-check";
 import {
   ARTICLE_LOCALES,
+  FOREIGN_ARTICLE_LOCALES,
   articleHref,
+  foreignGaps,
+  foreignTriesSince,
   parseText,
   saveArticle,
+  saveForeignVersion,
   writtenTopics,
   type ArticleLocale,
   type ArticleText,
+  type ForeignArticleLocale,
 } from "@/lib/marketing/articles-store";
+import {
+  FOREIGN_ASK,
+  FOREIGN_BACKFILL_HOURS,
+  FOREIGN_BACKFILL_PER_DAY,
+  foreignFits,
+  validForeignQuery,
+  withForeignQuery,
+} from "@/lib/marketing/foreign";
 import { anthropic } from "@/lib/model-road";
 import { keywordResearch, regionFor, whereFor, type KeywordResearch } from "@/lib/seo/keywords";
 import { checkSitemap, sitemapLine } from "@/lib/seo/sitemap-check";
@@ -145,10 +158,14 @@ export async function runMarketingArticles(now = new Date()): Promise<ArticleRun
       if (failed) run.errors.push(`не сохранилась: ${failed}`);
       else {
         run.published = topic.slug;
-        await announce(topic.slug);
-        // Обе версии — в живой карте сайта (правило владельца, 19.10.2026).
+        // Английская и польская — после того, как русская и узбекская уже
+        // сохранены: их сбой статью не останавливает, недостающую допишет
+        // досылка через неделю (runForeignBackfill).
+        const locales: ArticleLocale[] = ["ru", "uz", ...(await writeForeignAll(topic, ru))];
+        await announce(topic.slug, locales);
+        // Все версии — в живой карте сайта (правило владельца, 19.10.2026).
         // Вышла без сбоев — отчёта нет, как и раньше; карта подвела — строка.
-        const map = await checkSitemap(ARTICLE_LOCALES.map((locale) => articleHref(locale, topic.slug)));
+        const map = await checkSitemap(locales.map((locale) => articleHref(locale, topic.slug)));
         if (map.ok !== true) await report(run, `Статья по теме «${topic.brief}» вышла. ${sitemapLine(map)}`);
       }
     }
@@ -161,7 +178,7 @@ export async function runMarketingArticles(now = new Date()): Promise<ArticleRun
 }
 
 /** Сбросить кэш страниц и сказать Bing и Яндексу о новой статье. */
-async function announce(slug: string): Promise<void> {
+async function announce(slug: string, locales: readonly ArticleLocale[]): Promise<void> {
   for (const locale of ARTICLE_LOCALES) {
     try {
       revalidatePath(`/${locale}/marketing`);
@@ -179,11 +196,127 @@ async function announce(slug: string): Promise<void> {
   const key = (process.env.INDEXNOW_KEY || "").trim();
   if (!key) return;
   try {
-    const urls = ARTICLE_LOCALES.map((locale) => `${siteUrl}${articleHref(locale, slug)}`);
+    const urls = locales.map((locale) => `${siteUrl}${articleHref(locale, slug)}`);
     await sendPing(buildPayload({ key, siteUrl, urls }));
   } catch {
     // Пинг — ускоритель, не условие: статья уже в карте сайта.
   }
+}
+
+/**
+ * Английская и польская версии новой статьи. Возвращает языки, которые
+ * вышли; что не вышло и почему — в `<язык>_note` строки статьи.
+ */
+async function writeForeignAll(topic: MarketingTopic, ru: ArticleText): Promise<ForeignArticleLocale[]> {
+  if (!foreignFits(topic)) return [];
+  const done: ForeignArticleLocale[] = [];
+  for (const locale of FOREIGN_ARTICLE_LOCALES) {
+    if (await writeForeign(topic, locale, ru)) done.push(locale);
+  }
+  return done;
+}
+
+/**
+ * Одна версия: запрос на языке читателя (модель называет, код проверяет) →
+ * что ищут рядом в регионе языка (планировщик Google и Trends) → статья по
+ * готовой русской с этим запросом → строка в базе. true — версия вышла.
+ */
+async function writeForeign(topic: MarketingTopic, locale: ForeignArticleLocale, ru: ArticleText): Promise<boolean> {
+  const save = (text: ArticleText | null, query: string | null, note: string | null, research?: unknown) =>
+    saveForeignVersion({ slug: topic.slug, locale, text, query, note, research });
+  try {
+    const named = await askForeignQuery(topic, locale, ru);
+    if ("error" in named) {
+      await save(null, null, named.error);
+      return false;
+    }
+    const research = await keywordResearch(named.query, regionFor(locale));
+    const result = await writeChecked(withForeignQuery(topic, locale, named.query), locale, ru, research.related);
+    if (typeof result === "string") {
+      await save(null, named.query, result, research);
+      return false;
+    }
+    return !(await save(result, named.query, null, research));
+  } catch (error) {
+    await save(null, null, error instanceof Error ? error.message : String(error));
+    return false;
+  }
+}
+
+const QUERY_TOOL = {
+  name: "query",
+  description: "Поисковый запрос на языке версии.",
+  input_schema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
+} as const;
+
+async function askForeignQuery(
+  topic: MarketingTopic,
+  locale: ForeignArticleLocale,
+  ru: ArticleText,
+): Promise<{ query: string } | { error: string }> {
+  const message = await anthropic("marketing-article").messages.create({
+    model: MODEL,
+    max_tokens: 100,
+    system: [{ type: "text", text: "Ты называешь то, что человек набрал бы в Google на своём языке. Только запрос, без кавычек и пояснений." }],
+    tools: [QUERY_TOOL as unknown as Anthropic.Tool],
+    tool_choice: { type: "tool", name: QUERY_TOOL.name },
+    messages: [
+      {
+        role: "user",
+        content: `Русский запрос статьи: «${topic.query?.ru ?? ""}». Заголовок: «${ru.title}».\n${FOREIGN_ASK[locale]}`,
+      },
+    ],
+  });
+  const use = message.content.find((block) => block.type === "tool_use");
+  if (!use || use.type !== "tool_use") return { error: "модель не назвала запрос" };
+  const raw = String((use.input as { query?: unknown }).query ?? "");
+  const query = validForeignQuery(locale, raw);
+  return query ? { query } : { error: `запрос не годится: «${raw.slice(0, 80)}»` };
+}
+
+export type ForeignBackfill = { slug: string | null; written: ForeignArticleLocale[]; errors: string[] };
+
+/**
+ * Досылка: английская и польская версии статей, вышедших до 15.12.2026 или
+ * у которых версия не вышла. По одной статье за проход свипа, не больше
+ * FOREIGN_BACKFILL_PER_DAY в день и только днём — чтобы старые статьи
+ * доезжали понемногу, а не сотней похожих страниц за час.
+ */
+export async function runForeignBackfill(now = new Date()): Promise<ForeignBackfill> {
+  const out: ForeignBackfill = { slug: null, written: [], errors: [] };
+  if (!serviceClient()) return out;
+  const local = new Date(now.getTime() + TASHKENT_OFFSET_MS);
+  const hour = local.getUTCHours();
+  if (hour < FOREIGN_BACKFILL_HOURS[0] || hour >= FOREIGN_BACKFILL_HOURS[1]) return out;
+  const dayStart = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) - TASHKENT_OFFSET_MS);
+  const tries = await foreignTriesSince(dayStart);
+  if (tries === null || tries >= FOREIGN_BACKFILL_PER_DAY) return out;
+
+  const byKey = new Map(MARKETING_TOPICS.map((t) => [t.key, t]));
+  for (const gap of await foreignGaps(now)) {
+    const topic = byKey.get(gap.topicKey);
+    // Тема не из списка (переименована) или только для СНГ — отметка, чтобы
+    // не брать её снова каждый проход.
+    if (!topic || !foreignFits(topic)) {
+      for (const locale of gap.missing) {
+        await saveForeignVersion({ slug: gap.slug, locale, text: null, query: null, note: topic ? "тема только для СНГ" : "темы нет в списке" });
+      }
+      continue;
+    }
+    out.slug = gap.slug;
+    // Отметка до модели: следующий проход свипа через пять минут эту
+    // статью не возьмёт, пока эта ещё пишется.
+    for (const locale of gap.missing) {
+      await saveForeignVersion({ slug: gap.slug, locale, text: null, query: null, note: "пишется" });
+    }
+    for (const locale of gap.missing) {
+      if (await writeForeign(topic, locale, gap.ru)) out.written.push(locale);
+      else out.errors.push(`${gap.slug} ${locale}`);
+    }
+    if (out.written.length) await announce(gap.slug, out.written);
+    return out;
+  }
+  return out;
 }
 
 const TOOL = {
@@ -208,7 +341,7 @@ const TOOL = {
  * вышла, потому что дешёвая модель дважды писала описание без «таргет в
  * Instagram», а всё остальное было в порядке.
  */
-async function writeChecked(
+export async function writeChecked(
   topic: MarketingTopic,
   locale: ArticleLocale,
   base: ArticleText | null,
@@ -291,6 +424,26 @@ export async function writeVersion(
   return problems.length ? { problems, text } : text;
 }
 
+const LANGUAGE: Record<ArticleLocale, string> = {
+  ru: "русский",
+  uz: "узбекский, латиницей",
+  en: "английский (для читателя в США, Великобритании и Канаде)",
+  pl: "польский (для читателя в Польше)",
+};
+
+/** Как писать версию по готовой русской — на каждом языке своё. */
+const ADAPT: Record<Exclude<ArticleLocale, "ru">, string> = {
+  uz: "Русская версия уже написана. Напиши узбекскую по ней: тот же смысл, те же факты и числа, столько же абзацев и советов, но живым узбекским языком, а не дословным переводом. Без кириллицы.",
+  en:
+    "Русская версия уже написана. Напиши английскую по ней для владельца малого бизнеса в США, Великобритании и Канаде: тот же смысл, те же факты кейса, столько же абзацев и советов, " +
+    "но так, как пишут для этого читателя, а не дословным переводом. Не привязывай текст к Узбекистану, СНГ, Ташкенту, сумам и рублям; " +
+    "местные сервисы СНГ (Яндекс, Telegram-каналы как главный канал, Click, Payme) замени тем, чем там пользуются (Google, Meta, Instagram, email), если по смыслу нужно. Без кириллицы.",
+  pl:
+    "Русская версия уже написана. Напиши польскую по ней для владельца малого бизнеса в Польше: тот же смысл, те же факты кейса, столько же абзацев и советов, " +
+    "но живым польским языком с польскими буквами, а не дословным переводом. Не привязывай текст к Узбекистану, СНГ, Ташкенту, сумам и рублям; " +
+    "местные сервисы СНГ (Яндекс, Click, Payme) замени тем, чем пользуются в Польше (Google, Meta, Instagram, Allegro, BLIK), если по смыслу нужно. Без кириллицы.",
+};
+
 export function articlePrompt(
   topic: MarketingTopic,
   {
@@ -301,7 +454,7 @@ export function articlePrompt(
   }: { locale?: ArticleLocale; base?: ArticleText | null; notes?: CheckProblem[]; related?: readonly string[] } = {},
 ): string {
   const lines = [
-    `Язык версии: ${locale === "ru" ? "русский" : "узбекский, латиницей"}.`,
+    `Язык версии: ${LANGUAGE[locale]}.`,
     `Тема: ${topic.brief}`,
   ];
   const query = topic.query?.[locale];
@@ -345,7 +498,7 @@ export function articlePrompt(
   if (base) {
     lines.push(
       "",
-      "Русская версия уже написана. Напиши узбекскую по ней: тот же смысл, те же факты и числа, столько же абзацев и советов, но живым узбекским языком, а не дословным переводом. Без кириллицы.",
+      ADAPT[locale === "ru" ? "uz" : locale],
       `Заголовок: ${base.title}`,
       `Описание: ${base.description}`,
       ...base.paragraphs.map((p, i) => `Абзац ${i + 1}: ${p}`),
@@ -369,8 +522,9 @@ const SYSTEM = `Ты пишешь короткие статьи о маркет�
 
 - Русскую версию читают в России, Узбекистане, Казахстане и других странах СНГ. Пиши так, чтобы статья была верна в любой из них: не привязывай её к одной стране, городу, валюте или местному сервису, если запрос сам не называет место.
 - Узбекскую версию читают в Узбекистане: там, где русская говорит общо, можно назвать привычное в Узбекистане.
+- Английскую версию читают в США, Великобритании и Канаде, польскую — в Польше: ни Узбекистана, ни СНГ, ни их сервисов там нет.
 
-Статья выходит на двух языках, и пишешь ты одну версию за раз — язык указан в задании. Русская пишется первой. Узбекская — по готовой русской: латиницей, литературным деловым языком, без кальки с русского и без кириллицы; пиши так, как ищут и говорят по-узбекски.
+Статья выходит на нескольких языках, и пишешь ты одну версию за раз — язык указан в задании. Русская пишется первой, остальные — по готовой русской. Узбекская — латиницей, литературным деловым языком, без кальки с русского и без кириллицы; пиши так, как ищут и говорят по-узбекски. Английская и польская — так, как пишут для своего читателя, без кириллицы.
 
 Что нельзя ни при каких условиях:
 

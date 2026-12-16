@@ -16,14 +16,15 @@ import { breadcrumbSchema, jsonLdGraph } from "@/lib/schema";
 import { absoluteUrl, buildMetadata } from "@/lib/seo";
 
 /**
- * Статья о маркетинге: /{ru|uz}/marketing/articles/{адрес}.
+ * Статья о маркетинге: /{ru|uz|en|pl}/marketing/articles/{адрес}.
  *
  * Статьи выходят из свипа без выкатки, поэтому адреса, известные на сборке,
  * собираются заранее, а новые открываются по первому запросу; `revalidate`
  * обновляет страницу сама, если сброс кэша не дошёл.
  *
- * На других языках статьи нет — переключатель языка ведёт оттуда на
- * страницу «Маркетинг» этого языка, а не на 404.
+ * На украинском и китайском статей нет, а английская и польская версии есть
+ * не у каждой статьи — переключатель языка ведёт оттуда на страницу
+ * «Маркетинг» этого языка, а не на 404.
  */
 export const revalidate = 600;
 
@@ -52,8 +53,8 @@ export async function generateMetadata({
     path,
     title: `${article.text.title} — DevUz Studio`,
     description: article.text.description,
-    // Статья есть ровно на двух языках и под одним адресом.
-    alternates: { ru: path, uz: path },
+    // Связка — только языки, на которых эта статья правда есть.
+    alternates: Object.fromEntries(article.locales.map((l) => [l, path])),
   });
 }
 
@@ -72,7 +73,12 @@ export default async function MarketingArticlePage({
   if (!isLocale(raw) || !isArticleLocale(raw)) notFound();
   const locale = raw;
   const article = await articleBySlug(locale, slug);
-  if (!article) notFound();
+  if (!article) {
+    // Статья есть, но не на этом языке (английской и польской нет у тем
+    // только для СНГ) — на «Маркетинг» этого языка.
+    if (locale !== "ru" && (await articleBySlug("ru", slug))) redirect(`/${locale}/${MARKETING_PATH}`);
+    notFound();
+  }
 
   const copy = marketingCopy[locale];
   const others = (await listArticles(locale, 7)).filter((a) => a.slug !== article.slug).slice(0, 6);
