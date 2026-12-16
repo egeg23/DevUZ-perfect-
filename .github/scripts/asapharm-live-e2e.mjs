@@ -37,6 +37,7 @@ await host.context().addInitScript(() => {
   if (!Native || Native.__wrapped) return;
   const log = (window.__pcLog = window.__pcLog || []);
   const Wrapped = function (config = {}) {
+    if (window.__relayOnly) config = { ...config, iceTransportPolicy: "relay" };
     const pc = new Native(config);
     const servers = (config.iceServers || []).flatMap((x) => [].concat(x.urls || [])).map((u) => u.split(":")[0] + "?" + (u.split("?")[1] || ""));
     log.push("new pc, ice servers: " + (servers.join(",") || "none") + (config.iceTransportPolicy ? ", policy " + config.iceTransportPolicy : ""));
@@ -105,32 +106,32 @@ await host.click("#live-stop");
 // Отдельная вкладка ведущего с iceTransportPolicy = relay; зритель смотрит HLS как обычно.
 {
   const relay = await host.context().newPage();
-  await relay.addInitScript(() => {
-    const Native = window.RTCPeerConnection;
-    window.RTCPeerConnection = function (config = {}) { return new Native({ ...config, iceTransportPolicy: "relay" }); };
-    window.RTCPeerConnection.prototype = Native.prototype;
-  });
-  let ice = null;
-  relay.on("response", async (r) => {
-    if (r.request().method() !== "POST" || !/action=ice/.test(r.request().postData() || "")) return;
-    try { ice = await r.json(); } catch { ice = {}; }
-  });
+  await relay.addInitScript(() => { window.__relayOnly = true; });
+  relay.on("console", (m) => { if (m.type() === "error") console.log("  консоль реле: " + m.text().slice(0, 200)); });
+  relay.on("pageerror", (e) => console.log("  ошибка страницы реле: " + e.message.slice(0, 200)));
   await host.waitForTimeout(6000);
   await relay.goto(room);
   await relay.waitForSelector("#live-camera:not([disabled])", { timeout: 20000 });
+  const iceResp = relay.waitForResponse((r) => r.request().method() === "POST" && /action=ice/.test(r.request().postData() || ""), { timeout: 20000 }).catch(() => null);
   await relay.click("#live-camera");
+  const resp = await iceResp;
+  const ice = resp ? await resp.json().catch(() => ({})) : null;
   const urls = (ice?.iceServers || []).flatMap((x) => [].concat(x.urls || []));
-  say(urls.some((u) => /^turns?:/.test(u)), "TURN: ведущий получил временный логин реле (" + (urls.map((u) => u.split(":")[0] + ":" + (u.split("?")[1] || "")).join(", ") || "нет адресов") + ")");
+  say(urls.some((u) => /^turns?:/.test(u)), "TURN: ведущий получил временный логин реле (" + (urls.map((u) => u.split(":")[0] + ":" + (u.split("?")[1] || "")).join(", ") || (resp ? "без адресов" : "запроса нет")) + ")");
   let relayed = false;
-  try { await relay.waitForSelector("#live-stop:not([disabled])", { timeout: 40000 }); relayed = true; } catch {}
-  say(relayed, "TURN: камера ушла на видеосервер только через реле" + (relayed ? "" : ": «" + (await relay.evaluate(() => document.getElementById("live-media-status")?.textContent || "")) + "»"));
+  for (let i = 0; i < 20 && !relayed; i++) {
+    await relay.waitForTimeout(2000);
+    relayed = await relay.evaluate(() => !document.getElementById("live-stop")?.disabled).catch(() => false);
+  }
+  const status = await relay.evaluate(() => document.getElementById("live-media-status")?.textContent || "").catch(() => "");
+  say(relayed, "TURN: камера ушла на видеосервер только через реле" + (relayed ? "" : ": «" + status + "»"));
+  await pcLog(relay, "через реле");
   if (relayed) {
     const base = await playTime(viewers[0]);
     const t3 = await waitPlay(viewers[0], base);
     say(t3 > base + 2, "TURN: курсант видит эфир ведущего через реле (" + (t3 - base).toFixed(1) + " с)");
     await relay.click("#live-stop").catch(() => {});
   }
-  await pcLog(relay, "через реле");
   await relay.close();
 }
 say(true, "камера выключена, комната открыта для ручной проверки");
