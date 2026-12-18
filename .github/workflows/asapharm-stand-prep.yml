@@ -19,6 +19,11 @@ name: ASAPHARM — платформа на devuz.studio/proto
 on:
   workflow_dispatch:
     inputs:
+      review:
+        description: "Отдельный показ. Формат SHA:идентификатор из 43 символов:base64(sha512crypt). Только хеш случайного пароля. Пусто — обычный стенд"
+        type: string
+        required: false
+        default: ""
       password:
         description: "Свой пароль стенда (4-64 латинских букв и цифр). Пусто — прежний"
         required: false
@@ -45,7 +50,137 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  design-review:
+    if: inputs.review != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Validate review identifier and password verifier without logging them
+        id: review
+        shell: bash
+        run: |
+          set -euo pipefail
+          data=$(jq -er '.inputs.review' "$GITHUB_EVENT_PATH")
+          [[ "$data" =~ ^([a-f0-9]{40}):([a-zA-Z0-9_-]{43}):([a-zA-Z0-9+/=]{120,160})$ ]]
+          echo "REV=${BASH_REMATCH[1]}" >> "$GITHUB_ENV"
+          echo "ROUTE=${BASH_REMATCH[2]}" >> "$GITHUB_ENV"
+          echo "VERIFIER=${BASH_REMATCH[3]}" >> "$GITHUB_ENV"
+          echo "::add-mask::${BASH_REMATCH[2]}"
+          echo "::add-mask::${BASH_REMATCH[3]}"
+      - name: Start isolated QA image and require HTTPS Basic authentication
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2
+        env:
+          DEPLOY_TOKEN: ${{ github.token }}
+          DEPLOY_ACTOR: ${{ github.actor }}
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          fingerprint: ${{ secrets.VPS_HOST_FP }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          envs: DEPLOY_TOKEN,DEPLOY_ACTOR,REV,ROUTE,VERIFIER
+          command_timeout: 8m
+          script: |
+            set -eu
+            umask 077
+            SUDO=""; [ "$(id -u)" -eq 0 ] || SUDO="sudo -n"
+            printf %s "$REV" | grep -Eq '^[0-9a-f]{40}$'
+            printf %s "$ROUTE" | grep -Eq '^[A-Za-z0-9_-]{43}$'
+            HASH=$(printf %s "$VERIFIER" | base64 -d)
+            printf %s "$HASH" | grep -Eq '^\$6\$[./0-9A-Za-z]{16}\$[./0-9A-Za-z]{86}$'
+            [ "${#HASH}" = 106 ]
+            dir=/etc/nginx/snippets/devuz-extra
+            conf="$dir/asapharm-design-review.conf"
+            base="/proto/$ROUTE/"
+            tag="ghcr.io/egeg23/asapharm-academy:review-$REV"
+            $SUDO test -d "$dir"
+            $SUDO grep -Rqs 'snippets/devuz-extra' /etc/nginx/sites-enabled
+            tmp=$(mktemp -d)
+            app=
+            committed=no
+            changed=no
+            auth="/etc/nginx/asapharm-design-$(basename "$tmp").htpasswd"
+            cleanup() {
+              if [ "$committed" = no ]; then
+                if [ "$changed" = yes ]; then
+                  if [ -f "$tmp/before" ]; then $SUDO cp "$tmp/before" "$conf"; else $SUDO rm -f "$conf"; fi
+                  $SUDO nginx -t >/dev/null 2>&1 && $SUDO systemctl reload nginx
+                fi
+                [ -z "$app" ] || $SUDO docker rm -f "$app" >/dev/null || true
+                $SUDO rm -f "$auth"
+              fi
+              $SUDO rm -rf "$tmp"
+            }
+            trap cleanup EXIT
+            mkdir "$tmp/docker"
+            printf %s "$DEPLOY_TOKEN" | $SUDO env DOCKER_CONFIG="$tmp/docker" docker login ghcr.io -u "$DEPLOY_ACTOR" --password-stdin >/dev/null 2>&1
+            unset DEPLOY_TOKEN
+            $SUDO env DOCKER_CONFIG="$tmp/docker" timeout 300 docker pull -q "$tag" >/dev/null
+            image=$($SUDO docker inspect --type image --format '{{.Id}}' "$tag")
+            [ "$($SUDO docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")" = "$REV" ]
+            echo "Verified isolated QA image $REV"
+            old=$($SUDO docker ps -aq --filter label=devuz.asapharm.design-review=yes)
+            app=$($SUDO docker run -d --restart unless-stopped --name "asapharm-design-$(basename "$tmp")" \
+              --label devuz.asapharm.design-review=yes -p 127.0.0.1::4797 --memory 500m --cpus 1 \
+              --cap-drop ALL --security-opt no-new-privileges:true \
+              -e ASAPHARM_STAGE_MODE=qa -e ASAPHARM_QA_DESIGN_REVIEW=1 -e ASAPHARM_RELEASE_SHA="$REV" \
+              -e ASAPHARM_PREVIEW_PATH="$base" -e ASAPHARM_PUBLIC_ORIGIN=https://devuz.studio "$image")
+            port=$($SUDO docker port "$app" 4797/tcp | sed -n 's/^127\.0\.0\.1:\([0-9]*\)$/\1/p')
+            printf %s "$port" | grep -Eq '^[0-9]+$'
+            localurl="http://127.0.0.1:$port$base"
+            for n in $(seq 1 36); do
+              [ "$($SUDO docker inspect --format '{{.State.Health.Status}}' "$app")" = healthy ] && break
+              sleep 2
+            done
+            [ "$($SUDO docker inspect --format '{{.State.Health.Status}}' "$app")" = healthy ]
+            curl -fsS -m 10 "${localurl}qa/" | grep -Fq "$REV"
+            for lang in '' 'uz/'; do
+              curl -fsS -m 10 "$localurl$lang" > "$tmp/a"
+              grep -q '<nav class="design-compare"' "$tmp/a"
+              if grep -q '<body class="design-dossier">' "$tmp/a"; then exit 1; fi
+              curl -fsS -m 10 "$localurl$lang?design=dossier" | grep -q '<body class="design-dossier">'
+            done
+            echo "Verified both designs in RU and UZ"
+            printf 'devuz:%s\n' "$HASH" > "$tmp/ht"
+            $SUDO install -m 640 -o root -g www-data "$tmp/ht" "$auth"
+            if $SUDO test -f "$conf"; then $SUDO cat "$conf" > "$tmp/before"; fi
+            cat > "$tmp/next" <<NGX
+            location ^~ $base {
+                auth_basic "ASAPHARM Review";
+                auth_basic_user_file $auth;
+                add_header X-Robots-Tag "noindex, nofollow" always;
+                add_header Referrer-Policy no-referrer always;
+                add_header Cache-Control "private, no-store" always;
+                proxy_set_header Authorization "";
+                proxy_set_header Host \$host;
+                proxy_set_header X-Forwarded-Proto \$scheme;
+                proxy_set_header X-Real-IP \$remote_addr;
+                proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+                proxy_pass http://127.0.0.1:$port;
+                proxy_http_version 1.1;
+                proxy_read_timeout 60s;
+            }
+            NGX
+            changed=yes
+            $SUDO install -m 600 "$tmp/next" "$conf"
+            $SUDO nginx -t >/dev/null 2>&1
+            $SUDO systemctl reload nginx
+            sleep 2
+            for path in '' '?design=dossier' 'uz/' 'uz/?design=dossier' 'qa/'; do
+              [ "$(curl -s -m 12 -o /dev/null -w '%{http_code}' "https://devuz.studio$base$path")" = 401 ]
+            done
+            committed=yes
+            echo "Isolated preview protected, anonymous requests rejected"
+            for id in $old; do $SUDO docker rm -f "$id" >/dev/null; done
+            if [ -f "$tmp/before" ]; then
+              previous=$(awk '$1=="auth_basic_user_file"{sub(/;$/,"",$2);print $2}' "$tmp/before")
+              if printf %s "$previous" | grep -Eq '^/etc/nginx/asapharm-design-tmp\.[A-Za-z0-9]+\.htpasswd$'; then
+                $SUDO rm -f "$previous"
+              fi
+            fi
+
   stand:
+    if: inputs.review == '' && github.ref != 'refs/heads/review/asapharm-isolated'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
