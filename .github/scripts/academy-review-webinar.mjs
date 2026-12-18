@@ -113,8 +113,10 @@ try {
   console.log("PASS roster, chat and raised hand");
   stage = "student-offline";
   const before = a.sources;
+  // Chromium may retain currentSrc after load() even though HAVE_NOTHING
+  // is reached. Require empty media followed by new manifests and new frames.
   await a.context.setOffline(true);
-  await a.page.waitForFunction(() => !navigator.onLine && !document.querySelector("#live-video").currentSrc);
+  await a.page.waitForFunction(() => !navigator.onLine && document.querySelector("#live-video").readyState === 0);
   await sleep(7000);
   await movement(b,"uninterrupted");
   await a.context.setOffline(false);
@@ -123,7 +125,7 @@ try {
   stage = "camera-stop";
   await host.locator("#live-stop").click();
   await host.waitForFunction(() => !document.querySelector("#live-camera").disabled);
-  await Promise.all(viewers.map(v => v.page.waitForFunction(() => !document.querySelector("#live-video").currentSrc, null, {timeout:42000})));
+  await Promise.all(viewers.map(v => v.page.waitForFunction(() => document.querySelector("#live-video").readyState === 0, null, {timeout:42000})));
   const marks = viewers.map(v=>[v.sources,v.segments]);
   stage = "camera-restart";
   await start();

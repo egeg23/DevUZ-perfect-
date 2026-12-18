@@ -162,6 +162,8 @@ jobs:
             srt: no
             moq: no
             hls: yes
+            # Full fMP4 segments avoid variable WebRTC LL-HLS part durations on iOS.
+            hlsVariant: fmp4
             hlsAddress: 127.0.0.1:8888
             webrtc: yes
             webrtcAddress: 127.0.0.1:8889
