@@ -88,6 +88,7 @@ export async function createInvoice(org: Org, ask: InvoiceAsk, now: Date = new D
     .eq("plan", ask.plan)
     .eq("operators", ask.operators)
     .eq("months", ask.months)
+    .eq("amount_rub", amountRub)
     .gte("created_at", since)
     .not("pay_url", "is", null)
     .order("created_at", { ascending: false })

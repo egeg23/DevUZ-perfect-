@@ -1,5 +1,6 @@
 import { normLogin, passwordProblem, sessionHash, sessionTokenOk } from "@/lib/callhelper/account";
 import { USERS_MAX, isCabinetRole, parseUserForm, roleAllows, type CabinetRole, type SessionUser, type StoredUser, type UserForm } from "@/lib/callhelper/users";
+import { boxSeatRub, type BoxStatus } from "@/lib/callhelper/box";
 import { PAY_MONTHS, invoiceRub, packAllowed, parseBankAsk, parseInvoiceAsk, parsePackAsk, type BankAsk, type InvoiceAsk, type PayStatus } from "@/lib/callhelper/billing";
 import { crmEvent, crmModeOf, crmTestEvent, crmUrlOf, type CrmEvent, type CrmLast, type CrmMode } from "@/lib/callhelper/crm";
 import type { CallLine } from "@/lib/callhelper/engine";
@@ -194,6 +195,7 @@ export type ApiStore = {
   /** Оплата тарифа (billing-store.ts). Нет — оплаты нет, как при выключенной. */
   billing?: {
     on: boolean;
+    box?(orgId: string, now: Date): Promise<BoxStatus>;
     invoice(org: Org, ask: InvoiceAsk, now: Date): Promise<{ id: string; url: string; amountRub: number } | { error: "pay_off" | "pay_failed" }>;
     /** Счёт на пакет минут. Нет — пакеты не продаются. */
     pack?(org: Org, pack: CallPack, now: Date): Promise<{ id: string; url: string; amountRub: number } | { error: "pay_off" | "pay_failed" | "need_tariff" }>;
@@ -512,6 +514,10 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
   const gate = orgGate(org, used, now.getTime(), packs);
   const [head, id, action] = req.path;
   const route = `${req.method} ${head ?? ""}${id ? "/:id" : ""}${action ? `/${action}` : ""}`;
+  const boxOf = async (): Promise<BoxStatus> => {
+    if (!org!.active || org!.plan === "wow" || !store.billing?.box) return "none";
+    return store.billing.box(org!.id, now);
+  };
   // Сколько минут до тарифа WOW (владелец, 02.12.2026: «покажи сколько минут осталось до открытия тарифа»).
   const wowOf = async () => (store.totalSeconds ? wowProgress(await store.totalSeconds(org!.id, now)) : null);
 
@@ -730,6 +736,7 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
     const open = trial ? trialOpen(raw, TRIAL_LIMITS.summaries) : null;
     const stats = orgStats(open ? open.calls : raw, now, days);
     const tariffRub = planRub(org.plan);
+    const box = tariffRub ? await boxOf() : "none";
     const usedMin = Math.floor(used / 60);
     const base = org.plan === "trial" ? TRIAL.minutes : monthMinutes(org);
     const included = base + packs;
@@ -748,7 +755,7 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
         hours_left: gate.ok ? gate.hoursLeft : null,
         minutes_tariff: base,
         minutes_packs: packs,
-        price_rub: tariffRub !== null ? tariffRub * seatsOf(org) : null,
+        price_rub: tariffRub !== null && box !== "unavailable" ? boxSeatRub(tariffRub, box) * seatsOf(org) : null,
         wow: await wowOf(),
       },
     });
@@ -1079,12 +1086,14 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
 
   // Оплата тарифа из кабинета. Работает и без доступа: оплатить нужно как раз тогда.
   if (route === "GET billing") {
+    const box = await boxOf();
     return ok({
       on: !!store.billing?.on,
+      box,
       plan: org.plan,
       operators: org.operators,
       paid_until: org.paidUntil,
-      tariffs: CALLHELPER_TARIFFS.map((t) => ({ key: t.key, name: t.name, rub: t.rub, minutes: t.minutes })),
+      tariffs: CALLHELPER_TARIFFS.map((t) => ({ key: t.key, name: t.name, rub: boxSeatRub(t.rub, box), minutes: t.minutes })),
       months: PAY_MONTHS,
       packs: store.billing?.pack ? CALLHELPER_PACKS.map((p) => ({ key: p.key, minutes: p.minutes, rub: p.rub })) : [],
       packs_allowed: packAllowed(org, now.getTime()),
@@ -1100,6 +1109,16 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
     } catch {
       return fail(400, "bad_json");
     }
+    // Обе формы передают показанную сумму только для сверки. Право на скидку
+    // определяет сервер заново, даже если запрос содержит собственное поле box.
+    async function checkPrice(ask: InvoiceAsk) {
+      const status = await boxOf();
+      if (status === "unavailable") return fail(503, "price_unavailable");
+      if (status === "eligible") ask.box = true;
+      const expected = (body as Record<string, unknown>).expected_rub;
+      if (expected !== undefined && expected !== invoiceRub(ask)) return fail(409, "price_changed");
+      return null;
+    }
     // Счёт юрлицу: реквизиты и тариф или пакет. Счёт и акт — по ссылке с ключом.
     if ((body as Record<string, unknown> | null)?.method === "invoice") {
       if (!store.billing.bank) return fail(503, "pay_off");
@@ -1108,6 +1127,10 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
       if (!parsed.ok) return fail(400, parsed.error);
       if (parsed.ask.order.kind === "pack" && !packAllowed(org, now.getTime())) return fail(409, "need_tariff");
       if (!store.limit(`invoice:${org.id}`, 5)) return fail(429, "rate");
+      if (parsed.ask.order.kind === "tariff") {
+        const problem = await checkPrice(parsed.ask.order.ask);
+        if (problem) return problem;
+      }
       const made = await store.billing.bank(org, parsed.ask, now);
       if ("error" in made) return fail(made.error === "need_tariff" ? 409 : 502, made.error);
       return ok({ payment: { id: made.id, number: made.number, invoice_url: made.docUrl, amount_rub: made.amountRub } }, 201);
@@ -1126,9 +1149,11 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
     // WOW продлевается через поддержку: оплата «Старта» или «Рабочего» сняла бы его.
     if (org.plan === "wow") return fail(409, "wow_support");
     if (!store.limit(`pay:${org.id}`, 10)) return fail(429, "rate");
+    const problem = await checkPrice(ask);
+    if (problem) return problem;
     const made = await store.billing.invoice(org, ask, now);
     if ("error" in made) return fail(made.error === "pay_off" ? 503 : 502, made.error);
-    return ok({ payment: { id: made.id, url: made.url, amount_rub: invoiceRub(ask) } }, 201);
+    return ok({ payment: { id: made.id, url: made.url, amount_rub: made.amountRub } }, 201);
   }
 
   if (route === "GET billing/:id") {

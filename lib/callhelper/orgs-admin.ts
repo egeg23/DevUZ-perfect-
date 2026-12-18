@@ -1,3 +1,4 @@
+import { boxKey } from "@/lib/callhelper/box-store";
 import { forgetOrg, orgOf } from "@/lib/callhelper/api-store";
 import { isOrgPlan, keyHash, keyHint, newOrgKey, orgGate, usageMonth, type Org, type OrgPlan } from "@/lib/callhelper/orgs";
 import { wowProgress } from "@/lib/callhelper/tariffs";
@@ -10,6 +11,7 @@ import { serviceClient } from "@/lib/supabase";
  */
 
 export type OrgRowView = Org & {
+  boxEnrolled: boolean | null;
   contact: string;
   keyHint: string;
   createdAt: string;
@@ -34,6 +36,12 @@ export async function listOrgs(now: Date = new Date()): Promise<OrgRowView[]> {
   if (error || !data?.length) return [];
   const ids = data.map((r) => r.id as string);
   const { data: used } = await db.from("callhelper_usage").select("org_id, month, seconds").in("org_id", ids).limit(2000);
+  // Ограничиваем длину URL при полном списке из 200 компаний.
+  const boxPages = await Promise.all(Array.from({ length: Math.ceil(ids.length / 50) }, (_, i) =>
+    db.from("stats_snapshots").select("key").in("key", ids.slice(i * 50, i * 50 + 50).map(boxKey)).eq("payload->>enrolled", "true"),
+  ));
+  const boxError = boxPages.some((page) => page.error);
+  const box = new Set(boxPages.flatMap((page) => (page.data ?? []).map((row) => row.key)));
   const month = usageMonth(now);
   const { data: packRows } = await db.from("callhelper_payments").select("org_id, pack_minutes").in("org_id", ids).eq("kind", "pack").eq("status", "paid").eq("pack_month", month);
   return data.map((r) => {
@@ -46,6 +54,7 @@ export async function listOrgs(now: Date = new Date()): Promise<OrgRowView[]> {
     const total = (used ?? []).filter((u) => u.org_id === org.id).reduce((sum, u) => sum + (Number(u.seconds) || 0), 0);
     return {
       ...org,
+      boxEnrolled: boxError ? null : box.has(boxKey(org.id)),
       contact: String(r.contact ?? ""),
       keyHint: String(r.key_hint ?? ""),
       createdAt: String(r.created_at ?? ""),

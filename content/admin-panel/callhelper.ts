@@ -410,6 +410,13 @@ export const callhelperDict = defineDict({
   orgKey: { ru: "Ключ", uz: "Kalit", pl: "Klucz" },
   orgUsed: { ru: "Минут", uz: "Daqiqa", pl: "Minut" },
   orgPaidUntil: { ru: "Оплачено до", uz: "Shu kungacha to‘langan", pl: "Opłacone do" },
+  boxJoin: { ru: "Подтвердить участие в DevUz Box", uz: "DevUz Box ishtirokini tasdiqlash", pl: "Potwierdź udział w DevUz Box" },
+  boxLeave: { ru: "Отключить участие в DevUz Box", uz: "DevUz Box ishtirokini bekor qilish", pl: "Wyłącz udział w DevUz Box" },
+  boxTerms: {
+    ru: "Компания подтвердила участие в программе DevUz Box? Скидка 35% действует от 11 работающих операторов за 30 дней. Запись звонков не включается.",
+    uz: "Kompaniya DevUz Box dasturida ishtirokini tasdiqladimi? 30 kun ichida kamida 11 operator ishlasa, 35% chegirma beriladi. Yozuv yoqilmaydi.",
+    pl: "Firma potwierdziła udział w DevUz Box? Rabat 35% wymaga co najmniej 11 aktywnych operatorów w ciągu 30 dni. Nagrywanie nie zostanie włączone.",
+  },
   orgActive: { ru: "Включён", uz: "Yoqilgan", pl: "Włączone" },
   orgCreate: { ru: "Выдать ключ", uz: "Kalit berish", pl: "Wydaj klucz" },
   orgCreating: { ru: "Выдаю…", uz: "Beryapman…", pl: "Wydaję…" },
@@ -462,9 +469,9 @@ export const callhelperDict = defineDict({
       ({ name: "Wpisz nazwę call center.", plan: "Sprawdź taryfę i liczbę operatorów.", failed: "Nie udało się, spróbuj ponownie." } as Record<string, string>)[code] ?? "Nie udało się.",
   },
   orgResult: {
-    ru: (code: string = "saved") => ({ saved: "Сохранено.", bad: "Проверьте поля.", failed: "Не сохранилось, попробуйте ещё раз.", wow_locked: "Тариф WOW открывается после 5 000 минут у компании: пока рано." } as Record<string, string>)[code] ?? "Готово.",
-    uz: (code: string = "saved") => ({ saved: "Saqlandi.", bad: "Maydonlarni tekshiring.", failed: "Saqlanmadi, yana urinib ko‘ring.", wow_locked: "WOW tarifi kompaniyada 5 000 daqiqadan keyin ochiladi: hali erta." } as Record<string, string>)[code] ?? "Tayyor.",
-    pl: (code: string = "saved") => ({ saved: "Zapisano.", bad: "Sprawdź pola.", failed: "Nie zapisano, spróbuj ponownie.", wow_locked: "Taryfa WOW otwiera się po 5 000 minut w firmie: jeszcze za wcześnie." } as Record<string, string>)[code] ?? "Gotowe.",
+    ru: (code: string = "saved") => ({ saved: "Сохранено.", bad: "Проверьте поля.", failed: "Не сохранилось, попробуйте ещё раз.", box_locked: "Для DevUz Box нужны 11 включённых операторов, каждый с завершённым звонком за последние 30 дней.", wow_locked: "Тариф WOW открывается после 5 000 минут у компании: пока рано." } as Record<string, string>)[code] ?? "Готово.",
+    uz: (code: string = "saved") => ({ saved: "Saqlandi.", bad: "Maydonlarni tekshiring.", failed: "Saqlanmadi, yana urinib ko‘ring.", box_locked: "Oxirgi 30 kunda qo‘ng‘iroqni yakunlagan kamida 11 faol operator kerak.", wow_locked: "WOW tarifi kompaniyada 5 000 daqiqadan keyin ochiladi: hali erta." } as Record<string, string>)[code] ?? "Tayyor.",
+    pl: (code: string = "saved") => ({ saved: "Zapisano.", bad: "Sprawdź pola.", failed: "Nie zapisano, spróbuj ponownie.", box_locked: "Potrzeba 11 aktywnych operatorów z zakończoną rozmową w ciągu ostatnich 30 dni.", wow_locked: "Taryfa WOW otwiera się po 5 000 minut w firmie: jeszcze za wcześnie." } as Record<string, string>)[code] ?? "Gotowe.",
   },
   orgWowLocked: {
     ru: (left: number = 0) => `WOW: ещё ${left.toLocaleString("ru-RU")} мин`,

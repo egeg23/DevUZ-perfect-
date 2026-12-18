@@ -70,7 +70,7 @@ function world(over: Partial<Org> = {}, billingOn = true) {
     };
     return handleApi(req, store, now);
   };
-  return { org, calls, asked, ask };
+  return { org, calls, asked, ask, store };
 }
 
 test("оплата включена по слову владельца (Platega одобрила магазин Claudery, 02.12.2026), выключатель на месте", () => {
@@ -231,4 +231,32 @@ test("оферта: обучение на репликах операторов 
     "extension/callhelper/panel.mjs",
   ].map((f) => read(f)).join("\n") + JSON.stringify(CALLHELPER_PRIVACY);
   assert.doesNotMatch(elsewhere, /WOW|24[\s ]?990/);
+});
+
+test("DevUz Box: цену назначает сервер по компании, проверяет повторно при оплате и отклоняет старую сумму", async () => {
+  const w = world({ plan: "work", operators: 5 });
+  const order = { plan: "work", operators: 5, months: 3 };
+  const full = 9900 * 5 * 3;
+  const discounted = 6435 * 5 * 3;
+  const billing = w.store.billing!;
+  billing.box = async (orgId, now) => {
+    assert.equal(orgId, w.org.id);
+    assert.equal(now, NOW);
+    return "eligible";
+  };
+  const info = (await w.ask("GET", "billing")).body as { box: string; tariffs: { rub: number }[] };
+  assert.equal(info.box, "eligible");
+  assert.deepEqual(info.tariffs.map((t) => t.rub), [3185, 6435]);
+  const paid = await w.ask("POST", "billing", { ...order, expected_rub: discounted });
+  assert.equal((paid.body as { payment: { amount_rub: number } }).payment.amount_rub, discounted);
+  billing.box = async () => "paused";
+  assert.deepEqual((await w.ask("POST", "billing", { ...order, expected_rub: discounted })).body, { error: "price_changed" });
+  billing.box = async () => "unavailable";
+  assert.equal((await w.ask("POST", "billing", order)).status, 503);
+  assert.equal(w.asked.length, 1);
+  billing.box = async () => "none";
+  const fake = await w.ask("POST", "billing", { ...order, box: true, discount: 35, org_id: "other" });
+  assert.equal((fake.body as { payment: { amount_rub: number } }).payment.amount_rub, full);
+  assert.deepEqual(w.asked[1], order);
+  assert.match(read("lib/callhelper/billing-store.ts"), /\.eq\("amount_rub", amountRub\)/);
 });

@@ -7,6 +7,7 @@ import { record } from "@/lib/admin/audit";
 import { requestIp, requireRole } from "@/lib/admin/guard";
 import { resetPassword } from "@/lib/callhelper/account-store";
 import { cancelBankInvoice, confirmBankInvoice } from "@/lib/callhelper/billing-store";
+import { setBoxEnrollment } from "@/lib/callhelper/box-store";
 import { createOrg, parseOrgPatch, reissueKey, updateOrg } from "@/lib/callhelper/orgs-admin";
 import { setSignupOpen } from "@/lib/callhelper/signup-store";
 import { STT_FOLDER, STT_KEY, checkStt, parseSttForm } from "@/lib/callhelper/stt-keys";
@@ -130,6 +131,19 @@ export async function resetOrgPasswordAction(_prev: OrgPassState, form: FormData
   if (!password) return { ok: false };
   await record("callhelper.org_password_reset", { actorStaffId: staff.id, ip: await requestIp(), meta: { org: id } });
   return { ok: true, password, name: str(form, "name", 160) };
+}
+
+/** Отдельное подтверждение участия компании. Не меняет запись и доступ к аудио. */
+export async function boxEnrollmentAction(form: FormData): Promise<void> {
+  const staff = await requireRole("admin");
+  const id = str(form, "org", 40);
+  const value = form.get("enrolled");
+  if (!UUID.test(id) || (value !== "1" && value !== "0")) redirect(`${PAGE}?o=bad#orgs`);
+  const enrolled = value === "1";
+  const saved = await setBoxEnrollment(id, enrolled);
+  if (saved === "saved") await record("callhelper.box_enrollment", { actorStaffId: staff.id, ip: await requestIp(), meta: { org: id, enrolled } });
+  revalidatePath(PAGE);
+  redirect(`${PAGE}?o=${saved}#orgs`);
 }
 
 /** Тариф, места, «оплачено до» и «включён» у колл-центра. */

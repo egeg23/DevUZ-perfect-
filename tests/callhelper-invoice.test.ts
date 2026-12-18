@@ -105,7 +105,7 @@ function world(over: Partial<Org> = {}) {
     };
     return handleApi(req, store, NOW);
   };
-  return { org, banked, ask };
+  return { org, banked, ask, store };
 }
 
 test("API: счёт юрлицу выставляется по реквизитам, ссылка на счёт в ответе", async () => {
@@ -162,4 +162,21 @@ test("тексты клиенту: без длинных тире и без им
     assert.doesNotMatch(t, /speechkit|яндекс(?! диск)/i);
   }
   assert.match(CALLHELPER_OFFER.sections.flatMap((s) => s.items).join("\n"), /оплатить тариф или пакет минут по счёту безналичным переводом/);
+});
+
+test("DevUz Box: та же скидка в счёте и акте, пакет минут по полной цене", async () => {
+  const w = world();
+  w.store.billing!.box = async () => "eligible";
+  const ask = { method: "invoice", buyer: BUYER, plan: "start", operators: 11, months: 1 };
+  const issued = await w.ask("POST", "billing", { ...ask, expected_rub: 35035 });
+  assert.equal((issued.body as { payment: { amount_rub: number } }).payment.amount_rub, 35035);
+  const line = billLine({ ...ask, amount_rub: 35035 });
+  assert.equal(line.price, 3185);
+  assert.equal(line.sum, 35035);
+  w.store.billing!.box = async () => "paused";
+  assert.equal((await w.ask("POST", "billing", { ...ask, expected_rub: 35035 })).status, 409);
+  w.store.billing!.box = async () => "eligible";
+  const pack = await w.ask("POST", "billing", { method: "invoice", buyer: BUYER, kind: "pack", pack: "p500" });
+  assert.equal((pack.body as { payment: { amount_rub: number } }).payment.amount_rub, 1490);
+  assert.equal(w.banked.length, 2);
 });
