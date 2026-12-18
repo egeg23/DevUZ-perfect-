@@ -14,13 +14,15 @@
 #   под паролем (логин devuz), файл в /etc/nginx/snippets/devuz-extra;
 # - адрес и пароль — владельцу ботом, в публичный лог — нет.
 # Ключ входа и пароль при повторе не меняются. DevUz не перезапускается.
+# Для показа PR отдельная задача design-review. Проверка PIN в самом QA,
+# тот же случайный путь, без Basic. Публикуем только после проверки формы.
 name: ASAPHARM — платформа на devuz.studio/proto
 
 on:
   workflow_dispatch:
     inputs:
       review:
-        description: "Отдельный показ. Формат SHA:идентификатор из 43 символов:base64(sha512crypt). Только хеш случайного пароля. Пусто — обычный стенд"
+        description: "Отдельный показ. Формат SHA:идентификатор из 43 символов:hex(соль и scrypt). Только проверочное значение PIN. Пусто — обычный стенд"
         type: string
         required: false
         default: ""
@@ -61,13 +63,13 @@ jobs:
         run: |
           set -euo pipefail
           data=$(jq -er '.inputs.review' "$GITHUB_EVENT_PATH")
-          [[ "$data" =~ ^([a-f0-9]{40}):([a-zA-Z0-9_-]{43}):([a-zA-Z0-9+/=]{120,160})$ ]]
+          [[ "$data" =~ ^([a-f0-9]{40}):([a-zA-Z0-9_-]{43}):([a-f0-9]{96})$ ]]
           echo "REV=${BASH_REMATCH[1]}" >> "$GITHUB_ENV"
           echo "ROUTE=${BASH_REMATCH[2]}" >> "$GITHUB_ENV"
           echo "VERIFIER=${BASH_REMATCH[3]}" >> "$GITHUB_ENV"
           echo "::add-mask::${BASH_REMATCH[2]}"
           echo "::add-mask::${BASH_REMATCH[3]}"
-      - name: Start isolated QA image and require HTTPS Basic authentication
+      - name: Start isolated QA image and verify its single-password DevUz form
         uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2
         env:
           DEPLOY_TOKEN: ${{ github.token }}
@@ -86,9 +88,7 @@ jobs:
             SUDO=""; [ "$(id -u)" -eq 0 ] || SUDO="sudo -n"
             printf %s "$REV" | grep -Eq '^[0-9a-f]{40}$'
             printf %s "$ROUTE" | grep -Eq '^[A-Za-z0-9_-]{43}$'
-            HASH=$(printf %s "$VERIFIER" | base64 -d)
-            printf %s "$HASH" | grep -Eq '^\$6\$[./0-9A-Za-z]{16}\$[./0-9A-Za-z]{86}$'
-            [ "${#HASH}" = 106 ]
+            printf %s "$VERIFIER" | grep -Eq '^[0-9a-f]{96}$'
             dir=/etc/nginx/snippets/devuz-extra
             conf="$dir/asapharm-design-review.conf"
             base="/proto/$ROUTE/"
@@ -99,7 +99,6 @@ jobs:
             app=
             committed=no
             changed=no
-            auth="/etc/nginx/asapharm-design-$(basename "$tmp").htpasswd"
             cleanup() {
               if [ "$committed" = no ]; then
                 if [ "$changed" = yes ]; then
@@ -107,7 +106,6 @@ jobs:
                   $SUDO nginx -t >/dev/null 2>&1 && $SUDO systemctl reload nginx
                 fi
                 [ -z "$app" ] || $SUDO docker rm -f "$app" >/dev/null || true
-                $SUDO rm -f "$auth"
               fi
               $SUDO rm -rf "$tmp"
             }
@@ -123,7 +121,7 @@ jobs:
             app=$($SUDO docker run -d --restart unless-stopped --name "asapharm-design-$(basename "$tmp")" \
               --label devuz.asapharm.design-review=yes -p 127.0.0.1::4797 --memory 500m --cpus 1 \
               --cap-drop ALL --security-opt no-new-privileges:true \
-              -e ASAPHARM_STAGE_MODE=qa -e ASAPHARM_QA_DESIGN_REVIEW=1 -e ASAPHARM_RELEASE_SHA="$REV" \
+              -e ASAPHARM_QA_REVIEW_VERIFIER="$VERIFIER" -e ASAPHARM_STAGE_MODE=qa -e ASAPHARM_QA_DESIGN_REVIEW=1 -e ASAPHARM_RELEASE_SHA="$REV" \
               -e ASAPHARM_PREVIEW_PATH="$base" -e ASAPHARM_PUBLIC_ORIGIN=https://devuz.studio "$image")
             port=$($SUDO docker port "$app" 4797/tcp | sed -n 's/^127\.0\.0\.1:\([0-9]*\)$/\1/p')
             printf %s "$port" | grep -Eq '^[0-9]+$'
@@ -133,21 +131,34 @@ jobs:
               sleep 2
             done
             [ "$($SUDO docker inspect --format '{{.State.Health.Status}}' "$app")" = healthy ]
-            curl -fsS -m 10 "${localurl}qa/" | grep -Fq "$REV"
-            for lang in '' 'uz/'; do
-              curl -fsS -m 10 "$localurl$lang" > "$tmp/a"
-              grep -q '<nav class="design-compare"' "$tmp/a"
-              if grep -q '<body class="design-dossier">' "$tmp/a"; then exit 1; fi
-              curl -fsS -m 10 "$localurl$lang?design=dossier" | grep -q '<body class="design-dossier">'
-            done
-            echo "Verified both designs in RU and UZ"
-            printf 'devuz:%s\n' "$HASH" > "$tmp/ht"
-            $SUDO install -m 640 -o root -g www-data "$tmp/ht" "$auth"
+            # Use a scoped cookie for the preflight. The PIN never enters Actions.
+            ticket=$(printf '%s:open' "$VERIFIER" | sha256sum | cut -d' ' -f1)
+            printf 'Cookie: proto_pin_%s=%s\n' "$(printf %s "$ROUTE" | cut -c1-12)" "$ticket" > "$tmp/session"
+            check_review() {
+              url=$1
+              for path in '' '?design=dossier' 'uz/' 'uz/?design=dossier' 'qa/' 'courses/1' 'cabinet'; do
+                curl -fsS -m 12 -D "$tmp/headers" -o "$tmp/gate" "$url$path"
+                if grep -qi '^www-authenticate:' "$tmp/headers"; then return 1; fi
+                grep -q 'name="pin" type="password"' "$tmp/gate"
+                if grep -Eq 'design-compare|ASAPHARM' "$tmp/gate"; then return 1; fi
+              done
+              curl -fsS -m 12 -H "@$tmp/session" -o "$tmp/qa" "${url}qa/"
+              grep -Fq "$REV" "$tmp/qa"
+              for lang in '' 'uz/'; do
+                curl -fsS -m 12 -H "@$tmp/session" -o "$tmp/a" "$url$lang"
+                grep -q '<nav class="design-compare"' "$tmp/a"
+                if grep -q '<body class="design-dossier">' "$tmp/a"; then return 1; fi
+                curl -fsS -m 12 -H "@$tmp/session" -o "$tmp/b" "$url$lang?design=dossier"
+                grep -q '<body class="design-dossier">' "$tmp/b"
+              done
+            }
+            check_review "$localurl"
+            echo "Verified the PIN page and both designs in RU and UZ"
             if $SUDO test -f "$conf"; then $SUDO cat "$conf" > "$tmp/before"; fi
             cat > "$tmp/next" <<NGX
             location ^~ $base {
-                auth_basic "ASAPHARM Review";
-                auth_basic_user_file $auth;
+                auth_basic off;
+                access_log off;
                 add_header X-Robots-Tag "noindex, nofollow" always;
                 add_header Referrer-Policy no-referrer always;
                 add_header Cache-Control "private, no-store" always;
@@ -166,11 +177,9 @@ jobs:
             $SUDO nginx -t >/dev/null 2>&1
             $SUDO systemctl reload nginx
             sleep 2
-            for path in '' '?design=dossier' 'uz/' 'uz/?design=dossier' 'qa/'; do
-              [ "$(curl -s -m 12 -o /dev/null -w '%{http_code}' "https://devuz.studio$base$path")" = 401 ]
-            done
+            check_review "https://devuz.studio$base"
             committed=yes
-            echo "Isolated preview protected, anonymous requests rejected"
+            echo "PIN form and both layouts verified over HTTPS"
             for id in $old; do $SUDO docker rm -f "$id" >/dev/null; done
             if [ -f "$tmp/before" ]; then
               previous=$(awk '$1=="auth_basic_user_file"{sub(/;$/,"",$2);print $2}' "$tmp/before")
