@@ -55,8 +55,20 @@ jobs:
   design-review:
     if: inputs.review != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 18
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - name: Prepare isolated browser test
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/review-test"
+          cp .github/scripts/academy-review-webinar.mjs "$RUNNER_TEMP/review-test/"
+          cd "$RUNNER_TEMP/review-test"
+          npm install --ignore-scripts --no-audit --no-fund --silent playwright@1.63.0
+          google-chrome --version
       - name: Validate review identifier and password verifier without logging them
         id: review
         shell: bash
@@ -97,6 +109,8 @@ jobs:
             $SUDO grep -Rqs 'snippets/devuz-extra' /etc/nginx/sites-enabled
             tmp=$(mktemp -d)
             app=
+            media=
+            files=
             committed=no
             changed=no
             cleanup() {
@@ -105,7 +119,9 @@ jobs:
                   if [ -f "$tmp/before" ]; then $SUDO cp "$tmp/before" "$conf"; else $SUDO rm -f "$conf"; fi
                   $SUDO nginx -t >/dev/null 2>&1 && $SUDO systemctl reload nginx
                 fi
+                [ -z "$media" ] || $SUDO docker rm -f "$media" >/dev/null || true
                 [ -z "$app" ] || $SUDO docker rm -f "$app" >/dev/null || true
+                [ -z "$files" ] || $SUDO rm -rf "$files"
               fi
               $SUDO rm -rf "$tmp"
             }
@@ -118,11 +134,79 @@ jobs:
             [ "$($SUDO docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")" = "$REV" ]
             echo "Verified isolated QA image $REV"
             old=$($SUDO docker ps -aq --filter label=devuz.asapharm.design-review=yes)
+            old_media=$($SUDO docker ps -aq --filter label=devuz.asapharm.review-media=yes)
+            # Separate network namespace, recording directory and API password per release.
+            # Only WebRTC candidates are public. The app authorizes each HLS request.
+            ROOT=/opt/asapharm-academy-staging
+            TURNSECRET=$($SUDO cat "$ROOT/.turn-secret")
+            test -n "$TURNSECRET"
+            TURN_URLS="turn:devuz.studio:3478?transport=tcp"
+            if $SUDO test -s "$ROOT/turn/tls.crt" || ss -ltn | grep -q ':5349 '; then
+              TURN_URLS="$TURN_URLS,turns:devuz.studio:5349?transport=tcp"
+            fi
+            MTX_IMAGE=bluenviron/mediamtx:1.22.1
+            $SUDO docker image inspect "$MTX_IMAGE" >/dev/null 2>&1 || $SUDO timeout 120 docker pull -q "$MTX_IMAGE" >/dev/null
+            PUB=$(getent ahostsv4 devuz.studio | awk 'NR==1{print $1}')
+            printf %s "$PUB" | grep -Eq '^[0-9.]+$'
+            ICE=8190
+            if [ -n "$($SUDO docker ps -q --filter publish=8190/tcp)" ]; then ICE=8191; fi
+            files=$($SUDO mktemp -d "$ROOT/review.XXXXXXXX")
+            $SUDO install -d -o 1000 -g 1000 -m 700 "$files/recordings"
+            MTXPASS=$(openssl rand -hex 24)
+            cat <<MTXCONF | $SUDO tee "$files/mediamtx.yml" >/dev/null
+            logLevel: warn
+            api: yes
+            apiAddress: 127.0.0.1:9997
+            rtsp: no
+            rtmp: no
+            srt: no
+            moq: no
+            hls: yes
+            hlsAddress: 127.0.0.1:8888
+            webrtc: yes
+            webrtcAddress: 127.0.0.1:8889
+            webrtcLocalUDPAddress: :$ICE
+            webrtcLocalTCPAddress: :$ICE
+            webrtcIPsFromInterfaces: no
+            webrtcAdditionalHosts: [$PUB]
+            authMethod: internal
+            authInternalUsers:
+            - user: academy
+              pass: $MTXPASS
+              ips: ['127.0.0.1/32']
+              permissions:
+              - action: publish
+              - action: api
+            - user: any
+              pass:
+              ips: ['127.0.0.1/32']
+              permissions:
+              - action: read
+            pathDefaults:
+              record: yes
+              recordPath: /recordings/%path_%Y-%m-%d_%H-%M-%S-%f
+              recordFormat: fmp4
+              recordSegmentDuration: 1h
+              recordDeleteAfter: 7d
+            paths:
+              all_others:
+            MTXCONF
+            $SUDO chown 1000:1000 "$files/mediamtx.yml"
+            $SUDO chmod 600 "$files/mediamtx.yml"
             app=$($SUDO docker run -d --restart unless-stopped --name "asapharm-design-$(basename "$tmp")" \
               --label devuz.asapharm.design-review=yes -p 127.0.0.1::4797 --memory 500m --cpus 1 \
               --cap-drop ALL --security-opt no-new-privileges:true \
+              --label devuz.asapharm.review-dir="$files" -p "$ICE:$ICE/tcp" -p "$ICE:$ICE/udp" \
+              -v "$files/recordings:/var/lib/asapharm/recordings" -e ASAPHARM_VIDEO_DIR=/var/lib/asapharm/video \
+              -e ASAPHARM_QA_LIVE_RECORDINGS=/var/lib/asapharm/recordings -e ASAPHARM_QA_LIVE_WHIP=http://127.0.0.1:8889 \
+              -e ASAPHARM_QA_LIVE_API=http://127.0.0.1:9997 -e ASAPHARM_QA_LIVE_USER=academy -e ASAPHARM_QA_LIVE_PASS="$MTXPASS" \
+              -e ASAPHARM_LIVE_TURN_URLS="$TURN_URLS" -e ASAPHARM_LIVE_TURN_SECRET="$TURNSECRET" \
               -e ASAPHARM_QA_REVIEW_VERIFIER="$VERIFIER" -e ASAPHARM_STAGE_MODE=qa -e ASAPHARM_QA_DESIGN_REVIEW=1 -e ASAPHARM_RELEASE_SHA="$REV" \
               -e ASAPHARM_PREVIEW_PATH="$base" -e ASAPHARM_PUBLIC_ORIGIN=https://devuz.studio "$image")
+            media=$($SUDO docker run -d --restart unless-stopped --name "asapharm-review-media-$(basename "$tmp")" \
+              --network "container:$app" --label devuz.asapharm.review-media=yes --user 1000:1000 \
+              --memory 300m --cpus 1 --cap-drop ALL --security-opt no-new-privileges:true \
+              -v "$files/mediamtx.yml:/mediamtx.yml:ro" -v "$files/recordings:/recordings" "$MTX_IMAGE")
             port=$($SUDO docker port "$app" 4797/tcp | sed -n 's/^127\.0\.0\.1:\([0-9]*\)$/\1/p')
             printf %s "$port" | grep -Eq '^[0-9]+$'
             localurl="http://127.0.0.1:$port$base"
@@ -131,12 +215,17 @@ jobs:
               sleep 2
             done
             [ "$($SUDO docker inspect --format '{{.State.Health.Status}}' "$app")" = healthy ]
+            $SUDO docker exec "$app" node -e '
+              const auth = Buffer.from("academy:" + process.env.ASAPHARM_QA_LIVE_PASS).toString("base64");
+              fetch("http://127.0.0.1:9997/v3/paths/list", {headers: {Authorization: "Basic " + auth}})
+                .then(r => { if (!r.ok) process.exit(1); }).catch(() => process.exit(1));'
+            echo "Isolated MediaMTX API and application are healthy"
             # Use a scoped cookie for the preflight. The PIN never enters Actions.
             ticket=$(printf '%s:open' "$VERIFIER" | sha256sum | cut -d' ' -f1)
             printf 'Cookie: proto_pin_%s=%s\n' "$(printf %s "$ROUTE" | cut -c1-12)" "$ticket" > "$tmp/session"
             check_review() {
               url=$1
-              for path in '' '?design=dossier' 'uz/' 'uz/?design=dossier' 'qa/' 'courses/1' 'cabinet'; do
+              for path in '' '?design=dossier' 'uz/' 'uz/?design=dossier' 'qa/' 'courses/1' 'cabinet' 'qa/webinar/teacher' 'qa/webinar/enrolled' 'qa/webinar/observer?lang=uz' 'study-assets/live-media.js'; do
                 curl -fsS -m 12 -D "$tmp/headers" -o "$tmp/gate" "$url$path"
                 if grep -qi '^www-authenticate:' "$tmp/headers"; then return 1; fi
                 grep -q 'name="pin" type="password"' "$tmp/gate"
@@ -180,13 +269,23 @@ jobs:
             check_review "https://devuz.studio$base"
             committed=yes
             echo "PIN form and both layouts verified over HTTPS"
-            for id in $old; do $SUDO docker rm -f "$id" >/dev/null; done
+            for id in $old_media; do $SUDO docker rm -f "$id" >/dev/null; done
+            for id in $old; do
+              prevdir=$($SUDO docker inspect --format '{{index .Config.Labels "devuz.asapharm.review-dir"}}' "$id")
+              $SUDO docker rm -f "$id" >/dev/null
+              if printf %s "$prevdir" | grep -Eq '^/opt/asapharm-academy-staging/review\.[A-Za-z0-9]{8}$'; then
+                $SUDO rm -rf "$prevdir"
+              fi
+            done
             if [ -f "$tmp/before" ]; then
               previous=$(awk '$1=="auth_basic_user_file"{sub(/;$/,"",$2);print $2}' "$tmp/before")
               if printf %s "$previous" | grep -Eq '^/etc/nginx/asapharm-design-tmp\.[A-Za-z0-9]+\.htpasswd$'; then
                 $SUDO rm -f "$previous"
               fi
             fi
+      - name: Exercise one teacher and two students on the private release
+        timeout-minutes: 8
+        run: node "$RUNNER_TEMP/review-test/academy-review-webinar.mjs"
 
   stand:
     if: inputs.review == '' && github.ref != 'refs/heads/review/asapharm-isolated'
