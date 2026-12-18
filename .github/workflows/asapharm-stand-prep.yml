@@ -153,6 +153,7 @@ jobs:
             files=$($SUDO mktemp -d "$ROOT/review.XXXXXXXX")
             $SUDO install -d -o 1000 -g 1000 -m 700 "$files/recordings"
             MTXPASS=$(openssl rand -hex 24)
+            HLS_TOKEN=$(openssl rand -hex 32)
             cat <<MTXCONF | $SUDO tee "$files/mediamtx.yml" >/dev/null
             logLevel: warn
             api: yes
@@ -164,6 +165,7 @@ jobs:
             hls: yes
             # Full fMP4 segments avoid variable WebRTC LL-HLS part durations on iOS.
             hlsVariant: fmp4
+            hlsCDNSecret: $HLS_TOKEN
             hlsAddress: 127.0.0.1:8888
             webrtc: yes
             webrtcAddress: 127.0.0.1:8889
@@ -200,6 +202,7 @@ jobs:
               --cap-drop ALL --security-opt no-new-privileges:true \
               --label devuz.asapharm.review-dir="$files" -p "$ICE:$ICE/tcp" -p "$ICE:$ICE/udp" \
               -v "$files/recordings:/var/lib/asapharm/recordings" -e ASAPHARM_VIDEO_DIR=/var/lib/asapharm/video \
+              -e ASAPHARM_QA_HLS_TOKEN="$HLS_TOKEN" \
               -e ASAPHARM_QA_LIVE_RECORDINGS=/var/lib/asapharm/recordings -e ASAPHARM_QA_LIVE_WHIP=http://127.0.0.1:8889 \
               -e ASAPHARM_QA_LIVE_API=http://127.0.0.1:9997 -e ASAPHARM_QA_LIVE_USER=academy -e ASAPHARM_QA_LIVE_PASS="$MTXPASS" \
               -e ASAPHARM_LIVE_TURN_URLS="$TURN_URLS" -e ASAPHARM_LIVE_TURN_SECRET="$TURNSECRET" \
