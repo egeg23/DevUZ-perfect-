@@ -221,5 +221,6 @@ test("демо-кабинет: «Прочитать с сайта» без се�
   const store = readFileSync("lib/callhelper/site-facts-store.ts", "utf8");
   assert.match(store, /from "@\/lib\/audit\/fetch"/);
   assert.doesNotMatch(store, /\bfetch\(/);
+  assert.match(store, /useOpenAi\(\).*collectOpenAi\("site"/);
   assert.match(store, /anthropic\("callhelper"\)/, "расход модели — в model_usage с меткой callhelper");
 });
