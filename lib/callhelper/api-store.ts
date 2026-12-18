@@ -6,6 +6,7 @@ import { accountOf, checkPassword, orgBySession, paymentsOf, rotateKey, sessionO
 import { checkUserPassword, createUser, listUsers, resetUserPassword, setUserActive, setUserPassword, setUserRole } from "@/lib/callhelper/users-store";
 import { CALLHELPER_PAY_ON } from "@/lib/callhelper/billing";
 import { crmSettings, saveCrm, sendCrm } from "@/lib/callhelper/crm-store";
+import { boxStatus } from "@/lib/callhelper/box-store";
 import { createBankInvoice, createInvoice, createPackInvoice, packMinutesOf, paymentStatus } from "@/lib/callhelper/billing-store";
 import { activeOperators, createOperator, listOperators, operatorByKeyHash, rotateOperatorKey, setOperatorActive } from "@/lib/callhelper/operators-store";
 import { AUDIO_RATE, usageMonth, type CallSummary, type Org, type OrgPlan } from "@/lib/callhelper/orgs";
@@ -209,7 +210,7 @@ export const apiStore: ApiStore = {
   },
   crm: { get: (orgId) => crmSettings(orgId), save: (orgId, url) => saveCrm(orgId, url), send: (orgId, event) => sendCrm(orgId, event) },
   // Лямбды: billing-store сам берёт forgetOrg отсюда.
-  billing: { on: CALLHELPER_PAY_ON, invoice: (org, ask, now) => createInvoice(org, ask, now), pack: (org, pack, now) => createPackInvoice(org, pack, now), payment: (orgId, id, now) => paymentStatus(orgId, id, now), bank: (org, ask, now) => createBankInvoice(org, ask, now) },
+  billing: { on: CALLHELPER_PAY_ON, box: boxStatus, invoice: (org, ask, now) => createInvoice(org, ask, now), pack: (org, pack, now) => createPackInvoice(org, pack, now), payment: (orgId, id, now) => paymentStatus(orgId, id, now), bank: (org, ask, now) => createBankInvoice(org, ask, now) },
 
   async orgByKeyHash(hash) {
     const now = Date.now();
