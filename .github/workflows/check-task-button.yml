@@ -1,0 +1,48 @@
+name: Check task button
+on:
+  push:
+    branches: [codex/verify-task-button-1078]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - run: |
+          node --input-type=module <<'JS'
+          import { chromium } from 'playwright-core';
+          import postcss from 'postcss';
+          import tailwind from '@tailwindcss/postcss';
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const src=fs.readFileSync('components/admin/tasks-block.tsx','utf8');
+          const label=src.match(/<summary className="relative flex min-h-11[\s\S]*?<\/summary>/)[0].replaceAll("className=","class=").replace("{t.newTask}","Поставить задачу").replace(/stroke(Opacity|Width|Linecap|Dasharray)/g,(_,s)=>'stroke-'+s.toLowerCase());
+          assert(src.indexOf('action={createTaskAction}')<src.indexOf('name="tf"'));
+          const {css}=await postcss([tailwind()]).process(fs.readFileSync("app/globals.css","utf8"),{from:process.cwd()+"/app/globals.css"});
+          const browser=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox']});
+          for(const width of [320,390,1280]){
+            const p=await browser.newPage({viewport:{width,height:720},reducedMotion:'no-preference'});
+            await p.setContent('<!doctype html><style>'+css+'</style><section style="margin:20px"><details class="group/task-create my-5">'+label+'<form><input></form></details></section>');
+            const b=p.locator('summary'),svg=p.locator('svg'),input=p.locator('input');
+            const box=await b.boundingBox();
+            console.log('viewport',width,box);
+            assert(box.height>=44 && box.width<=width-40 && (width>=640 || box.width===width-40));
+            const offset=()=>p.locator('rect').last().evaluate(e=>getComputedStyle(e).strokeDashoffset);
+            const first=await offset(); await p.waitForTimeout(300);
+            assert(await svg.isVisible());assert.notEqual(first,await offset());
+            await b.focus();await p.keyboard.press('Enter');assert(await input.isVisible());assert(await svg.isHidden());
+            await b.click();assert(await input.isHidden());
+            await p.emulateMedia({reducedMotion:'reduce'});assert(await svg.isHidden());
+            console.log('PASS',width,'outline, keyboard, click, reduced motion');
+            await p.close();
+          }
+          await browser.close();
+          JS
