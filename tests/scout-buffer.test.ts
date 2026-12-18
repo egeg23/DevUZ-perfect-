@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { createBuffer, type BufferedMessage } from "@/lib/scout/buffer";
+import { createBuffer, safeRetryReason, type BufferedMessage } from "@/lib/scout/buffer";
 
 type Msg = BufferedMessage & { text: string };
 
@@ -206,4 +206,156 @@ test("остановка сливает остаток и больше ниче�
 
   buffer.push(msg(-100, 2));
   assert.equal(buffer.size(), 0, "после остановки не принимает");
+});
+
+test("retry mode retains failed batches and waits before retrying", async () => {
+  const clock = fakeTimer();
+  const attempts: string[][] = [];
+  const buffer = createBuffer<Msg>({
+    flushMs: 1000, maxBatch: 2, retryMs: 60000, timer: clock.api,
+    onFlush: async batch => {
+      attempts.push(batch.map(m => m.text));
+      if (attempts.length === 1) throw new Error("temporary failure");
+    },
+  });
+  buffer.push(msg(-100, 1, "original"));
+  clock.fire();
+  await buffer.flush();
+  assert.equal(buffer.size(), 1);
+  buffer.push(msg(-100, 1, "new revision"));
+  buffer.push(msg(-100, 2, "second"));
+  await buffer.flush();
+  assert.equal(attempts.length, 1, "no retry storm while backoff is active");
+  clock.fire();
+  await buffer.flush();
+  assert.deepEqual(attempts, [["original"], ["new revision"], ["second"]]);
+  assert.equal(buffer.failedCount(), 0);
+  assert.equal(buffer.size(), 0);
+});
+
+test("retry mode reports unresolved in-memory messages at shutdown", async () => {
+  const clock = fakeTimer();
+  const buffer = createBuffer<Msg>({
+    flushMs: 1000, maxBatch: 10, retryMs: 60000, timer: clock.api,
+    onFlush: async () => { throw new Error("persistent failure"); },
+  });
+  buffer.push(msg(-100, 1));
+  await assert.rejects(buffer.stop(), /pending batch remains/);
+  assert.equal(buffer.size(), 1);
+});
+
+test("retry isolates a persistent poison message and lets independent messages finish", async () => {
+  const clock = fakeTimer();
+  const attempts: number[][] = [];
+  const stored = new Map<number, Msg>();
+  const buffer = createBuffer<Msg>({
+    flushMs: 1000, maxBatch: 2, retryMs: 60000, timer: clock.api,
+    journal: {
+      load: () => [],
+      put: item => { stored.set(item.messageId, item); },
+      ack: item => { stored.delete(item.messageId); },
+    },
+    onFlush: async batch => {
+      attempts.push(batch.map(m => m.messageId));
+      if (batch.some(m => m.messageId === 1)) throw new Error("persistent failure");
+    },
+  });
+  buffer.push(msg(-100, 1));
+  buffer.push(msg(-100, 2));
+  await buffer.flush();
+  buffer.push(msg(-100, 3));
+  await buffer.flush();
+  assert.deepEqual(attempts, [[1, 2]]);
+  clock.fire();
+  await buffer.flush();
+  assert.deepEqual(attempts, [[1, 2], [1]]);
+  assert.equal(buffer.failedCount(), 2);
+  clock.fire();
+  await buffer.flush();
+  assert.deepEqual(attempts, [[1, 2], [1], [2], [3], [1]]);
+  assert.equal(buffer.failedCount(), 1);
+  assert.deepEqual([...stored.keys()], [1]);
+  assert.equal(buffer.size(), 1);
+  await buffer.stop();
+});
+
+test("retry diagnostics allowlist only safe reason codes", () => {
+  assert.equal(safeRetryReason(new Error("scout: OpenAI HTTP 401")), "openai_http_401");
+  assert.equal(safeRetryReason(new Error("scout: OpenAI verdicts incomplete (20 missing)")), "openai_missing_20");
+  assert.equal(safeRetryReason(new Error("scout: signal persistence failed")), "persistence");
+  assert.equal(safeRetryReason(new Error("secret payload: synthetic")), "unknown");
+  assert.equal(safeRetryReason(new Error("scout: OpenAI HTTP 401 secret")), "unknown");
+});
+
+test("journal ack retry does not repeat model work or already confirmed acknowledgements", async () => {
+  const clock = fakeTimer();
+  const batches: number[][] = [];
+  const acks: number[] = [];
+  const stored = new Map<number, Msg>();
+  let ackFails = true;
+  const buffer = createBuffer<Msg>({
+    flushMs: 1000, maxBatch: 2, retryMs: 60000, timer: clock.api,
+    journal: {
+      load: () => [],
+      put: item => { stored.set(item.messageId, item); },
+      ack: item => {
+        acks.push(item.messageId);
+        if (item.messageId === 2 && ackFails) throw new Error("synthetic disk error");
+        stored.delete(item.messageId);
+      },
+    },
+    onFlush: async batch => { batches.push(batch.map(m => m.messageId)); },
+  });
+  buffer.push(msg(-100, 1));
+  buffer.push(msg(-100, 2));
+  await buffer.flush();
+  assert.deepEqual(batches, [[1, 2]]);
+  assert.deepEqual(acks, [1, 2]);
+  assert.deepEqual([...stored.keys()], [2]);
+  assert.equal(buffer.size(), 1);
+  assert.equal(buffer.failedCount(), 1);
+  buffer.push(msg(-100, 3));
+  await buffer.flush();
+  assert.deepEqual(batches, [[1, 2]], "backoff remains active");
+  clock.fire();
+  await buffer.flush();
+  assert.deepEqual(batches, [[1, 2]], "persistent ack failure never calls model again");
+  ackFails = false;
+  clock.fire();
+  await buffer.flush();
+  assert.deepEqual(batches, [[1, 2], [3]]);
+  assert.deepEqual(acks, [1, 2, 2, 3, 2]);
+  assert.equal(stored.size, 0);
+  assert.equal(buffer.failedCount(), 0);
+  await buffer.stop();
+});
+
+test("an edit arriving during ack backoff is processed as a new revision", async () => {
+  const clock = fakeTimer();
+  const processed: string[] = [];
+  const stored = new Map<number, Msg>();
+  let fail = true;
+  const buffer = createBuffer<Msg>({
+    flushMs: 1000, maxBatch: 10, retryMs: 60000, timer: clock.api,
+    journal: {
+      load: () => [],
+      put: item => { stored.set(item.messageId, item); },
+      ack: item => {
+        if (fail) throw new Error("synthetic disk error");
+        if (stored.get(item.messageId) === item) stored.delete(item.messageId);
+      },
+    },
+    onFlush: async batch => { processed.push(...batch.map(m => m.text)); },
+  });
+  buffer.push(msg(-100, 1, "original"));
+  await buffer.flush();
+  assert.deepEqual(processed, ["original"]);
+  buffer.push(msg(-100, 1, "edit"));
+  fail = false;
+  clock.fire();
+  await buffer.flush();
+  assert.deepEqual(processed, ["original", "edit"]);
+  assert.equal(stored.size, 0);
+  assert.equal(buffer.failedCount(), 0);
+  await buffer.stop();
 });

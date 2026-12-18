@@ -1,0 +1,34 @@
+name: Scout — explicit regression suite
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'lib/scout/**'
+      - 'scout/**'
+      - 'tests/scout*.test.ts'
+      - '.github/workflows/scout-regression.yml'
+      - 'package.json'
+      - 'package-lock.json'
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - name: Run root and nested tests explicitly (no shell glob ambiguity)
+        shell: bash
+        run: |
+          mapfile -d '' -t files < <(find tests -type f -name '*.test.ts' -print0 | sort -z)
+          printf 'Discovered %s test files\n' "${#files[@]}"
+          for required in tests/scout-buffer.test.ts tests/scout-openai.test.ts tests/scout-journal.test.ts tests/scout-pipeline.test.ts tests/scout-host-smoke.test.ts tests/qualify/openai-website-contract.test.ts; do
+            printf '%s\n' "${files[@]}" | grep -Fx -- "$required" >/dev/null
+          done
+          node --import ./tests/alias-hook.mjs --import ./tests/tsx-hook.mjs --test "${files[@]}"

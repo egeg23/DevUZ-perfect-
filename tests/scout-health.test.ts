@@ -60,7 +60,8 @@ test("отсев пропустил, а разобрано ноль — это �
   // то есть неотличимо от «модель ничего не нашла».
   const verdict = diagnose(pulse({ seen: 120, passedPrefilter: 4, classified: 0 }), NOW);
   assert.equal(verdict.state, "model_down");
-  assert.match(verdict.says, /use-env-proxy|ключ/i);
+  assert.match(verdict.says, /ключ/i);
+  assert.doesNotMatch(verdict.says, /use-env-proxy/);
 });
 
 test("тишина в чатах названа тишиной, а не поломкой", () => {
@@ -111,4 +112,31 @@ test("накопление складывает ступени и разбивк
   // Накопитель не трогает то, что пришло извне прохода.
   assert.equal(после.chatsReading, начало.chatsReading);
   assert.equal(после.startedAt, начало.startedAt);
+});
+
+test("partial historical classification cannot masquerade as healthy", () => {
+  const p = pulse({ seen: 5904, passedPrefilter: 12, classified: 1, saved: 1, notified: 0 });
+  const verdict = diagnose(p, NOW);
+  assert.equal(verdict.state, "model_down");
+  assert.match(verdict.says, /12.*1/);
+  for (const locale of ["ru", "uz", "pl"] as const) {
+    const localized = diagnose(p, NOW, locale);
+    assert.equal(localized.state, "model_down");
+    assert.match(localized.says, /12/);
+    assert.doesNotMatch(localized.says, /use-env-proxy/);
+  }
+});
+
+test("failed strict batch is visible even when it was not accumulated", () => {
+  const failed = pulse({ seen: 100, passedPrefilter: 1, classified: 1, saved: 1, batchFailed: true });
+  assert.equal(diagnose(failed, NOW).state, "model_down");
+  assert.match(diagnose(failed, NOW).says, /пачка/i);
+  const recovered = accumulate(failed, { seen: 2, passedPrefilter: 1, classified: 1, saved: 1, notified: 0, dropped: {} });
+  assert.equal(recovered.batchFailed, false);
+  assert.equal(diagnose(recovered, NOW).state, "ok");
+});
+
+test("stale process and missing chats take precedence over failed batch", () => {
+  assert.equal(diagnose(pulse({ batchFailed: true, chatsReading: 0 }), NOW).state, "no_chats");
+  assert.equal(diagnose(pulse({ batchFailed: true, at: new Date(NOW - STALE_AFTER_MS - 1).toISOString() }), NOW).state, "stale");
 });

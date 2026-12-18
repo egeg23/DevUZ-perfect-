@@ -287,3 +287,129 @@ Anthropic и к `api.telegram.org`, и напрямую с сервера не �
 шестидесяти мало, в клубе предпринимателей — в самый раз. Значение вне
 1–100 (в том числе пустая строка) игнорируется: порог 0 означал бы «слать
 всё подряд», а это ровно то, от чего порог защищает.
+
+
+## OpenAI migration (disabled until approved)
+
+The legacy Anthropic provider remains the default (unset or empty, or explicitly
+`SCOUT_PROVIDER=anthropic`). An unrecognized non-empty provider setting fails
+closed instead of silently routing to Anthropic. There is no automatic
+cross-provider fallback. Do not set `SCOUT_PROVIDER=openai`
+until the execution environment is in a supported region, direct API access
+without proxy is verified, the API key is provisioned securely, the data
+processing/retention review is complete and a synthetic control run passes.
+`SCOUT_OPENAI_REGION_VERIFIED=1` and `SCOUT_OPENAI_DATA_VERIFIED=1` are
+explicit operator attestations, not automatic geolocation or privacy checks.
+The legacy proxy configuration is not supported for this provider.
+For this migration, both the live worker and host smoke reject a model other
+than `gpt-5.4-mini` or an explicit threshold other than 60. An unset model
+or threshold uses the accepted defaults. Revalidate the configuration before
+changing these gates; legacy provider threshold configuration is unchanged.
+
+OpenAI mode also requires `SCOUT_QUEUE_DIR` (absolute path outside the
+checkout, persistent disk, worker-owned directory with permissions 0700)
+and `SCOUT_QUEUE_KEY` (dedicated random 32-byte key encoded as 64 hex
+characters, provision through restricted environment, never commit or log it).
+Keep the key stable across releases; losing it prevents recovery.
+Do not run more than one worker on the same queue directory.
+
+The journal encrypts each incoming record with AES-256-GCM, writes it before
+processing, and removes it only after successful processing and persistence.
+On restart, unacknowledged records are replayed. Database deduplication is
+still by chat/message pair. Failed batches retry after 60 seconds. The
+queue is limited to 10,000 records and 64 KiB per record. A full or unwritable
+queue stops the listener with a diagnostic, rather than silently discarding
+an existing record. On startup with a full journal, intake stays closed while
+up to three scheduled backoff retries give rotated/isolated records a chance
+to free capacity. If still full, startup fails closed; an operator must review
+persistent failures (the bounded retries are not a guarantee of a full scan). Messages not yet committed during disk failure are not
+guaranteed recoverable; upstream catch-up is a separate task. Corrupt
+records fail closed. No automatic deletion of unresolved records; review
+retention and incident handling before activation. Disk and key backups must
+follow the approved data policy.
+
+For rollback, leave the encrypted queue and key intact. Legacy mode does not
+replay the OpenAI queue. Use isolated synthetic tests, not the existing live
+dry-run (it can write to the database and notify operators).
+
+### Standalone host smoke
+
+Only on the approved host, using the same reviewed environment and effective
+user as the worker, run `node --import ../tests/alias-hook.mjs host-smoke.mjs --synthetic-only`
+from the scout directory, using its installed dependencies. Never start the live runner for this check. The
+smoke checks the provider gate, journal configuration, directory access and
+free record capacity before reading the API key or calling the fixed synthetic
+probe. The ordinary positive must qualify by score, the negative must not
+qualify, and the subcontract probe must actually be classified as subcontract
+(not merely receive a high score). `queue_unavailable` is a fixed error code: no path, record or key is
+printed. It does not decrypt existing records, prove fsync/disk persistence,
+verify the previous key, confirm exclusive worker ownership or perform the
+production database/Telegram acceptance test. A full journal needs reviewed
+recovery, not deletion or rekeying. No database writes or client messages.
+
+## Production acceptance evidence (after #999 cutover gates)
+
+Do not use the old live dry-run or start a second live listener for acceptance.
+The legacy proxy instructions above apply only to the legacy provider, never to
+the OpenAI host smoke or worker.
+
+Record the deployed commit, host identity verified against the provider's
+trusted SSH fingerprint, service/user, supported execution region, direct
+network path, and the approvals for key provisioning, data transfer, retention
+and the isolated internal test destination. Record only status, not secret
+values, raw chat content or contact identifiers. A GitHub runner success or
+the database region does not establish the worker's location.
+
+After these gates, use the standalone synthetic-only host smoke first. A
+successful smoke proves neither durable database storage nor Telegram delivery.
+Before a full-path test, establish a reviewed test source and internal test
+destination, prevent all customer-facing outreach/replies and isolate the
+test from normal lead routing. If that separation cannot be demonstrated,
+stop; do not use the normal live input or live dry-run as a substitute.
+
+For a single uniquely identified synthetic candidate and its replay, capture
+the following evidence without recording the actual message or recipient:
+
+- prefilter accepts the candidate; a complete verdict is received from the
+  selected model; the threshold is 60; usage is recorded for the invocation;
+- exactly one signal row exists for the test chat/message pair before and after
+  replay; check the actual database uniqueness constraint on
+  `(chat_id, message_id)` and the resulting count, not just the in-memory
+  mock. Do not weaken this constraint or delete existing data for acceptance;
+- the approved internal test destination receives the expected notice and
+  the row is marked delivered. Replaying the same persisted input must not
+  create another signal or send another immediate notice;
+- the queue acknowledges the test record only after the required processing
+  succeeds; check heartbeat, classified/candidate totals and unresolved
+  failures, then verify the next normal scheduled pass in the approved
+  environment.
+
+Run provider/database outage and restart scenarios on an isolated copy, not by
+deliberately breaking production. A failed notification can be retried from the
+saved row; the Telegram send and database delivery marker are not atomic.
+A crash or ambiguous acknowledgement between send and mark can cause a repeat
+internal notice. Unique signal storage is not an exactly-once Telegram delivery
+guarantee. Do not claim otherwise or blindly replay ambiguous sends during
+acceptance. Any stronger delivery guarantee requires separate design/review.
+Preserve the encrypted journal and key during rollback, and report separately
+which checks passed, which were blocked, and which remain unproved.
+
+### Cloned-host handover
+
+An image clone can inherit the same Telegram sessions, database credentials,
+local queue state, timers and enabled services as the source host. A stopped
+Scout unit on the destination alone does not establish a single writer: check
+watchdog/cron, auto-start policies, the web container and any other writers
+under the coordinated #999 cutover. Do not start the cloned live runner for
+acceptance; it also has outreach/reply timers and reads group settings from the
+shared database. The standalone smoke is not a substitute for this isolation.
+
+If both copies were running, record the overlap interval and reconcile
+read-only aggregate evidence (heartbeats, input checkpoints, signal uniqueness,
+notification and outreach outcomes) before resuming; a unique signal index
+alone cannot exclude repeated external side effects or missed incoming updates.
+Do not delete, rekey, overwrite or combine either host's queue, session files
+or database rows to resolve uncertainty. Agree a checkpoint and reviewed
+recovery procedure with the cutover owner first. Preserve the old host for
+rollback; only the designated host may resume the live worker once data,
+network, credentials, isolated test and single-writer gates are verified.
