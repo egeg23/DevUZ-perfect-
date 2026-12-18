@@ -603,58 +603,24 @@ export function TasksView({
       <Notice code={notice} locale={locale} />
       {board.offline ? <p className="mt-3 text-sm text-gold">{t.offline}</p> : null}
 
-      {/* Фильтр — обычной формой в адрес: выбор переживает перезагрузку и
-          нажатия кнопок в задачах. */}
-      <form action="/admin/tasks" className="mt-3 flex flex-wrap items-end gap-2 text-xs text-muted">
-        <label className="grid min-w-0 gap-1">
-          {t.groupBy}
-          <select name="tg" defaultValue={group} className="rounded-lg border border-line bg-ink px-2 py-1.5 text-xs text-text">
-            <option value="none">{t.groupNone}</option>
-            <option value="due">{t.groupDue}</option>
-            <option value="project">{t.groupProject}</option>
-            <option value="person">{t.groupPerson}</option>
-          </select>
-        </label>
-        <label className="grid min-w-0 gap-1">
-          {t.filterProject}
-          <select
-            name="tf"
-            defaultValue={projectFilter}
-            className="w-full min-w-0 max-w-[16rem] rounded-lg border border-line bg-ink px-2 py-1.5 text-xs text-text"
-          >
-            <option value="">{t.allProjects}</option>
-            <option value="none">{t.groupNoProject}</option>
-            {filterOptions.map(([id, label]) => (
-              <option key={id} value={id}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button type="submit" className="rounded-lg border border-line px-3 py-1.5 text-xs text-text hover:border-green/50">
-          {t.apply}
-        </button>
-      </form>
-
-      <div className="mt-4 grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
-        <div className="min-w-0">
-          <h3 className="mb-2 text-xs uppercase tracking-wider text-muted">
-            {t.forMe}
-            {mine.length ? <span className="ml-1.5 font-mono text-gold">{mine.length}</span> : null}
-          </h3>
-          <TaskList tasks={mine} ctx={ctx} group={group} personOf={(task) => task.creator_id} empty={t.nothingMine} />
-        </div>
-        <div className="min-w-0">
-          <h3 className="mb-2 text-xs uppercase tracking-wider text-muted">{t.iGave}</h3>
-          <TaskList tasks={given} ctx={ctx} group={group} personOf={(task) => task.assignee_id} empty={t.nothingGiven} />
-        </div>
-      </div>
-
       <details
-        className="mt-5 border-t border-line pt-4"
+        className="group/task-create my-5"
         open={Boolean(prefillProject) || (!board.mine.length && !board.given.length)}
       >
-        <summary className="cursor-pointer text-sm text-green hover:underline">{t.newTask}</summary>
+        <summary className="relative flex min-h-11 w-full cursor-pointer list-none items-center justify-center gap-2 rounded-lg bg-green px-4 py-2 text-sm font-semibold text-[#05070b] outline-offset-4 hover:brightness-110 focus-visible:outline-2 focus-visible:outline-green sm:w-fit [&::-webkit-details-marker]:hidden">
+          <span aria-hidden="true" className="text-xl leading-none group-open/task-create:rotate-45">+</span>
+          {t.newTask}
+          <svg
+            aria-hidden="true"
+            focusable="false"
+            className="pointer-events-none absolute -left-[3px] -top-[3px] h-[calc(100%+6px)] w-[calc(100%+6px)] overflow-visible fill-none stroke-green group-open/task-create:hidden motion-reduce:hidden"
+          >
+            <rect width="100%" height="100%" rx="11" strokeOpacity="0.35" />
+            <rect width="100%" height="100%" rx="11" pathLength="100" strokeWidth="2" strokeLinecap="round" strokeDasharray="20 80">
+              <animate attributeName="stroke-dashoffset" from="0" to="-100" dur="3.2s" repeatCount="indefinite" />
+            </rect>
+          </svg>
+        </summary>
         <form action={createTaskAction} className="mt-3 grid grid-cols-1 gap-3 sm:max-w-xl">
           <input type="hidden" name="back" value="/admin/tasks" />
           {Object.entries(keep).map(([key, value]) => (
@@ -736,6 +702,53 @@ export function TasksView({
           </div>
         </form>
       </details>
+
+      {/* Фильтр — обычной формой в адрес: выбор переживает перезагрузку и
+          нажатия кнопок в задачах. */}
+      <form action="/admin/tasks" className="mt-3 flex flex-wrap items-end gap-2 text-xs text-muted">
+        <label className="grid min-w-0 gap-1">
+          {t.groupBy}
+          <select name="tg" defaultValue={group} className="rounded-lg border border-line bg-ink px-2 py-1.5 text-xs text-text">
+            <option value="none">{t.groupNone}</option>
+            <option value="due">{t.groupDue}</option>
+            <option value="project">{t.groupProject}</option>
+            <option value="person">{t.groupPerson}</option>
+          </select>
+        </label>
+        <label className="grid min-w-0 gap-1">
+          {t.filterProject}
+          <select
+            name="tf"
+            defaultValue={projectFilter}
+            className="w-full min-w-0 max-w-[16rem] rounded-lg border border-line bg-ink px-2 py-1.5 text-xs text-text"
+          >
+            <option value="">{t.allProjects}</option>
+            <option value="none">{t.groupNoProject}</option>
+            {filterOptions.map(([id, label]) => (
+              <option key={id} value={id}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button type="submit" className="rounded-lg border border-line px-3 py-1.5 text-xs text-text hover:border-green/50">
+          {t.apply}
+        </button>
+      </form>
+
+      <div className="mt-4 grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
+        <div className="min-w-0">
+          <h3 className="mb-2 text-xs uppercase tracking-wider text-muted">
+            {t.forMe}
+            {mine.length ? <span className="ml-1.5 font-mono text-gold">{mine.length}</span> : null}
+          </h3>
+          <TaskList tasks={mine} ctx={ctx} group={group} personOf={(task) => task.creator_id} empty={t.nothingMine} />
+        </div>
+        <div className="min-w-0">
+          <h3 className="mb-2 text-xs uppercase tracking-wider text-muted">{t.iGave}</h3>
+          <TaskList tasks={given} ctx={ctx} group={group} personOf={(task) => task.assignee_id} empty={t.nothingGiven} />
+        </div>
+      </div>
     </section>
   );
 }
