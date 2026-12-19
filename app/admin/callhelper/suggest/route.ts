@@ -2,7 +2,8 @@ import { currentStaff } from "@/lib/admin/guard";
 import { opens } from "@/lib/admin/roles";
 import { nicheKnown } from "@/lib/callhelper/niches";
 import { cleanScript, scriptProblems } from "@/lib/callhelper/script";
-import { cleanLines, suggest } from "@/lib/callhelper/suggest";
+import { apiStoreFor } from "@/lib/callhelper/api-store";
+import { cleanLines } from "@/lib/callhelper/suggest";
 import { rateLimit } from "@/lib/qualify/limiter";
 
 export const runtime = "nodejs";
@@ -34,6 +35,6 @@ export async function POST(request: Request) {
 
   const script = cleanScript(body.script);
   if (scriptProblems(script, nicheKnown).length) return Response.json({ error: "script" }, { status: 400 });
-  const result = await suggest(script, cleanLines(body.lines));
+  const result = await apiStoreFor(request.headers).suggest(script, cleanLines(body.lines));
   return Response.json(result, { headers: { "Cache-Control": "no-store" } });
 }

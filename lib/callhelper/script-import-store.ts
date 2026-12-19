@@ -5,7 +5,6 @@
  */
 import { pdfText } from "@/lib/hiring/pdf";
 import { modelTroubleSays } from "@/lib/model-trouble";
-import { collectOpenAi, useOpenAi } from "@/lib/callhelper/openai";
 import { anthropic } from "@/lib/model-road";
 import {
   CALLHELPER_IMPORT_MODEL,
@@ -27,7 +26,6 @@ export type ImportReply = ImportResult | { error: "file_bad" | "file_empty" | "i
 export type AskImport = (prompt: string) => Promise<string | null>;
 
 const askModel: AskImport = async (prompt) => {
-  if (useOpenAi()) return collectOpenAi(IMPORT_SYSTEM, prompt, 8000, 60_000);
   if (!process.env.ANTHROPIC_API_KEY) return null;
   try {
     const response = await anthropic("callhelper").messages.create({

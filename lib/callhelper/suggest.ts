@@ -4,16 +4,15 @@ import { NICHE_EXPERIENCE, experienceForPrompt, type ExperienceFn } from "@/lib/
 import type { CallScript } from "@/lib/callhelper/script";
 import { modelTroubleSays } from "@/lib/model-trouble";
 import { anthropic } from "@/lib/model-road";
-import { askOpenAi, collectOpenAi, maskPersonal, useOpenAi } from "@/lib/callhelper/openai";
+import { maskPersonal } from "@/lib/callhelper/openai";
 export { maskPersonal } from "@/lib/callhelper/openai";
 import { aiMarkers, withoutDashes } from "@/lib/proto/plain-text";
 
 /**
  * DevUz CallHelper — живая следующая фраза от модели.
  *
- * Модель недорогая и быстрая (CALLHELPER_MODEL, Haiku, без размышлений):
- * подсказка в звонке нужна за секунду, а не за десять, и стоит копейки на
- * минуту разговора. Что видно по словам (возражение, этап, запрещённое),
+ * Модель для этого запроса выбирает apiStoreFor. Что видно по словам
+ * (возражение, этап, запрещённое),
  * решает код (engine.ts) и передаёт модели готовым — модель только пишет
  * фразу живым языком.
  *
@@ -36,7 +35,7 @@ export const CONTEXT_LINES = 16;
  * писала 280 знаков с двумя вопросами). Короткая фраза и пишется быстрее.
  */
 export const PHRASE_MAX = 200;
-const PHRASE_TOKENS = 130;
+export const PHRASE_TOKENS = 130;
 
 const SYSTEM = `Ты лучший оператор колл-центра в своей нише и сейчас подсказываешь коллеге, который говорит с клиентом по телефону. Ты видишь сценарий звонка и последние реплики.
 
@@ -216,7 +215,6 @@ export const knownFacts = (resolved: Resolved): string[] => [...resolved.facts, 
 export type AskPhrase = (system: string, prompt: string) => Promise<string | null>;
 
 const askModel: AskPhrase = async (system, prompt) => {
-  if (useOpenAi()) return collectOpenAi(system, prompt, PHRASE_TOKENS, 3500);
   if (!process.env.ANTHROPIC_API_KEY) return null;
   try {
     const response = await anthropic("callhelper").messages.create({
@@ -291,7 +289,6 @@ const LABEL_SYSTEM = `Ты слушаешь телефонный разгово�
 export type AskLabel = (system: string, prompt: string) => Promise<string | null>;
 
 const askLabel: AskLabel = async (system, prompt) => {
-  if (useOpenAi()) return collectOpenAi(system, prompt, 64, 1400);
   if (!process.env.ANTHROPIC_API_KEY) return null;
   try {
     const response = await anthropic("callhelper").messages.create({
@@ -338,7 +335,6 @@ export async function withLabel(hint: CallHint, resolved: Resolved, lines: reado
 export type AskStream = (system: string, prompt: string) => AsyncIterable<string>;
 
 const askModelStream: AskStream = async function* (system, prompt) {
-  if (useOpenAi()) { yield* askOpenAi(system, prompt, PHRASE_TOKENS, 3500); return; }
   if (!process.env.ANTHROPIC_API_KEY) return;
   const stream = anthropic("callhelper").messages.stream({
     model: CALLHELPER_MODEL,
