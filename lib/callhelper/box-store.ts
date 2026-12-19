@@ -23,16 +23,12 @@ export async function workingTeam(orgId: string, now: Date, db = serviceClient()
 
 export async function boxStatus(orgId: string, now: Date, db = serviceClient()): Promise<BoxStatus> {
   if (!db) return "unavailable";
-  const { data, error } = await db.from("stats_snapshots").select("payload").eq("key", boxKey(orgId)).maybeSingle();
+  const { start, end } = boxPeriod(now);
+  const { data, error } = await db.rpc("callhelper_box_status", {
+    p_org: orgId, p_start: start, p_end: end, p_seconds: BOX_MINUTES * 60, p_min_operators: BOX_MIN_OPERATORS,
+  });
   if (error) return "unavailable";
-  if (data?.payload?.enrolled !== true) return "none";
-  const active = await workingTeam(orgId, now, db);
-  if (active === null) return "unavailable";
-  if (!active) return "paused";
-  const paid = await db.from("callhelper_payments").select("id")
-    .eq("org_id", orgId).eq("box_month", usageMonth(now)).eq("status", "paid").maybeSingle();
-  if (paid.error) return "unavailable";
-  return paid.data ? "used" : "eligible";
+  return data === "none" || data === "paused" || data === "eligible" || data === "used" ? data : "unavailable";
 }
 
 export async function setBoxEnrollment(orgId: string, enrolled: boolean, now = new Date(), db = serviceClient()) {

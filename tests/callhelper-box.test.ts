@@ -42,8 +42,13 @@ test("DevUz Box: недобор в декабре отменяет январс�
         const { p_start } = JSON.parse(String(init?.body));
         return Response.json(p_start === "2026-11-30T21:00:00.000Z" ? 10 : 11);
       }
-      if (pathname.endsWith("/callhelper_payments")) {
-        return Response.json(searchParams.get("box_month") === "eq.2027-03" ? [{ id: "paid" }] : []);
+      if (pathname.endsWith("/rpc/callhelper_box_status")) {
+        const { p_org, p_start, p_end, p_seconds, p_min_operators } = JSON.parse(String(init?.body));
+        assert.equal(p_seconds, 120000);
+        assert.equal(p_min_operators, 11);
+        if (!members.has("callhelper-box:" + p_org)) return Response.json("none");
+        if (p_start === "2026-11-30T21:00:00.000Z") return Response.json("paused");
+        return Response.json(p_end === "2027-02-28T21:00:00.000Z" ? "used" : "eligible");
       }
       const key = searchParams.get("key")?.replace(/^eq\./, "") ?? "";
       if (init?.method === "POST") {
@@ -72,4 +77,20 @@ test("DevUz Box: недобор в декабре отменяет январс�
   assert.equal(await boxStatus("a", new Date("2027-03-12"), db), "used");
   assert.equal(await setBoxEnrollment("a", false, feb, db), "saved");
   assert.equal(await boxStatus("a", feb, db), "none");
+});
+
+test("DevUz Box: один запрос на проверку, неизвестный ответ или сбой закрывает оплату", async () => {
+  const calls: string[] = [];
+  const db = createClient("https://example.invalid", "test", { global: {
+    fetch: async (url) => {
+      calls.push(new URL(String(url)).pathname);
+      if (calls.length === 1) return Response.json("eligible");
+      if (calls.length === 2) return Response.json("future-status");
+      return Response.json({ message: "no data" }, { status: 400 });
+    },
+  } });
+  for (const expected of ["eligible", "unavailable", "unavailable"]) {
+    assert.equal(await boxStatus("a", new Date("2026-12-01T10:00:00Z"), db), expected);
+  }
+  assert.deepEqual(calls, Array(3).fill("/rest/v1/rpc/callhelper_box_status"));
 });

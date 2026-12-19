@@ -264,3 +264,17 @@ test("DevUz Box: цену назначает сервер по компании,
   assert.deepEqual(w.asked[1], order);
   assert.match(read("lib/callhelper/billing-store.ts"), /\.eq\("amount_rub", amountRub\)/);
 });
+
+test("проверка цены и сценарии не читают квоту, у звонка всё ещё проверяется остаток", async () => {
+  const { ask, store } = world({ plan: "work" });
+  const reads: string[] = [];
+  store.usedSeconds = async () => { reads.push("usage"); return 2500 * 60; };
+  store.packMinutes = async () => { reads.push("packs"); return 0; };
+  store.billing!.box = async () => { reads.push("box"); return "paused"; };
+  assert.equal((await ask("GET", "billing")).status, 200);
+  assert.equal((await ask("GET", "scripts")).status, 200);
+  assert.equal((await ask("POST", "billing", { plan: "work", months: 1, operators: 1, expected_rub: 6435 })).status, 409);
+  assert.deepEqual(reads, ["box", "box"]);
+  assert.equal((await ask("POST", "calls")).status, 402);
+  assert.deepEqual(reads.slice(2), ["usage", "packs"]);
+});

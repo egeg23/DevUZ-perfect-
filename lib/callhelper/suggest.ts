@@ -4,9 +4,8 @@ import { NICHE_EXPERIENCE, experienceForPrompt, type ExperienceFn } from "@/lib/
 import type { CallScript } from "@/lib/callhelper/script";
 import { modelTroubleSays } from "@/lib/model-trouble";
 import { anthropic } from "@/lib/model-road";
-import { openAiHint, OPENAI_CALLHELPER_MODEL } from "@/lib/callhelper/openai-hint";
-import { appSecret } from "@/lib/secrets";
-import { serviceClient } from "@/lib/supabase";
+import { askOpenAi, collectOpenAi, maskPersonal, useOpenAi } from "@/lib/callhelper/openai";
+export { maskPersonal } from "@/lib/callhelper/openai";
 import { aiMarkers, withoutDashes } from "@/lib/proto/plain-text";
 
 /**
@@ -38,14 +37,6 @@ export const CONTEXT_LINES = 16;
  */
 export const PHRASE_MAX = 200;
 const PHRASE_TOKENS = 130;
-
-/** Телефоны, почта, карты и номера документов — заглушками, до модели. */
-export function maskPersonal(text: string): string {
-  return String(text ?? "")
-    .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, "[почта]")
-    .replace(/(?:\+?\d[\s()-]*){10,}/g, "[номер]")
-    .replace(/\d(?:[\s-]?\d){5,}/g, "[номер]");
-}
 
 const SYSTEM = `Ты лучший оператор колл-центра в своей нише и сейчас подсказываешь коллеге, который говорит с клиентом по телефону. Ты видишь сценарий звонка и последние реплики.
 
@@ -221,33 +212,6 @@ export function phraseProblems(phrase: string, script: CallScript, lines: readon
 
 /** Откуда фраза может брать числа: знания ниши и факты о компании. */
 export const knownFacts = (resolved: Resolved): string[] => [...resolved.facts, ...resolved.about];
-
-// OpenAI включается только после проверки региона и ключа на сервере.
-const useOpenAi = () => process.env.CALLHELPER_PROVIDER === "openai";
-async function* askOpenAi(system: string, prompt: string, maxTokens: number, timeoutMs: number) {
-  const key = await appSecret("OPENAI_API_KEY");
-  if (!key) return;
-  yield* openAiHint({key, model: process.env.CALLHELPER_OPENAI_MODEL || OPENAI_CALLHELPER_MODEL,
-    system: maskPersonal(system), prompt: maskPersonal(prompt), maxTokens, timeoutMs,
-    onUsage(usage, model) {
-      const n = (v: unknown) => typeof v === "number" && Number.isFinite(v) ? v : 0;
-      const details = usage.input_tokens_details as Record<string, unknown> | undefined;
-      const db = serviceClient();
-      if (db) void Promise.resolve(db.from("model_usage").insert({
-        site: "callhelper", model, road: "openai", input_tokens: n(usage.input_tokens),
-        output_tokens: n(usage.output_tokens), cache_read_tokens: n(details?.cached_tokens),
-        cache_write_tokens: 0,
-      })).then(() => {}, () => {});
-    },
-  });
-}
-async function collectOpenAi(system: string, prompt: string, maxTokens: number, timeoutMs: number) {
-  try {
-    let text = "";
-    for await (const delta of askOpenAi(system, prompt, maxTokens, timeoutMs)) text += delta;
-    return text.trim() || null;
-  } catch { return null; }
-}
 
 export type AskPhrase = (system: string, prompt: string) => Promise<string | null>;
 
