@@ -1,4 +1,5 @@
 import { inventedNumbers, bannedPhrase } from "@/lib/admin/outreach";
+import { aiStyleProblems } from "@/lib/admin/sales-after-reply";
 import { asksAboutAssistant, objectionOf } from "@/lib/admin/objections";
 import { spinNote, type SpinContext } from "@/lib/admin/spin";
 import type { ChatMessage } from "@/lib/qualify/types";
@@ -405,12 +406,22 @@ export const HANDOVER_TEXT: Record<string, string> = {
 };
 
 /** Шутка в ответ на вопрос об ИИ иногда приходит со смайликом.
- * Убираем только улыбки. Дальше текст проходит все обычные проверки.
+ * Убираем улыбки. Только на одиночный вопрос о собеседнике у нас
+ * есть короткая реплика, если модель растянула шутку на четыре фразы.
+ * Обещания, выдуманные цифры и смешанные запросы так не исправляем.
  */
 export function cleanIdentityReply(inbound: string, text: string): string {
   if (!asksAboutAssistant(inbound)) return text;
-  return text.replace(/[😀😁😂😃😄😅😆😉😊😋😎😏🙂🙃🤓🤗🤭🤣😇😌🤖🥸🕵]\uFE0F?/gu, " ")
+  const clean = text.replace(/[😀😁😂😃😄😅😆😉😊😋😎😏🙂🙃🤓🤗🤭🤣😇😌🤖🥸🕵]\uFE0F?/gu, " ")
     .replace(/[ \t]+([.,?!])/g, "$1").replace(/[ \t]{2,}/g, " ").trim();
+  const onlyIdentity = /^(?:ага[,\s]+)?(?:(?:попались|попался|попалась)[!.,\s]+)?(?:(?:вы|ты|это)[\s,–—-]+)?(?:случайно\s+)?(?:ии(?:[- ]ассистент)?|бот|чат[- ]?бот|робот|нейросеть)[.!?\s]*(?:(?:угадал[аи]?|правда)[!?\s]*)?[:;()]*$/iu;
+  if (inbound.length <= 120 && onlyIdentity.test(inbound.trim()) && !replyProblems(clean, "").length) {
+    const issues = aiStyleProblems(clean);
+    if (issues.length === 1 && issues[0].code === "long") {
+      return "Раскусили, я ИИ-ассистент DevUz. А вы случайно не агент конкурентов под прикрытием?";
+    }
+  }
+  return clean;
 }
 
 export type ReplyProblem = { code: string; text: string };
