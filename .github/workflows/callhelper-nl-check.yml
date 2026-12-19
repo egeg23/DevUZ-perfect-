@@ -1,4 +1,4 @@
-name: CallHelper NL reserve availability
+name: CallHelper NL runtime verification
 on:
   push:
     branches: [codex/callhelper-openai-eval]
@@ -34,21 +34,20 @@ jobs:
             const h=await (await fetch('http://127.0.0.1:3000/api/health')).json();
             if (!h.ok) throw Error('unhealthy');
             console.log('QA web direct NL',h.commit,'current OpenAI',process.env.CALLHELPER_PROVIDER==='openai');
+            const e = process.env;
+            console.log("QA generic LLM",JSON.stringify({
+              enabled:e.LLM_RESERVE==="on", approved:e.LLM_RESERVE_RUNTIME_APPROVED==="1"&&e.LLM_RESERVE_DATA_APPROVED==="1",
+              callhelper:(e.LLM_RESERVE_SITES??"").split(",").map(x=>x.trim()).includes("callhelper"),
+              primaryOpenai:e.LLM_MAIN==="openai", haiku:!!e.ANTHROPIC_API_KEY, hasLocal:!!e.QWEN_MODEL
+            }));
+            console.log("QA specific LLM",JSON.stringify({
+              openai:e.CALLHELPER_PROVIDER==="openai",approved:e.CALLHELPER_OPENAI_RUNTIME_APPROVED==="1"&&e.CALLHELPER_OPENAI_DATA_APPROVED==="1",
+              reserve:e.CALLHELPER_RESERVE==="claude",openaiModel:["gpt-5.4","gpt-5.4-mini"].includes(e.CALLHELPER_OPENAI_MODEL)? e.CALLHELPER_OPENAI_MODEL:"other",
+              fast:e.CALLHELPER_OPENAI_FAST_MODEL==="gpt-5.4-mini",keyEnv:!!e.OPENAI_API_KEY
+            }));
             JS
-            node --env-file=.env --experimental-strip-types --import ./tests/alias-hook.mjs --input-type=module <<'BENCH'
-            import {appSecret} from '@/lib/secrets';
-            import {STT_KEY,STT_FOLDER} from '@/lib/callhelper/stt-keys';
-            import {availableParallelism,freemem,totalmem} from 'node:os';
-            const env=process.env;
-            if (['HTTP_PROXY','HTTPS_PROXY','ALL_PROXY','http_proxy','https_proxy','all_proxy'].some(k=>env[k]?.trim())) throw Error('host proxy configured');
-            const r=await fetch('https://www.cloudflare.com/cdn-cgi/trace',{redirect:'error',signal:AbortSignal.timeout(10000)});
-            if (!r.ok||!/^loc=NL$/m.test(await r.text())) throw Error('host egress not verified');
-            const [key,folder,qwen,model,primary,gateway]=await Promise.all([STT_KEY,STT_FOLDER,'QWEN_BASE_URL','QWEN_MODEL','OPENAI_API_KEY','PROXYAPI_KEY'].map(k=>appSecret(k)));
-            console.log('QA enabled', JSON.stringify({qwen:!!(qwen&&model),openai:!!primary,gateway:!!gateway,cpu:availableParallelism(),free:Math.round(freemem()/1024**2),ram:Math.round(totalmem()/1024**2)}));
-            if(key&&folder){
-             try {
-             const t=Date.now(),a=await fetch('https://llm.api.cloud.yandex.net/foundationModels/v1/completion',{method:'POST',redirect:'error',signal:AbortSignal.timeout(10000),headers:{'Authorization':'Api-Key '+key,'Content-Type':'application/json','x-data-logging-enabled':'false'},body:JSON.stringify({modelUri:'gpt://'+folder+'/yandexgpt-lite/latest',completionOptions:{stream:false,temperature:0,maxTokens:20},messages:[{role:'user',text:'Сколько будет два плюс два? Ответ одной цифрой.'}]})});
-             console.log('QA YandexGPT availability',a.status,'synthetic verified',a.ok&&(await a.json()).result?.alternatives?.[0]?.message?.text?.trim()==='4',Date.now()-t);
-             }catch{console.log('QA YandexGPT unavailable')}
-            }
-            BENCH
+            nginx -T 2>/dev/null | awk '/proxy_set_header X-Real-IP \$remote_addr;/{ n++ } /location \^~ \/api\/callhelper\/v1\//{ m++ } END{ print "QA trusted real IP",n,"callhelper paths",m }'
+            node --env-file=.env --input-type=module <<'JS'
+            const e=process.env;
+            console.log("QA current explicit CallHelper env overrides",JSON.stringify(Object.keys(e).filter(x=>/^CALLHELPER_(PROVIDER|RESERVE|OPENAI_.*)$/.test(x))));
+            JS
