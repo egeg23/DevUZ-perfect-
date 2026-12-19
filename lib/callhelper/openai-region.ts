@@ -19,14 +19,15 @@ const supported = new Set(`
 let countries: Reader<CountryResponse> | undefined;
 
 /** nginx перезаписывает X-Real-IP адресом соединения. Заголовки XFF и страны клиента не используем. */
-export function openAiRegion(headers: Headers): boolean {
+export function openAiRegion(headers: Headers): string | null {
   const ip = headers.get("x-real-ip");
-  if (!ip || !isIP(ip)) return false;
+  if (!ip || !isIP(ip)) return null;
   try {
     countries ??= new Reader<CountryResponse>(gunzipSync(readFileSync(join(process.cwd(), "lib/callhelper/user-country.mmdb.gz"))));
-    return supported.has(countries.get(ip)?.country?.iso_code ?? "");
+    const country = countries.get(ip)?.country?.iso_code ?? "";
+    return supported.has(country) ? country : null;
   } catch {
     // Без локальной базы не разрешаем OpenAI и не отправляем адрес во внешние сервисы.
-    return false;
+    return null;
   }
 }

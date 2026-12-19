@@ -110,13 +110,13 @@ export type ApiStore = {
    * `scripts/site` нет. Ничего не сохраняет: факты сохраняет руководитель со
    * сценарием.
    */
-  siteFacts?(url: string): Promise<{ site: string; about: string[] } | { error: "site_unreachable" | "site_empty" }>;
+  siteFacts?(url: string): Promise<{ site: string; about: string[] } | { error: "site_unreachable" | "site_empty" | "ai_region" }>;
   /**
    * Сценарий из файла колл-центра (script-import-store.ts): текст файла и
    * модель. Нет — адреса `scripts/import` нет. Ничего не сохраняет: сценарий
    * встаёт в форму, руководитель проверяет и сохраняет.
    */
-  importScript?(bytes: Uint8Array, kind: FileKind, name: string): Promise<ImportResult | { error: "file_bad" | "file_empty" | "import_down" }>;
+  importScript?(bytes: Uint8Array, kind: FileKind, name: string): Promise<ImportResult | { error: "file_bad" | "file_empty" | "import_down" | "ai_region" }>;
   /**
    * Личный кабинет (account-store.ts): сессия по паролю, данные кабинета,
    * новый ключ, оплаты, звонки для статистики. Нет — кабинетных адресов нет.
@@ -1033,6 +1033,7 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
     if (!url) return fail(400, "bad_url");
     if (!store.limit(`site:${org.id}`, SITE_READS, SITE_READS_WINDOW_MS)) return fail(429, "rate");
     const read = await store.siteFacts(url);
+    if ("error" in read && read.error === "ai_region") return fail(403, "ai_region");
     if ("error" in read) return fail(read.error === "site_empty" ? 422 : 502, read.error);
     return ok({ site: read.site, about: read.about });
   }
@@ -1048,6 +1049,7 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
     if (kind === "file_old" || kind === "file_kind") return fail(415, kind);
     if (!store.limit(`import:${org.id}`, IMPORT_READS, IMPORT_READS_WINDOW_MS)) return fail(429, "rate");
     const read = await store.importScript(bytes, kind, name);
+    if ("error" in read && read.error === "ai_region") return fail(403, "ai_region");
     if ("error" in read) return fail(read.error === "import_down" ? 502 : 422, read.error);
     return ok({ form: read.form, found: read.found, dropped: read.dropped });
   }

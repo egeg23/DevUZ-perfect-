@@ -364,6 +364,7 @@ export const CALLHELPER_API_ERRORS: readonly { code: string; status: number; wha
   { code: "bad_range", status: 400, what: "Период выгрузки не задан, в будущем или длиннее 90 дней." },
   { code: "crm_off", status: 409, what: "Адрес для итогов в CRM не задан." },
   { code: "site_unreachable", status: 502, what: "Сайт не открылся: нет такого адреса, сайт не ответил или закрыт для чтения." },
+  { code: "ai_region", status: 403, what: "Разбор сайта и файла с помощью ИИ недоступен в этом регионе или регион не определён. Сценарий можно заполнить вручную." },
   { code: "site_empty", status: 422, what: "Сайт открылся, но фактов о компании на нём не нашли (мало текста или сайт собирается скриптами)." },
   { code: "file_old", status: 415, what: "Старый формат Word или Excel (.doc, .xls) или файл с паролем: сохраните его как .docx или .xlsx без пароля." },
   { code: "file_kind", status: 415, what: "Такой файл не читаем: нужен Word (.docx), Excel (.xlsx), PDF или текст (.txt)." },

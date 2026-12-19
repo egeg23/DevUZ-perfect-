@@ -1,4 +1,5 @@
-import { openAiHint, OPENAI_CALLHELPER_MODEL } from "@/lib/callhelper/openai-hint";
+import { anthropic } from "@/lib/model-road";
+import { openAiHint, OpenAiUnavailable, OPENAI_CALLHELPER_MODEL } from "@/lib/callhelper/openai-hint";
 import { appSecret } from "@/lib/secrets";
 import { serviceClient } from "@/lib/supabase";
 import { openAiJsonConfig } from "@/lib/llm/openai-json";
@@ -12,7 +13,7 @@ export function maskPersonal(text: string): string {
 }
 
 type Task = "phrase" | "label" | "file" | "site";
-export async function* askOpenAi(system: string, prompt: string, maxTokens: number, timeoutMs: number, task: Task) {
+export async function* askOpenAi(system: string, prompt: string, maxTokens: number, timeoutMs: number, task: Task, reserve = false) {
   if (process.env.CALLHELPER_PROVIDER !== "openai") return;
   const config = openAiJsonConfig("CALLHELPER", {
     ...process.env,
@@ -22,7 +23,7 @@ export async function* askOpenAi(system: string, prompt: string, maxTokens: numb
     OPENAI_API_KEY: (await appSecret("OPENAI_API_KEY")) ?? undefined,
   });
   if (!config) return;
-  yield* openAiHint({
+  const primary = openAiHint({
     key: config.apiKey, model: config.model,
     system: maskPersonal(system), prompt: maskPersonal(prompt), maxTokens, timeoutMs,
     onUsage(usage, model) {
@@ -37,11 +38,36 @@ export async function* askOpenAi(system: string, prompt: string, maxTokens: numb
       })).then(() => {}, () => {});
     },
   });
+  let started = false;
+  const deadline = Date.now() + timeoutMs;
+  try {
+    for await (const part of primary) {
+      if (part) started = true;
+      yield part;
+    }
+  } catch (error) {
+    // Только технические сбои до первого фрагмента. Не обходим отказы и не склеиваем ответы.
+    const unavailable = error instanceof OpenAiUnavailable || error instanceof TypeError ||
+      (error instanceof Error && error.name === "AbortError");
+    if (!reserve || started || !unavailable || !process.env.ANTHROPIC_API_KEY) throw error;
+    const remaining = Math.max(task === "label" ? 0 : 1800, deadline - Date.now());
+    if (remaining < 200) throw error;
+    const client = anthropic("callhelper", { maxRetries: 0 });
+    const stream = client.messages.stream({
+      model: process.env.CALLHELPER_MODEL || "claude-haiku-5-5", max_tokens: maxTokens,
+      system: maskPersonal(system), messages: [{ role: "user", content: maskPersonal(prompt) }],
+      thinking: { type: "disabled" },
+    }, { signal: AbortSignal.timeout(remaining) });
+    for await (const event of stream) {
+      if (event.type === "content_block_delta" && event.delta.type === "text_delta") yield event.delta.text;
+      if (event.type === "message_delta" && event.delta.stop_reason === "refusal") throw new Error("Reserve refused");
+    }
+  }
 }
-export async function collectOpenAi(system: string, prompt: string, maxTokens: number, timeoutMs: number, task: Task) {
+export async function collectOpenAi(system: string, prompt: string, maxTokens: number, timeoutMs: number, task: Task, reserve = false) {
   try {
     let text = "";
-    for await (const delta of askOpenAi(system, prompt, maxTokens, timeoutMs, task)) text += delta;
+    for await (const delta of askOpenAi(system, prompt, maxTokens, timeoutMs, task, reserve)) text += delta;
     return text.trim() || null;
   } catch { return null; }
 }
