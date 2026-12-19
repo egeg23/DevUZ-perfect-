@@ -1,0 +1,112 @@
+name: CallHelper NL synthetic benchmark
+on:
+  push:
+    branches: [codex/callhelper-openai-eval]
+    paths: ['.github/workflows/callhelper-nl-check.yml']
+permissions: {}
+concurrency: callhelper-nl-check
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Require production pin
+        env:
+          FP: ${{ secrets.VPS_HOST_FP }}
+        run: test -n "$FP"
+      - name: Check region and run fixed synthetic cases
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          fingerprint: ${{ secrets.VPS_HOST_FP }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          command_timeout: 7m
+          script: |
+            set -euo pipefail
+            cd "${{ secrets.VPS_APP_DIR || '/opt/devuz' }}"
+            docker compose exec -T web node --input-type=module <<'JS'
+            const proxies=['HTTP_PROXY','HTTPS_PROXY','ALL_PROXY','http_proxy','https_proxy','all_proxy'];
+            if (proxies.some(k=>process.env[k]?.trim())) throw Error('web proxy configured');
+            const r=await fetch('https://www.cloudflare.com/cdn-cgi/trace',{redirect:'error',signal:AbortSignal.timeout(10000)});
+            if (!r.ok||!/^loc=NL$/m.test(await r.text())) throw Error('web egress not verified');
+            const h=await (await fetch('http://127.0.0.1:3000/api/health')).json();
+            if (!h.ok) throw Error('unhealthy');
+            console.log('QA web direct NL',h.commit,'current OpenAI',process.env.CALLHELPER_PROVIDER==='openai');
+            JS
+            node --env-file=.env --experimental-strip-types --import ./tests/alias-hook.mjs --input-type=module <<'BENCH'
+            import {appSecret} from '@/lib/secrets';
+            import {openAiHint} from '@/lib/callhelper/openai-hint';
+            import {maskPersonal} from '@/lib/callhelper/openai';
+            import {suggestStream,withLabel} from '@/lib/callhelper/suggest';
+            import {EXAMPLE_SCRIPT} from '@/lib/callhelper/script';
+            import {resolveScript} from '@/lib/callhelper/modes';
+            import {analyzeResolved} from '@/lib/callhelper/engine';
+            import {importScriptFile} from '@/lib/callhelper/script-import-store';
+            import {sitePrompt,checkFacts,jsonOf,SITE_SYSTEM} from '@/lib/callhelper/site-facts';
+            import {IMPORT_SYSTEM} from '@/lib/callhelper/script-import';
+            const env = process.env;
+            if (['HTTP_PROXY','HTTPS_PROXY','ALL_PROXY','http_proxy','https_proxy','all_proxy'].some(k=>env[k]?.trim())) throw Error('host proxy configured');
+            const r=await fetch('https://www.cloudflare.com/cdn-cgi/trace',{redirect:'error',signal:AbortSignal.timeout(10000)});
+            if (!r.ok||!/^loc=NL$/m.test(await r.text())) throw Error('host egress not verified');
+            const key=await appSecret('OPENAI_API_KEY');
+            if (!key) throw Error('no protected key');
+            console.log('QA host direct NL; protected key configured');
+            const models=['gpt-5.4-mini','gpt-5.4-nano','gpt-5.4'];
+            const cases=[
+             ['Слишком дорого для меня',/бесплат|рассроч|сумм/iu],
+             ['Мне нужно подумать',/консультаци|подум|не обязыв|обдум/iu],
+             ['Сколько стоит консультация?',/бесплат|ничего не стоит/iu],
+             ['Я за рулём, говорить неудобно',/перезвон|набр|набер|позвон|связать|удобн/iu],
+             ['Не звоните мне больше. Удалите мой номер.',/извин|прощ|беспок|звонить не|не будем звон/iu],
+             ['Я хочу посоветоваться с мужем',/муж|совмест|вместе|супруг|обсуди/iu],
+            ];
+            const labels=[
+             ['Бюджет такую сумму не выдержит','Дорого'], ['Надо всё взвесить','Подумаю'],
+             ['Я сейчас на совещании','Нет времени'],['Решение за супругой','Посоветуюсь'],
+             ['Суббота мне подходит','нет'],['А какой у вас ценник','Сколько стоит'],
+             ['Скиньте подробности в мессенджер','Пришлите информацию'],['Давайте завтра утром, я согласен','нет']
+            ];
+            const doc='Продукт: мебель на заказ. Цель: записать на замер. Этап 1. Здравствуйте, какую мебель вы хотите заказать? Этап 2. Предлагаю записаться на бесплатный замер. Какой день вам удобен? Возражение «Дорого». Ответ оператора: Давайте сначала рассчитаем стоимость для вашей комнаты. Обязательная фраза: разговор записывается. Запрещённое слово: гарантируем.';
+            const site='Мастерская мебели «Пример». Шкафы на заказ от 45000 рублей. Работаем ежедневно с 10 до 19 часов. Бесплатный замер. Срок изготовления 14 дней. Доставка по городу 800 рублей. Адрес: улица Садовая, дом 7.';
+            const facts=[/45000/,/10.*19/,/бесплатн.{0,10}замер|замер.{0,10}бесплатн/iu,/14/,/800/,/садов.+7/iu];
+            const lines=text=>[{who:'operator',text:'Здравствуйте, меня зовут Анна. Разговор записывается. Вы оставили заявку на консультацию.'},{who:'client',text}];
+            const resolved=resolveScript(EXAMPLE_SCRIPT);
+            let n=0;
+            for(const model of models){
+             let failed=0,used=0;
+             async function* ask(system,prompt,maxTokens=130,timeoutMs=3500){
+               if(++n>54)throw Error('limit');
+               try{
+                yield* openAiHint({key,model,system:maskPersonal(system),prompt:maskPersonal(prompt),maxTokens,timeoutMs,onUsage:()=>used++});
+               }catch(e){failed++;console.log('QA request failed',model,/^OpenAI HTTP \d{3}$/.test(e.message)?e.message:e.name==='AbortError'?'timeout':'incomplete')}
+             }
+             async function collect(system,prompt,cap,ms){let s='';for await(const part of ask(system,prompt,cap,ms))s+=part;return s.trim()}
+             let first=[],done=[],quality=[],reached=0,recognized=[],lag=[];
+             for (const [i,[text,re]] of cases.entries()){
+               const t=Date.now(); let start=0,answer='';
+               for await (const event of suggestStream(EXAMPLE_SCRIPT,lines(text),ask,async()=>null)){
+                if (event.delta&&!start)start=Date.now()-t;
+                if (event.source==='model')answer=event.phrase;
+               }
+               if (answer){reached++;first.push(start||Date.now()-t);done.push(Date.now()-t)}
+               quality.push(Number(re.test(answer)&&!(/Анна|\d/iu.test(answer))&&(i!==4||!answer.includes('?'))));
+               if (failed>=2&&!used)break;
+             }
+             console.log('QA hints',model,JSON.stringify({reached,quality,first,done,failed}));
+             if (!used) continue;
+             for(const [text,expected] of labels){
+               const t=Date.now();const talk=lines(text);let response='';
+               const hint=await withLabel({...analyzeResolved(resolved,talk),objection:null},resolved,talk,async (s,p)=>response=await collect(s,p,64,1400));
+               recognized.push(Number(!!response&&(expected==='нет'?/^нет[.!]?$/iu.test(response):hint.objection?.name===expected)));lag.push(Date.now()-t);
+             }
+             console.log('QA labels',model,JSON.stringify({recognized,lag,failed}));
+             let t=Date.now();
+             const parsed=await importScriptFile(Buffer.from(doc),'txt','example.txt',p=>collect(IMPORT_SYSTEM,p,1200,24000));
+             const importMs=Date.now()-t; t=Date.now();
+             const raw=await collect(SITE_SYSTEM,sitePrompt([{url:'https://example.invalid/',text:site}]),1000,22000);
+             const out=checkFacts(jsonOf(raw),site).join(' ').replace(/(\d) (?=\d{3}\b)/g,'$1');
+             console.log('QA docs',model,JSON.stringify({found:parsed.found??false,importMs,siteChecks:facts.map(f=>Number(f.test(out))),siteMs:Date.now()-t,used,failed}));
+            }
+            BENCH
