@@ -30,6 +30,22 @@ jobs:
             echo "verified NL egress"
             systemctl is-active devuz-scout.service devuz-bot.service || true
             docker compose exec -T web node --input-type=module < scripts/llm-reserve-runtime-report.mjs
+            git merge-base --is-ancestor 504df6ae6ed2859bd2a2d7f2bd83d9b068bf5ec4 HEAD
+            test "$(docker compose exec -T web printenv LLM_MAIN)" = openai
+            test "$(docker compose exec -T web printenv GIT_COMMIT)" = "$(git rev-parse --short=7 HEAD | cut -c1-7)"
+            systemctl is-active --quiet devuz-scout.service
+            systemctl is-active --quiet devuz-bot.service
+            echo "verified checkout $(git rev-parse HEAD)"
+            docker compose exec -T web node --input-type=module <<'JS'
+            const local='http://127.0.0.1:3000/api/';
+            const r=await fetch(local+'chat',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({locale:'ru',qualified:true,messages:[{role:'user',content:'Здравствуйте'},{role:'assistant',content:'Чем могу помочь?'},{role:'user',content:'У нас пекарня. С чего начать заказ сайта?'}]}),signal:AbortSignal.timeout(45000)});
+            const events=(await r.text()).split('\n').filter(l=>l.startsWith('data: ')).map(l=>JSON.parse(l.slice(6)));
+            const reply=events.filter(e=>e.type==='text').map(e=>e.value).join('');
+            console.log('real web',r.status,'chars',reply.length,'error',events.some(e=>e.type==='error'));
+            const h=await (await fetch(local+'health')).json();
+            console.log('health',h.ok,h.commit,h.provider?.first,h.model);
+            if(h.model!=='openai'||h.provider?.first!=='openai'||!h.ok||!r.ok||!reply.trim()||events.some(e=>e.type==='error')||/openai|proxyapi|anthropic|gpt|claude/i.test(reply))process.exitCode=2;
+            JS
             node --env-file=.env --import ./tests/alias-hook.mjs --input-type=module <<'JS'
             for(const k of ['HTTPS_PROXY','HTTP_PROXY','ALL_PROXY','https_proxy','http_proxy','all_proxy']) delete process.env[k];
             const env=process.env;
@@ -45,6 +61,12 @@ jobs:
             let calls=0;
             globalThis.fetch=async (url,init)=>{
              if(String(url)!=='https://api.openai.com/v1/chat/completions')throw Error('Non-OpenAI request blocked');
+             const b=JSON.parse(init.body);
+             if(b.store!==false)throw Error('Storage enabled');
+             if(b.tools?.[0]?.function?.name==='qualify_lead'){
+                if(b.tools[0].function.strict!==true||b.parallel_tool_calls!==false)throw Error('Missing strict validation');
+                console.log('strict lead schema enabled');
+             }
              const r=await go(url,{...init,signal:AbortSignal.timeout(25000)});
              console.log('direct',JSON.parse(init.body).model,r.status);if(r.ok)calls++;return r;
             };
@@ -80,9 +102,10 @@ jobs:
              if(calls<3)process.exitCode=8;
             }catch(e){console.log('smoke failed',e.name,e.code??'',e.status??'',e.code==='ERR_MODULE_NOT_FOUND'?String(e.message).slice(0,120):'');process.exitCode=9}
             JS
+            sleep 2
             node --env-file=.env --input-type=module <<'JS'
             const env=process.env;
-            const from=new Date(Date.now()-1000*60*8).toISOString();
+            const from=new Date(Date.now()-1000*60*45).toISOString();
             const r=await fetch(env.NEXT_PUBLIC_SUPABASE_URL+'/rest/v1/model_usage?select=site,model,road&at=gte.'+from+'&order=at.desc&limit=80',{redirect:'error',headers:{apikey:env.SUPABASE_SERVICE_ROLE_KEY,authorization:'Bearer '+env.SUPABASE_SERVICE_ROLE_KEY},signal:AbortSignal.timeout(8000)});
             console.log('metrics',r.status);if(!r.ok)process.exit(1);
             if(r.ok){
@@ -92,6 +115,6 @@ jobs:
              const k=x.site+' '+(x.road==='openai'?'openai':x.road==='proxyapi'?'gateway':'other')+' '+(x.model?.startsWith('gpt-')?'gpt':'other');
              counts[k]=(counts[k]||0)+1;
              }
-             console.log('counts',JSON.stringify(counts));
+             console.log('counts',JSON.stringify(counts));if(!counts['qualify-chat openai gpt'])process.exitCode=9;
             }
             JS
