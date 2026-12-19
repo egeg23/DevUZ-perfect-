@@ -7,7 +7,6 @@
  */
 import { probe, safeBytes } from "@/lib/audit/fetch";
 import { modelTroubleSays } from "@/lib/model-trouble";
-import { collectOpenAi, useOpenAi } from "@/lib/callhelper/openai";
 import { anthropic } from "@/lib/model-road";
 import { pageText } from "@/lib/proto/collect";
 import { CALLHELPER_SITE_MODEL, SITE_SYSTEM, SITE_TEXT_MIN, checkFacts, jsonOf, pickPages, sitePrompt } from "@/lib/callhelper/site-facts";
@@ -21,7 +20,6 @@ export type SiteFactsResult = { site: string; about: string[] } | { error: "site
 export type AskSite = (prompt: string) => Promise<string | null>;
 
 const askModel: AskSite = async (prompt) => {
-  if (useOpenAi()) return collectOpenAi(SITE_SYSTEM, prompt, 4500, 60_000);
   if (!process.env.ANTHROPIC_API_KEY) return null;
   try {
     const response = await anthropic("callhelper").messages.create({

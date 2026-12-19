@@ -11,13 +11,14 @@ export function maskPersonal(text: string): string {
     .replace(/\d(?:[\s-]?\d){5,}/g, "[номер]");
 }
 
-// OpenAI включается только после проверки региона и ключа на сервере.
-export const useOpenAi = () => process.env.CALLHELPER_PROVIDER === "openai";
-export async function* askOpenAi(system: string, prompt: string, maxTokens: number, timeoutMs: number) {
-  if (!useOpenAi()) return;
+type Task = "phrase" | "label" | "file" | "site";
+export async function* askOpenAi(system: string, prompt: string, maxTokens: number, timeoutMs: number, task: Task) {
+  if (process.env.CALLHELPER_PROVIDER !== "openai") return;
   const config = openAiJsonConfig("CALLHELPER", {
     ...process.env,
-    CALLHELPER_OPENAI_MODEL: process.env.CALLHELPER_OPENAI_MODEL || OPENAI_CALLHELPER_MODEL,
+    CALLHELPER_OPENAI_MODEL: task === "phrase"
+      ? process.env.CALLHELPER_OPENAI_MODEL || OPENAI_CALLHELPER_MODEL
+      : process.env.CALLHELPER_OPENAI_FAST_MODEL || "gpt-5.4-mini",
     OPENAI_API_KEY: (await appSecret("OPENAI_API_KEY")) ?? undefined,
   });
   if (!config) return;
@@ -37,10 +38,10 @@ export async function* askOpenAi(system: string, prompt: string, maxTokens: numb
     },
   });
 }
-export async function collectOpenAi(system: string, prompt: string, maxTokens: number, timeoutMs: number) {
+export async function collectOpenAi(system: string, prompt: string, maxTokens: number, timeoutMs: number, task: Task) {
   try {
     let text = "";
-    for await (const delta of askOpenAi(system, prompt, maxTokens, timeoutMs)) text += delta;
+    for await (const delta of askOpenAi(system, prompt, maxTokens, timeoutMs, task)) text += delta;
     return text.trim() || null;
   } catch { return null; }
 }

@@ -1,5 +1,5 @@
 /** OpenAI Responses API for short CallHelper hints. No retries on live calls. */
-export const OPENAI_CALLHELPER_MODEL = "gpt-5.4-mini";
+export const OPENAI_CALLHELPER_MODEL = "gpt-5.4";
 
 type Options = { key: string; model?: string; system: string; prompt: string; maxTokens: number; timeoutMs?: number; fetcher?: typeof fetch; onUsage?: (usage: Record<string, unknown>, model: string) => void };
 

@@ -82,7 +82,8 @@ export function reserveRuntimeApproved(env: Readonly<Record<string, string | und
 }
 
 export function reserveSiteApproved(site: string, env: Readonly<Record<string, string | undefined>> = process.env): boolean {
-  return reserveRuntimeApproved(env) && Boolean(site) &&
+  // CallHelper checks each connection separately in apiStoreFor.
+  return site !== "callhelper" && reserveRuntimeApproved(env) && Boolean(site) &&
     (env.LLM_RESERVE_SITES ?? "").split(",").map(s => s.trim()).includes(site);
 }
 

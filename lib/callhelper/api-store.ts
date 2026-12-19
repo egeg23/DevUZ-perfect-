@@ -16,7 +16,11 @@ import { readCompanySite } from "@/lib/callhelper/site-facts-store";
 import { STT_FOLDER, STT_KEY } from "@/lib/callhelper/stt-keys";
 import { openStt } from "@/lib/callhelper/stt-stream";
 import { experienceFor } from "@/lib/callhelper/niche-experience-store";
-import { suggest, suggestStream } from "@/lib/callhelper/suggest";
+import { openAiRegion } from "@/lib/callhelper/openai-region";
+import { askOpenAi, collectOpenAi } from "@/lib/callhelper/openai";
+import { IMPORT_SYSTEM } from "@/lib/callhelper/script-import";
+import { SITE_SYSTEM } from "@/lib/callhelper/site-facts";
+import { PHRASE_TOKENS, suggest, suggestStream, type AskLabel, type AskPhrase, type AskStream } from "@/lib/callhelper/suggest";
 import { sttFetch } from "@/lib/callhelper/stt-road";
 import { rateLimit } from "@/lib/qualify/limiter";
 import { appSecret } from "@/lib/secrets";
@@ -476,3 +480,20 @@ export const apiStore: ApiStore = {
 
   limit: (key, max, windowMs = MINUTE) => rateLimit(`callhelper-api:${key}`, { limit: max, windowMs }).ok,
 };
+
+const phrase: AskPhrase = (s, p) => collectOpenAi(s, p, PHRASE_TOKENS, 3500, "phrase");
+const stream: AskStream = (s, p) => askOpenAi(s, p, PHRASE_TOKENS, 3500, "phrase");
+const label: AskLabel = (s, p) => collectOpenAi(s, p, 64, 1400, "label");
+
+const openAiStore: ApiStore = {
+  ...apiStore,
+  suggest: (script, lines, org) => suggest(script, lines, phrase, label, experienceFor(org)),
+  suggestStream: (script, lines, org) => suggestStream(script, lines, stream, label, experienceFor(org)),
+  siteFacts: (url) => readCompanySite(url, (p) => collectOpenAi(SITE_SYSTEM, p, 4500, 60_000, "site")),
+  importScript: (bytes, kind, name) => importScriptFile(bytes, kind, name, (p) => collectOpenAi(IMPORT_SYSTEM, p, 8000, 60_000, "file")),
+};
+
+// Выбираем один раз до начала потока. Параллельные звонки не меняют провайдера друг другу.
+export function apiStoreFor(headers: Headers): ApiStore {
+  return process.env.CALLHELPER_PROVIDER === "openai" && openAiRegion(headers) ? openAiStore : apiStore;
+}

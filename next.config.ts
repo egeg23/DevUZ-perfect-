@@ -48,6 +48,8 @@ const config: NextConfig = {
   // standalone кладёт рядом с приложением только то, что нашёл в импортах, —
   // без этой строки файла в образе нет и памятка молча не доходит.
   outputFileTracingIncludes: {
+    "/api/callhelper/v1/**": ["./lib/callhelper/user-country.mmdb.gz"],
+    "/admin/callhelper/suggest": ["./lib/callhelper/user-country.mmdb.gz"],
     "/api/telegram/webhook": ["./kp/managers-bloggers.pdf"],
     // Файлы клиенту от бота (lib/admin/client-outbox) — с диска, из kp/send/.
     "/api/reminders/sweep": ["./kp/send/**/*"],
