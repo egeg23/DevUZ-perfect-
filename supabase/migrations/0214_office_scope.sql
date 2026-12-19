@@ -105,7 +105,20 @@ begin
   -- Аудит неизменяем. Для владельца относим новые события к объекту,
   -- в том числе когда он поставил задачу сотруднику польского офиса.
   if tg_table_name = 'audit_events' and scope='all' and tg_op='INSERT' then
-    if new.target_id ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12} fields := to_jsonb(new); end if;
+    if new.target_id ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' then
+      case new.target_type
+        when 'lead' then select office into dest from public.leads where id=new.target_id::uuid;
+        when 'task' then select office into dest from public.staff_tasks where id=new.target_id::uuid;
+        when 'staff' then select nullif(office,'all') into dest from public.staff where id=new.target_id::uuid;
+        when 'project' then select office into dest from public.projects where id=new.target_id::uuid;
+        else null;
+      end case;
+    end if;
+    if dest is null and new.actor_staff_id is not null then
+      select nullif(office,'all') into dest from public.staff where id=new.actor_staff_id;
+    end if;
+  end if;
+  if tg_nargs > 0 then fields := to_jsonb(new); end if;
   while i < tg_nargs loop
     ref_id := (fields ->> tg_argv[i])::uuid;
     if ref_id is not null and (tg_op='INSERT' or (to_jsonb(old)->>tg_argv[i]) is distinct from ref_id::text) then
@@ -233,137 +246,4 @@ create trigger guard_office before insert or update or delete on public.bot_text
   for each row execute function public.check_devuz_office('prospect_id','prospects', 'staff_id','staff');
 create trigger guard_office before insert on public.audit_events
   for each row execute function public.check_devuz_office();
-notify pgrst, 'reload schema';
- then
-      case new.target_type
-        when 'lead' then select office into dest from public.leads where id=new.target_id::uuid;
-        when 'task' then select office into dest from public.staff_tasks where id=new.target_id::uuid;
-        when 'staff' then select nullif(office,'all') into dest from public.staff where id=new.target_id::uuid;
-        when 'project' then select office into dest from public.projects where id=new.target_id::uuid;
-        else null;
-      end case;
-    end if;
-    if dest is null and new.actor_staff_id is not null then
-      select nullif(office,'all') into dest from public.staff where id=new.actor_staff_id;
-    end if;
-  end if;
-  if tg_nargs > 0 then fields := to_jsonb(new); end if;
-  while i < tg_nargs loop
-    ref_id := (fields ->> tg_argv[i])::uuid;
-    if ref_id is not null and (tg_op='INSERT' or (to_jsonb(old)->>tg_argv[i]) is distinct from ref_id::text) then
-      execute format('select office from public.%I where id=$1 for share', tg_argv[i+1])
-        into parent_scope using ref_id;
-      if parent_scope is null then raise foreign_key_violation using message='Missing office reference'; end if;
-      if parent_scope <> 'all' or tg_table_name='push_subscriptions' then
-        if dest is not null and dest <> parent_scope then
-          raise insufficient_privilege using message='Cross-office reference';
-        end if;
-        dest := parent_scope;
-      end if;
-    end if;
-    i := i+2;
-  end loop;
-  new.office := coalesce(dest,new.office,'uz_ge');
-  if new.office='private' and scope<>'all' then
-    raise insufficient_privilege using message='Owner only';
-  end if;
-  return new;
-end
-$office$;
-revoke all on function public.check_devuz_office() from public, anon, authenticated;
-
-create trigger guard_office before insert or update or delete on public.staff
-  for each row execute function public.check_devuz_office('head_staff_id','staff');
-create trigger guard_office before insert or update or delete on public.leads
-  for each row execute function public.check_devuz_office('assigned_staff_id','staff', 'contact_revealed_by','staff');
-create trigger guard_office before insert or update or delete on public.prospects
-  for each row execute function public.check_devuz_office('lead_id','leads', 'touched_by','staff', 'claimed_by','staff', 'closed_by','staff', 'handled_by','staff', 'proto_taken_by','staff');
-create trigger guard_office before insert or update or delete on public.projects
-  for each row execute function public.check_devuz_office('lead_id','leads', 'owner_staff_id','staff');
-create trigger guard_office before insert or update or delete on public.staff_tasks
-  for each row execute function public.check_devuz_office('last_actor_id','staff', 'assignee_id','staff', 'creator_id','staff', 'mockup_lead_id','leads', 'mockup_prospect_id','prospects', 'project_id','projects');
-create trigger guard_office before insert or update or delete on public.staff_task_events
-  for each row execute function public.check_devuz_office('actor_id','staff', 'task_id','staff_tasks', 'notify_staff_id','staff');
-create trigger guard_office before insert or update or delete on public.staff_bell
-  for each row execute function public.check_devuz_office('staff_id','staff');
-create trigger guard_office before insert or update or delete on public.staff_broadcasts
-  for each row execute function public.check_devuz_office('cancelled_by','staff', 'author_id','staff');
-create trigger guard_office before insert or update or delete on public.scout_signals
-  for each row execute function public.check_devuz_office('lead_id','leads', 'answered_by','staff');
-create trigger guard_office before insert or update or delete on public.scout_tenders
-  for each row execute function public.check_devuz_office('taken_by','staff', 'lead_id','leads');
-create trigger guard_office before insert or update or delete on public.scout_chats
-  for each row execute function public.check_devuz_office('added_by','staff', 'removed_by','staff');
-create trigger guard_office before insert or update or delete on public.lead_messages
-  for each row execute function public.check_devuz_office('author_staff_id','staff', 'lead_id','leads');
-create trigger guard_office before insert or update or delete on public.lead_notices
-  for each row execute function public.check_devuz_office('lead_id','leads');
-create trigger guard_office before insert or update or delete on public.lead_offers
-  for each row execute function public.check_devuz_office('lead_id','leads', 'staff_id','staff');
-create trigger guard_office before insert or update or delete on public.lead_reminders
-  for each row execute function public.check_devuz_office('staff_id','staff', 'lead_id','leads');
-create trigger guard_office before insert or update or delete on public.lead_streams
-  for each row execute function public.check_devuz_office('staff_id','staff');
-create trigger guard_office before insert or update or delete on public.lead_transfers
-  for each row execute function public.check_devuz_office('from_staff_id','staff', 'lead_id','leads', 'to_staff_id','staff', 'requested_by','staff', 'decided_by','staff');
-create trigger guard_office before insert or update or delete on public.project_payments
-  for each row execute function public.check_devuz_office('confirmed_by','staff', 'project_id','projects');
-create trigger guard_office before insert or update or delete on public.project_shares
-  for each row execute function public.check_devuz_office('staff_id','staff', 'project_id','projects', 'set_by','staff');
-create trigger guard_office before insert or update or delete on public.outreach_messages
-  for each row execute function public.check_devuz_office('lead_id','leads', 'prospect_id','prospects');
-create trigger guard_office before insert or update or delete on public.outreach_edits
-  for each row execute function public.check_devuz_office('prospect_id','prospects', 'staff_id','staff');
-create trigger guard_office before insert or update or delete on public.touch_portions
-  for each row execute function public.check_devuz_office('prospect_id','prospects', 'staff_id','staff');
-create trigger guard_office before insert or update or delete on public.talk_reviews
-  for each row execute function public.check_devuz_office('lead_id','leads', 'prospect_id','prospects');
-create trigger guard_office before insert or update or delete on public.sales_marks
-  for each row execute function public.check_devuz_office('prospect_id','prospects', 'lead_id','leads', 'staff_id','staff');
-create trigger guard_office before insert or update or delete on public.mockup_offers
-  for each row execute function public.check_devuz_office('lead_id','leads', 'task_id','staff_tasks', 'approved_by','staff', 'prospect_id','prospects');
-create trigger guard_office before insert or update or delete on public.letter_texts
-  for each row execute function public.check_devuz_office('created_by','staff', 'owner_id','staff');
-create trigger guard_office before insert or update or delete on public.protos
-  for each row execute function public.check_devuz_office('created_by','staff', 'owner_staff_id','staff', 'prospect_id','prospects');
-create trigger guard_office before insert or update or delete on public.proto_codes
-  for each row execute function public.check_devuz_office('created_by','staff', 'proto_id','protos');
-create trigger guard_office before insert or update or delete on public.proto_views
-  for each row execute function public.check_devuz_office('proto_id','protos');
-create trigger guard_office before insert or update or delete on public.contracts
-  for each row execute function public.check_devuz_office('prepared_by','staff', 'signed_by','staff', 'sent_by','staff', 'project_id','projects', 'approved_by','staff');
-create trigger guard_office before insert or update or delete on public.contract_invoices
-  for each row execute function public.check_devuz_office('paid_by','staff', 'issued_by','staff', 'contract_id','contracts');
-create trigger guard_office before insert or update or delete on public.orders
-  for each row execute function public.check_devuz_office('assigned_staff_id','staff', 'paid_by','staff');
-create trigger guard_office before insert or update or delete on public.tg_account_staff
-  for each row execute function public.check_devuz_office('created_by','staff', 'staff_id','staff');
-create trigger guard_office before insert or update or delete on public.tg_accounts
-  for each row execute function public.check_devuz_office('created_by','staff');
-create trigger guard_office before insert or update or delete on public.push_subscriptions
-  for each row execute function public.check_devuz_office('staff_id','staff');
-create trigger guard_office before insert or update or delete on public.panel_presence
-  for each row execute function public.check_devuz_office('staff_id','staff');
-create trigger guard_office before insert or update or delete on public.panel_usage
-  for each row execute function public.check_devuz_office('staff_id','staff');
-create trigger guard_office before insert or update or delete on public.learn_attempts
-  for each row execute function public.check_devuz_office('staff_id','staff');
-create trigger guard_office before insert or update or delete on public.reviews
-  for each row execute function public.check_devuz_office('staff_id','staff');
-create trigger guard_office before insert or update or delete on public.plans
-  for each row execute function public.check_devuz_office('staff_id','staff', 'set_by','staff');
-create trigger guard_office before insert or update or delete on public.payouts
-  for each row execute function public.check_devuz_office('created_by','staff', 'staff_id','staff');
-create trigger guard_office before insert or update or delete on public.team_invites
-  for each row execute function public.check_devuz_office('staff_id','staff');
-create trigger guard_office before insert or update or delete on public.team_news_sent
-  for each row execute function public.check_devuz_office('staff_id','staff');
-create trigger guard_office before insert or update or delete on public.voice_notes
-  for each row execute function public.check_devuz_office('staff_id','staff');
-create trigger guard_office before insert or update or delete on public.maps_campaigns
-  for each row execute function public.check_devuz_office('created_by','staff');
-create trigger guard_office before insert or update or delete on public.maps_places
-  for each row execute function public.check_devuz_office('campaign_id','maps_campaigns');
-create trigger guard_office before insert or update or delete on public.bot_text_edits
-  for each row execute function public.check_devuz_office('prospect_id','prospects', 'staff_id','staff');
 notify pgrst, 'reload schema';

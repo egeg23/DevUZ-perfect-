@@ -63,6 +63,8 @@ test("параллельные запросы и повторное чтение
 
 test("каждой разделённой таблице соответствуют колонка и проверка записи в БД", () => {
   const sql = readFileSync(new URL("../supabase/migrations/0214_office_scope.sql", import.meta.url), "utf8");
+  assert.equal(sql.match(/create trigger guard_office /g)?.length, OFFICE_TABLES.size);
+  assert.equal(sql.match(/notify pgrst/g)?.length, 1);
   for (const table of OFFICE_TABLES) {
     assert.ok(sql.includes("alter table public." + table + " add column office "), table);
     assert.ok(sql.includes("on public." + table + "\n  for each row execute function public.check_devuz_office("), table);
