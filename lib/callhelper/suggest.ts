@@ -260,7 +260,9 @@ export async function nicheExperience(resolved: Resolved, hint: CallHint, experi
 /** Подсказка оператору: фраза модели, если она прошла проверку, иначе фраза кода. */
 export async function suggest(script: CallScript, lines: readonly CallLine[], ask: AskPhrase = askModel, label: AskLabel = askLabel, experience?: ExperienceFn | null): Promise<Suggestion> {
   const resolved = resolveScript(script);
-  const hint = await withLabel(analyzeResolved(resolved, lines), resolved, lines, label);
+  const first = analyzeResolved(resolved, lines);
+  if (first.stopCalls) return { hint: first, phrase: first.next, source: "code" };
+  const hint = await withLabel(first, resolved, lines, label);
   const raw = await ask(SYSTEM, promptOf(resolved, lines, hint, await nicheExperience(resolved, hint, experience))).catch(() => null);
   const phrase = fitPhrase(cleanPhrase(splitReply(raw ?? "").body));
   if (phrase && !phraseProblems(phrase, resolved.script, lines, knownFacts(resolved)).length) return { hint, phrase, source: "model" };
@@ -375,6 +377,7 @@ export async function* suggestStream(
   const resolved = resolveScript(script);
   const first = analyzeResolved(resolved, lines);
   yield { hint: first, phrase: first.next, source: "code" };
+  if (first.stopCalls) return;
   // ИИ узнал возражение по смыслу: ответ сценария на него встаёт на экран раньше фразы ИИ.
   const hint = await withLabel(first, resolved, lines, label);
   if (hint !== first) yield { hint, phrase: hint.next, source: "code" };
