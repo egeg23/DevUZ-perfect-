@@ -88,20 +88,19 @@ export async function orgBySession(hash: string, now: Date): Promise<Org | null>
 export async function sessionOf(hash: string, now: Date): Promise<{ org: Org; user: SessionUser | null } | null> {
   const db = serviceClient();
   if (!db) return null;
-  const first = await db.from("callhelper_sessions").select("org_id, user_id, expires_at").eq("token_hash", hash).maybeSingle();
-  // Миграция 0202 ещё не применена — колонки user_id нет: все сессии хозяйские, как раньше.
-  const s: { org_id: string; user_id?: string | null; expires_at: string } | null = first.error
-    ? (await db.from("callhelper_sessions").select("org_id, expires_at").eq("token_hash", hash).maybeSingle()).data
-    : first.data;
-  if (!s || Date.parse(s.expires_at as string) <= now.getTime()) return null;
+  // Связь по org_id, без второго похода в базу. При ошибке прав сессию не открываем.
+  const { data: s, error } = await db.from("callhelper_sessions")
+    .select(`org_id, user_id, expires_at, org:callhelper_orgs(${ORG_COLS})`)
+    .eq("token_hash", hash)
+    .maybeSingle<{ org_id: string; user_id: string | null; expires_at: string; org: Parameters<typeof orgOf>[0] | null }>();
+  if (error || !s?.org || s.org.id !== s.org_id || !(Date.parse(s.expires_at) > now.getTime())) return null;
   let user: SessionUser | null = null;
   if (s.user_id) {
     const found = await sessionUserById(s.user_id as string);
     if (!found || !found.active || found.orgId !== s.org_id) return null;
     user = { id: found.id, name: found.name, email: found.email, role: found.role, tempPass: found.tempPass };
   }
-  const { data } = await db.from("callhelper_orgs").select(ORG_COLS).eq("id", s.org_id).maybeSingle();
-  return data ? { org: orgOf(data as Parameters<typeof orgOf>[0]), user } : null;
+  return { org: orgOf(s.org), user };
 }
 
 export type AccountView = { login: string | null; company: string; inn: string | null; phone: string | null; ownerName: string | null; keyHint: string };

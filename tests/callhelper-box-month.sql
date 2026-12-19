@@ -26,6 +26,9 @@ begin
   end loop;
   select public.callhelper_box_operators(company,start_at,end_at,120000) into qualified;
   if qualified<>10 then raise exception 'expected 10 got %',qualified; end if;
+  if public.callhelper_box_status(company,start_at,end_at,120000,11) is distinct from 'none' then raise exception 'expected none'; end if;
+  insert into public.stats_snapshots(key,payload,computed_at) values ('callhelper-box:'||company::text,'{"enrolled":true}',now());
+  if public.callhelper_box_status(company,start_at,end_at,120000,11) is distinct from 'paused' then raise exception 'expected paused'; end if;
   insert into public.callhelper_calls(org_id,operator_id,seconds,started_at,ended_at)
     select company,id,1,start_at-interval '1 second',start_at from public.callhelper_operators where org_id=company and name='QA-11';
   select public.callhelper_box_operators(company,start_at,end_at,120000) into qualified;
@@ -34,6 +37,7 @@ begin
   if public.callhelper_box_operators(gen_random_uuid(),start_at,end_at,120000)<>0 then raise exception 'org leak'; end if;
   insert into public.callhelper_payments(id,org_id,plan,operators,months,amount_rub,box_month)
     values(gen_random_uuid(),company,'work',11,1,70785,'2026-11');
+  if public.callhelper_box_status(company,start_at,end_at,120000,11) is distinct from 'eligible' then raise exception 'expected eligible'; end if;
   begin
     insert into public.callhelper_payments(id,org_id,plan,operators,months,amount_rub,box_month)
       values(gen_random_uuid(),company,'start',11,1,35035,'2026-11');
@@ -43,6 +47,12 @@ begin
   update public.callhelper_payments set status='failed' where org_id=company;
   insert into public.callhelper_payments(id,org_id,plan,operators,months,amount_rub,box_month)
     values(gen_random_uuid(),company,'work',11,1,70785,'2026-11');
+  update public.callhelper_payments set status='paid',paid_at=now() where org_id=company and status='pending';
+  if public.callhelper_box_status(company,start_at,end_at,120000,11) is distinct from 'used' then raise exception 'expected used'; end if;
+  if public.callhelper_box_status(company,end_at,'2026-12-01 00:00:00+03',120000,11) is distinct from 'paused' then raise exception 'expected paused next month'; end if;
+  if has_function_privilege('authenticated','public.callhelper_box_status(uuid,timestamptz,timestamptz,integer,integer)','execute')
+    or has_function_privilege('anon','public.callhelper_box_status(uuid,timestamptz,timestamptz,integer,integer)','execute')
+    then raise exception 'status exposed'; end if;
 end $$;
 rollback;
 select count(*) as fixtures_remaining, has_function_privilege('anon','public.callhelper_box_operators(uuid,timestamptz,timestamptz,integer)','execute') as anon_execution from public.callhelper_orgs where name='Box monthly QA rollback';

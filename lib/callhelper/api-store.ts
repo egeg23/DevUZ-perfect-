@@ -40,7 +40,7 @@ const TICK_MAX_S = 90;
 
 type Cached<T> = { at: number; value: T };
 const orgs = new Map<string, Cached<Org | null>>();
-const usage = new Map<string, Cached<number>>();
+const usage = new Map<string, Cached<number> & { period: string }>();
 const totals = new Map<string, Cached<number>>();
 const packCache = new Map<string, Cached<number>>();
 const scripts = new Map<string, Cached<StoredScript[]>>();
@@ -107,7 +107,7 @@ async function addUsage(orgId: string, seconds: number, now: Date): Promise<void
   const { error } = await db.rpc("callhelper_add_usage", { p_org: orgId, p_month: usageMonth(now), p_seconds: whole });
   if (error) console.error("callhelper: счёт минут", error.message);
   const hit = usage.get(orgId);
-  if (hit) hit.value += whole;
+  if (hit && (hit.period === "trial" || hit.period === usageMonth(now))) hit.value += whole;
 }
 
 /** Колл-центр по номеру (для личных ключей операторов): та же память, что у ключа. */
@@ -232,14 +232,15 @@ export const apiStore: ApiStore = {
 
   async usedSeconds(org, now) {
     const hit = usage.get(org.id);
-    if (fresh(hit, now.getTime())) return hit.value;
+    const period = org.plan === "trial" ? "trial" : usageMonth(now);
+    if (hit && hit.period === period && fresh(hit, now.getTime())) return hit.value;
     const db = serviceClient();
     if (!db) return 0;
     // Пробный считается целиком, платный — за текущий месяц.
     const query = db.from("callhelper_usage").select("seconds").eq("org_id", org.id);
-    const { data } = await (org.plan === "trial" ? query : query.eq("month", usageMonth(now)));
+    const { data } = await (org.plan === "trial" ? query : query.eq("month", period));
     const total = (data ?? []).reduce((sum, r) => sum + (Number(r.seconds) || 0), 0);
-    usage.set(org.id, { at: now.getTime(), value: total });
+    usage.set(org.id, { period, at: now.getTime(), value: total });
     return total;
   },
 
@@ -374,8 +375,10 @@ export const apiStore: ApiStore = {
     ticks.set(callId, at);
     const db = serviceClient();
     if (!db) return;
-    await db.from("callhelper_calls").update({ last_at: now.toISOString() }).eq("id", callId).eq("org_id", orgId);
-    await addUsage(orgId, Math.min((at - last) / 1000, TICK_MAX_S), now);
+    await Promise.all([
+      db.from("callhelper_calls").update({ last_at: now.toISOString() }).eq("id", callId).eq("org_id", orgId),
+      addUsage(orgId, Math.min((at - last) / 1000, TICK_MAX_S), now),
+    ]);
   },
 
   async setSummary(orgId, callId, summary) {

@@ -509,9 +509,14 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
   // Есть личные ключи — общий ключ звонков не начинает: его могли переслать кому угодно.
   const sharedBlocked = async () => via === "key" && Boolean(store.operators) && (await store.operators!.count(org!.id)) > 0;
 
-  const used = await store.usedSeconds(org, now);
-  const packs = org.plan === "trial" || !store.packMinutes ? 0 : await store.packMinutes(org.id, now);
-  const gate = orgGate(org, used, now.getTime(), packs);
+  // Только там, где нужен допуск или баланс. Счета и история доступны и без минут.
+  const balanceOf = async () => {
+    const [used, packs] = await Promise.all([
+      store.usedSeconds(org, now),
+      org.plan === "trial" || !store.packMinutes ? 0 : store.packMinutes(org.id, now),
+    ]);
+    return { used, packs, gate: orgGate(org, used, now.getTime(), packs) };
+  };
   const [head, id, action] = req.path;
   const route = `${req.method} ${head ?? ""}${id ? "/:id" : ""}${action ? `/${action}` : ""}`;
   const boxOf = async (): Promise<BoxStatus> => {
@@ -525,6 +530,7 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
   if (via === "session" && !roleAllows(role, route)) return fail(403, "forbidden");
 
   if (route === "GET me") {
+    const [{ used, gate }, wow] = await Promise.all([balanceOf(), wowOf()]);
     return ok({
       org: { id: org.id, name: org.name, plan: org.plan, operators: seatsOf(org), paid_until: org.paidUntil },
       login: user ? user.email : (org.login ?? null),
@@ -540,7 +546,7 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
       record_local: Boolean(org.recordLocal),
       // Куда класть записи: компьютер оператора или облако (rec-storage.ts).
       record_target: org.recordLocal ? (org.recordTarget ?? "local") : "local",
-      wow: await wowOf(),
+      wow,
       // Версия расширения на сайте: старое расширение показывает оператору «вышла новая версия».
       ext_latest: CALLHELPER_EXT_VERSION,
       limits: { scripts: scriptsLimitOf(org), call_seconds: callSecondsLimit(org) },
@@ -568,6 +574,7 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
   // Смена в расширении: распознать кусок до начала звонка, чтобы гудки и тишина не заводили пустых звонков.
   // Минуты здесь не идут: счёт начинается со звонка.
   if (route === "POST stt") {
+    const { gate } = await balanceOf();
     if (!gate.ok) return fail(402, gate.reason);
     if (await sharedBlocked()) return fail(403, "use_operator_key");
     if (!store.limit(`probe:${org.id}`, 30 * seatsOf(org))) return fail(429, "rate");
@@ -732,11 +739,15 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
     const days = (STAT_DAYS as readonly number[]).includes(asked) ? asked : 30;
     const trial = org.plan === "trial";
     // Пробный короткий: берём звонки с самого начала, чтобы «первые пять» были первыми.
-    const raw = await store.account!.statCalls(org.id, trial ? new Date(0) : new Date(now.getTime() - 2 * days * 86400_000));
+    const tariffRub = planRub(org.plan);
+    const [raw, { used, packs, gate }, box, wow] = await Promise.all([
+      store.account!.statCalls(org.id, trial ? new Date(0) : new Date(now.getTime() - 2 * days * 86400_000)),
+      balanceOf(),
+      tariffRub ? boxOf() : ("none" as const),
+      wowOf(),
+    ]);
     const open = trial ? trialOpen(raw, TRIAL_LIMITS.summaries) : null;
     const stats = orgStats(open ? open.calls : raw, now, days);
-    const tariffRub = planRub(org.plan);
-    const box = tariffRub ? await boxOf() : "none";
     const usedMin = Math.floor(used / 60);
     const base = org.plan === "trial" ? TRIAL.minutes : monthMinutes(org);
     const included = base + packs;
@@ -756,7 +767,7 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
         minutes_tariff: base,
         minutes_packs: packs,
         price_rub: tariffRub !== null && box !== "unavailable" ? boxSeatRub(tariffRub, box === "used" ? "eligible" : box) * seatsOf(org) : null,
-        wow: await wowOf(),
+        wow,
       },
     });
   }
@@ -1166,6 +1177,7 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
   }
 
   if (route === "POST calls") {
+    const { gate } = await balanceOf();
     if (!gate.ok) return fail(402, gate.reason);
     if (await sharedBlocked()) return fail(403, "use_operator_key");
     let body: Record<string, unknown> = {};
@@ -1202,6 +1214,7 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
     const live = req.method === "POST" && (action === "stt" || action === "hint" || action === "live");
     if (live) {
       if (call.endedAt) return fail(409, "ended");
+      const { gate } = await balanceOf();
       if (!gate.ok) return fail(402, gate.reason);
       if (now.getTime() - Date.parse(call.startedAt) > callSecondsLimit(org) * 1000) return fail(402, "call_limit", { seconds: callSecondsLimit(org) });
     }
