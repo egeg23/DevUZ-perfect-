@@ -294,6 +294,7 @@ test("сервер и nginx пропускают файл до 2 МБ тольк
   const m = /client_max_body_size (\d+)m/.exec(block![1])!;
   assert.ok(Number(m[1]) * 1024 * 1024 > IMPORT_MAX_BYTES);
   const store = readFileSync("lib/callhelper/script-import-store.ts", "utf8");
+  assert.match(store, /useOpenAi\(\).*collectOpenAi\("import"/);
   assert.match(store, /anthropic\("callhelper"\)/);
   assert.doesNotMatch(store, /\bfetch\(/);
   const pkg = readFileSync("package.json", "utf8");
