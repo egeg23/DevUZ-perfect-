@@ -5,6 +5,7 @@
 # и печатает только статус, код и текст ошибки Яндекса и первые фразы.
 # Сам ключ в публичный журнал не попадает. Сайт и сервер не меняет.
 # «landings» — сверка запросов шести страниц услуг (scripts/seo/wordstat-landings.mjs).
+# «pharma-uz» — публичные отраслевые запросы RU/UZ в Узбекистане, Google Ads, Вордстат и Google Trends.
 # «tomsk» — запросы страниц сайта клиники «Сияние Севера» по Томску (регион 67), тот же скрипт.
 # «planner» — те же шесть страниц по планировщику Google Ads, Узбекистан (scripts/seo/planner-landings.mjs).
 # «czechfarm» — страницы czechfarm.org на четырёх языках, Google и Вордстат (scripts/seo/czechfarm-queries.mjs).
@@ -19,7 +20,7 @@ on:
       what:
         description: "Что проверить: key — ключ, landings — запросы страниц услуг, tomsk — запросы сайта клиники по Томску, planner — страницы услуг по Google, site — главная, кейсы и разделы по России и СНГ, czechfarm — страницы czechfarm.org, site-langs — главная и разделы на uz, en, pl, uk, callhelper — запросы для статей CallHelper"
         type: choice
-        options: [key, landings, tomsk, planner, site, czechfarm, site-langs, callhelper]
+        options: [key, landings, tomsk, planner, site, czechfarm, site-langs, callhelper, pharma-uz]
         default: key
 
 permissions:
@@ -45,6 +46,39 @@ jobs:
             # Скрипт — из свежего main во временный файл, рабочую копию не трогаем.
             arg=""
             case "${{ inputs.what || 'key' }}" in
+              pharma-uz)
+                set -a; . ./.env; set +a
+                export NODE_OPTIONS=--use-env-proxy
+                node --import ./tests/alias-hook.mjs --input-type=module <<'QUERIES'
+            // Fixed public industry terms only. Do not log account details or error responses.
+            import { googleTrendsRelated, wordstatTop, wordstatEmpty, trendsEmpty, plannerEmpty, UZ_REGION } from "@/lib/seo/keywords";
+            import { plannerIdeas } from "@/lib/seo/keyword-planner-store";
+
+            const seeds = [
+              "регистрация лекарственных средств", "курсы фармацевтов", "регистрация лекарств",
+              "повышение квалификации фармацевтов", "фармацевтические курсы", "фармация",
+              "dori vositalarini ro'yxatdan o'tkazish", "farmatsevtika kurslari",
+              "farmatsevt kurslari", "farmatsevtlar malakasini oshirish", "farmatsiya", "dori vositalari"
+            ];
+            const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+            function report(index, source, result, empty) {
+              const values = result.ok ? result.phrases.filter(p =>
+                typeof p.phrase === "string" && /^[\p{L}\p{M}\p{N} ’‘ʻʼ'().,-]{1,110}$/u.test(p.phrase) &&
+                Number.isFinite(p.value)).slice(0, 10).map(p => [p.phrase, p.value]) : [];
+              const status = result.ok ? "ok" : empty(result) ? "no-data" : "unavailable";
+              console.log("MARKET " + JSON.stringify({index, source, status, values}));
+              return status;
+            }
+            for (const [index, term] of seeds.entries()) {
+              report(index, "ads", await plannerIdeas(term, UZ_REGION.geo), plannerEmpty);
+              report(index, "wordstat", await wordstatTop(term, UZ_REGION.wordstat), wordstatEmpty);
+              const related = await googleTrendsRelated(term, delay, UZ_REGION.trends);
+              report(index, "trends-12m", related, trendsEmpty);
+              await delay(1650);
+            }
+            QUERIES
+                exit $?
+                ;;
               landings) file=wordstat-landings.mjs ;;
               tomsk) file=wordstat-landings.mjs; arg=tomsk ;;
               site) file=wordstat-landings.mjs; arg=site ;;
