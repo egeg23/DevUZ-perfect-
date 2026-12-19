@@ -30,7 +30,7 @@ import type { Locale } from "@/lib/i18n";
  * не срабатывает никогда, и её зелёный тест ловит только латиницу.
  */
 const NAMES =
-  /(?<!\p{L})(anthropic|claude|open\s?ai|chat\s?gpt|gpt[\s-]?\d?|gemini|llama|mistral|deep\s?seek|qwen|grok|yandex\s?gpt|gigachat|антропик|клод|опенэйай|чат\s?гпт|джипити|джемини)\p{L}{0,3}(?!\p{L})/iu;
+  /(?<!\p{L})(anthropic|claude|(?:proxy|прокси)[\s-]?(?:api|апи)|open\s?ai|chat\s?gpt|gpt[\s-]?\d?|gemini|llama|mistral|deep\s?seek|qwen|grok|yandex\s?gpt|gigachat|антропик|клод|опенэйай|чат\s?гпт|джипити|джемини)\p{L}{0,3}(?!\p{L})/iu;
 
 /** Что студия делает с моделями — глаголами, какими об этом говорят. */
 const CAN = "(?:делаем|разрабатываем|обуча\\p{L}*|создаём|создаем|пишем|умеем|можем|занимаемся)";

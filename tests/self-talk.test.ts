@@ -57,6 +57,16 @@ test("имя поставщика не проходит ни в каком ви�
   }
 });
 
+test("имя шлюза скрыто даже на стыке частей, шутка о роли разрешена", () => {
+  for (const name of ["ProxyAPI", "Прокси АПИ", "proxy-api", "прокси API"]) {
+    const { text, trips } = through([...name]);
+    assert.equal(trips.length, 1, name);
+    assert.equal(text, redirectLine("ru"));
+  }
+  const reply = "Раскусили, я ИИ-менеджер DevUz. А вы случайно не агент конкурентов?";
+  assert.deepEqual(through([reply]), { text: reply, trips: [] });
+});
+
 test("фраза, разрезанная потоком на куски, всё равно ловится", () => {
   // Ровно так она и приходит: ни в одном куске целой фразы нет, и
   // проверка каждого куска по отдельности не нашла бы ничего.
