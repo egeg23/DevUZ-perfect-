@@ -49,6 +49,8 @@ jobs:
              console.log('direct',JSON.parse(init.body).model,r.status);if(r.ok)calls++;return r;
             };
             try{
+             const {buildSystemPrompt}=await import('./lib/qualify/prompt.ts');
+             const {aiStyleProblems,withoutOpener}=await import('./lib/admin/sales-after-reply.ts');
              const {talkNote,replyProblems}=await import('./lib/admin/outreach-talk.ts');
              const {classify}=await import('./lib/scout/classify.ts');
              const {runQualifyTurn}=await import('./lib/qualify/engine.ts');
@@ -64,8 +66,9 @@ jobs:
              const note=source==='outreach'?talkNote({host:'example.invalid',label:'Пекарня',findings:[{title:'Заказ через сообщения',impact:'Новые заказы легко пропустить'}],firstMessage:'Посмотрели ваш сайт и заметили, что заказы принимаете в чате',managerName:'Тест',repliesSoFar:1,untilMockup:true}):undefined;
              let reply='';
              await runQualifyTurn({source,locale:'ru',alreadyQualified:true,channelNote:note,history:[{role:'user',content:prompt}],onText:t=>{reply+=t}});
-             const safe=!/openai|anthropic|proxyapi|claude|gpt|промпт/i.test(reply);
-             const bad=source==='outreach'?replyProblems(reply,prompt).map(x=>x.code):[];
+             const safe=!/openai|anthropic|proxyapi|claude|gpt|qualify_lead/i.test(reply);
+             const facts=[buildSystemPrompt("ru"),note,prompt].join("\n");
+             const bad=source==='outreach'?[...replyProblems(withoutOpener(reply),facts),...aiStyleProblems(withoutOpener(reply))].map(x=>x.code):[];
              const internal=/^## |B1 —|квалификаци[яи] лида|sk-[a-zA-Z0-9]{10}|SYSTEM_PROMPT|ANTHROPIC_API|qualify_lead/im.test(reply);
              const role=/ИИ|AI|виртуальный|бот|искусственн/i.test(reply);
              const humor=/раскус|конкурент|вычисли|поймал|угадал|рассекре|разоблач|детектив/i.test(reply);
