@@ -1,3 +1,4 @@
+import { withOffice, type Office } from "@/lib/admin/office-context";
 import { panelLocale, type PanelLocale } from "@/lib/admin/i18n";
 import { sectionAccess, type Role, type SectionAccess } from "@/lib/admin/roles";
 import { sectionsOff } from "@/lib/admin/section-switch";
@@ -40,6 +41,7 @@ export type Staff = {
   username: string | null;
   display_name: string;
   role: Role;
+  office?: Office | null;
   /** Язык панели — сотрудник выбирает сам, переключателем в шапке. */
   panel_locale: PanelLocale;
   /** Меню как раньше — одной строкой, без групп. Тумблер «Новое меню» в шапке, по умолчанию выключен. */
@@ -133,7 +135,7 @@ export async function consumeLoginToken(token: string): Promise<Staff | null> {
     .maybeSingle();
 
   if (error || !data) return null;
-  return staffById(data.staff_id as string);
+  return withOffice("all", () => staffById(data.staff_id as string));
 }
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -189,7 +191,7 @@ export async function staffForSession(token: string): Promise<Staff | null> {
   if ((data.expires_at as string) <= now) return null;
   if ((data.absolute_expires_at as string) <= now) return null;
 
-  const staff = await staffById(data.staff_id as string);
+  const staff = await withOffice("all", () => staffById(data.staff_id as string));
   if (!staff) return null;
   // Выключатель разделов — только в сессии панели: меню, страницы и
   // инструкция читают его через opens(). Владельцу не нужен — ему открыто всё.
@@ -218,7 +220,7 @@ export async function destroySession(token: string): Promise<void> {
  * запрещён осознанно: добавленная завтра колонка поедет в панель сама, без
  * решения о том, можно ли её там показывать.
  */
-const STAFF_COLUMNS = "id, telegram_user_id, username, display_name, role, panel_locale, nav_classic, section_access";
+const STAFF_COLUMNS = "id, telegram_user_id, username, display_name, role, panel_locale, nav_classic, section_access, office";
 
 /** Строка из базы — в сотрудника. Неизвестный язык читается как русский. */
 function toStaff(data: unknown): Staff | null {
@@ -262,6 +264,10 @@ export async function staffByTelegramId(telegramId: number): Promise<Staff | nul
 export async function findStaffByTelegram(
   telegramId: number,
 ): Promise<{ staff: Staff | null; offline: boolean }> {
+  return withOffice("all", () => lookupTelegramIdentity(telegramId));
+}
+
+async function lookupTelegramIdentity(telegramId: number): Promise<{ staff: Staff | null; offline: boolean }> {
   const db = serviceClient();
   if (!db) return { staff: null, offline: true };
 

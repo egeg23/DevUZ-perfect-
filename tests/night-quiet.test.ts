@@ -46,7 +46,9 @@ test("карточки лидов ночью ждут утра и приходя
   const redeliver = queue.slice(queue.indexOf("export async function redeliverLostCards"), queue.indexOf("/** Карточка лида, собранная из базы"));
   assert.match(redeliver, /if \(!messageWindow\(now\)\) return report;/);
   assert.match(redeliver, /heldAtNight \? heldHeading\(/);
-  const advance = queue.slice(queue.indexOf("export async function advanceQueues"), queue.indexOf("export async function advanceQueues") + 400);
+  const dispatch = queue.slice(queue.indexOf("export async function advanceQueues"), queue.indexOf("async function advanceOfficeQueue"));
+  for (const office of ["uz_ge", "pl"]) assert.ok(dispatch.includes('withOffice("' + office + '", () => advanceOfficeQueue(now))'));
+  const advance = queue.slice(queue.indexOf("async function advanceOfficeQueue"), queue.indexOf("async function advanceOfficeQueue") + 400);
   assert.match(advance, /if \(!messageWindow\(now\)\) return report;/);
   assert.match(heldHeading("2026-10-22T18:54:00Z"), /Лид пришёл ночью, 22\.10, 23:54/);
 });

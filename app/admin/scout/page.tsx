@@ -8,6 +8,7 @@ import { helpAnchor } from "@/lib/admin/help";
 import { when } from "@/components/admin/lead-table";
 import { scoutDict, signalStatusDict } from "@/content/admin-panel/scout";
 import { requireSection } from "@/lib/admin/guard";
+import { isPolishTeam } from "@/lib/admin/roles";
 import { pick } from "@/lib/admin/i18n";
 import { SIGNAL_STATUSES, listSignals, scoutCounts } from "@/lib/admin/scout";
 import { diagnose, readPulse, unreadChats } from "@/lib/scout/health";
@@ -37,6 +38,7 @@ export default async function ScoutPage({
   searchParams: Promise<{ status?: string; r?: string; g?: string }>;
 }) {
   const staff = await requireSection("/admin/scout");
+  const globalScout = !isPolishTeam(staff);
   const { status, r, g } = await searchParams;
   const locale = staff.panel_locale;
   const t = pick(scoutDict, locale);
@@ -45,10 +47,10 @@ export default async function ScoutPage({
   const [counts, signals, pulse, groups, joinPause, mainLimit] = await Promise.all([
     scoutCounts(),
     listSignals(status),
-    readPulse(),
-    listScoutChats().catch(() => null),
-    loadJoinPause().catch(() => null),
-    mainLimitUntil().catch(() => null),
+    globalScout ? readPulse() : null,
+    globalScout ? listScoutChats().catch(() => null) : null,
+    globalScout ? loadJoinPause().catch(() => null) : null,
+    globalScout ? mainLimitUntil().catch(() => null) : null,
   ]);
   // Ограниченный главный аккаунт не вступает (scout/runner.mjs, canJoin) —
   // и строка о следующем вступлении говорит то же.
@@ -61,7 +63,7 @@ export default async function ScoutPage({
   // Пустая лента одинаково выглядит при мёртвом скауте и при тишине в чатах.
   // Пока это не написано на странице, разбираться идут в systemd — и чаще
   // всего зря.
-  const health = diagnose(pulse, Date.now(), locale);
+  const health = globalScout ? diagnose(pulse, Date.now(), locale) : null;
   const unread = unreadChats(pulse);
   const back = status ? `/admin/scout?status=${status}` : "/admin/scout";
 
@@ -82,16 +84,18 @@ export default async function ScoutPage({
         </p>
       ) : null}
 
-      <p
-        className={`mt-4 rounded-xl border px-4 py-2.5 text-sm leading-relaxed ${
-          health.state === "ok" || health.state === "quiet"
-            ? "border-line bg-surface text-muted"
-            : "border-gold/30 bg-gold/10 text-gold"
-        }`}
-      >
-        {health.says}{" "}
-        <HelpHint topic={helpAnchor("/admin/scout", "health")} label={t.healthHelp} />
-      </p>
+      {health ? (
+        <p
+          className={`mt-4 rounded-xl border px-4 py-2.5 text-sm leading-relaxed ${
+            health.state === "ok" || health.state === "quiet"
+              ? "border-line bg-surface text-muted"
+              : "border-gold/30 bg-gold/10 text-gold"
+          }`}
+        >
+          {health.says}{" "}
+          <HelpHint topic={helpAnchor("/admin/scout", "health")} label={t.healthHelp} />
+        </p>
+      ) : null}
 
       {/*
         Недочитанные чаты — отдельной строкой и всегда, даже когда остальное
@@ -108,7 +112,7 @@ export default async function ScoutPage({
         </p>
       ) : null}
 
-      <ScoutGroups staff={staff} locale={locale} chats={groups} state={joins} names={names} result={g} back={back} />
+      {globalScout ? <ScoutGroups staff={staff} locale={locale} chats={groups} state={joins} names={names} result={g} back={back} /> : null}
 
       <p className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-faint">
         <span className="inline-flex items-center gap-1.5">

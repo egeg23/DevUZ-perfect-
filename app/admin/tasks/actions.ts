@@ -6,6 +6,7 @@ import { after } from "next/server";
 
 import { requestIp, requireStaff } from "@/lib/admin/guard";
 import { orderFromForm } from "@/lib/admin/mockup-order";
+import { currentOffice, withOffice } from "@/lib/admin/office-context";
 import { actOnTask, afterAct, afterEdit, createTasks, deliverAssignment, editTask, taskById } from "@/lib/admin/task-store";
 import {
   QUICK_DUES,
@@ -31,6 +32,12 @@ import type { taskNoticeDict } from "@/content/admin-panel/tasks";
 type NoticeCode = keyof typeof taskNoticeDict;
 
 const TASKS = "/admin/tasks";
+
+/** На момент отправки ответ уже отдан. Запомним офис из проверенной сессии заранее. */
+async function afterInOffice(send: () => Promise<void>): Promise<void> {
+  const office = await currentOffice();
+  after(() => withOffice(office, send));
+}
 
 /** Вернуться можно только в панель: в раздел «Задачи», на страницу задачи или в карточку проекта. */
 function backPath(formData: FormData): string {
@@ -113,14 +120,14 @@ export async function createTaskAction(formData: FormData) {
   const others = tasks.filter((task) => task.assignee_id !== staff.id);
   if (missed) {
     // Кому-то не записалось: сообщения тем, кому записалось, всё равно уходят.
-    if (others.length && messageWindow(now)) after(() => deliverAll(others));
+    if (others.length && messageWindow(now)) await afterInOffice(() => deliverAll(others));
     back(formData, "createdPartly");
   }
   if (!others.length) back(formData, many ? "createdMany" : "created");
   // Сообщения исполнителям — сразу после ответа: ждать Telegram ради
-  // редиректа незачем. Ночью (23:00–07:00) — в 07:00, проходом свипа.
+  // редиректа незачем. Ночью их отложит до утра свип.
   if (messageWindow(now)) {
-    after(() => deliverAll(others));
+    await afterInOffice(() => deliverAll(others));
     back(formData, many ? "createdMany" : "created");
   }
   back(formData, many ? "createdManyLater" : "createdLater");
@@ -168,7 +175,7 @@ export async function taskAction(formData: FormData) {
   const result = await actOnTask(id, staff, kind, { ip: await requestIp(), via: "panel", newDue }, now);
   if (!result.ok) back(formData, REASON[result.reason] ?? "failedTry");
 
-  after(async () => {
+  await afterInOffice(async () => {
     await afterAct(result.task, result.eventId).catch((error) => console.error("задачи: после действия", error));
   });
   back(formData, DONE_CODE[kind]);
@@ -195,7 +202,7 @@ export async function editTaskAction(formData: FormData) {
   );
   if (!result.ok) back(formData, REASON[result.reason] ?? "failedTry");
 
-  after(async () => {
+  await afterInOffice(async () => {
     await afterEdit(result, now).catch((error) => console.error("задачи: после правки", error));
   });
   // Себе бот о задаче не пишет — «передана» тут нечего сообщать.

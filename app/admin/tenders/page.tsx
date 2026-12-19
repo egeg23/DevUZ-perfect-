@@ -5,6 +5,7 @@ import { AdminShell } from "@/components/admin/shell";
 import { HelpHint } from "@/components/admin/help-link";
 import { tenderStatusDict, tendersDict } from "@/content/admin-panel/tenders";
 import { requireSection } from "@/lib/admin/guard";
+import { isPolishTeam } from "@/lib/admin/roles";
 import { helpAnchor } from "@/lib/admin/help";
 import { pick } from "@/lib/admin/i18n";
 import { staffNames } from "@/lib/scout/extra-chats-store";
@@ -20,13 +21,14 @@ function daysLeft(deadline: string, now: number): number {
 
 export default async function TendersPage({ searchParams }: { searchParams: Promise<{ status?: string; r?: string }> }) {
   const staff = await requireSection("/admin/tenders");
+  const globalScout = !isPolishTeam(staff);
   const { status: raw, r } = await searchParams;
   const status = raw === "all" ? "all" : raw && isTenderStatus(raw) ? raw : "new";
   const locale = staff.panel_locale;
   const t = pick(tendersDict, locale);
   const label = pick(tenderStatusDict, locale);
 
-  const [rows, counts, scan] = await Promise.all([listTenders(status), tenderCounts(), loadScan()]);
+  const [rows, counts, scan] = await Promise.all([listTenders(status), tenderCounts(), globalScout ? loadScan() : null]);
   const names = await staffNames((rows ?? []).map((row) => row.taken_by).filter((id): id is string => Boolean(id))).catch(() => new Map<string, string>());
   const now = Date.now();
   const back = `/admin/tenders?status=${status}`;
@@ -35,7 +37,7 @@ export default async function TendersPage({ searchParams }: { searchParams: Prom
     <AdminShell staff={staff}>
       <h1 className="text-lg font-semibold">{t.title}</h1>
       <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted">
-        {t.lead} <HelpHint topic={helpAnchor("/admin/tenders", "how")} label={t.howItWorks} />
+        {globalScout ? t.lead : null} <HelpHint topic={helpAnchor("/admin/tenders", "how")} label={t.howItWorks} />
       </p>
 
       <p className="mt-3 max-w-3xl rounded-xl border border-gold/30 bg-gold/10 px-4 py-2.5 text-sm font-medium text-gold">⚠️ {t.priceRule}</p>
@@ -50,19 +52,21 @@ export default async function TendersPage({ searchParams }: { searchParams: Prom
         <p className="mt-6 rounded-xl border border-gold/30 bg-gold/10 px-5 py-4 text-sm text-gold">{t.notReady}</p>
       ) : (
         <>
-          <div className="mt-4 rounded-xl border border-line bg-surface px-5 py-3 text-sm text-muted">
-            <span className="text-faint">{t.lastScan}: </span>
-            {scan ? tashkentShort(scan.at) : t.never}
-            {scan?.sources.length ? (
-              <span className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-xs">
-                {scan.sources.map((item) => (
-                  <span key={item.source} className={item.error ? "text-gold" : ""}>
-                    {SOURCE_LABEL[item.source]}: {item.error ? t.sourceError : `${item.seen} ${t.seen}, ${item.ours} ${t.ours}`}
-                  </span>
-                ))}
-              </span>
-            ) : null}
-          </div>
+          {globalScout ? (
+            <div className="mt-4 rounded-xl border border-line bg-surface px-5 py-3 text-sm text-muted">
+              <span className="text-faint">{t.lastScan}: </span>
+              {scan ? tashkentShort(scan.at) : t.never}
+              {scan?.sources.length ? (
+                <span className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-xs">
+                  {scan.sources.map((item) => (
+                    <span key={item.source} className={item.error ? "text-gold" : ""}>
+                      {SOURCE_LABEL[item.source]}: {item.error ? t.sourceError : `${item.seen} ${t.seen}, ${item.ours} ${t.ours}`}
+                    </span>
+                  ))}
+                </span>
+              ) : null}
+            </div>
+          ) : null}
 
           <div className="mt-5 flex flex-wrap items-center gap-2">
             {TENDER_STATUSES.map((value) => (

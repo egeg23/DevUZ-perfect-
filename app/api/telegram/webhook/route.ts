@@ -1,4 +1,5 @@
 import { after } from "next/server";
+import { withOffice } from "@/lib/admin/office-context";
 
 import { botCopy } from "@/content/bot";
 import { buyerBot } from "@/content/buyer-bot";
@@ -116,7 +117,7 @@ import {
   saveCircleFromBot,
   takeCircle,
 } from "@/lib/admin/circle-bot";
-import { seesTrash, trashedLabel } from "@/lib/admin/lead-trash";
+import { seesTrash } from "@/lib/admin/lead-trash";
 import { trashLead } from "@/lib/admin/lead-trash-store";
 import { takeOverFromBot } from "@/lib/admin/outreach-talk-store";
 import { contactAsk, contactReply, seesContacts } from "@/lib/admin/contact-find";
@@ -282,15 +283,6 @@ export async function POST(request: Request) {
   }
 
   after(() => route(update));
-  // Кто сам пишет боту в личку — для рассылки «Пользователям бота» с «Главной».
-  after(() =>
-    noteBotUser(
-      update.message?.from ?? update.callback_query?.from,
-      // У кнопки тип чата не приходит: личка — это чат с id самого человека.
-      update.message?.chat.type ??
-        (update.callback_query?.message?.chat.id === update.callback_query?.from?.id ? "private" : undefined),
-    ).catch((error) => console.error("пользователи бота:", error)),
-  );
 
   return new Response("ok");
 }
@@ -305,6 +297,67 @@ export async function POST(request: Request) {
  * внутренняя кухня.
  */
 async function route(update: Update): Promise<void> {
+  const { message, callback_query: query } = update;
+  if (message && query) return;
+  const personal = message?.chat.type === "private";
+  const sender = message?.from?.id ?? query?.from?.id ?? (personal ? message?.chat.id : undefined);
+  if (!sender || (personal && sender !== message?.chat.id)) return;
+
+  // Контекст after() не связан с сессией в браузере. Определяем офис
+  // по автору, в том числе у старых кнопок из общих чатов.
+  const { staff, offline } = await findStaffByTelegram(sender);
+  if (offline || (staff && staff.role !== "admin" && !staff.office)) {
+    const unavailable = "Не смог проверить доступ. Попробуйте через минуту.";
+    if (query) await answerCallback(query.id, unavailable);
+    else if (personal) await sendMessage(sender, unavailable, { mirror: false });
+    return;
+  }
+  if (staff?.office === "pl") {
+    return withOffice("pl", () => routePoland(update, sender));
+  }
+
+  // У общего бота клиенты, группы и рассылки принадлежат УЗ/ГЕ.
+  // Владелец управляет всеми офисами из панели.
+  await withOffice("uz_ge", async () => {
+    await Promise.all([
+      routeSharedBot(update),
+      noteBotUser(
+        message?.from ?? query?.from,
+        message?.chat.type ?? (query?.message?.chat.id === sender ? "private" : undefined),
+      ).catch((error) => console.error("пользователи бота:", error)),
+    ]);
+  });
+}
+
+async function routePoland({ message, callback_query: query }: Update, sender: number): Promise<void> {
+  // Разрешения перечислены явно: новые команды общего бота, ответы на
+  // старые сообщения клиентов и старые кнопки продаж сюда не попадают.
+  if (query) {
+    const [kind, action, id] = (query.data ?? "").split(":");
+    if (query.message?.chat.id === sender && kind === TASK_CALLBACK) {
+      // handleTaskButton дополнительно проверяет задачу и исполнителя.
+      await handleTaskButton(query, action ?? "", id ?? "");
+    } else {
+      await answerCallback(query.id, "Откройте свою панель через /login");
+    }
+    return;
+  }
+  if (!message || message.chat.type !== "private") return;
+  const start = startPayloadOf(message.text);
+  if (loginCommand(message.text) || start === "login") {
+    await handleStaffLogin(message);
+    return;
+  }
+  if (start !== null && isAppStart(start)) {
+    await handleAppCode(message, start);
+    return;
+  }
+  if (appCodeCommand(message.text) && (await handleAppCodeButton(message))) return;
+  if (looksLikeDue(message.text) && (await handleTaskDate(message))) return;
+  await sendMessage(sender, "Откройте панель Польши командой /login.", { mirror: false });
+}
+
+async function routeSharedBot(update: Update): Promise<void> {
   try {
     if (update.message) {
       const chat = update.message.chat;
@@ -2060,11 +2113,11 @@ async function handleButton(query: NonNullable<Update["callback_query"]>) {
             ? "Лид уже взял другой менеджер — удалить его могут он, руководитель или владелец"
             : "Не удалось удалить — откройте карточку",
       );
-      if (trashed.reason === "gone" && here) await markBriefHandled(here.chatId, here.messageId, "Лида уже нет");
+      if (trashed.reason === "gone" && here) await setButtons(here.chatId, here.messageId, []);
       return;
     }
     await answerCallback(query.id, "Удалён, из очереди убран");
-    if (here) await markBriefHandled(here.chatId, here.messageId, trashedLabel(staff));
+    if (here) await setButtons(here.chatId, here.messageId, []);
     return;
   }
 

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 
-import { requireStaff } from "@/lib/admin/guard";
+import { requireStaff } from "@/lib/admin/global-guard";
 import { seesBotInbox } from "@/lib/admin/inbox";
 import { writeToBotChat } from "@/lib/qualify/bot-inbox-store";
 

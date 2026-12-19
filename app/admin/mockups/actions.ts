@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 
-import { requestIp, requireStaff } from "@/lib/admin/guard";
+import { requestIp, requireStaff } from "@/lib/admin/global-guard";
 import { linkMockupOrder, type LinkResult } from "@/lib/admin/mockup-order-store";
 import { mockupCode, setMockupOwner, type CodeResult, type OwnerResult } from "@/lib/admin/mockups-store";
 

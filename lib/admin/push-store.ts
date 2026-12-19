@@ -1,5 +1,6 @@
 import webpush from "web-push";
 
+import { currentOffice, type Office } from "@/lib/admin/office-context";
 import { roadFetch } from "@/lib/egress.mjs";
 import {
   PUSH_TIMEOUT_MS,
@@ -129,14 +130,16 @@ function fromRow(row: Row): StoredSubscription {
  * при подписке и отписке. Нет ни одной подписки — зеркало стоит ноль.
  */
 const CHATS_TTL_MS = 60_000;
-let chats: { at: number; map: Map<number, StoredSubscription[]> } | null = null;
+const chats = new Map<Office, { at: number; map: Map<number, StoredSubscription[]> }>();
 
 export function forgetPushChats(): void {
-  chats = null;
+  chats.clear();
 }
 
 export async function subscribedChats(now = Date.now()): Promise<Map<number, StoredSubscription[]>> {
-  if (chats && now - chats.at < CHATS_TTL_MS) return chats.map;
+  const office = await currentOffice();
+  const cached = chats.get(office);
+  if (cached && now - cached.at < CHATS_TTL_MS) return cached.map;
   const db = serviceClient();
   const map = new Map<number, StoredSubscription[]>();
   if (!db) return map;
@@ -164,7 +167,7 @@ export async function subscribedChats(now = Date.now()): Promise<Map<number, Sto
       map.set(tg, [...(map.get(tg) ?? []), fromRow(row)]);
     }
   }
-  chats = { at: now, map };
+  chats.set(office, { at: now, map });
   return map;
 }
 

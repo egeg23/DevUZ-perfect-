@@ -50,7 +50,7 @@ import { ProjectTasksBlock } from "@/components/admin/tasks-block";
 import { pick, tr, type Msg, type Tr } from "@/lib/admin/i18n";
 import { categoryChoices, quoteFor } from "@/lib/admin/quote";
 import { t as siteText } from "@/lib/i18n";
-import { seesOwnerMoney } from "@/lib/admin/roles";
+import { isPolishTeam, seesOwnerMoney } from "@/lib/admin/roles";
 import { gradeBookFor, loadPeople, paymentsFor, sharesFor, sharesOf, withFinder } from "@/lib/admin/ledger";
 import {
   ALL_STAGES,
@@ -108,7 +108,8 @@ export default async function ProjectPage({
   if (!project) notFound();
 
   const progress = stageProgress(project.stage);
-  const contracts = await contractsForProject(project.id);
+  const sharedServices = !isPolishTeam(staff);
+  const contracts = sharedServices ? await contractsForProject(project.id) : [];
   // Действующий договор — любой, кроме отменённого: пока он есть, второй
   // не готовится, а в карточке — ссылка на него, в каком бы статусе он ни был.
   const activeContracts = contracts.filter((c) => c.status !== "void");
@@ -135,13 +136,13 @@ export default async function ProjectPage({
 
   // Деньги: платежи и люди нужны, чтобы посчитать начисления по проекту.
   const [payments, people, team, shares, partner, partners, awaiting] = await Promise.all([
-    paymentsFor([project.id]),
+    sharedServices ? paymentsFor([project.id]) : [],
     loadPeople(),
     staff.role === "head" ? teamOf(staff.id) : Promise.resolve([] as string[]),
-    sharesFor([project.id]),
-    project.partner_id ? partnerById(project.partner_id) : Promise.resolve(null),
+    sharedServices ? sharesFor([project.id]) : [],
+    sharedServices && project.partner_id ? partnerById(project.partner_id) : Promise.resolve(null),
     staff.role === "admin" ? listPartners() : Promise.resolve([]),
-    awaitingInvoicesFor(project.id),
+    sharedServices ? awaitingInvoicesFor(project.id) : [],
   ]);
   const canEditData = canEditProjectData(staff, project.owner_staff_id, team);
   // Проект ведёт владелец — начислений по нему нет никому: владелец в
@@ -165,7 +166,7 @@ export default async function ProjectPage({
   const projectAgency = partnerAgencies.find((a) => a.id === project.partner_agency_id) ?? null;
   const paid = paidOf(project.id, payments);
   // Ставка ведущего с 01.11.2026 зависит от его сделок прошлого месяца (lib/admin/grade-month.ts).
-  const book = await gradeBookFor(project.owner_staff_id);
+  const book = sharedServices ? await gradeBookFor(project.owner_staff_id) : undefined;
   // Проект агентства — ещё 5% с суммы тому, кто привёл агентство (lib/partners/rules.ts, agencyFinder).
   const finders = partner ? new Map([[partner.id, partner]]) : new Map();
   const lines = accrualsOf(withFinder(project, finders), payments, earnersOf(people), sharesOf(project.id, shares), book);
@@ -391,7 +392,7 @@ export default async function ProjectPage({
       </section>
 
       {/* ── Деньги ──────────────────────────────────────────────────── */}
-      <section className="mt-4 rounded-xl border border-line bg-surface px-5 py-4">
+      {sharedServices ? <section className="mt-4 rounded-xl border border-line bg-surface px-5 py-4">
         <h2 className="flex items-center gap-2 text-xs uppercase tracking-wider text-faint">
           {t.money}
           <HelpHint topic={helpAnchor("/admin/projects", "card")} label={t.moneyHelp} />
@@ -735,7 +736,7 @@ export default async function ProjectPage({
             <p className="mt-2 text-xs text-faint">{t.paymentsByOwner}</p>
           )}
         </div>
-      </section>
+      </section> : null}
 
       {/* ── Правки ──────────────────────────────────────────────────── */}
       <section className="mt-4 rounded-xl border border-line bg-surface px-5 py-4">
@@ -834,7 +835,7 @@ export default async function ProjectPage({
           Уводить за этим на другую страницу значит заставить переписывать
           цифры руками, а переписанная руками сумма однажды разойдётся с
           проектом. */}
-      <section id="contract" className="mt-8 scroll-mt-24 rounded-2xl border border-line bg-surface px-6 py-5">
+      {sharedServices ? <section id="contract" className="mt-8 scroll-mt-24 rounded-2xl border border-line bg-surface px-6 py-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-mono text-[0.7rem] uppercase tracking-[0.25em] text-faint">
             {t.contract}
@@ -1061,7 +1062,7 @@ export default async function ProjectPage({
             </div>
           </form>
         )}
-      </section>
+      </section> : null}
 
       {project.lead_id ? (
         <p className="mt-4 text-sm">

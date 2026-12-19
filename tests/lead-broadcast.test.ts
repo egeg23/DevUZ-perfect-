@@ -57,6 +57,7 @@ process.env.TELEGRAM_BOT_TOKEN = "stub-token";
 process.env.TELEGRAM_SALES_CHAT_ID = "-1001234567890";
 process.env.NEXT_PUBLIC_SITE_URL = "https://devuz.example";
 
+const { withOffice } = await import("@/lib/admin/office-context");
 const { editLeadCards, handledLabel, sendLead } = await import("@/lib/qualify/telegram");
 const { salesRecipients } = await import("@/lib/qualify/brief");
 
@@ -92,6 +93,45 @@ function lead() {
   };
   return scoreLead(input, "ru");
 }
+
+test("явно пустой список не перенаправляет лид в общий чат", async () => {
+  calls.length = 0;
+  assert.equal(await sendLead(lead(), "unsaved", "DZ-1", { to: [] }), false);
+  assert.deepEqual(calls, []);
+});
+
+test("Польша: без подтверждения адресатов нет отправки и правки старых карточек", async () => {
+  calls.length = 0;
+  const { sendMessage, sendWithButtons } = await import("@/lib/qualify/telegram");
+  await withOffice("pl", async () => {
+    assert.deepEqual(await salesRecipients(), []);
+    assert.equal(await sendLead(lead(), "unsaved", "DZ-1"), false);
+    assert.equal(await sendLead(lead(), "abc", "DZ-1", { to: ["-1001234567890", "111"] }), false);
+    await editLeadCards([{ chatId: "111", messageId: 7 }], "abc", "В работе");
+    assert.equal(await sendMessage("-1001234567890", "Сигнал"), false);
+    assert.equal(await sendWithButtons("@shared", "Оффер", []), false);
+    assert.deepEqual(calls, []);
+  });
+  assert.deepEqual(await salesRecipients(), ["-1001234567890"]);
+});
+
+test("удаление: офис проверяется до удаления, затем только снятие кнопок", async () => {
+  const { readFileSync } = await import("node:fs");
+  const source = readFileSync(new URL("../lib/admin/lead-trash-store.ts", import.meta.url), "utf8");
+  const filter = source.indexOf("await leadTargets(");
+  const remove = source.indexOf('.delete().eq("id", leadId)');
+  const clear = source.indexOf("setButtons(n.chatId, n.messageId, [])");
+  assert.ok(filter > 0 && filter < remove && remove < clear);
+  assert.doesNotMatch(source.slice(remove), /leadTargets\(|editLeadCards\(|trashedLabel\(/);
+
+  calls.length = 0;
+  const { setButtons } = await import("@/lib/qualify/telegram");
+  await setButtons("111", 7, []);
+  assert.deepEqual(calls, [{
+    method: "editMessageReplyMarkup",
+    body: { chat_id: "111", message_id: 7, reply_markup: { inline_keyboard: [] } },
+  }]);
+});
 
 test("карточка уходит каждому адресату по разу", async () => {
   calls.length = 0;
@@ -222,8 +262,9 @@ test("копии запоминаются, и лида гасят с обеих 
 
   // Панель: лида берут и отпускают и там.
   const panel = read("app/admin/leads/[id]/actions.ts");
-  assert.match(panel, /if \(result\.ok\) syncCards\(leadId, handledLabel\("take", staff\)\)/);
-  assert.match(panel, /if \(result\.ok\) syncCards\(leadId, null\)/);
+  assert.match(panel, /if \(result\.ok\) syncCards\(staffOffice\(staff\), leadId, handledLabel\("take", staff\)\)/);
+  assert.match(panel, /if \(result\.ok\) syncCards\(staffOffice\(staff\), leadId, null\)/);
+  assert.match(panel, /withOffice\(office, \(\) => markLeadCards\(leadId, status\)\)/);
   assert.match(panel, /status === "dropped"\) syncCards/);
 
   const migration = read("supabase/migrations/0044_lead_notices.sql");
