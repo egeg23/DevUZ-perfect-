@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { requestIp, requireSection, requireStaff } from "@/lib/admin/guard";
+import { requestIp, requireSection } from "@/lib/admin/guard";
+import { isPolishTeam } from "@/lib/admin/roles";
 import { setSignalStatus } from "@/lib/admin/scout";
 import { addScoutChat, removeScoutChat } from "@/lib/scout/extra-chats-store";
 
@@ -23,7 +24,7 @@ function withParam(back: string, key: string, value: string): string {
 }
 
 export async function changeSignalStatus(formData: FormData) {
-  const staff = await requireStaff();
+  const staff = await requireSection("/admin/scout");
   const signalId = String(formData.get("signal") ?? "");
   const status = String(formData.get("status") ?? "");
   const back = backOf(formData);
@@ -36,6 +37,7 @@ export async function changeSignalStatus(formData: FormData) {
 /** «Добавить группу» — любой, кому открыт раздел (владелец: «всем»). */
 export async function addScoutChatAction(formData: FormData) {
   const staff = await requireSection("/admin/scout");
+  if (isPolishTeam(staff)) redirect("/admin/scout");
   const result = await addScoutChat(
     staff,
     String(formData.get("chat") ?? "").slice(0, 300),
@@ -49,6 +51,7 @@ export async function addScoutChatAction(formData: FormData) {
 /** «Убрать» — кто добавил, руководитель или владелец (проверка в removeScoutChat). */
 export async function removeScoutChatAction(formData: FormData) {
   const staff = await requireSection("/admin/scout");
+  if (isPolishTeam(staff)) redirect("/admin/scout");
   const ok = await removeScoutChat(staff, String(formData.get("chat") ?? ""), await requestIp());
   revalidatePath("/admin/scout");
   redirect(withParam(backOf(formData), "g", ok ? "removed" : "notRemoved"));

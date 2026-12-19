@@ -12,7 +12,7 @@ import { homeDict, priorityFilterDict, statusFilterDict } from "@/content/admin-
 import { requireStaff } from "@/lib/admin/guard";
 import { pick } from "@/lib/admin/i18n";
 import { LEAD_SEARCH_MAX, PRIORITIES, STATUSES, leadCounts, listLeads, scopeFor } from "@/lib/admin/leads";
-import { opens } from "@/lib/admin/roles";
+import { isPolishTeam, opens } from "@/lib/admin/roles";
 import { activeStaff } from "@/lib/admin/team";
 import { approves, pendingTransfers } from "@/lib/admin/transfers";
 import { boardOf } from "@/lib/admin/lead-board";
@@ -181,7 +181,7 @@ export default async function AdminHome({
       {/* Стоит выше всего остального намеренно: человек, у которого молча
           перестали приходить напоминания, ничего об этом не знает, а
           узнаёт по остывшему лиду через неделю. */}
-      <SweepBanner locale={locale} />
+      {!isPolishTeam(staff) ? <SweepBanner locale={locale} /> : null}
 
       {leads.offline ? (
         <p className="mb-6 rounded-xl border border-gold/30 bg-gold/10 px-4 py-3 text-sm text-gold">{t.offline}</p>
@@ -220,7 +220,7 @@ export default async function AdminHome({
       {/* «Добавить лид вручную» — наверху, свёрнуто (владелец, 25.11.2026:
           «Перенеси кнопку для добавления лидов в ручную наверх, а то она в
           самом низу и надо листать»). */}
-      <LeadAdd locale={locale} selfId={staff.id} assignees={assignees} notice={params.add} />
+      <LeadAdd allowPromo={!isPolishTeam(staff)} locale={locale} selfId={staff.id} assignees={assignees} notice={params.add} />
 
       {/* «Разобрать лиды» — скопившееся по одному, решение в одно нажатие
           (владелец, 03.11.2026: «более удобный способ разгребать лиды»). */}

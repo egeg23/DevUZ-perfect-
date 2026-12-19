@@ -1,6 +1,7 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 
+import { registerPanelOffice, staffOffice, withOffice } from "@/lib/admin/office-context";
 import { opens, type Role } from "@/lib/admin/roles";
 import { ipFromHeaders } from "@/lib/qualify/limiter";
 import { SESSION_COOKIE, staffForSession, type Staff } from "@/lib/admin/session";
@@ -12,11 +13,42 @@ import { SESSION_COOKIE, staffForSession, type Staff } from "@/lib/admin/session
  * проверка отключается: такой режим однажды уезжает на боевой сервер, и
  * узнают об этом не по логам.
  */
+const sessions = new WeakMap<object, { token: string; value: Promise<Staff | null> }>();
+
+function verifiedStaff(jar: Awaited<ReturnType<typeof cookies>>, token: string) {
+  const checked = sessions.get(jar);
+  if (checked && checked.token === token) return checked.value;
+  // Саму сессию ищем до выбора офиса. Только по проверенной сервером куке.
+  const value = withOffice("all", () => staffForSession(token));
+  sessions.set(jar, { token, value });
+  return value;
+}
+
+async function requestOffice() {
+  let jar: Awaited<ReturnType<typeof cookies>>;
+  try {
+    jar = await cookies();
+  } catch (error) {
+    // Фоновые вызовы вне запроса обслуживают исходный офис.
+    if (error instanceof Error && /outside a request scope/.test(error.message)) return "uz_ge" as const;
+    throw error;
+  }
+  const token = jar.get(SESSION_COOKIE)?.value;
+  if (!token) return "uz_ge" as const;
+  const staff = await verifiedStaff(jar, token);
+  if (!staff) throw new Error("Inactive panel session");
+  return staffOffice(staff);
+}
+
+registerPanelOffice(requestOffice);
+
 export async function currentStaff(): Promise<Staff | null> {
   const jar = await cookies();
   const token = jar.get(SESSION_COOKIE)?.value;
   if (!token) return null;
-  return staffForSession(token);
+  const staff = await verifiedStaff(jar, token);
+  if (staff) staffOffice(staff);
+  return staff;
 }
 
 /**

@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 
 import { partnerCopy } from "@/content/partner-bot";
 import { parsePercent } from "@/lib/admin/finance";
-import { requestIp, requireAdmin, requireRole } from "@/lib/admin/guard";
+import { requestIp, requireAdmin, requireRole } from "@/lib/admin/global-guard";
 import {
   cancelClient,
   createPartner,

@@ -27,6 +27,8 @@ export const BODY_MAX = 2000;
 
 export type Task = {
   id: string;
+  /** Старые межофисные задачи доступны только владельцу и не дают уведомлений. */
+  office?: "uz_ge" | "pl" | "private";
   title: string;
   body: string;
   creator_id: string;

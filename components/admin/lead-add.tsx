@@ -28,11 +28,13 @@ const ERROR_KEYS = {
 export function LeadAdd({
   locale,
   selfId,
+  allowPromo = true,
   assignees,
   notice,
 }: {
   locale: PanelLocale;
   selfId: string;
+  allowPromo?: boolean;
   /** Кому можно отдать лид. Пусто — менеджер: лид только себе. */
   assignees: readonly { id: string; display_name: string }[];
   /** Код причины из адреса (`?add=`), если добавить не вышло. */
@@ -97,10 +99,12 @@ export function LeadAdd({
           {t.from} <span className="text-faint/70">· {t.optional}</span>
           <input name="from" maxLength={200} placeholder={t.fromPlaceholder} className={INPUT} />
         </label>
-        <label className="block text-xs text-faint">
-          {t.promo} <span className="text-faint/70">· {t.optional}</span>
-          <input name="promo" maxLength={80} placeholder="AZIZ" autoCapitalize="characters" className={INPUT} />
-        </label>
+        {allowPromo ? (
+          <label className="block text-xs text-faint">
+            {t.promo} <span className="text-faint/70">· {t.optional}</span>
+            <input name="promo" maxLength={80} placeholder="AZIZ" autoCapitalize="characters" className={INPUT} />
+          </label>
+        ) : null}
         <label className="block text-xs text-faint sm:col-span-2">
           {t.need} <span className="text-faint/70">· {t.optional}</span>
           <textarea name="need" rows={3} maxLength={2000} placeholder={t.needPlaceholder} className={INPUT} />

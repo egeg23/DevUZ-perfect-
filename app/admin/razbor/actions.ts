@@ -6,7 +6,7 @@ import { after } from "next/server";
 
 import { isDeleteWord } from "@/content/admin-panel/razbor";
 import { record } from "@/lib/admin/audit";
-import { requestIp, requireStaff } from "@/lib/admin/guard";
+import { requestIp, requireStaff } from "@/lib/admin/global-guard";
 import { announceRazbors } from "@/lib/razbor/announce";
 import { checkSitemap } from "@/lib/seo/sitemap-check";
 import { shootableCodes } from "@/lib/razbor/evidence";

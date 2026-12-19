@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { requestIp, requireStaff } from "@/lib/admin/guard";
+import { requestIp, requireStaff } from "@/lib/admin/global-guard";
 import { canSee } from "@/lib/admin/roles";
 import { dropJob } from "@/lib/careers/store";
 import { dropCandidate, reviewResume } from "@/lib/hiring/store";

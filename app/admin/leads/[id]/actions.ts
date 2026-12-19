@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 
 import { requestIp, requireStaff } from "@/lib/admin/guard";
+import { staffOffice, withOffice, type Office } from "@/lib/admin/office-context";
+import { isPolishTeam } from "@/lib/admin/roles";
 import { MAX_BODY, postMessage } from "@/lib/admin/messages";
 import {
   completeReminder,
@@ -37,10 +39,10 @@ import { trashLead } from "@/lib/admin/lead-trash-store";
  * Через `after`: ответ действия — редирект, и ждать ради него девять правок
  * в Telegram незачем. `after` отрабатывает и после `redirect`.
  */
-function syncCards(leadId: string, status: string | null): void {
+function syncCards(office: Office, leadId: string, status: string | null): void {
   after(async () => {
     try {
-      await markLeadCards(leadId, status);
+      await withOffice(office, () => markLeadCards(leadId, status));
     } catch (error) {
       console.error("карточки лида в Telegram не переписались", error);
     }
@@ -70,7 +72,7 @@ export async function take(formData: FormData) {
   const leadId = leadIdFrom(formData);
 
   const result = await takeLead(leadId, staff, await requestIp());
-  if (result.ok) syncCards(leadId, handledLabel("take", staff));
+  if (result.ok) syncCards(staffOffice(staff), leadId, handledLabel("take", staff));
   revalidatePath(`/admin/leads/${leadId}`);
   backTo(leadId, result);
 }
@@ -96,7 +98,7 @@ export async function release(formData: FormData) {
   const result = await releaseLead(leadId, staff, await requestIp());
   // Лид снова свободен — кнопки возвращаются: иначе карточки у команды
   // говорили бы «в работе» про лида, которого никто не ведёт.
-  if (result.ok) syncCards(leadId, null);
+  if (result.ok) syncCards(staffOffice(staff), leadId, null);
   revalidatePath(`/admin/leads/${leadId}`);
   backTo(leadId, result);
 }
@@ -110,8 +112,8 @@ export async function changeStatus(formData: FormData) {
   // Карточку трогают только два перехода: отказ и возврат в новые. Остальные
   // случаются с лидом, который уже в работе, — его карточка и так говорит,
   // у кого он.
-  if (result.ok && status === "dropped") syncCards(leadId, handledLabel("drop", staff));
-  if (result.ok && status === "new") syncCards(leadId, null);
+  if (result.ok && status === "dropped") syncCards(staffOffice(staff), leadId, handledLabel("drop", staff));
+  if (result.ok && status === "new") syncCards(staffOffice(staff), leadId, null);
   revalidatePath(`/admin/leads/${leadId}`);
   backTo(leadId, result);
 }
@@ -146,6 +148,7 @@ export async function revealTranscriptAction(formData: FormData) {
  */
 export async function takeOverTalkAction(formData: FormData) {
   const staff = await requireStaff();
+  if (isPolishTeam(staff)) redirect("/admin");
   const leadId = leadIdFrom(formData);
   const prospectId = String(formData.get("prospect") ?? "");
 
@@ -175,6 +178,7 @@ export async function replyInTalkAction(
   body: string,
 ): Promise<{ ok: true } | { ok: false; reason: StaffReplyError | "forbidden"; bad?: BadLink[] }> {
   const staff = await requireStaff();
+  if (isPolishTeam(staff)) return { ok: false, reason: "forbidden" };
   const lead = await leadById(leadId);
   if (!lead || !canEdit(lead, staff) || !prospectId) return { ok: false, reason: "forbidden" };
 
@@ -213,6 +217,7 @@ export async function sendFromCardAction(
   const lead = await leadById(leadId);
   if (!lead) return { ok: false, reason: "forbidden" };
   if (channel === "bot") {
+    if (isPolishTeam(staff)) return { ok: false, reason: "forbidden" };
     if (!canReveal(lead, staff)) return { ok: false, reason: "forbidden" };
     const result = await writeToClient({ tgUsername: lead.tg_username, staff, text: String(body ?? "") });
     revalidatePath(`/admin/leads/${leadId}`);
@@ -318,6 +323,7 @@ export async function decideTransferAction(formData: FormData) {
  */
 export async function savePartnerAction(formData: FormData) {
   const staff = await requireStaff();
+  if (isPolishTeam(staff)) redirect("/admin");
   const leadId = leadIdFrom(formData);
   const lead = await leadById(leadId);
   if (!lead) redirect("/admin");
@@ -359,7 +365,7 @@ export async function saveInnAction(formData: FormData) {
   });
   // Уведомление партнёру не должно ронять сохранение.
   let claimed = false;
-  if (result.inn) {
+  if (result.inn && !isPolishTeam(staff)) {
     try {
       claimed = Boolean(await attributeClientAndNotify(leadId));
     } catch (error) {

@@ -182,7 +182,11 @@ test("сообщения о действиях — сразу, кроме ноч
   assert.equal(messageWindow(tk("2026-10-02T07:59:00")), false);
   assert.equal(messageWindow(tk("2026-10-02T08:00:00")), true);
   const action = read("app/admin/tasks/actions.ts");
-  assert.match(action, /if \(messageWindow\(now\)\) \{\s+after\(\(\) => deliverAll\(others\)\);/);
+  assert.match(action, /if \(messageWindow\(now\)\) \{\s+await afterInOffice\(\(\) => deliverAll\(others\)\);/);
+  assert.match(action, /if \(others\.length && messageWindow\(now\)\) await afterInOffice\(\(\) => deliverAll\(others\)\);/);
+  assert.match(action, /const office = await currentOffice\(\);\s+after\(\(\) => withOffice\(office, send\)\);/);
+  assert.match(action, /await afterInOffice\(async \(\) => \{\s+await afterAct\(/);
+  assert.match(action, /await afterInOffice\(async \(\) => \{\s+await afterEdit\(/);
   assert.match(action, /async function deliverAll[\s\S]*?await deliverAssignment\(task\.id\)/);
 });
 

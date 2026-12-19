@@ -1,3 +1,4 @@
+import { currentOffice, withOffice } from "@/lib/admin/office-context";
 import { record } from "@/lib/admin/audit";
 import { GIVE_UP_H, mediaOf, sendableNow, sendsBroadcasts, textProblem, type TextProblem } from "@/lib/admin/broadcast";
 import { mediaColumns, prepareMedia, type MediaFailure, type MediaFile } from "@/lib/admin/broadcast-media-store";
@@ -54,20 +55,40 @@ export async function noteBotUser(from: From | undefined, chatType: string | und
 const nums = (rows: unknown, key: string) =>
   new Set(((rows as Record<string, unknown>[] | null) ?? []).map((r) => Number(r[key])).filter((n) => Number.isFinite(n) && n !== 0));
 
+/**
+ * Старые подписки остаются при переводе сотрудника в Польшу. Общий бот
+ * не должен принять такого сотрудника за клиента после фильтра staff.
+ * Глобальный запрос только для исключения, список наружу не отдаём.
+ */
+async function excludedChats(): Promise<Set<number> | null> {
+  return withOffice("all", async () => {
+    const db = serviceClient();
+    if (!db) return null;
+    const { data, error, count } = await db.from("staff")
+      .select("telegram_user_id", { count: "exact" })
+      .eq("office", "pl")
+      .not("telegram_user_id", "is", null);
+    if (error || !data || count !== data.length) return null;
+    return nums(data, "telegram_user_id");
+  });
+}
+
 /** Все пользователи бота и отметки: кто сотрудник, партнёр, покупатель. */
 export async function loadBotAudience(): Promise<{ users: BotUser[]; marks: Marks }> {
   const db = serviceClient();
   const empty = { users: [], marks: { staff: new Set<number>(), partners: new Set<number>(), buyers: new Set<number>() } };
-  if (!db) return empty;
-  const [{ data: users }, { data: staff }, { data: partners }, { data: buyers }] = await Promise.all([
+  if (!db || (await currentOffice()) === "pl") return empty;
+  const [excluded, { data: users }, { data: staff }, { data: partners }, { data: buyers }] = await Promise.all([
+    excludedChats(),
     db.from("bot_users").select("chat_id, username, first_name, blocked_at, first_at, last_at").limit(20000),
     // Сотрудники — все, и бывшие тоже: рассылка клиентам не должна приходить своим.
     db.from("staff").select("telegram_user_id").limit(1000),
     db.from("partners").select("telegram_user_id").eq("status", "active").not("telegram_user_id", "is", null).limit(5000),
     db.from("orders").select("buyer_chat_id").not("buyer_chat_id", "is", null).limit(10000),
   ]);
+  if (!excluded) return empty;
   return {
-    users: ((users ?? []) as BotUser[]).map((u) => ({ ...u, chat_id: Number(u.chat_id) })),
+    users: ((users ?? []) as BotUser[]).filter((u) => !excluded.has(Number(u.chat_id))).map((u) => ({ ...u, chat_id: Number(u.chat_id) })),
     marks: { staff: nums(staff, "telegram_user_id"), partners: nums(partners, "telegram_user_id"), buyers: nums(buyers, "buyer_chat_id") },
   };
 }
@@ -112,6 +133,7 @@ export async function createUserBroadcast(
   ip: string,
 ): Promise<CreateUserBroadcast> {
   if (!sendsBroadcasts(actor.role)) return { ok: false, reason: "forbidden" };
+  if ((await currentOffice()) === "pl") return { ok: false, reason: "forbidden" };
   const problem = textProblem(input.text, Boolean(input.file));
   if (problem) return { ok: false, reason: problem };
   const db = serviceClient();
@@ -188,7 +210,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  */
 export async function sendUserBroadcasts(now: Date = new Date(), onlyId?: string): Promise<number> {
   const db = serviceClient();
-  if (!db) return 0;
+  if (!db || (await currentOffice()) === "pl") return 0;
   let query = db
     .from("staff_broadcasts")
     .select("id, text, chats, send_at, night_ok, media_kind, media_file_id, media_name")
@@ -200,6 +222,9 @@ export async function sendUserBroadcasts(now: Date = new Date(), onlyId?: string
     .limit(5);
   if (onlyId) query = query.eq("id", onlyId);
   const { data } = await query;
+  if (!data?.length) return 0;
+  const excluded = await excludedChats();
+  if (!excluded) return 0;
   let budget = PASS_CAP;
   let sent = 0;
 
@@ -212,8 +237,8 @@ export async function sendUserBroadcasts(now: Date = new Date(), onlyId?: string
 
     const { data: rows } = await db.from("bot_broadcast_sent").select("chat_id, status, attempts").eq("broadcast_id", b.id).limit(20000);
     const seen = new Map(((rows ?? []) as { chat_id: number; status: UserOutcome; attempts: number }[]).map((r) => [Number(r.chat_id), r]));
-    const todo = b.chats
-      .map(Number)
+    const chats = b.chats.map(Number).filter((chat) => !excluded.has(chat));
+    const todo = chats
       .filter((chat) => {
         const row = seen.get(chat);
         return !row || (row.status === "failed" && row.attempts < MAX_ATTEMPTS);
@@ -248,8 +273,8 @@ export async function sendUserBroadcasts(now: Date = new Date(), onlyId?: string
     }
     if (budget > 0) {
       // Каждому — исход: дошло, заблокировал или попытки кончились. Тогда закрываем.
-      const { data: after } = await db.from("bot_broadcast_sent").select("status, attempts").eq("broadcast_id", b.id).limit(20000);
-      const tally = tallyOf(b.chats.length, (after ?? []) as { status: UserOutcome; attempts: number }[]);
+      const { data: after } = await db.from("bot_broadcast_sent").select("chat_id, status, attempts").eq("broadcast_id", b.id).limit(20000);
+      const tally = tallyOf(chats.length, (after ?? []).filter((row) => !excluded.has(Number(row.chat_id))) as { status: UserOutcome; attempts: number }[]);
       if (tally.pending === 0) await db.from("staff_broadcasts").update({ done_at: now.toISOString() }).eq("id", b.id).is("done_at", null);
     }
     if (budget <= 0) break;

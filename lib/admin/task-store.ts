@@ -2,6 +2,7 @@ import { record, type AuditAction } from "@/lib/admin/audit";
 import { orderClients } from "@/lib/admin/mockup-order-clients";
 import { NO_ORDER, makesMockups, orderColumns, orderProblem, type MockupOrderInput, type OrderProblem } from "@/lib/admin/mockup-order";
 import { wants } from "@/lib/admin/notify-prefs";
+import { withOffice } from "@/lib/admin/office-context";
 import type { Staff } from "@/lib/admin/session";
 import {
   OWN_DATE_WAIT_MINUTES,
@@ -63,7 +64,7 @@ import { serviceClient } from "@/lib/supabase";
  */
 
 const COLUMNS =
-  "id, title, body, creator_id, assignee_id, due_at, project_id, status, created_at, taken_at, closed_at, updated_at, last_event, last_actor_id, tg_chat, tg_message_id, notified_at, take_nudged_at, soon_nudged_at, overdue_sent_at, awaiting_date_at, mockup, mockup_lead_id, mockup_prospect_id, mockup_site, mockup_ref";
+  "id, office, title, body, creator_id, assignee_id, due_at, project_id, status, created_at, taken_at, closed_at, updated_at, last_event, last_actor_id, tg_chat, tg_message_id, notified_at, take_nudged_at, soon_nudged_at, overdue_sent_at, awaiting_date_at, mockup, mockup_lead_id, mockup_prospect_id, mockup_site, mockup_ref";
 
 type Person = {
   id: string;
@@ -535,6 +536,7 @@ export async function actOnTask(
  * текст — хотя бы кнопки.
  */
 export async function showTask(task: Task, where: { chat: number | string; messageId: number }): Promise<void> {
+  if (task.office === "private") return;
   const people = await peopleById([task.creator_id]);
   const project = task.project_id ? (await projectLabels([task.project_id])).get(task.project_id) : null;
   const text = assignedText(task, people.get(task.creator_id)?.display_name ?? "—", project);
@@ -554,6 +556,7 @@ export async function afterAct(
   now: Date = new Date(),
   except?: { chat: number; messageId: number },
 ): Promise<void> {
+  if (task.office === "private") return;
   if (
     task.tg_chat &&
     task.tg_message_id &&
@@ -679,6 +682,7 @@ export async function editTask(
  */
 export async function afterEdit(result: Extract<EditResult, { ok: true }>, now: Date = new Date()): Promise<void> {
   const { task, before, changes, eventId } = result;
+  if (task.office === "private" || before.office === "private") return;
   if (!changes.assignee) {
     await afterAct(task, eventId, now);
     return;
@@ -857,6 +861,7 @@ export async function deliverAssignment(taskId: string): Promise<boolean> {
     .from("staff_tasks")
     .update({ notified_at: at })
     .eq("id", taskId)
+    .neq("office", "private")
     .is("notified_at", null)
     .in("status", ["new", "in_work"])
     .select(COLUMNS)
@@ -890,16 +895,18 @@ export async function deliverEvent(eventId: number): Promise<boolean> {
     .from("staff_task_events")
     .update({ notified_at: new Date().toISOString() })
     .eq("id", eventId)
+    .neq("office", "private")
     .is("notified_at", null)
     .select("id, task_id, actor_id, kind, new_due, changes, notify_staff_id")
     .maybeSingle();
   if (!data?.notify_staff_id) return true;
 
   const task = await taskById(data.task_id as string);
+  if (!task || task.office === "private") return true;
   const people = await peopleById([data.notify_staff_id as string, (data.actor_id as string | null) ?? ""]);
   const reader = people.get(data.notify_staff_id as string);
   const chat = chatOf(reader);
-  if (!task || !chat || !wants(reader?.notify_off, "tasks")) return true;
+  if (!chat || !wants(reader?.notify_off, "tasks")) return true;
 
   const text = stepText(
     data.kind as Exclude<TaskEvent, "created">,
@@ -921,14 +928,15 @@ const NUDGE_COLUMN: Record<Nudge, "take_nudged_at" | "soon_nudged_at" | "overdue
 };
 
 /** Занять напоминание: true — оно наше, и до нас его никто не слал. */
-async function claimNudge(taskId: string, nudge: Nudge, at: string): Promise<boolean> {
+async function claimNudge(task: Task, nudge: Nudge, at: string): Promise<boolean> {
   const db = serviceClient();
   if (!db) return false;
   const column = NUDGE_COLUMN[nudge];
   const { data } = await db
     .from("staff_tasks")
     .update({ [column]: at })
-    .eq("id", taskId)
+    .eq("id", task.id)
+    .eq("updated_at", task.updated_at)
     .is(column, null)
     .select("id");
   return Boolean(data?.length);
@@ -948,35 +956,56 @@ const SWEEP_BATCH = 25;
  */
 export async function runTaskSweep(now: Date = new Date()): Promise<TaskSweep> {
   const out: TaskSweep = { assigned: 0, steps: 0, nudges: 0, errors: [] };
-  if (!messageWindow(now)) return out;
-  const db = serviceClient();
-  if (!db) return out;
+  if (!messageWindow(now) || !serviceClient()) return out;
   if (!(await telegramReachable())) {
     out.errors.push("Telegram недоступен");
     return out;
   }
 
+  // Отдельная очередь и лимит для каждого офиса. Старые межофисные
+  // задачи (private) не попадают ни в один проход.
+  for (const office of ["uz_ge", "pl"] as const) {
+    try {
+      const part = await withOffice(office, () => sweepOfficeTasks(now));
+      out.assigned += part.assigned;
+      out.steps += part.steps;
+      out.nudges += part.nudges;
+      out.errors.push(...part.errors.map((error) => `${office}: ${error}`));
+    } catch (error) {
+      out.errors.push(`${office}: ${String(error)}`);
+    }
+  }
+  return out;
+}
+
+async function sweepOfficeTasks(now: Date): Promise<TaskSweep> {
+  const out: TaskSweep = { assigned: 0, steps: 0, nudges: 0, errors: [] };
+  const db = serviceClient();
+  if (!db) return out;
+
   // 1. Новые задачи, о которых бот ещё не написал (поставили ночью или
   //    Telegram не отвечал).
-  const { data: unsent } = await db
+  const { data: unsent, error: unsentError } = await db
     .from("staff_tasks")
     .select("id")
     .is("notified_at", null)
     .in("status", ["new", "in_work"])
     .order("created_at", { ascending: true })
     .limit(SWEEP_BATCH);
+  if (unsentError) out.errors.push(unsentError.message);
   for (const row of unsent ?? []) {
     if (await deliverAssignment(row.id as string)) out.assigned += 1;
   }
 
   // 2. Шаги по задачам, о которых другая сторона ещё не знает.
-  const { data: events } = await db
+  const { data: events, error: eventsError } = await db
     .from("staff_task_events")
     .select("id")
     .not("notify_staff_id", "is", null)
     .is("notified_at", null)
     .order("at", { ascending: true })
     .limit(SWEEP_BATCH);
+  if (eventsError) out.errors.push(eventsError.message);
   for (const row of events ?? []) {
     if (await deliverEvent(row.id as number)) out.steps += 1;
   }
@@ -1002,7 +1031,7 @@ export async function runTaskSweep(now: Date = new Date()): Promise<TaskSweep> {
   for (const { task, nudges } of due) {
     for (const nudge of nudges) {
       if (out.nudges >= SWEEP_BATCH) return out;
-      if (!(await claimNudge(task.id, nudge, at))) continue;
+      if (!(await claimNudge(task, nudge, at))) continue;
       const assignee = people.get(task.assignee_id);
       const chat = chatOf(assignee);
       if (chat && wants(assignee?.notify_off, "tasks")) {

@@ -9,6 +9,7 @@ import {
 } from "@/lib/admin/staff-notice";
 import { HEAD_TEAM_PERCENT, isGrade, type Grade } from "@/lib/admin/finance";
 import { detachTeam, offboardStaff, type Offboarding } from "@/lib/admin/offboarding";
+import { staffOffice, withOffice } from "@/lib/admin/office-context";
 import { TOUCH_PLAN_MAX } from "@/lib/admin/touch-plan";
 import type { Staff } from "@/lib/admin/session";
 import { serviceClient } from "@/lib/supabase";
@@ -29,6 +30,7 @@ export type TeamMember = {
   username: string | null;
   display_name: string;
   role: Role;
+  office?: "pl" | "uz_ge" | "all" | null;
   is_active: boolean;
   disabled_at: string | null;
   /** Руководитель сотрудника, если назначен. */
@@ -53,7 +55,7 @@ export type TeamMember = {
 };
 
 const COLUMNS =
-  "id, created_at, telegram_user_id, username, display_name, role, is_active, disabled_at, head_staff_id, grade, rate_percent, touch_plan, notify_off, full_name, phone, section_access, lead_unlimited, reports_off";
+  "id, created_at, telegram_user_id, username, display_name, role, office, is_active, disabled_at, head_staff_id, grade, rate_percent, touch_plan, notify_off, full_name, phone, section_access, lead_unlimited, reports_off";
 
 export type TeamResult =
   | {
@@ -349,7 +351,7 @@ export async function disableStaff(
 
   const { data: target } = await db
     .from("staff")
-    .select("id, role, is_active, telegram_user_id")
+    .select("id, role, office, is_active, telegram_user_id")
     .eq("id", staffId)
     .maybeSingle();
 
@@ -363,12 +365,18 @@ export async function disableStaff(
     return { ok: false, reason: "last_admin" };
   }
 
-  const { error } = await db
+  const office = staffOffice(target);
+  const { data: disabled, error } = await db
     .from("staff")
     .update({ is_active: false, disabled_at: new Date().toISOString() })
-    .eq("id", staffId);
+    .eq("id", staffId)
+    .eq("role", target.role)
+    .eq("office", target.office)
+    .eq("is_active", true)
+    .select("id")
+    .maybeSingle();
 
-  if (error) return { ok: false, reason: "failed" };
+  if (error || !disabled) return { ok: false, reason: "failed" };
 
   await db.from("staff_sessions").delete().eq("staff_id", staffId);
   // Невыбранные ссылки входа тоже: выданная минуту назад сработала бы уже
@@ -377,7 +385,7 @@ export async function disableStaff(
 
   // Доступ закрыт — теперь всё, что за него держится: лиды в работе,
   // переписки, очередь, напоминания, команда, карточки в его личке.
-  const offboarding = await offboardStaff(staffId, admin, ip);
+  const offboarding = await withOffice(office, () => offboardStaff(staffId, admin, ip));
 
   await record("staff.disabled", {
     actorStaffId: admin.id,

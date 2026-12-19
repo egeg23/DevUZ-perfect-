@@ -1,3 +1,5 @@
+import { salesChat } from "@/lib/admin/office-bot";
+import { currentOffice, withOffice } from "@/lib/admin/office-context";
 import {
   ACTIVE_MINUTES,
   NIGHT_HEADING,
@@ -306,7 +308,7 @@ async function openNight(card: Card, now: Date): Promise<void> {
 async function watchers(): Promise<string[]> {
   const db = serviceClient();
   const out = new Set<string>();
-  const sales = (process.env.TELEGRAM_SALES_CHAT_ID ?? "").trim();
+  const sales = await salesChat();
   if (sales) out.add(sales);
   if (!db) return [...out];
   const { data } = await db
@@ -387,6 +389,18 @@ type Card = {
   kind?: LeadKind;
 };
 
+// Владелец видит оба офиса, но очередь и сообщения руководителям
+// определяет офис самого лида. Для неизвестной записи рассылки нет.
+async function inLeadOffice(leadId: string, run: () => Promise<boolean>): Promise<boolean> {
+  if ((await currentOffice()) !== "all") return run();
+  if (!leadId || leadId === "unsaved") return withOffice("uz_ge", run);
+  const db = serviceClient();
+  if (!db) return false;
+  const { data, error } = await db.from("leads").select("office").eq("id", leadId).maybeSingle();
+  if (error || (data?.office !== "uz_ge" && data?.office !== "pl")) return false;
+  return withOffice(data.office, run);
+}
+
 /**
  * Вид лида. Партнёра привязывают после записи лида (attributeAndNotify), а
  * карточку собирают до — поэтому по базе, а не только по карточке.
@@ -449,6 +463,10 @@ async function noteNobodyWants(card: Card, kind: LeadKind): Promise<void> {
  * лида, который никто не увидел.
  */
 export async function startQueue(card: Card, now: Date = new Date()): Promise<boolean> {
+  return inLeadOffice(card.leadId, () => startOfficeQueue(card, now));
+}
+
+async function startOfficeQueue(card: Card, now: Date): Promise<boolean> {
   if (!card.leadId || card.leadId === "unsaved") return false;
 
   // С 21:00 до 08:00 карточек нет никому: лид ждёт утра. Отметка
@@ -492,6 +510,10 @@ export async function startQueue(card: Card, now: Date = new Date()): Promise<bo
  * этого проверка взятия видела бы старое «открыт» и пускала бы любого.
  */
 export async function requeueLead(leadId: string, heading: string, now: Date = new Date()): Promise<boolean> {
+  return inLeadOffice(leadId, () => requeueInOffice(leadId, heading, now));
+}
+
+async function requeueInOffice(leadId: string, heading: string, now: Date): Promise<boolean> {
   const db = serviceClient();
   if (!db) return false;
 
@@ -660,6 +682,18 @@ export type AdvanceReport = { expired: number; offered: number; opened: number; 
  * кончалось отказом. И только потом лид уходит следующему.
  */
 export async function advanceQueues(now: Date = new Date()): Promise<AdvanceReport> {
+  if ((await currentOffice()) !== "all") return advanceOfficeQueue(now);
+  const uzGe = await withOffice("uz_ge", () => advanceOfficeQueue(now));
+  const pl = await withOffice("pl", () => advanceOfficeQueue(now));
+  return {
+    expired: uzGe.expired + pl.expired,
+    offered: uzGe.offered + pl.offered,
+    opened: uzGe.opened + pl.opened,
+    errors: [...uzGe.errors, ...pl.errors],
+  };
+}
+
+async function advanceOfficeQueue(now: Date): Promise<AdvanceReport> {
   const report: AdvanceReport = { expired: 0, offered: 0, opened: 0, errors: [] };
   // Ночью очередь стоит: «время вышло» и «лид открыт всем» — утром.
   if (!messageWindow(now)) return report;
@@ -798,11 +832,13 @@ export async function openQueue(leadId: string): Promise<void> {
 export async function routeNewLead(
   card: Card & { fallback: readonly (string | number)[] },
 ): Promise<boolean> {
-  if (await startQueue(card)) return true;
-  return sendLead(card.lead, card.leadId, card.requestNo, {
-    to: await fallbackFor(card),
-    heading: card.heading,
-    origin: card.origin,
+  return inLeadOffice(card.leadId, async () => {
+    if (await startQueue(card)) return true;
+    return sendLead(card.lead, card.leadId, card.requestNo, {
+      to: await fallbackFor(card),
+      heading: card.heading,
+      origin: card.origin,
+    });
   });
 }
 

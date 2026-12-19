@@ -30,7 +30,7 @@ import { clientById, partnerById } from "@/lib/partners/store";
 import { partnerClientsDict } from "@/content/admin-panel/partner-clients";
 import { leadPartyDict } from "@/content/admin-panel/lead-add";
 import { PARTY_HOME, partyOf } from "@/lib/admin/lead-party";
-import { opens } from "@/lib/admin/roles";
+import { isPolishTeam, opens } from "@/lib/admin/roles";
 import { SubmitButton } from "@/components/admin/submit-button";
 import { HelpHint } from "@/components/admin/help-link";
 import { helpAnchor } from "@/lib/admin/help";
@@ -159,7 +159,8 @@ export default async function LeadPage({
 
   // Кто привёл: менеджеру важно знать про обещанный партнёром бонус и про
   // то, что клиент партнёрский, — на сумму и на тон разговора это влияет.
-  const partner = lead.partner_id ? await partnerById(lead.partner_id) : null;
+  const sharedServices = !isPolishTeam(staff);
+  const partner = sharedServices && lead.partner_id ? await partnerById(lead.partner_id) : null;
   // Сколько дней прошло от перехода по ссылке до заявки: засчитывается,
   // если не больше 30 (кука живёт столько же).
   const refDays = lead.partner_ref_at
@@ -169,7 +170,7 @@ export default async function LeadPage({
   // (закреплён 01.10)» — менеджер видит, что это не просто заявка.
   const tc = pick(partnerClientsDict, staff.panel_locale);
   const tpy = pick(leadPartyDict, staff.panel_locale);
-  const claim = lead.partner_client_id ? await clientById(lead.partner_client_id) : null;
+  const claim = sharedServices && lead.partner_client_id ? await clientById(lead.partner_client_id) : null;
   const claimLabel =
     partner && claim ? tc.leadClient(partner.name, claim.created_at.slice(5, 10).split("-").reverse().join(".")) : null;
   const partnerLabel = claimLabel
@@ -282,14 +283,14 @@ export default async function LeadPage({
 
   // «Написать клиенту в бот» — только если клиент сам писал боту студии и
   // контакт этому человеку открыт (lib/qualify/bot-inbox-store.ts).
-  const botChat = reveals && lead.tg_username ? await botChatOf(lead.tg_username).catch(() => null) : null;
+  const botChat = sharedServices && reveals && lead.tg_username ? await botChatOf(lead.tg_username).catch(() => null) : null;
 
   const [reminders, messages, talk, deal] = await Promise.all([
     remindersFor(lead.id),
     messagesFor(lead.id),
     // Первичка по касанию: есть только у лидов, которые мы завели сами,
     // написав владельцу сайта первыми.
-    talkForLead(lead.id),
+    sharedServices ? talkForLead(lead.id) : null,
     // Ступени продажи — те же правила, что на «Главной» (lib/admin/sales-stages).
     dealForLead(lead.id).catch(() => null),
   ]);
@@ -907,7 +908,7 @@ export default async function LeadPage({
         ) : null}
         {/* Ничей лид — поле «Промокод или кто привёл»: клиент назвал промокод
             менеджеру (lib/partners/store.ts, assignLeadPartner). */}
-        {mine && !lead.partner_id ? (
+        {!sharedServices ? null : mine && !lead.partner_id ? (
           <div id="partner" className="scroll-mt-24">
             <dt className="text-xs uppercase tracking-wider text-faint">{t.promoLabel}</dt>
             <dd className="mt-1">

@@ -1,10 +1,11 @@
 import { record } from "@/lib/admin/audit";
-import { canTrash, managerTrashLine, mayTrash, seesTrash, trashedLabel } from "@/lib/admin/lead-trash";
+import { canTrash, managerTrashLine, mayTrash, seesTrash } from "@/lib/admin/lead-trash";
+import { leadTargets } from "@/lib/admin/office-bot";
 import { wants } from "@/lib/admin/notify-prefs";
 import { messageWindow } from "@/lib/admin/tasks";
 import type { Staff } from "@/lib/admin/session";
 import { noticesOf } from "@/lib/qualify/notices";
-import { editLeadCards, esc, sendMessage } from "@/lib/qualify/telegram";
+import { esc, sendMessage, setButtons } from "@/lib/qualify/telegram";
 import { serviceClient } from "@/lib/supabase";
 
 export type TrashResult = { ok: true; requestNo: string | null } | { ok: false; reason: "role" | "not_yours" | "gone" | "failed" };
@@ -17,7 +18,7 @@ export type TrashVia = "telegram" | "panel";
  * удаления — потом их не найти: `lead_notices` уходит вместе с лидом, как и
  * предложения очереди (`lead_offers`), поэтому очередь его больше не
  * предложит. Переписка касания и проекты остаются, ссылка на лид у них
- * обнуляется. `except` — копия, которую уже переписал сам колбэк.
+ * обнуляется. `except` — копия, с которой снимет кнопки сам колбэк.
  */
 export async function trashLead(
   leadId: string,
@@ -42,7 +43,12 @@ export async function trashLead(
   const request = (lead.summary as { request?: unknown } | null)?.request;
   const words = typeof request === "string" && request.trim() ? request.trim().slice(0, 300) : null;
 
+  // После DELETE нет ни лида с его офисом, ни записей о копиях.
   const notices = await noticesOf(leadId);
+  const allowed = new Set(await leadTargets(leadId, notices.map((n) => n.chatId)));
+  const copies = notices.filter((n) =>
+    allowed.has(n.chatId) && !(except && n.chatId === String(except.chatId) && n.messageId === except.messageId),
+  );
   const { error } = await db.from("leads").delete().eq("id", leadId);
   if (error) {
     console.error("lead-trash: не удалил лид", error.message);
@@ -57,9 +63,10 @@ export async function trashLead(
     meta: { request_no: requestNo, status: lead.status, via, label, request: words, owner, by_role: staff.role },
   });
   if (!canTrash(staff.role)) await tellBosses(managerTrashLine(staff, { request_no: requestNo, label, words }));
-  await editLeadCards(notices, leadId, trashedLabel(staff), except, false).catch((e) =>
-    console.error("lead-trash: не переписал карточки", e),
-  );
+  // Только пустая клавиатура: без имени, ссылки или других данных лида.
+  await Promise.all(copies.map((n) =>
+    setButtons(n.chatId, n.messageId, []).catch((e) => console.error("lead-trash: не снял кнопки", e)),
+  ));
   return { ok: true, requestNo };
 }
 

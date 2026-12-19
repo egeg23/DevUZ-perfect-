@@ -384,7 +384,7 @@ jobs:
             SB_URL="$(envval NEXT_PUBLIC_SUPABASE_URL)"; SB_KEY="$(envval SUPABASE_SERVICE_ROLE_KEY)"
             if [ -n "$SB_URL" ] && [ -n "$SB_KEY" ]; then
               # Владелец и руководители с Telegram — из базы, ключ через stdin, не в ps.
-              HEADS="$(printf 'url = "%s/rest/v1/staff?select=telegram_user_id&is_active=eq.true&role=in.(admin,head)&telegram_user_id=not.is.null"\nheader = "apikey: %s"\nheader = "Authorization: Bearer %s"\n' "$SB_URL" "$SB_KEY" "$SB_KEY" \
+              HEADS="$(printf 'url = "%s/rest/v1/staff?select=telegram_user_id&is_active=eq.true&role=in.(admin,head)&office=in.(uz_ge,all)&telegram_user_id=not.is.null"\nheader = "apikey: %s"\nheader = "Authorization: Bearer %s"\n' "$SB_URL" "$SB_KEY" "$SB_KEY" \
                 | timeout 20 curl -sS --max-time 15 -K - | grep -oE '"telegram_user_id":"?[0-9]+' | grep -oE '[0-9]+$')"
               CHATS="$CHATS $HEADS"
             fi

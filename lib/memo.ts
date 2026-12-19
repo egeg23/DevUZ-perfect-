@@ -13,9 +13,18 @@
  * запомненное — forget по началу ключа.
  */
 
+import { currentOffice, hasOfficeContext } from "@/lib/admin/office-context";
+
 const store = new Map<string, { at: number; value: Promise<unknown> }>();
 
 export function memo<T>(key: string, ttlMs: number, load: () => Promise<T>, now: number = Date.now()): Promise<T> {
+  if (hasOfficeContext()) {
+    return currentOffice().then(office => remember(key + ":office:" + office, ttlMs, load, now));
+  }
+  return remember(key, ttlMs, load, now);
+}
+
+function remember<T>(key: string, ttlMs: number, load: () => Promise<T>, now: number): Promise<T> {
   const hit = store.get(key);
   if (hit && now - hit.at < ttlMs) return hit.value as Promise<T>;
   const value = load();

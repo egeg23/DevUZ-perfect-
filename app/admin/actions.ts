@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 
 import { record } from "@/lib/admin/audit";
 import { currentStaff, requestIp, requireStaff } from "@/lib/admin/guard";
+import { isPolishTeam } from "@/lib/admin/roles";
 import { addManualLead } from "@/lib/admin/lead-add";
 import { assignAndNotify } from "@/lib/partners/attribute";
 import { PANEL_LANG_COOKIE, isPanelLocale } from "@/lib/admin/i18n";
@@ -90,7 +91,7 @@ export async function addLead(formData: FormData) {
     // (lib/partners/attribute.ts, assignAndNotify). Итог — в карточке лида.
     const promo = text("promo").trim();
     let pr = "";
-    if (promo) {
+    if (promo && !isPolishTeam(staff)) {
       try {
         const assigned = await assignAndNotify(result.id, promo, staff, await requestIp());
         pr = assigned.ok ? (assigned.attribution.reason ? "void" : "ok") : assigned.reason === "offline" ? "failed" : assigned.reason;
