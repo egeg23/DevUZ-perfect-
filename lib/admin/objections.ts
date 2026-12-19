@@ -52,7 +52,6 @@ const WORDS: Readonly<Record<Objection, readonly RegExp[]>> = {
     /прикалыва/iu,
     /развод/iu,
     /шутите/iu,
-    /(?<!\p{L})ии(?!\p{L})|нейросет|робот/iu,
     /bepul(?:mi)?\s*\?/iu,
     /tekin(?:mi)?\s*\?/iu,
     /aldov|hazil/iu,
@@ -94,10 +93,16 @@ const WORDS: Readonly<Record<Objection, readonly RegExp[]>> = {
   ],
 };
 
+/** Вопрос о собеседнике требует ответа, а не шаблона «да, бесплатно». */
+export function asksAboutAssistant(body: string): boolean {
+  return /(?<!\p{L})(?:ты|вы|это|у вас|тут|здесь)(?:\s+|\s*[-–—,]\s*)(?:(?:случайно|точно|реально|что|же|не)\s+){0,3}(?:ии|ai|чат[- ]?бот|бот|робот|нейросеть|искусственный интеллект)(?!\p{L})/iu.test(body)
+    || /^(?:ии|ai|робот|бот|нейросеть|botmisiz|robotmisiz|siz (?:bot|robot)misiz|are you (?:an? )?(?:ai|bot|robot))[\s?!.]*$/iu.test(body);
+}
+
 /** Какое возражение в ответе клиента. null — не распознали, отвечает модель или человек. */
 export function objectionOf(text: string): Objection | null {
   const body = text.trim();
-  if (!body) return null;
+  if (!body || asksAboutAssistant(body)) return null;
   return OBJECTIONS.find((kind) => WORDS[kind].some((re) => re.test(body))) ?? null;
 }
 

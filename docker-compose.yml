@@ -140,6 +140,11 @@ services:
       # Запасная модель (lib/llm/reserve.ts): пусто — из хранилища или по умолчанию.
       LLM_RESERVE: ${LLM_RESERVE:-}
       LLM_MAIN: ${LLM_MAIN:-}
+      # Только локальный явный допуск, без значений по умолчанию в образе.
+      LLM_RESERVE_RUNTIME_APPROVED: ${LLM_RESERVE_RUNTIME_APPROVED:-}
+      LLM_RESERVE_DATA_APPROVED: ${LLM_RESERVE_DATA_APPROVED:-}
+      LLM_RESERVE_SITES: ${LLM_RESERVE_SITES:-}
+      SEO_CHAIN: ${SEO_CHAIN:-}
       LLM_RESERVE_MODEL: ${LLM_RESERVE_MODEL:-}
       LLM_RESERVE_MODEL_FAST: ${LLM_RESERVE_MODEL_FAST:-}
       CALLHELPER_SITE_MODEL: ${CALLHELPER_SITE_MODEL:-}

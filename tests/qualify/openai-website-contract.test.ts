@@ -1,5 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
+import { openAiFetch } from "@/lib/llm/reserve";
 
 import { websiteOpenAiMessage, websiteOpenAiRequest } from "@/lib/qualify/openai-website-contract";
 import { qualifyLeadTool } from "@/lib/qualify/tool";
@@ -81,4 +82,20 @@ test("website: preserve tool-result roundtrip for a previously qualified lead", 
     { role: "assistant", content: null, tool_calls: [{ id: "call_synthetic", type: "function", function: { name: "qualify_lead", arguments: JSON.stringify(input) } }] },
     { role: "tool", tool_call_id: "call_synthetic", content: "Already delivered" },
   ]);
+});
+
+test("direct OpenAI retains strict qualification and rejects incomplete leads before streaming", async () => {
+  const request = { method: "POST", body: JSON.stringify({ model: "claude-haiku-5-5", stream: true, tools: [qualifyLeadTool] }) };
+  const send = (payload: unknown) => openAiFetch({
+    apiKey: "synthetic", fast: model, strong: model, main: "openai",
+  }, async (_url, init) => {
+    const body = JSON.parse(String(init?.body));
+    assert.equal(body.tools[0].function.strict, true);
+    assert.equal(body.parallel_tool_calls, false);
+    assert.equal(body.store, false);
+    return Response.json(payload);
+  })("https://api.anthropic.com/v1/messages", request);
+  assert.match(await (await send(answer())).text(), /qualify_lead/);
+  await assert.rejects(send(answer(input, "length")), /incomplete turn/);
+  await assert.rejects(send(answer({})), /invalid qualification schema/);
 });
