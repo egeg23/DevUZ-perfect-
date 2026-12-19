@@ -1,22 +1,24 @@
-import { BOX_DAYS, BOX_MIN_OPERATORS, type BoxStatus } from "@/lib/callhelper/box";
+import { BOX_MINUTES, BOX_MIN_OPERATORS, type BoxStatus } from "@/lib/callhelper/box";
+import { usageMonth } from "@/lib/callhelper/orgs";
 import { serviceClient } from "@/lib/supabase";
 
 // Тот же закрытый реестр настроек, что и у выключателя регистрации CallHelper.
 export const boxKey = (orgId: string) => `callhelper-box:${orgId}`;
 
-/** Родитель запроса — оператор. Даже тысячи звонков одного оператора дают одну строку. */
+/** Предыдущий закрытый календарный месяц. Граница совпадает с биллингом по Москве. */
+export function boxPeriod(now: Date) {
+  const end = new Date(`${usageMonth(now)}-01T00:00:00+03:00`);
+  const previous = usageMonth(new Date(end.getTime() - 1));
+  return { start: new Date(`${previous}-01T00:00:00+03:00`).toISOString(), end: end.toISOString() };
+}
+
 export async function workingTeam(orgId: string, now: Date, db = serviceClient()): Promise<boolean | null> {
   if (!db) return null;
-  const { data, error } = await db.from("callhelper_operators")
-    .select("id,callhelper_calls!inner()")
-    .eq("org_id", orgId).eq("active", true)
-    .eq("callhelper_calls.org_id", orgId)
-    .gt("callhelper_calls.seconds", 0)
-    .gte("callhelper_calls.ended_at", new Date(now.getTime() - BOX_DAYS * 86400_000).toISOString())
-    .lte("callhelper_calls.ended_at", now.toISOString())
-    .limit(1, { referencedTable: "callhelper_calls" })
-    .limit(BOX_MIN_OPERATORS);
-  return error || !data ? null : data.length >= BOX_MIN_OPERATORS;
+  const { start, end } = boxPeriod(now);
+  const { data, error } = await db.rpc("callhelper_box_operators", {
+    p_org: orgId, p_start: start, p_end: end, p_seconds: BOX_MINUTES * 60,
+  });
+  return error || !Number.isSafeInteger(data) || data < 0 ? null : data >= BOX_MIN_OPERATORS;
 }
 
 export async function boxStatus(orgId: string, now: Date, db = serviceClient()): Promise<BoxStatus> {
@@ -25,7 +27,12 @@ export async function boxStatus(orgId: string, now: Date, db = serviceClient()):
   if (error) return "unavailable";
   if (data?.payload?.enrolled !== true) return "none";
   const active = await workingTeam(orgId, now, db);
-  return active === null ? "unavailable" : active ? "eligible" : "paused";
+  if (active === null) return "unavailable";
+  if (!active) return "paused";
+  const paid = await db.from("callhelper_payments").select("id")
+    .eq("org_id", orgId).eq("box_month", usageMonth(now)).eq("status", "paid").maybeSingle();
+  if (paid.error) return "unavailable";
+  return paid.data ? "used" : "eligible";
 }
 
 export async function setBoxEnrollment(orgId: string, enrolled: boolean, now = new Date(), db = serviceClient()) {

@@ -196,12 +196,12 @@ export type ApiStore = {
   billing?: {
     on: boolean;
     box?(orgId: string, now: Date): Promise<BoxStatus>;
-    invoice(org: Org, ask: InvoiceAsk, now: Date): Promise<{ id: string; url: string; amountRub: number } | { error: "pay_off" | "pay_failed" }>;
+    invoice(org: Org, ask: InvoiceAsk, now: Date): Promise<{ id: string; url: string; amountRub: number } | { error: "pay_off" | "pay_failed" | "box_invoiced" }>;
     /** Счёт на пакет минут. Нет — пакеты не продаются. */
     pack?(org: Org, pack: CallPack, now: Date): Promise<{ id: string; url: string; amountRub: number } | { error: "pay_off" | "pay_failed" | "need_tariff" }>;
     payment(orgId: string, id: string, now: Date): Promise<{ id: string; status: PayStatus; amountRub: number; paidUntil: string | null } | null>;
     /** Счёт юрлицу по реквизитам (оплата переводом, отмечает владелец). Нет — только СБП. */
-    bank?(org: Org, ask: BankAsk, now: Date): Promise<{ id: string; number: string; docUrl: string; amountRub: number } | { error: "pay_failed" | "need_tariff" }>;
+    bank?(org: Org, ask: BankAsk, now: Date): Promise<{ id: string; number: string; docUrl: string; amountRub: number } | { error: "pay_failed" | "need_tariff" | "box_invoiced" }>;
   };
 };
 
@@ -755,7 +755,7 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
         hours_left: gate.ok ? gate.hoursLeft : null,
         minutes_tariff: base,
         minutes_packs: packs,
-        price_rub: tariffRub !== null && box !== "unavailable" ? boxSeatRub(tariffRub, box) * seatsOf(org) : null,
+        price_rub: tariffRub !== null && box !== "unavailable" ? boxSeatRub(tariffRub, box === "used" ? "eligible" : box) * seatsOf(org) : null,
         wow: await wowOf(),
       },
     });
@@ -1094,7 +1094,7 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
       operators: org.operators,
       paid_until: org.paidUntil,
       tariffs: CALLHELPER_TARIFFS.map((t) => ({ key: t.key, name: t.name, rub: boxSeatRub(t.rub, box), minutes: t.minutes })),
-      months: PAY_MONTHS,
+      months: box === "eligible" ? [1] : PAY_MONTHS,
       packs: store.billing?.pack ? CALLHELPER_PACKS.map((p) => ({ key: p.key, minutes: p.minutes, rub: p.rub })) : [],
       packs_allowed: packAllowed(org, now.getTime()),
       invoice: !!store.billing?.bank,
@@ -1114,7 +1114,10 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
     async function checkPrice(ask: InvoiceAsk) {
       const status = await boxOf();
       if (status === "unavailable") return fail(503, "price_unavailable");
-      if (status === "eligible") ask.box = true;
+      if (status === "eligible") {
+        if (ask.months !== 1) return fail(409, "box_monthly");
+        ask.box = true;
+      }
       const expected = (body as Record<string, unknown>).expected_rub;
       if (expected !== undefined && expected !== invoiceRub(ask)) return fail(409, "price_changed");
       return null;
@@ -1132,7 +1135,7 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
         if (problem) return problem;
       }
       const made = await store.billing.bank(org, parsed.ask, now);
-      if ("error" in made) return fail(made.error === "need_tariff" ? 409 : 502, made.error);
+      if ("error" in made) return fail(made.error === "pay_failed" ? 502 : 409, made.error);
       return ok({ payment: { id: made.id, number: made.number, invoice_url: made.docUrl, amount_rub: made.amountRub } }, 201);
     }
     const pack = parsePackAsk(body);
@@ -1152,7 +1155,7 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
     const problem = await checkPrice(ask);
     if (problem) return problem;
     const made = await store.billing.invoice(org, ask, now);
-    if ("error" in made) return fail(made.error === "pay_off" ? 503 : 502, made.error);
+    if ("error" in made) return fail(made.error === "pay_off" ? 503 : made.error === "box_invoiced" ? 409 : 502, made.error);
     return ok({ payment: { id: made.id, url: made.url, amount_rub: made.amountRub } }, 201);
   }
 
