@@ -30,28 +30,42 @@ jobs:
             echo "verified NL egress"
             systemctl is-active devuz-scout.service devuz-bot.service || true
             docker compose exec -T web node --input-type=module < scripts/llm-reserve-runtime-report.mjs
-            git grep -h -o -E 'anthropic\("[a-zA-Z0-9_:-]+"' -- app lib scout bot | sort -u | cut -d'"' -f2 | paste -sd, -
-            git grep -lE 'api\.proxyapi\.ru|new Anthropic\(' -- app lib scout bot | head -65
-            node -v
-            export NEXT_PUBLIC_SUPABASE_URL="$(sed -n 's/^NEXT_PUBLIC_SUPABASE_URL=//p' .env | tail -1 | tr -d "\"'")"
-            docker compose exec -T -e NEXT_PUBLIC_SUPABASE_URL web env -u NODE_OPTIONS -u HTTPS_PROXY -u HTTP_PROXY -u ALL_PROXY -u https_proxy -u http_proxy -u all_proxy node --input-type=module <<'JS'
+            git grep -n 'anthropic(' -- lib app | grep -v 'anthropic("' | cut -c1-105 | head -32
+            git grep -n 'modelFetch(' -- lib app | cut -c1-105 | head -14
+            for url in https://api.telegram.org/ https://api.github.com/; do curl -sS -m 8 -o /dev/null -w 'direct %{http_code}\n' "$url"; done
+            export LLM_RESERVE=on LLM_MAIN=openai LLM_RESERVE_RUNTIME_APPROVED=1 LLM_RESERVE_DATA_APPROVED=1 LLM_RESERVE_SITES=qualify-chat,qualify-outreach,qualify-telegram,scout-classify,scout-reply,tender-ru,ads-copy,ads-negatives,callhelper,client-ru,coach,help-search,hiring-review,instant-read,marketing-article,mockup-offer,outreach-followup,outreach-letter,outreach-nosite,outreach-translate,outside-post,proto-ai,proto-auto,razbor-article,razbor-foreign,razbor-foreign-name,razbor-niche,razbor-tender,staff-helper,talk-review,health
+            node --env-file=.env --import ./tests/alias-hook.mjs --input-type=module <<'JS'
+            for(const k of ['HTTPS_PROXY','HTTP_PROXY','ALL_PROXY','https_proxy','http_proxy','all_proxy']) delete process.env[k];
             const env=process.env;
-            const health=await (await fetch("http://127.0.0.1:3000/api/health")).json();
-            console.log('health',health.ok,health.commit,health.model,health.provider?.first);
-            const key=async name=>{
-             if(env[name]?.trim())return env[name].trim();
-             const db=env.NEXT_PUBLIC_SUPABASE_URL;
-             if(!db||!env.SUPABASE_SERVICE_ROLE_KEY)return null;
-             const r=await fetch(db+'/rest/v1/rpc/app_secret',{method:'POST',redirect:'error',headers:{apikey:env.SUPABASE_SERVICE_ROLE_KEY,authorization:'Bearer '+env.SUPABASE_SERVICE_ROLE_KEY,'content-type':'application/json'},body:JSON.stringify({p_name:'app.'+name}),signal:AbortSignal.timeout(8000)});
-             if(r.ok)return await r.json();
-            };
-            const token=await key('OPENAI_API_KEY');
-            console.log('configured',JSON.stringify({openai:!!token,local:!!env.OPENAI_API_KEY,db:!!env.NEXT_PUBLIC_SUPABASE_URL,gateway:!!(await key('PROXYAPI_KEY')),anthropic:!!env.ANTHROPIC_API_KEY}));
-            if(!token)process.exit(2);
-            for(const model of ['gpt-5.4-mini','gpt-5.4']){
-             const r=await fetch('https://api.openai.com/v1/chat/completions',{method:'POST',redirect:'error',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({model,store:false,reasoning_effort:'none',max_completion_tokens:20,messages:[{role:'user',content:'Reply only with the word OK'}]}),signal:AbortSignal.timeout(18000)});
-             const b=await r.json().catch(()=>({}));const ok=r.ok && /\bOK\b/i.test(b.choices?.[0]?.message?.content??'');
-             console.log('direct',model,r.status,ok,['insufficient_quota','invalid_api_key','model_not_found','unsupported_country_region_territory'].includes(b.error?.code)?b.error.code:'');
-             if(!ok)process.exitCode=3;
+            const db=env.NEXT_PUBLIC_SUPABASE_URL;
+            if (!env.OPENAI_API_KEY) {
+             const r=await fetch(db+'/rest/v1/rpc/app_secret',{method:'POST',redirect:'error',headers:{apikey:env.SUPABASE_SERVICE_ROLE_KEY,authorization:'Bearer '+env.SUPABASE_SERVICE_ROLE_KEY,'content-type':'application/json'},body:JSON.stringify({p_name:'app.OPENAI_API_KEY'}),signal:AbortSignal.timeout(8000)});
+             if(!r.ok)process.exit(4);
+             const key=await r.json();if(!key)process.exit(5);env.OPENAI_API_KEY=key;
             }
+            for(const k of Object.keys(env))if(!['PATH','HOME','OPENAI_API_KEY','LLM_RESERVE','LLM_MAIN','LLM_RESERVE_RUNTIME_APPROVED','LLM_RESERVE_DATA_APPROVED','LLM_RESERVE_SITES','LLM_RESERVE_MODEL','LLM_RESERVE_MODEL_FAST'].includes(k))delete env[k];
+            env.ANTHROPIC_API_KEY='synthetic';
+            const go=fetch;
+            let calls=0;
+            globalThis.fetch=async (url,init)=>{
+             if(String(url)!=='https://api.openai.com/v1/chat/completions')throw Error('Non-OpenAI request blocked');
+             const r=await go(url,{...init,signal:AbortSignal.timeout(25000)});
+             console.log('direct',JSON.parse(init.body).model,r.status);if(r.ok)calls++;return r;
+            };
+            try{
+             const {classify}=await import('./lib/scout/classify.ts');
+             const {runQualifyTurn}=await import('./lib/qualify/engine.ts');
+             const {currentProvider}=await import('./lib/model-road.ts');
+             const out=await classify([{key:'a',text:'Ищу подрядчика, заказать сайт пекарни с каталогом и оплатой, пишите в личку с ценой'},{key:'b',text:'Я веб-дизайнер, делаю сайты и логотипы недорого, ищу заказы.'}]);
+             console.log('scout',out.length,out.find(v=>v.key==='a')?.score,out.find(v=>v.key==='b')?.score);
+             if(!(out.find(v=>v.key==='a')?.score>out.find(v=>v.key==='b')?.score))process.exitCode=6;
+             for (const source of ['chat','outreach']){
+             let reply='';
+             await runQualifyTurn({source,locale:'ru',alreadyQualified:true,history:[{role:'user',content:'Нам нужен сайт для пекарни. С чего начать?'}],onText:t=>{reply+=t}});
+             const safe=!/openai|anthropic|proxyapi|claude|gpt|промпт/i.test(reply);
+             console.log('reply',source,reply.length,safe,currentProvider().first);
+             if(!safe||!reply.trim()||currentProvider().first!=='openai')process.exitCode=7;
+             }
+             if(calls<3)process.exitCode=8;
+            }catch(e){console.log('smoke failed',e.name,e.code??'',e.status??'',e.code==='ERR_MODULE_NOT_FOUND'?String(e.message).slice(0,120):'');process.exitCode=9}
             JS
