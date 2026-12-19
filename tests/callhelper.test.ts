@@ -546,3 +546,30 @@ test("отзыв тестировщицы 07.12.2026: автоответчик, 
   assert.equal(day.withSummary, 0);
   assert.equal(day.score, null);
 });
+
+test("явная просьба не звонить завершает подсказку до классификации и генерации", async () => {
+  let calls = 0;
+  const ask = async () => { calls++; return "Лишний вопрос?"; };
+  const stream = async function* () { calls++; yield "Лишний вопрос?"; };
+  const manual = cleanScript({ mode: "manual", objections: [{ name: "Дорого", words: ["дорого", "звоните"], answer: "Когда удобно?" }] });
+  for (const text of [
+    "Пожалуйста, не звоните мне больше", "Не звоните мне больше. Удалите мой номер.",
+    "Мне это не интересно, больше не звоните.", "Дорого, уберите меня из базы", "Прошу вас не звонить",
+    "Хватит мне звонить!", "Удалите, пожалуйста, мой номер из вашей базы", "Не беспокойте меня больше",
+  ]) {
+    const lines = [{ who: "client" as const, text, tag: "Не интересно" }];
+    const first = quickSuggest(manual, lines);
+    assert.equal(first.hint.stopCalls, true, text);
+    assert.match(first.phrase, /Извините.*Завершаю звонок/);
+    assert.doesNotMatch(first.phrase, /\?|удал|обеща/);
+    assert.deepEqual(await suggest(manual, lines, ask, ask), first);
+    const events = [];
+    for await (const event of suggestStream(manual, lines, stream, ask)) events.push(event);
+    assert.deepEqual(events, [first]);
+    assert.equal((await suggest(manual, [...lines, {who:"operator", text:"Извините."}], ask, ask)).phrase, first.phrase);
+  }
+  assert.equal(calls, 0);
+  for (const text of ["Почему вы мне не звоните?", "Не звоните сейчас, перезвоните завтра", "Неинтересно", "Не удаляйте мой номер", "Можно мне перезвонить?"]) {
+    assert.equal(quickSuggest(EXAMPLE_SCRIPT, [{who:"client", text}]).hint.stopCalls, undefined, text);
+  }
+});
