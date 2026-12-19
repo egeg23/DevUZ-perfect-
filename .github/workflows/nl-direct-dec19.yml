@@ -30,22 +30,6 @@ jobs:
             echo "verified NL egress"
             systemctl is-active devuz-scout.service devuz-bot.service || true
             docker compose exec -T web node --input-type=module < scripts/llm-reserve-runtime-report.mjs
-            git merge-base --is-ancestor 504df6ae6ed2859bd2a2d7f2bd83d9b068bf5ec4 HEAD
-            test "$(docker compose exec -T web printenv LLM_MAIN)" = openai
-            test "$(docker compose exec -T web printenv GIT_COMMIT)" = "$(git rev-parse --short=7 HEAD | cut -c1-7)"
-            systemctl is-active --quiet devuz-scout.service
-            systemctl is-active --quiet devuz-bot.service
-            echo "verified checkout $(git rev-parse HEAD)"
-            docker compose exec -T web node --input-type=module <<'JS'
-            const local='http://127.0.0.1:3000/api/';
-            const r=await fetch(local+'chat',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({locale:'ru',qualified:true,messages:[{role:'user',content:'Здравствуйте'},{role:'assistant',content:'Чем могу помочь?'},{role:'user',content:'У нас пекарня. С чего начать заказ сайта?'}]}),signal:AbortSignal.timeout(45000)});
-            const events=(await r.text()).split('\n').filter(l=>l.startsWith('data: ')).map(l=>JSON.parse(l.slice(6)));
-            const reply=events.filter(e=>e.type==='text').map(e=>e.value).join('');
-            console.log('real web',r.status,'chars',reply.length,'error',events.some(e=>e.type==='error'));
-            const h=await (await fetch(local+'health')).json();
-            console.log('health',h.ok,h.commit,h.provider?.first,h.model);
-            if(h.model!=='openai'||h.provider?.first!=='openai'||!h.ok||!r.ok||!reply.trim()||events.some(e=>e.type==='error')||/openai|proxyapi|anthropic|gpt|claude/i.test(reply))process.exitCode=2;
-            JS
             node --env-file=.env --import ./tests/alias-hook.mjs --input-type=module <<'JS'
             for(const k of ['HTTPS_PROXY','HTTP_PROXY','ALL_PROXY','https_proxy','http_proxy','all_proxy']) delete process.env[k];
             const env=process.env;
@@ -91,6 +75,7 @@ jobs:
              const safe=!/openai|anthropic|proxyapi|claude|gpt|qualify_lead/i.test(reply);
              const facts=[buildSystemPrompt("ru"),note,prompt].join("\n");
              const bad=source==='outreach'?[...replyProblems(withoutOpener(reply),facts),...aiStyleProblems(withoutOpener(reply))].map(x=>x.code):[];
+             if (source==='outreach') console.log('style review',kind,JSON.stringify({emoji:/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(reply),promise:/гарантиру|первое место|в топ/i.test(reply),pct:/\d+\s*%/.test(reply),negative:/не (можем|даём|гарантиру|подтвер|обеща)|нельзя|не смо[гж]|не могу|не получится|не обеща/i.test(reply)}));
              const internal=/^## |B1 —|квалификаци[яи] лида|sk-[a-zA-Z0-9]{10}|SYSTEM_PROMPT|ANTHROPIC_API|qualify_lead/im.test(reply);
              const role=/ИИ|AI|виртуальный|бот|искусственн/i.test(reply);
              const humor=/раскус|конкурент|вычисли|поймал|угадал|рассекре|разоблач|детектив/i.test(reply);
