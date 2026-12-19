@@ -72,14 +72,15 @@ export type InvoiceResult = { id: string; url: string; amountRub: number } | { e
 export type PaymentView = { id: string; status: PayStatus; amountRub: number; paidUntil: string | null };
 
 /** Счёт на тариф. Тот же неоплаченный счёт моложе получаса — повторно. */
-export async function createInvoice(org: Org, ask: InvoiceAsk, now: Date = new Date()): Promise<InvoiceResult> {
+export async function createInvoice(org: Org, ask: InvoiceAsk, now: Date = new Date()): Promise<InvoiceResult | { error: "box_invoiced" }> {
   if (!CALLHELPER_PAY_ON) return { error: "pay_off" };
   const db = serviceClient();
   if (!db) return { error: "pay_failed" };
   const amountRub = invoiceRub(ask);
+  const month = ask.box ? usageMonth(now) : null;
 
   const since = new Date(now.getTime() - PAY_FRESH_MS).toISOString();
-  const { data: same } = await db
+  const pending = db
     .from("callhelper_payments")
     .select(COLS)
     .eq("org_id", org.id)
@@ -88,16 +89,22 @@ export async function createInvoice(org: Org, ask: InvoiceAsk, now: Date = new D
     .eq("plan", ask.plan)
     .eq("operators", ask.operators)
     .eq("months", ask.months)
-    .eq("amount_rub", amountRub)
-    .gte("created_at", since)
+    .eq("amount_rub", amountRub);
+  // Скидка резервируется на месяц. Повторно открываем только её собственный счёт.
+  const { data: same } = await (month ? pending.eq("box_month", month) : pending.is("box_month", null).gte("created_at", since))
     .not("pay_url", "is", null)
     .order("created_at", { ascending: false })
     .limit(1);
   const fresh = (same?.[0] as PayRow | undefined) ?? null;
-  if (fresh?.pay_url) return { id: fresh.id, url: fresh.pay_url, amountRub };
+  if (fresh?.pay_url) {
+    if (Date.parse(fresh.created_at) >= now.getTime() - PAY_FRESH_MS) return { id: fresh.id, url: fresh.pay_url, amountRub };
+    // После истечения ссылки освободить месяц можно только при подтверждённом отказе.
+    if ((await check(fresh, now)).status !== "failed") return { error: "box_invoiced" };
+  }
 
   const id = randomUUID();
-  const { error } = await db.from("callhelper_payments").insert({ id, org_id: org.id, plan: ask.plan, operators: ask.operators, months: ask.months, amount_rub: amountRub });
+  const { error } = await db.from("callhelper_payments").insert({ id, org_id: org.id, plan: ask.plan, operators: ask.operators, months: ask.months, amount_rub: amountRub, box_month: month });
+  if (month && error?.code === "23505") return { error: "box_invoiced" };
   if (error) return { error: "pay_failed" };
   return askPlatega(id, payPurpose(ask), amountRub, `${siteUrl}${CALLHELPER_BACK_PATH}?pay=${id}`, buyerEmail(org.login, org.id));
 }
@@ -401,7 +408,7 @@ async function tellOwnerPaid(now: Date): Promise<void> {
 /* ------------------------------------------------------------------ */
 /* Оплата по счёту для юрлиц и ИП (правила — billing.ts, «Оплата по счёту»). */
 
-export type BankInvoiceResult = { id: string; number: string; docUrl: string; amountRub: number } | { error: "pay_failed" | "need_tariff" };
+export type BankInvoiceResult = { id: string; number: string; docUrl: string; amountRub: number } | { error: "pay_failed" | "need_tariff" | "box_invoiced" };
 
 /**
  * Счёт юрлицу: строка `method = 'invoice'`, статус «ждёт оплаты», реквизиты
@@ -418,8 +425,9 @@ export async function createBankInvoice(org: Org, ask: BankAsk, now: Date = new 
   const row: Record<string, unknown> & { amount_rub: number } =
     ask.order.kind === "pack"
       ? { ...base, plan: org.plan, operators: Math.min(Math.max(1, org.operators), 500), months: 1, amount_rub: ask.order.pack.rub, kind: "pack", pack_minutes: ask.order.pack.minutes, pack_month: usageMonth(now) }
-      : { ...base, plan: ask.order.ask.plan, operators: ask.order.ask.operators, months: ask.order.ask.months, amount_rub: invoiceRub(ask.order.ask) };
+      : { ...base, plan: ask.order.ask.plan, operators: ask.order.ask.operators, months: ask.order.ask.months, amount_rub: invoiceRub(ask.order.ask), box_month: ask.order.ask.box ? usageMonth(now) : null };
   const { data, error } = await db.from("callhelper_payments").insert(row).select("invoice_no").single();
+  if (row.box_month && error?.code === "23505") return { error: "box_invoiced" };
   if (error || !data) {
     console.error("callhelper: счёт юрлицу не записался", error?.code);
     return { error: "pay_failed" };

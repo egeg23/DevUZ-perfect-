@@ -235,18 +235,22 @@ test("оферта: обучение на репликах операторов 
 
 test("DevUz Box: цену назначает сервер по компании, проверяет повторно при оплате и отклоняет старую сумму", async () => {
   const w = world({ plan: "work", operators: 5 });
-  const order = { plan: "work", operators: 5, months: 3 };
-  const full = 9900 * 5 * 3;
-  const discounted = 6435 * 5 * 3;
+  const order = { plan: "work", operators: 5, months: 1 };
+  const full = 9900 * 5;
+  const discounted = 6435 * 5;
   const billing = w.store.billing!;
   billing.box = async (orgId, now) => {
     assert.equal(orgId, w.org.id);
     assert.equal(now, NOW);
     return "eligible";
   };
-  const info = (await w.ask("GET", "billing")).body as { box: string; tariffs: { rub: number }[] };
+  const info = (await w.ask("GET", "billing")).body as { box: string; months: number[]; tariffs: { rub: number }[] };
   assert.equal(info.box, "eligible");
   assert.deepEqual(info.tariffs.map((t) => t.rub), [3185, 6435]);
+  assert.deepEqual(info.months, [1]);
+  for (const months of [3, 6, 12]) {
+    assert.deepEqual((await w.ask("POST", "billing", { ...order, months })).body, { error: "box_monthly" });
+  }
   const paid = await w.ask("POST", "billing", { ...order, expected_rub: discounted });
   assert.equal((paid.body as { payment: { amount_rub: number } }).payment.amount_rub, discounted);
   billing.box = async () => "paused";

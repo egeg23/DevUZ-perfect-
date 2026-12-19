@@ -168,6 +168,7 @@ test("DevUz Box: та же скидка в счёте и акте, пакет м
   const w = world();
   w.store.billing!.box = async () => "eligible";
   const ask = { method: "invoice", buyer: BUYER, plan: "start", operators: 11, months: 1 };
+  assert.deepEqual((await w.ask("POST", "billing", { ...ask, months: 12 })).body, { error: "box_monthly" });
   const issued = await w.ask("POST", "billing", { ...ask, expected_rub: 35035 });
   assert.equal((issued.body as { payment: { amount_rub: number } }).payment.amount_rub, 35035);
   const line = billLine({ ...ask, amount_rub: 35035 });
