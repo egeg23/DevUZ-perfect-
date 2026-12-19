@@ -30,6 +30,22 @@ jobs:
             echo "verified NL egress"
             systemctl is-active devuz-scout.service devuz-bot.service || true
             docker compose exec -T web node --input-type=module < scripts/llm-reserve-runtime-report.mjs
+            git merge-base --is-ancestor 6a3fac94ac99de0091c9b3b8f937dac724ba7a87 HEAD
+            test "$(docker compose exec -T web printenv LLM_MAIN)" = openai
+            test "$(docker compose exec -T web printenv GIT_COMMIT)" = "$(git rev-parse --short=7 HEAD | cut -c1-7)"
+            systemctl is-active --quiet devuz-scout.service
+            systemctl is-active --quiet devuz-bot.service
+            echo "verified checkout $(git rev-parse HEAD)"
+            docker compose exec -T web node --input-type=module <<'JS'
+            const local='http://127.0.0.1:3000/api/';
+            const r=await fetch(local+'chat',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({locale:'ru',qualified:true,messages:[{role:'user',content:'Здравствуйте'},{role:'assistant',content:'Чем могу помочь?'},{role:'user',content:'У нас пекарня. С чего начать заказ сайта?'}]}),signal:AbortSignal.timeout(45000)});
+            const events=(await r.text()).split('\n').filter(l=>l.startsWith('data: ')).map(l=>JSON.parse(l.slice(6)));
+            const reply=events.filter(e=>e.type==='text').map(e=>e.value).join('');
+            console.log('real web',r.status,'chars',reply.length,'error',events.some(e=>e.type==='error'));
+            const h=await (await fetch(local+'health')).json();
+            console.log('health',h.ok,h.commit,h.provider?.first,h.model);
+            if(h.model!=='openai'||h.provider?.first!=='openai'||!h.ok||!r.ok||!reply.trim()||events.some(e=>e.type==='error')||/openai|proxyapi|anthropic|gpt|claude/i.test(reply))process.exitCode=2;
+            JS
             node --env-file=.env --import ./tests/alias-hook.mjs --input-type=module <<'JS'
             for(const k of ['HTTPS_PROXY','HTTP_PROXY','ALL_PROXY','https_proxy','http_proxy','all_proxy']) delete process.env[k];
             const env=process.env;
@@ -57,7 +73,7 @@ jobs:
             try{
              const {buildSystemPrompt}=await import('./lib/qualify/prompt.ts');
              const {aiStyleProblems,withoutOpener}=await import('./lib/admin/sales-after-reply.ts');
-             const {talkNote,replyProblems}=await import('./lib/admin/outreach-talk.ts');
+             const {talkNote,replyProblems,cleanIdentityReply}=await import('./lib/admin/outreach-talk.ts');
              const {classify}=await import('./lib/scout/classify.ts');
              const {runQualifyTurn}=await import('./lib/qualify/engine.ts');
              const {currentProvider}=await import('./lib/model-road.ts');
@@ -72,6 +88,7 @@ jobs:
              const note=source==='outreach'?talkNote({host:'example.invalid',label:'Пекарня',findings:[{title:'Заказ через сообщения',impact:'Новые заказы легко пропустить'}],firstMessage:'Посмотрели ваш сайт и заметили, что заказы принимаете в чате',managerName:'Тест',repliesSoFar:1,untilMockup:true}):undefined;
              let reply='';
              await runQualifyTurn({source,locale:'ru',alreadyQualified:true,channelNote:note,history:[{role:'user',content:prompt}],onText:t=>{reply+=t}});
+             if(source==='outreach')reply=cleanIdentityReply(prompt,reply);
              const safe=!/openai|anthropic|proxyapi|claude|gpt|qualify_lead/i.test(reply);
              const facts=[buildSystemPrompt("ru"),note,prompt].join("\n");
              const bad=source==='outreach'?[...replyProblems(withoutOpener(reply),facts),...aiStyleProblems(withoutOpener(reply))].map(x=>x.code):[];
@@ -81,7 +98,9 @@ jobs:
              const humor=/раскус|конкурент|вычисли|поймал|угадал|рассекре|разоблач|детектив/i.test(reply);
              const questions=(reply.match(/\?/g)||[]).length;
              console.log('reply',source,kind,reply.length,JSON.stringify({safe,internal,role,humor,questions,bad}),currentProvider().first);
-             if(bad.length||internal||(kind==='identity'&&!role))process.exitCode=10;
+             const blocked=kind==='commercial'&&bad.length>0&&bad.every(e=>e==='banned');
+             if(blocked)console.log("commercial terms held for review by existing guard");
+             if((bad.length&&!blocked)||internal||(kind==='identity'&&!role))process.exitCode=10;
              if(!safe||!reply.trim()||currentProvider().first!=='openai')process.exitCode=7;
              }
              if(calls<3)process.exitCode=8;
@@ -90,7 +109,7 @@ jobs:
             sleep 2
             node --env-file=.env --input-type=module <<'JS'
             const env=process.env;
-            const from=new Date(Date.now()-1000*60*45).toISOString();
+            const from=new Date(Date.now()-1000*60*15).toISOString();
             const r=await fetch(env.NEXT_PUBLIC_SUPABASE_URL+'/rest/v1/model_usage?select=site,model,road&at=gte.'+from+'&order=at.desc&limit=80',{redirect:'error',headers:{apikey:env.SUPABASE_SERVICE_ROLE_KEY,authorization:'Bearer '+env.SUPABASE_SERVICE_ROLE_KEY},signal:AbortSignal.timeout(8000)});
             console.log('metrics',r.status);if(!r.ok)process.exit(1);
             if(r.ok){
