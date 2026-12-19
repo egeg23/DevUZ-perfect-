@@ -171,7 +171,8 @@ export async function signInWithCode(_prev: AppLoginState, formData: FormData): 
     return { error: result.check };
   }
 
-  const staff = await withOffice("all", () => staffById(result.staffId));
+  const staffId = result.staffId;
+  const staff = await withOffice("all", () => staffById(staffId));
   if (!staff) return { error: "none" };
   jar.delete({ name: APP_LOGIN_COOKIE, path: "/admin" });
   return openSession(staff, ip, { via: "app_code" });
