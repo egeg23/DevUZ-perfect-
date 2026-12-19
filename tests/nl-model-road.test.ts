@@ -4,6 +4,9 @@ import { test } from "node:test";
 test("NL: OpenAI напрямую, при 503 только ProxyAPI и никогда старый маршрут", async () => {
   const prior = { ...process.env };
   const realFetch = globalThis.fetch;
+  const realNow = Date.now;
+  let clock = realNow();
+  Date.now = () => clock;
   try {
     for (const name of ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy",
       "SUPABASE_SERVICE_ROLE_KEY", "NEXT_PUBLIC_SUPABASE_URL"]) delete process.env[name];
@@ -45,7 +48,18 @@ test("NL: OpenAI напрямую, при 503 только ProxyAPI и нико�
     assert.equal(currentModelRoad().road, "proxyapi");
     await modelFetch("https://api.anthropic.com/v1/messages", { method: "POST", body: "{}" });
     assert.deepEqual(hosts.slice(5), ["api.proxyapi.ru"]);
+    // Возврат после паузы и недоступный ключ не должны остаться незаметными.
+    outage = false;
+    clock += 180_000;
+    await ask("qualify-chat");
+    assert.equal(currentModelRoad().road, "openai");
+    delete process.env.OPENAI_API_KEY;
+    clock += 90_000;
+    await ask("qualify-chat");
+    assert.deepEqual(hosts.slice(6), ["api.openai.com", "api.proxyapi.ru"]);
+    assert.equal(currentModelRoad().road, "proxyapi");
   } finally {
+    Date.now = realNow;
     globalThis.fetch = realFetch;
     for (const key of Object.keys(process.env)) if (!(key in prior)) delete process.env[key];
     Object.assign(process.env, prior);

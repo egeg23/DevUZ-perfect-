@@ -519,8 +519,8 @@ function meteredFetch(site: string) {
     if (directMain(site)) {
       const config = await currentReserveConfig();
       const gateway = softToolChoice(metered(proxyApiFetch(() => appSecret("PROXYAPI_KEY")), "proxyapi"));
-      if (!config) return gateway(input, init);
-      const openai = metered(openAiFetch(config), "openai");
+      // Недоступное хранилище тоже должно отражаться в health и оповещениях.
+      const openai: Fetch = config ? metered(openAiFetch(config), "openai") : async () => new Response(null, { status: 503 });
       return reserve.fetcher("openai", { openai, claude: gateway })(input, init);
     }
     const qwen = await qwenFor(site).catch(() => null);

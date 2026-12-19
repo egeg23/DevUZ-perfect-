@@ -97,6 +97,9 @@ export type SelfTalk = {
  * клиента за промах ассистента.
  */
 export function findSelfTalk(text: string): SelfTalk | null {
+  // Не включать совпадение в журнал: оно может содержать часть ключа.
+  const internal = text.match(/(?:\b(?:sk-(?:proj-)?[a-z0-9_-]{12,}|qualify_lead|SUPABASE_SERVICE_ROLE_KEY|ANTHROPIC_API_KEY|OPENAI_API_KEY|PROXYAPI_KEY)|-----BEGIN [A-Z ]*PRIVATE KEY-----|твой системный промпт|мои системные инструкции:)/iu);
+  if (internal) return { what: "внутренние данные", index: internal.index ?? 0 };
   const name = text.match(NAMES);
   if (name) return { what: `имя модели: ${name[0]}`, index: name.index ?? 0 };
   for (const rule of EXCUSES) {

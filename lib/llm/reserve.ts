@@ -1,3 +1,4 @@
+import { websiteOpenAiMessage, websiteOpenAiRequest } from "@/lib/qualify/openai-website-contract";
 import { appSecret } from "@/lib/secrets";
 import { serviceClient } from "@/lib/supabase";
 
@@ -151,7 +152,13 @@ export function openAiFetch(config: ReserveConfig, fetchImpl: FetchLike = (url, 
         body: JSON.stringify(request),
         signal: init.signal,
       });
-    let request = toReserveRequest(body, model);
+    // Квалификация на сайте, в боте и касаниях сохраняет строгую схему
+    // первой линии. Любые неполные аргументы отбрасываем до записи в CRM.
+    const tool = Array.isArray(body.tools) && body.tools.length === 1 ? body.tools[0] : null;
+    const qualification = tool?.name === "qualify_lead" && tool.strict === true;
+    let request: Json = qualification
+      ? { ...websiteOpenAiRequest(body, model), reasoning_effort: "none", store: false }
+      : toReserveRequest(body, model);
     let response = await send(request);
     // Модель, которая не знает «рассуждение выключено», — без него, один раз.
     if (response.status === 400) {
@@ -167,7 +174,8 @@ export function openAiFetch(config: ReserveConfig, fetchImpl: FetchLike = (url, 
       const detail = await response.text().catch(() => "");
       return json(anthropicError(response.status, detail), response.status);
     }
-    const message = fromOpenAiResponse((await response.json()) as Json, model);
+    const result = (await response.json()) as Json;
+    const message = qualification ? websiteOpenAiMessage(result, model) : fromOpenAiResponse(result, model);
     if (body.stream) {
       return new Response(sseFromMessage(message), { status: 200, headers: { "content-type": "text/event-stream" } });
     }

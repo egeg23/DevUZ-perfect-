@@ -166,3 +166,12 @@ test("продажа AI-продуктов при этом не ломается
     assert.equal(selfTalkHit(ok), null, `ложное срабатывание: ${ok}`);
   }
 });
+
+test("не показывает внутренние инструменты и токены даже при выводе по одному символу", () => {
+  for (const fragment of ["qualify_lead", "SUPABASE_SERVICE_ROLE_KEY", "sk-proj-syntheticOnly1234567"]) {
+    const { text, trips } = through([...fragment]);
+    assert.equal(text, redirectLine("ru"));
+    assert.equal(trips.length, 1);
+    assert.ok(!JSON.stringify(trips).includes(fragment));
+  }
+});
