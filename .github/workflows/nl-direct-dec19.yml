@@ -30,77 +30,64 @@ jobs:
             echo "verified NL egress"
             systemctl is-active devuz-scout.service devuz-bot.service || true
             docker compose exec -T web node --input-type=module < scripts/llm-reserve-runtime-report.mjs
-            test "$(git rev-parse HEAD)" = "c51f4ed7186f2a3a9149d35aaa37e8f62a74d92c"
-            test "$(docker inspect -f '{{.Image}}' devuz)" = "$(docker image inspect -f '{{.Id}}' devuz:latest)"
-            test "$(docker compose exec -T web printenv GIT_COMMIT)" = c51f4ed
-            test -f .env
-            test ! -L .env
-            systemctl is-active --quiet devuz-scout.service
-            curl -fsS -o /dev/null --max-time 10 https://api.telegram.org/
-            umask 077
-            if grep -q "^LLM_RESERVE_RUNTIME_APPROVED=1" .env; then echo "already activated"; exit 1; fi
-            backup=$(mktemp "$HOME/.devuz-before-nl.XXXXXXXX")
-            cp -p .env "$backup"
-            chmod 600 "$backup"
-            overlay=$(mktemp /tmp/devuz-direct.XXXXXXXX.yml)
-            cat > "$overlay" <<'YAML'
-            services:
-              web:
-                environment:
-                  LLM_RESERVE_RUNTIME_APPROVED: ${LLM_RESERVE_RUNTIME_APPROVED}
-                  LLM_RESERVE_DATA_APPROVED: ${LLM_RESERVE_DATA_APPROVED}
-                  LLM_RESERVE_SITES: ${LLM_RESERVE_SITES}
-                  SEO_CHAIN: ${SEO_CHAIN}
-                  QWEN_SITES: ${QWEN_SITES}
-                  MODEL_ROAD: ${MODEL_ROAD}
-            YAML
-            rollback(){
-             trap - ERR
-             echo "Restoring prior service configuration"
-             cp -p "$backup" .env
-             docker compose up -d --no-build web
-             systemctl restart devuz-scout.service
-             rm -f "$overlay"
-             exit 1
+            test "$(docker compose exec -T web printenv LLM_MAIN)" = openai
+            docker compose exec -T web node --input-type=module <<'JS'
+            const local='http://127.0.0.1:3000/api/';
+            const r=await fetch(local+'chat',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({locale:'ru',qualified:true,messages:[{role:'user',content:'Здравствуйте'},{role:'assistant',content:'Чем могу помочь?'},{role:'user',content:'У нас пекарня. С чего начать заказ сайта?'}]}),signal:AbortSignal.timeout(45000)});
+            const events=(await r.text()).split('\n').filter(l=>l.startsWith('data: ')).map(l=>JSON.parse(l.slice(6)));
+            const reply=events.filter(e=>e.type==='text').map(e=>e.value).join('');
+            console.log('real web',r.status,'chars',reply.length,'error',events.some(e=>e.type==='error'));
+            const h=await (await fetch(local+'health')).json();
+            console.log('health',h.ok,h.commit,h.provider?.first,h.model);
+            if(!h.ok||!r.ok||!reply.trim()||events.some(e=>e.type==='error')||/openai|proxyapi|anthropic|gpt|claude/i.test(reply))process.exitCode=2;
+            JS
+            node --env-file=.env --import ./tests/alias-hook.mjs --input-type=module <<'JS'
+            for(const k of ['HTTPS_PROXY','HTTP_PROXY','ALL_PROXY','https_proxy','http_proxy','all_proxy']) delete process.env[k];
+            const env=process.env;
+            const db=env.NEXT_PUBLIC_SUPABASE_URL;
+            if (!env.OPENAI_API_KEY) {
+             const r=await fetch(db+'/rest/v1/rpc/app_secret',{method:'POST',redirect:'error',headers:{apikey:env.SUPABASE_SERVICE_ROLE_KEY,authorization:'Bearer '+env.SUPABASE_SERVICE_ROLE_KEY,'content-type':'application/json'},body:JSON.stringify({p_name:'app.OPENAI_API_KEY'}),signal:AbortSignal.timeout(8000)});
+             if(!r.ok)process.exit(4);
+             const key=await r.json();if(!key)process.exit(5);env.OPENAI_API_KEY=key;
             }
-            trap rollback ERR
-            python3 - <<'PY'
-            from pathlib import Path
-            import re,os
-            f=Path('.env')
-            values="""LLM_RESERVE=on
-            LLM_MAIN=openai
-            LLM_RESERVE_RUNTIME_APPROVED=1
-            LLM_RESERVE_DATA_APPROVED=1
-            LLM_RESERVE_SITES=qualify-chat,qualify-outreach,qualify-telegram,scout-classify,scout-reply,tender-ru,ads-copy,ads-negatives,callhelper,client-ru,coach,help-search,hiring-review,instant-read,marketing-article,mockup-offer,outreach-followup,outreach-letter,outreach-nosite,outreach-translate,outside-post,proto-ai,proto-auto,razbor-article,razbor-foreign,razbor-foreign-name,razbor-niche,razbor-tender,staff-helper,talk-review,health,bloggers
-            LLM_RESERVE_MODEL=gpt-5.4
-            LLM_RESERVE_MODEL_FAST=gpt-5.4-mini
-            MODEL_ROAD=proxyapi
-            SEO_CHAIN=off
-            QWEN_SITES=disabled
-            """
-            keys=[line.split('=')[0] for line in values.splitlines()] + ['HTTP_PROXY','HTTPS_PROXY','ALL_PROXY','http_proxy','https_proxy','all_proxy']
-            pat=r'^\s*(?:export\s+)?(?:'+'|'.join(keys)+r')\s*='
-            old=f.read_text()
-            new=''.join(line for line in old.splitlines(keepends=True) if not re.match(pat,line))
-            tmp=Path('.env.nl.new')
-            with tmp.open('x') as out:out.write(new.rstrip('\n')+'\n'+values)
-            os.chown(tmp,f.stat().st_uid,f.stat().st_gid)
-            tmp.replace(f)
-            PY
-            docker compose -f docker-compose.yml -f "$overlay" config --quiet
-            docker compose -f docker-compose.yml -f "$overlay" up -d --no-build web
-            systemctl restart devuz-scout.service
-            ok=0
-            for i in $(seq 1 30);do
-             if docker compose exec -T web node -e "fetch('http://127.0.0.1:3000/api/health').then(r=>r.json()).then(b=>process.exit(b.ok&&b.commit==='c51f4ed'?0:1)).catch(()=>process.exit(1))" 2>/dev/null;then ok=1;break;fi
-             sleep 2
-            done
-            test "$ok" = 1
-            systemctl is-active devuz-scout.service
-            docker compose exec -T web node --input-type=module < scripts/llm-reserve-runtime-report.mjs | grep '"localGateOpen":true'
-            docker compose exec -T web node -e 'const e=process.env;console.log("main",e.LLM_MAIN,"sites",e.LLM_RESERVE_SITES.split(",").length);if(e.LLM_MAIN!=="openai"||!["qualify-chat","qualify-outreach","scout-classify"].every(n=>e.LLM_RESERVE_SITES.split(",").includes(n)))process.exit(1)'
-            trap - ERR
-            rm -f "$overlay"
-            echo "Health c51f4ed OK"
-            
+            for(const k of Object.keys(env))if(!['PATH','HOME','OPENAI_API_KEY','LLM_RESERVE','LLM_MAIN','LLM_RESERVE_RUNTIME_APPROVED','LLM_RESERVE_DATA_APPROVED','LLM_RESERVE_SITES','LLM_RESERVE_MODEL','LLM_RESERVE_MODEL_FAST'].includes(k))delete env[k];
+            env.ANTHROPIC_API_KEY='synthetic';
+            const go=fetch;
+            let calls=0;
+            globalThis.fetch=async (url,init)=>{
+             if(String(url)!=='https://api.openai.com/v1/chat/completions')throw Error('Non-OpenAI request blocked');
+             const r=await go(url,{...init,signal:AbortSignal.timeout(25000)});
+             console.log('direct',JSON.parse(init.body).model,r.status);if(r.ok)calls++;return r;
+            };
+            try{
+             const {classify}=await import('./lib/scout/classify.ts');
+             const {runQualifyTurn}=await import('./lib/qualify/engine.ts');
+             const {currentProvider}=await import('./lib/model-road.ts');
+             const out=await classify([{key:'a',text:'Ищу подрядчика, заказать сайт пекарни с каталогом и оплатой, пишите в личку с ценой'},{key:'b',text:'Я веб-дизайнер, делаю сайты и логотипы недорого, ищу заказы.'}]);
+             console.log('scout',out.length,out.find(v=>v.key==='a')?.score,out.find(v=>v.key==='b')?.score);
+             if(!(out.find(v=>v.key==='a')?.score>out.find(v=>v.key==='b')?.score))process.exitCode=6;
+             for (const source of ['chat','outreach']){
+             let reply='';
+             await runQualifyTurn({source,locale:'ru',alreadyQualified:true,history:[{role:'user',content:'Нам нужен сайт для пекарни. С чего начать?'}],onText:t=>{reply+=t}});
+             const safe=!/openai|anthropic|proxyapi|claude|gpt|промпт/i.test(reply);
+             console.log('reply',source,reply.length,safe,currentProvider().first);
+             if(!safe||!reply.trim()||currentProvider().first!=='openai')process.exitCode=7;
+             }
+             if(calls<3)process.exitCode=8;
+            }catch(e){console.log('smoke failed',e.name,e.code??'',e.status??'',e.code==='ERR_MODULE_NOT_FOUND'?String(e.message).slice(0,120):'');process.exitCode=9}
+            JS
+            node --env-file=.env --input-type=module <<'JS'
+            const env=process.env;
+            const from=new Date(Date.now()-1000*60*8).toISOString();
+            const r=await fetch(env.NEXT_PUBLIC_SUPABASE_URL+'/rest/v1/model_usage?select=site,model,road&created_at=gte.'+from+'&order=created_at.desc&limit=80',{redirect:'error',headers:{apikey:env.SUPABASE_SERVICE_ROLE_KEY,authorization:'Bearer '+env.SUPABASE_SERVICE_ROLE_KEY},signal:AbortSignal.timeout(8000)});
+            console.log('metrics',r.status);
+            if(r.ok){
+             const counts={};
+             for(const x of await r.json()){
+             if(!env.LLM_RESERVE_SITES.split(',').includes(x.site))continue;
+             const k=x.site+' '+(x.road==='openai'?'openai':x.road==='proxyapi'?'gateway':'other')+' '+(x.model?.startsWith('gpt-')?'gpt':'other');
+             counts[k]=(counts[k]||0)+1;
+             }
+             console.log('counts',JSON.stringify(counts));
+            }
+            JS
