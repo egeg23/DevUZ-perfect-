@@ -262,8 +262,9 @@ test("копии запоминаются, и лида гасят с обеих 
 
   // Панель: лида берут и отпускают и там.
   const panel = read("app/admin/leads/[id]/actions.ts");
-  assert.match(panel, /if \(result\.ok\) syncCards\(leadId, handledLabel\("take", staff\)\)/);
-  assert.match(panel, /if \(result\.ok\) syncCards\(leadId, null\)/);
+  assert.match(panel, /if \(result\.ok\) syncCards\(staffOffice\(staff\), leadId, handledLabel\("take", staff\)\)/);
+  assert.match(panel, /if \(result\.ok\) syncCards\(staffOffice\(staff\), leadId, null\)/);
+  assert.match(panel, /withOffice\(office, \(\) => markLeadCards\(leadId, status\)\)/);
   assert.match(panel, /status === "dropped"\) syncCards/);
 
   const migration = read("supabase/migrations/0044_lead_notices.sql");

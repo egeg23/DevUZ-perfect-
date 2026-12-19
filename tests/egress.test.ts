@@ -246,6 +246,6 @@ test("база: запись повторяется, если соединени
 });
 
 test("клиент базы ходит через dbFetch, а health показывает и его дорогу", () => {
-  assert.match(read("lib/supabase.ts"), /global: \{ fetch: dbFetch as typeof fetch \}/);
+  assert.match(read("lib/supabase.ts"), /global: \{ fetch: officeFetch\(dbFetch as typeof fetch\) \}/);
   assert.match(read("lib/egress.mjs"), /return \{ \.\.\.shared\.roads\(\), \.\.\.db\.roads\(\) \};/);
 });

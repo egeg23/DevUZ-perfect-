@@ -48,14 +48,14 @@ const { POST } = await import("@/app/api/brief/route");
 const SALES = "-1001234567890";
 const OWNER = "216929582";
 
-function withEnv<T>(patch: Record<string, string | undefined>, body: () => T): T {
+async function withEnv<T>(patch: Record<string, string | undefined>, body: () => T | Promise<T>): Promise<T> {
   const saved = Object.fromEntries(Object.keys(patch).map((key) => [key, process.env[key]]));
   try {
     for (const [key, value] of Object.entries(patch)) {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
     }
-    return body();
+    return await body();
   } finally {
     for (const [key, value] of Object.entries(saved)) {
       if (value === undefined) delete process.env[key];
@@ -92,18 +92,18 @@ function post(body: unknown, secret: string | null = "shared-secret") {
   );
 }
 
-test("порог строгий: ровно десять тысяч ещё падает всем", () => {
+test("порог строгий: ровно десять тысяч ещё падает всем", async () => {
   assert.equal(ownerThresholdUsd(), 10_000);
   assert.equal(ownerOnly(10_000), false);
   assert.equal(ownerOnly(10_001), true);
   assert.equal(ownerOnly(9_999), false);
 
-  withEnv({ BRIEF_OWNER_ONLY_FROM_USD: "5000" }, () => {
+  await withEnv({ BRIEF_OWNER_ONLY_FROM_USD: "5000" }, () => {
     assert.equal(ownerOnly(5_001), true);
     assert.equal(ownerOnly(5_000), false);
   });
   // Мусор в переменной не обнуляет порог: иначе всё уходило бы владельцу.
-  withEnv({ BRIEF_OWNER_ONLY_FROM_USD: "много" }, () => assert.equal(ownerOnly(9_000), false));
+  await withEnv({ BRIEF_OWNER_ONLY_FROM_USD: "много" }, () => assert.equal(ownerOnly(9_000), false));
 });
 
 test("дешевле порога — в чат продаж, дороже — только владельцу", async () => {
