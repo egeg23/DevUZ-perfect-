@@ -1,0 +1,52 @@
+name: DevUz NL direct checks
+on:
+  push:
+    branches: [codex/nl-direct-smoke-dec19]
+    paths: ['.github/workflows/nl-direct-dec19.yml']
+permissions: {}
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify pinned Amsterdam VPS
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          fingerprint: "SHA256:DnrFCohB1u8Klfdz3uTm7NqExa7KOZMyKdHpLvmhJ54"
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          script: |
+            set -euo pipefail
+            cd "${{ secrets.VPS_APP_DIR || '/opt/devuz' }}"
+            unset HTTPS_PROXY HTTP_PROXY ALL_PROXY https_proxy http_proxy all_proxy NODE_OPTIONS
+            country="$(curl --noproxy '*' -fsS -m 10 https://www.cloudflare.com/cdn-cgi/trace | sed -n 's/^loc=//p')"
+            test "$country" = NL || { echo "guard: NL not confirmed"; exit 1; }
+            echo "verified NL egress"
+            systemctl is-active devuz-scout.service devuz-bot.service || true
+            docker compose exec -T web node --input-type=module < scripts/llm-reserve-runtime-report.mjs
+            git grep -h -o -E 'anthropic\("[a-zA-Z0-9_:-]+"' -- app lib scout bot | sort -u | cut -d'"' -f2 | paste -sd, -
+            git grep -lE 'api\.proxyapi\.ru|new Anthropic\(' -- app lib scout bot | head -65
+            node -v
+            docker compose exec -T web env -u NODE_OPTIONS -u HTTPS_PROXY -u HTTP_PROXY -u ALL_PROXY -u https_proxy -u http_proxy -u all_proxy node --input-type=module <<'JS'
+            const env=process.env;
+            const health=await (await fetch("http://127.0.0.1:3000/api/health")).json();
+            console.log('health',health.ok,health.commit,health.model,health.provider?.first);
+            const key=async name=>{
+             if(env[name]?.trim())return env[name].trim();
+             const db=env.NEXT_PUBLIC_SUPABASE_URL;
+             if(!db||!env.SUPABASE_SERVICE_ROLE_KEY)return null;
+             const r=await fetch(db+'/rest/v1/rpc/app_secret',{method:'POST',redirect:'error',headers:{apikey:env.SUPABASE_SERVICE_ROLE_KEY,authorization:'Bearer '+env.SUPABASE_SERVICE_ROLE_KEY,'content-type':'application/json'},body:JSON.stringify({p_name:'app.'+name}),signal:AbortSignal.timeout(8000)});
+             if(r.ok)return await r.json();
+            };
+            const token=await key('OPENAI_API_KEY');
+            console.log('configured',JSON.stringify({openai:!!token,local:!!env.OPENAI_API_KEY,db:!!env.NEXT_PUBLIC_SUPABASE_URL,gateway:!!(await key('PROXYAPI_KEY')),anthropic:!!env.ANTHROPIC_API_KEY}));
+            if(!token)process.exit(2);
+            for(const model of ['gpt-5.4-mini','gpt-5.4']){
+             const r=await fetch('https://api.openai.com/v1/chat/completions',{method:'POST',redirect:'error',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({model,store:false,reasoning_effort:'none',max_completion_tokens:20,messages:[{role:'user',content:'Reply only with the word OK'}]}),signal:AbortSignal.timeout(18000)});
+             const b=await r.json().catch(()=>({}));const ok=r.ok && /\bOK\b/i.test(b.choices?.[0]?.message?.content??'');
+             console.log('direct',model,r.status,ok,['insufficient_quota','invalid_api_key','model_not_found','unsupported_country_region_territory'].includes(b.error?.code)?b.error.code:'');
+             if(!ok)process.exitCode=3;
+            }
+            JS
