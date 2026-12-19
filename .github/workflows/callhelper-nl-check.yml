@@ -53,7 +53,7 @@ jobs:
             const key=await appSecret('OPENAI_API_KEY');
             if (!key) throw Error('no protected key');
             console.log('QA host direct NL; protected key configured');
-            const models=['gpt-5.4-mini','gpt-5.4-nano','gpt-5.4'];
+            const models=['gpt-5.4','gpt-5.4-mini','gpt-5.4-mini','gpt-5.4'];
             const cases=[
              ['Слишком дорого для меня',/бесплат|рассроч|сумм/iu],
              ['Мне нужно подумать',/консультаци|подум|не обязыв|обдум/iu],
@@ -77,7 +77,7 @@ jobs:
             for(const model of models){
              let failed=0,used=0;
              async function* ask(system,prompt,maxTokens=130,timeoutMs=3500){
-               if(++n>54)throw Error('limit');
+               if(++n>64)throw Error('limit');
                try{
                 yield* openAiHint({key,model,system:maskPersonal(system),prompt:maskPersonal(prompt),maxTokens,timeoutMs,onUsage:()=>used++});
                }catch(e){failed++;console.log('QA request failed',model,/^OpenAI HTTP \d{3}$/.test(e.message)?e.message:e.name==='AbortError'?'timeout':'incomplete')}
