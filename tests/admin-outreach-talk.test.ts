@@ -10,6 +10,7 @@ import {
   normalizeHandle,
   readInbound,
   replyProblems,
+  cleanIdentityReply,
   talkNote,
 } from "@/lib/admin/outreach-talk";
 
@@ -237,4 +238,19 @@ test("заметка команде в карточке — только тем,
   const send = action.slice(action.indexOf("export async function sendFromCardAction("));
   assert.ok(send.indexOf("canSeeLead(lead, staff)") > 0);
   assert.ok(send.indexOf("canSeeLead(lead, staff)") < send.indexOf("await postMessage("));
+});
+
+test("шутка про ИИ без смайлика проходит, запрет обещаний и процентов остаётся", () => {
+  const identity = "Ага, попались! Вы ИИ-ассистент? Угадал? :)";
+  const joke = cleanIdentityReply(identity, "Раскусили. 🙂 Я ИИ-менеджер DevUz. А вы не агент конкурентов? 😉");
+  assert.equal(joke, "Раскусили. Я ИИ-менеджер DevUz. А вы не агент конкурентов?");
+  assert.deepEqual(replyProblems(joke, ""), []);
+  assert.equal(cleanIdentityReply("Как дела?", "Хорошо 🙂"), "Хорошо 🙂");
+  for (const text of ["Гарантируем 😄", "Скидка 30% 😉", "Первое место 🙂"]) {
+    assert.ok(replyProblems(cleanIdentityReply(identity, text), text).some(p => p.code === "banned"));
+  }
+  assert.ok(replyProblems(cleanIdentityReply(identity, "🙂"), "").some(p => p.code === "empty"));
+  const run = read("lib/admin/outreach-talk-run.ts");
+  const cleanAt = run.indexOf("text = cleanIdentityReply(inbound.body, text)");
+  assert.ok(cleanAt > 0 && cleanAt < run.indexOf("const problems = replyProblems("));
 });
