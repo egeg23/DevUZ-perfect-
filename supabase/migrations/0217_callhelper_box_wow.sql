@@ -119,8 +119,6 @@ begin
     where a.withdrawn_at is null and
       (not exists (select 1 from public.ch_box_current v where v.id=a.id)
        or (a.verified_at is null and a.created_at < now()-interval '24 hours'));
-  delete from public.callhelper_box_stop where expires_at<=now();
-  delete from public.callhelper_box_audio where deleted_at is not null and expires_at<=now();
   return query
     with jobs as (
       select a.id from public.callhelper_box_audio a

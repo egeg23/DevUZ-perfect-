@@ -136,6 +136,12 @@ export async function sweepBox() {
   try {
     const { data, error } = await db.rpc("ch_box_jobs");
     if (error) throw new Error("box queue");
+    // Удалять только истёкшие отметки, не терять ID до подтверждения Google.
+    const now = new Date().toISOString();
+    const expired = await db.from(AUDIO).select("id").lte("expires_at", now).not("deleted_at", "is", null).limit(100);
+    if (expired.data?.length) await db.from(AUDIO).delete().in("id", expired.data.map(a => a.id)).not("deleted_at", "is", null).lte("expires_at", now);
+    const stops = await db.from("callhelper_box_stop").select("call_id").lte("expires_at", now).limit(100);
+    if (stops.data?.length) await db.from("callhelper_box_stop").delete().in("call_id", stops.data.map(a => a.call_id)).lte("expires_at", now);
     if (!data?.length) return;
     const drive = await boxDrive().catch(() => null);
     for (const { id } of data) await syncOne(id, drive).catch(() => console.error("CallHelper Box: повтор выгрузки или удаления"));
