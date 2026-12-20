@@ -114,6 +114,18 @@ test("sales shadow — служебные решения не содержат �
   }
 });
 
+test("sales shadow — вопрос и метка SPIN должны согласовываться", async () => {
+  const statement = "Для такого выбора достаточно фильтра в каталоге.";
+  for (const inconsistent of [{ ...draft, reply: statement }, { ...draft, stage: "none" }]) {
+    const r = await salesShadow(base, approved, async () => answer(inconsistent));
+    check(r, "REVIEW");
+    assert.equal(r.reason, "questions");
+  }
+  const r = await salesShadow(base, approved, async () => answer({ ...draft, stage: "none", reply: statement }));
+  check(r, "DRAFT");
+  assert.equal(r.stage, "none");
+});
+
 test("sales shadow — причина проверки без исходного текста", async () => {
   const hidden = "Гарантируем результат за 10 дней";
   const result = await salesShadow(base, approved, async () => answer({ ...draft, reply: hidden }));
