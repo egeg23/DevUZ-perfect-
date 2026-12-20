@@ -324,8 +324,8 @@ export function dailyDue(o: OfferState, now: Date): boolean {
   if (h < DAILY_HOUR || h >= DAILY_LATEST_HOUR) return false;
   if (o.daily_on === tashkentDay(t)) return false;
   if (t < Date.parse(o.announced_at) + DAILY_NOT_BEFORE_MS) return false;
-  // Последнее напоминание скоро — оно и скажет.
-  if (!o.final_at && finalAt(o.expires_at) - t < DAILY_FINAL_GAP_MS) return false;
+  // Если последнее напоминание уже назначено или скоро наступит, дневное не нужно.
+  if (o.final_at || finalAt(o.expires_at) - t < DAILY_FINAL_GAP_MS) return false;
   return t < Date.parse(o.expires_at);
 }
 
