@@ -27,18 +27,32 @@ jobs:
             set -eu
             cd "${{ secrets.VPS_APP_DIR || '/opt/devuz' }}"
             test "$(git rev-parse HEAD)" = "0be066676d9398c0efef2dc4e6bc4d7bede5971b" || { echo "ops: checkout changed"; exit 1; }
-            node -v
-            country=$(curl -fsS --max-time 10 https://ipinfo.io/country 2>/dev/null || true)
-            case "$country" in NL|US|DE) echo "ops: approved-country $country";; *) echo 'ops: region unverified';; esac
             node --env-file=.env --import ./tests/alias-hook.mjs --input-type=module 2>/dev/null <<'JS'
             const line=(...a)=>console.log('ops:',...a);
             const quiet=()=>{};
             console.error=quiet; console.warn=quiet; console.info=quiet;
             
-            line("runtime",process.version);
-            for (const path of ['@/lib/admin/broadcast-store','@/lib/admin/office-context','@/lib/admin/sales-shadow','@/lib/supabase']){
-              try{await import(path); line("module ok",path)}catch(e){line("module unavailable",path,String(e.code||e.name).slice(0,40))}
-            }
-            line('direct mode', !Object.keys(process.env).some(k=>/^(https?|all)_proxy$/i.test(k)&&process.env[k]));
-            line("capabilities",Boolean(process.env.TELEGRAM_BOT_TOKEN),Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL&&process.env.SUPABASE_SERVICE_ROLE_KEY),Boolean(process.env.OPENAI_API_KEY))
+            try {
+            const {withOffice}=await import("@/lib/admin/office-context");
+            const {serviceClient}=await import("@/lib/supabase");
+            const {sendBroadcasts}=await import("@/lib/admin/broadcast-store");
+            const {createHash}=await import("node:crypto");
+            const {default:assert}=await import("node:assert/strict");
+            await withOffice('pl',async()=>{
+             const db=serviceClient();
+             const {data:rows,error}=await db.from('staff_broadcasts').select('id,author_id,text,recipients,send_at').eq('kind','staff').eq('audience','pick').is('done_at',null).is('cancelled_at',null).is('media_kind',null).gte('created_at',new Date(Date.now()-3600000).toISOString()).limit(12);
+             assert(!error);
+             const selected=rows.filter(b=>b.recipients?.length===1 && createHash('sha256').update([b.id,b.author_id,b.recipients[0],b.text].join('|')).digest('hex')==='4042920ae913243048a6466149146d95f6eccb2bdb027706bb9055d058e9cc30');
+             assert.equal(selected.length,1);
+             const [b]=selected;
+             const {data:recipient}=await db.from("staff").select('role,office,telegram_user_id').eq("id",b.recipients[0]).eq("is_active",true).single();
+             assert(recipient?.role==='head'&&recipient?.office==='pl'&&Number(recipient.telegram_user_id)>0);
+             const {data:author}=await db.from("staff").select("role,office").eq("id",b.author_id).eq("is_active",true).single();
+             assert(author?.role==='admin'&&author?.office==='all');
+             line('validated one internal notice');
+             const count=await sendBroadcasts(new Date(),b.id);
+             line('internal delivery count',count);
+             assert.equal(count,1);
+            });
+            }catch(e){line('stopped',e.name);process.exitCode=1}
             JS
