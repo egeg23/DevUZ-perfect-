@@ -124,7 +124,8 @@ async function syncOne(id: string, drive: BoxDrive | null) {
   const current = await db.from("ch_box_current").select("id").eq("id", id).single();
   if (!current.data) return;
   await drive.put(file, parent, id + ".box", data);
-  const result = await db.from(AUDIO).update({ verified_at: new Date().toISOString(), ciphertext: null }).eq("id", id).is("withdrawn_at", null);
+  const verified = new Date().toISOString();
+  const result = await db.from(AUDIO).update({ verified_at: verified, retry_at: verified, ciphertext: null }).eq("id", id).is("withdrawn_at", null);
   if (result.error) throw new Error("box commit");
 }
 
