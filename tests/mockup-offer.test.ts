@@ -119,6 +119,24 @@ test("за 2 часа до конца — последнее напоминан�
   assert.equal(dailyDue(soon, at("2026-10-14T08:00:00Z")), false, "13:00, а в 13:00 же и последнее");
 });
 
+test("после последнего напоминания дневное не уходит на следующем проходе", () => {
+  for (const [sent, final, next] of [
+    ["16:56", "15:00", "15:05"],
+    ["15:59", "14:04", "14:09"],
+    ["14:51", "12:52", "13:02"], // последнее ещё до начала дневного окна
+  ]) {
+    const sentAt = at(`2026-10-14T${sent}:00+05:00`);
+    const o = offer({
+      sent_at: sentAt.toISOString(),
+      announced_at: new Date(sentAt.getTime() + 5 * 60_000).toISOString(),
+      daily_on: "2026-10-15",
+    });
+    const last = at(`2026-10-16T${final}:00+05:00`);
+    assert.equal(finalDue(o, last), true, final);
+    assert.equal(dailyDue({ ...o, final_at: last.toISOString() }, at(`2026-10-16T${next}:00+05:00`)), false, next);
+  }
+});
+
 test("срок вышел — акция закрыта", () => {
   const o = offer();
   assert.equal(expiredNow(o, at("2026-10-15T05:59:00Z")), false);
