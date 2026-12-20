@@ -33,7 +33,10 @@ test("адрес оказался каналом — пробуем номер �
   const fn = queue.slice(queue.indexOf("export async function markUnreachable"));
   // Все мобильные с сайта по очереди, а не только первый.
   assert.match(fn, /const mobiles = \[\.\.\.new Set\(/);
-  assert.match(fn, /mobiles\[mobiles\.indexOf\(tried \?\? ""\) \+ 1\]/);
+  assert.match(fn, /const at = mobiles\.indexOf\(tried \?\? ""\);/);
+  assert.match(fn, /kind !== "phone" \? mobiles\[0\] : at < 0 \? null : mobiles\[at \+ 1\]/);
+  assert.match(fn, /return routeAutoCard\(db, id, data, hand, next \?\? null, note\)/);
+  assert.match(fn, /tried && data\.target !== tried/);
   assert.match(fn, /target_kind: "phone"/);
   // Карточка остаётся в очереди — меняется только маршрут.
   assert.match(fn, /\.eq\("status", "sending"\)/);

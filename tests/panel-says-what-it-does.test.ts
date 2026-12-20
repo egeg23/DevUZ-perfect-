@@ -30,8 +30,13 @@ test("«Связался сам» снимает письмо с очереди 
   const store = read("lib/admin/outreach-store.ts");
   assert.match(store, /const SELF_CONTACT_FROM = \["new", "contacting", "manual", "sending"\] as const;/);
   const mark = store.slice(store.indexOf("export async function markSelfContacted"));
-  assert.match(mark.slice(0, 4000), /\.in\("status", \[\.\.\.SELF_CONTACT_FROM\]\)\s*\.select\("id"\);/);
-  assert.match(mark.slice(0, 4000), /if \(!updated\?\.length\) return \{ ok: false/);
+  const manual = mark.slice(0, mark.indexOf('await record("prospect.manual_sent"'));
+  assert.match(manual, /if \(!\(SELF_CONTACT_FROM as readonly string\[\]\)\.includes\(prospect\.status\)\)/);
+  assert.match(manual, /\.eq\("id", id\)\s*\.is\("closed_reason", null\)\s*\.eq\("status", prospect\.status\)/);
+  assert.match(manual, /if \(!prospect\.autopilot_at\) change\.is\("autopilot_at", null\)/);
+  assert.match(manual, /await change\.select\("id"\);/);
+  assert.match(manual, /if \(!updated\?\.length\) return \{ ok: false/);
+  assert.match(manual, /await db\.rpc\("confirm_manual_review"/);
 
   const list = read("components/admin/outreach-list.tsx");
   assert.match(list, /row\.status === "new" \|\| row\.status === "contacting" \|\| row\.status === "sending" \? \(\s*<form\s*action=\{markSelfContactedAction\}/);
@@ -55,7 +60,12 @@ test("«два в час» считает только то, что ушло с 
 test("«не пишем» работает и на карточке «писать руками»", () => {
   const store = read("lib/admin/outreach-store.ts");
   const skip = store.slice(store.indexOf("export async function skipProspect"));
-  assert.match(skip.slice(0, 900), /\.in\("status", \["new", "contacting", "manual"\]\);/);
+  const guard = skip.slice(0, skip.indexOf("export type CloseResult"));
+  assert.match(guard, /\.in\("status", \["new", "contacting", "manual"\]\)\.maybeSingle\(\);/);
+  assert.match(guard, /const before = await skipAllowed\(db, id, staff\);/);
+  assert.match(guard, /\.eq\("status", before\.status\)/);
+  assert.match(guard, /p\.status === "manual" && p\.autopilot_at/);
+  assert.match(guard, /p\.office === "uz_ge" && mayReview\(staff, p\.claimed_by\)/);
 });
 
 test("бюджет в списке — как клиент говорит о деньгах, а не сумма", () => {
