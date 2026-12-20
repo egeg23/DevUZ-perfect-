@@ -22,6 +22,7 @@ const decisions = ["DRAFT", "HUMAN", "STOP", "REVIEW", "WAIT"] as const;
 const stages = ["S", "P", "I", "N", "none"] as const;
 type Decision = typeof decisions[number];
 type Stage = typeof stages[number];
+type Reason = "configuration" | "provider" | "format" | "length" | "contact" | "internal" | "promise" | "questions" | "policy";
 type Origin = "rules" | "openai" | "fallback";
 type Env = Record<string, string | undefined>;
 type Transport = (url: string, init: RequestInit) => Promise<Response>;
@@ -30,12 +31,17 @@ const review = "Сверить историю, разрешение на кон�
 const human = "Передать ответственному контекст. Восстановить договорённости без повторного опроса.";
 const stop = "Проверить отказ, дубли контакта и оставшиеся напоминания. Не связываться.";
 function result(decision: Decision, task: string | null, source: Origin = "rules",
-  reply: string | null = null, stage: Stage = "none") {
+  reply: string | null = null, stage: Stage = "none", reason: Reason | null = null) {
   // Timing is a proposed internal review target, never a customer commitment.
   const ownerRole = !task ? null : decision === "DRAFT" ? "manager" : "supervisor";
   const reviewInMinutes = !task ? null : decision === "STOP" ? 0 : decision === "REVIEW" ? 30 : 15;
-  return { decision, source, task, ownerRole, reviewInMinutes, reply, stage,
+  return { decision, source, task, ownerRole, reviewInMinutes, reply, stage, reason,
     sendAllowed: false as const, writeAllowed: false as const };
+}
+
+// Do not log model output or chatter. Only bounded reason codes leave the guard.
+function blocked(reason: Reason) {
+  return result("REVIEW", review, "fallback", null, "none", reason);
 }
 
 const system = [
@@ -47,7 +53,8 @@ const system = [
   "Сначала ответь по существу. Затем максимум один вопрос SPIN. S — ситуация, P — сложность,",
   "I — последствие уже названной проблемы, N — желаемый эффект. Не выдумывай проблемы и факты.",
   "Если существующего сайта достаточно, так и скажи. Не обещай действия, не предлагай скидки.",
-  "Без ссылок, контактов, сумм и сроков. Не выдавай себя за человека. До 350 символов.",
+  "Пиши один абзац до 250 символов. Без нумерации, цифр, эмодзи, ссылок, контактов, сумм и сроков.",
+  "Опиши простую идею для клиента, а не инструкцию для менеджера. Не выдавай себя за человека.",
 ].join(" ");
 const schema = {
   type: "object", additionalProperties: false, required: ["decision", "stage", "reply"],
@@ -65,17 +72,20 @@ const promise = /\p{N}|[$€%₽]|бесплатн|гарантир|обеща|�
 const commercial = /стоимост|стоит|цен[ауые]|прайс|оплат|бюджет|смет[ау]|договор|nar[xh]|qancha|to[ʻ’‘'ʼ]?lov|қанча|нарх/iu;
 
 function fromModel(raw: unknown) {
-  const invalid = () => result("REVIEW", review, "fallback");
-  if (!raw || typeof raw !== "object" || Object.keys(raw).sort().join() !== "decision,reply,stage") return invalid();
+  if (!raw || typeof raw !== "object" || Object.keys(raw).sort().join() !== "decision,reply,stage") return blocked("format");
   const { decision, stage, reply } = raw as { decision: Decision; stage: Stage; reply: string };
-  if (!decisions.includes(decision) || !stages.includes(stage) || typeof reply !== "string") return invalid();
+  if (!decisions.includes(decision) || !stages.includes(stage) || typeof reply !== "string") return blocked("format");
   if (decision !== "DRAFT") {
     const task = decision === "HUMAN" ? human : decision === "REVIEW" ? review : decision === "STOP" ? stop : null;
     return result(decision, task, "openai");
   }
   const text = reply.trim();
-  if (!text || text.length > 350 || contact.test(text) || internal.test(text) || promise.test(text) ||
-      (text.match(/[?？؟]/gu)?.length ?? 0) > 1 || replyProblems(text, "").length) return invalid();
+  if (!text || text.length > 350) return blocked("length");
+  if (contact.test(text)) return blocked("contact");
+  if (internal.test(text)) return blocked("internal");
+  if (promise.test(text)) return blocked("promise");
+  if ((text.match(/[?？؟]/gu)?.length ?? 0) > 1) return blocked("questions");
+  if (replyProblems(text, "").length) return blocked("policy");
   return result("DRAFT", "Сверить черновик с договорённостями. Отправка отключена.", "openai", text, stage);
 }
 
@@ -112,11 +122,11 @@ export async function salesShadow(s: Snapshot, env: Env = process.env, transport
   if (joined.length > 4000 || JSON.stringify(turns).length > 6000) return result("REVIEW", review);
 
   const config = openAiJsonConfig("SALES_SHADOW", env);
-  if (!config) return result("REVIEW", review, "fallback");
+  if (!config) return blocked("configuration");
   try {
     const question = JSON.stringify({ lang: s.lang, turns });
     return fromModel(await openAiJson(config, { system, question, name: "sales_shadow", schema }, transport));
   } catch {
-    return result("REVIEW", review, "fallback");
+    return blocked("provider");
   }
 }
