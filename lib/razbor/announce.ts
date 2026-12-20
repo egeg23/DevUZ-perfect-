@@ -1,4 +1,5 @@
 import { buildPayload, freshRazborUrls, sendPing, type PingReport } from "@/lib/indexnow";
+import { ARTICLE_LOCALES, articleHref, listArticles } from "@/lib/marketing/articles-store";
 import { RAZBOR_LOCALES } from "@/lib/razbor/routing";
 import { listRazbors } from "@/lib/razbor/store";
 import { todayInTashkent } from "@/lib/admin/pulse";
@@ -70,7 +71,13 @@ export async function announceDeploy(now: Date = new Date()): Promise<Announceme
     const razbors = (
       await Promise.all(RAZBOR_LOCALES.map((locale) => listRazbors(locale)))
     ).flat();
+    // Внеплановые статьи из редакторской очереди тоже должны попасть в уведомление.
+    const articles = await Promise.all(ARTICLE_LOCALES.map(async (locale) => {
+      const fresh = await listArticles(locale, 3).catch(() => []);
+      return fresh.map(({ slug }) => `${siteUrl}${articleHref(locale, slug)}`);
+    }));
     const urls = [
+      ...articles.flat(),
       ...freshRazborUrls(siteUrl, { locales: RAZBOR_LOCALES, items: razbors }),
       ...(site ? siteUrls(siteUrl) : []),
     ];

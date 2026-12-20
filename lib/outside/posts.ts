@@ -719,29 +719,33 @@ export function publishedUrl(platform: Platform, raw: string): string | null {
 export const LINK_STATES = ["follow", "nofollow", "missing", "unreachable"] as const;
 export type LinkState = (typeof LINK_STATES)[number];
 
-/**
- * Есть ли на странице статьи ссылка на нас и передаёт ли она вес. Ссылку
- * площадка может завернуть в свой переход (`/redirect?url=…`) — поэтому
- * адрес раскодируется. `nofollow`, `ugc` и `sponsored` поисковики считают
- * просьбой не передавать вес.
- */
-export function ourLinkOn(html: string): { state: "follow" | "nofollow" | "missing"; rel: string | null } {
+/** Путь на сайте без меток. Учитываем и переходы площадок через ?to=… и ?url=… */
+function devuzPath(href: string): string | null {
+  try {
+    const url = new URL(href.replace(/&amp;/g, "&"), "https://platform.invalid");
+    if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+    const target = url.searchParams.get("to") || url.searchParams.get("url");
+    const link = target && url.hostname !== "devuz.studio" ? new URL(target) : url;
+    if (!["http:", "https:"].includes(link.protocol) || link.hostname !== "devuz.studio") return null;
+    return link.pathname.replace(/\/+$/, "") || "/";
+  } catch {
+    return null;
+  }
+}
+
+/** Проверяем ссылку из статьи. На Telegraph у автора есть своя ссылка с другим rel. */
+export function ourLinkOn(html: string, body?: string): { state: "follow" | "nofollow" | "missing"; rel: string | null } {
+  const paths = new Set(linksIn(body ?? "").map(({ url }) => devuzPath(url)).filter(Boolean));
   let rel: string | null = null;
-  let found = false;
-  for (const m of html.matchAll(/<a\b[^>]*>/gi)) {
-    const tag = m[0];
-    const href = /\bhref\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1] ?? "";
-    let decoded = href;
-    try {
-      decoded = decodeURIComponent(href.replace(/&amp;/g, "&"));
-    } catch {}
-    if (!/devuz\.studio/i.test(decoded)) continue;
-    found = true;
-    const r = /\brel\s*=\s*["']([^"']*)["']/i.exec(tag)?.[1]?.toLowerCase() ?? "";
-    if (!/nofollow|ugc|sponsored/.test(r)) return { state: "follow", rel: r || null };
+  for (const [tag] of html.matchAll(/<a\b[^>]*>/gi)) {
+    const href = /\shref\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1];
+    const path = href && devuzPath(href);
+    if (!path || (paths.size && !paths.has(path))) continue;
+    const r = /\srel\s*=\s*["']([^"']*)["']/i.exec(tag)?.[1]?.toLowerCase() ?? "";
+    if (!/\b(nofollow|ugc|sponsored)\b/.test(r)) return { state: "follow", rel: r || null };
     rel = r;
   }
-  return found ? { state: "nofollow", rel } : { state: "missing", rel: null };
+  return rel ? { state: "nofollow", rel } : { state: "missing", rel: null };
 }
 
 /** Повторная проверка опубликованной статьи — раз в неделю. */

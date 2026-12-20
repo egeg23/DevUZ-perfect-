@@ -82,7 +82,7 @@ import { serviceClient } from "@/lib/supabase";
  * проходе сверяет с ним и забирает ссылку (syncSent).
  *
  * На каждом проходе — проверка одной-двух опубликованных статей: открыть
- * страницу, найти ссылку на нас, записать, передаёт ли она вес. Страница
+ * страницу, найти ссылку на нас, записать её rel. Страница
  * открывается через lib/audit/fetch.ts (safeBytes): адрес вставил человек,
  * и запрос идёт только к проверенному IP, каждый редирект проверяется заново.
  */
@@ -448,7 +448,7 @@ async function checkPublished(now: Date): Promise<number> {
       const page = await safeBytes(post.published_url!, { maxBytes: PAGE_MAX_BYTES, accept: "text/html,*/*", browser: true });
       if (page.status >= 400) await saveLinkCheck(post.id, "unreachable", null, now);
       else {
-        const link = ourLinkOn(page.bytes.toString("utf8"));
+        const link = ourLinkOn(page.bytes.toString("utf8"), post.body);
         await saveLinkCheck(post.id, link.state, link.rel, now);
       }
     } catch {

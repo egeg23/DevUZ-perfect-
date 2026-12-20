@@ -62,19 +62,19 @@ export const outsideDict = defineDict({
     pl: (who: string, date: string) => `${who}, ${date}`,
   },
   linkFollow: {
-    ru: "ссылка на нас на месте и передаёт вес в поиске",
-    uz: "bizga havola joyida va qidiruvda vazn beradi",
-    pl: "link do nas jest na miejscu i przekazuje moc w wyszukiwarce",
+    ru: "ссылка найдена без пометок nofollow, ugc и sponsored",
+    uz: "havola topildi, nofollow, ugc va sponsored belgilari yo‘q",
+    pl: "znaleziono link bez oznaczeń nofollow, ugc i sponsored",
   },
   linkNofollow: {
-    ru: "ссылка на месте, но площадка пометила её nofollow: вес в поиске не передаёт, люди по ней переходят",
-    uz: "havola joyida, lekin platforma uni nofollow deb belgilagan: qidiruvda vazn bermaydi, odamlar u orqali o‘tadi",
-    pl: "link jest na miejscu, ale platforma oznaczyła go nofollow: nie przekazuje mocy w wyszukiwarce, ludzie z niego przechodzą",
+    ru: "ссылка найдена с пометкой nofollow, ugc или sponsored",
+    uz: "havolada nofollow, ugc yoki sponsored belgisi bor",
+    pl: "znaleziono link z oznaczeniem nofollow, ugc lub sponsored",
   },
   linkMissing: {
-    ru: "ссылки на нас на странице не нашли: её убрали или площадка показывает статью только после входа",
-    uz: "sahifada bizga havola topilmadi: uni olib tashlashgan yoki platforma maqolani faqat kirgandan keyin ko‘rsatadi",
-    pl: "nie znaleźliśmy linku do nas na stronie: usunięto go albo platforma pokazuje artykuł dopiero po zalogowaniu",
+    ru: "не нашли ссылку из текста статьи на открытой странице",
+    uz: "ochiq sahifada maqoladagi havola topilmadi",
+    pl: "na publicznej stronie nie znaleziono linku z artykułu",
   },
   linkUnreachable: {
     ru: "страница не открылась для проверки: статью удалили или площадка не пускает проверку",

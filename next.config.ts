@@ -99,9 +99,9 @@ const config: NextConfig = {
     ];
   },
   async rewrites() {
-    const key = process.env.INDEXNOW_KEY;
-    // IndexNow требует, чтобы ключ отдавался по адресу /<ключ>.txt в корне.
-    return key ? [{ source: `/${key}.txt`, destination: "/indexnow" }] : [];
+    // Ключ известен только после запуска контейнера. После статических файлов
+    // пробуем допустимое имя, точное совпадение проверяет сам обработчик.
+    return [{ source: "/:proof([a-zA-Z0-9-]{8,128}).txt", destination: "/indexnow/:proof" }];
   },
   async headers() {
     // Отдельным списком, чтобы не повторять его для /admin и /admin/:path*.
