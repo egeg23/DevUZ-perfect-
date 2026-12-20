@@ -13,7 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 0956b8b6b60716124a5b0f17d075750070003bcb
+          ref: bb7d6499b28540dc9172a1a3bffb2d09bb0347cd
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -29,7 +29,7 @@ jobs:
             *) exit 1 ;;
           esac
           node --import ./tests/alias-hook.mjs --test tests/sales-shadow.test.ts
-      - name: Two fictional dialogues, three checkpoints each
+      - name: Fictional dialogues and independent fictional cases
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           SALES_SHADOW_PROVIDER: openai
@@ -44,8 +44,11 @@ jobs:
           assert.ok(openAiJsonConfig("SALES_SHADOW"), "runtime or key not available");
           let requests=0, drafts=0, aligned=0;
           const dialogues=[["ru",["Как организовать запись в гончарную мастерскую?","Как сейчас проходит запись?","Ученики выбирают занятие в блоге и пишут в чат. Что вы посоветуете для такого процесса?","Где обычно возникают трудности при записи?","Иногда мы подтверждаем одно место разным людям. Что с этим можно сделать?","Чем это оборачивается для мастерской?","Приходится переносить занятия, а некоторые ученики совсем уходят. Как понять, поможет ли онлайн-запись?"]],["uz",["O‘quv markazi uchun sinov darsiga yozilishni qanday tashkil qilgan yaxshi?","Hozir o‘quvchilar qanday yozilishadi?","Ular guruhni tanlab, keyin administratorga yozishadi. Bu usulni qanday yaxshilash mumkin?","Yozilish paytida nima qiyinchilik tug‘diradi?","Ba’zan administrator bitta joyni ikki kishiga band qilib qo‘yadi. Buni qanday hal qilsa bo‘ladi?","Bu markaz ishiga qanday ta’sir qiladi?","Darsni boshqa kunga ko‘chirishga to‘g‘ri keladi, ayrim o‘quvchilar esa qaytib kelmaydi. Onlayn band qilish foyda berishini qanday bilamiz?"]]];
-          for (const [lang,rows] of dialogues) for (const [n,expected] of [[3,'P'],[5,'I'],[7,'N']]) {
-            const turns=rows.slice(0,n).map((text,i)=>({role:i%2?"team":"client",text}));
+          const unseen=[["ru","P","В студии звукозаписи мы принимаем заявки по телефону и заносим их в календарь. Как улучшить процесс?"],["uz","N","Omborda qoldiqlar kech yangilanadi. Shu sabab mijozlar buyurtmani bekor qilib, boshqa do‘konga ketadi. Jarayonni qanday yaxshilash mumkin?"],["ru","I","В студии звукозаписи мы принимаем заявки по телефону. Иногда в календаре оказываются две записи на одно время. Как улучшить процесс?"],["uz","P","Do‘kon xodimlari har kuni qoldiqlarni jadvalga kiritadilar. Jarayonni qanday yaxshilash mumkin?"],["ru","N","В студии звукозаписи дважды бронируют одно время. Из-за этого музыканты отменяют запись и уходят к конкурентам. Как улучшить процесс?"],["uz","I","Do‘kon xodimlari qoldiqlarni jadvalga kiritadilar. Ba’zan qoldiqlar kech yangilanadi. Jarayonni qanday yaxshilash mumkin?"]];
+          const checks=dialogues.flatMap(([lang,rows])=>[[3,"P"],[5,"I"],[7,"N"]].map(([n,expected])=>
+            [lang,n,expected,rows.slice(0,n).map((text,i)=>({role:i%2?"team":"client",text}))]));
+          checks.push(...unseen.map(([lang,expected,text])=>[lang,1,expected,[{role:"client",text}]]));
+          for (const [lang,n,expected,turns] of checks) {
             const start = Date.now();
             let status = 0;
             const r = await salesShadow({office:"uz_ge", status:"taken", lang, channel:"web",
@@ -57,7 +60,7 @@ jobs:
               });
             assert.equal(r.sendAllowed, false);
             assert.equal(r.writeAllowed, false);
-            console.log("sales_checkpoints", lang, n, expected, status, r.source, r.decision, r.stage, r.reason, Date.now()-start, "ms");
+            console.log("sales_checkpoints", lang, n, expected, status, r.source, r.decision, r.stage, r.reason, r.reply?.includes("?")?"question":"no-question", Date.now()-start, "ms");
             if (r.source === "openai" && r.decision === "DRAFT" && r.reply) {
               assert.ok(lang==="ru" ? /[а-яё]/iu.test(r.reply) : /[a-z]/i.test(r.reply));
               drafts++;
@@ -67,5 +70,5 @@ jobs:
             requests++;
           }
           console.log("checkpoint_summary",requests,drafts,aligned);
-          assert.equal(requests,6);
+          assert.equal(requests,12);
           JS
