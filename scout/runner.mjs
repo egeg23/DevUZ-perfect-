@@ -43,9 +43,9 @@ import { EMPTY_PULSE, accumulate, writePulse } from "@/lib/scout/health";
 import { shape } from "@/lib/scout/shape";
 import { processBatch } from "@/lib/scout/store";
 import { nextStrikes, shouldExit } from "@/lib/scout/watchdog";
-import { markDelivered, markFailed, markSent, markUnreachable, nextQueued } from "@/lib/admin/outreach-queue";
+import { canDeliverHello, markDelivered, markFailed, markSent, markUnreachable, nextQueued } from "@/lib/admin/outreach-queue";
 import { unreachableText, verdictForHandle, verdictForPhone } from "@/lib/admin/outreach-peer";
-import { markCircleSkipped, markReplyFailed, markReplySent, nextReply, recordInbound } from "@/lib/admin/outreach-talk-store";
+import { canDeliverReply, markCircleSkipped, markReplyFailed, markReplySent, nextReply, recordInbound } from "@/lib/admin/outreach-talk-store";
 import { CIRCLES, CIRCLES_OFF, noCircle } from "@/lib/admin/hello-first";
 import { hasMockupLink } from "@/lib/admin/mockup-offer";
 import { claimMockupScan, finishMockupScan, recordMockupOut } from "@/lib/admin/mockup-offer-store";
@@ -855,7 +855,14 @@ function startWorker({ client, Api, NewMessage, key, label, cap, paused, othersA
    * грузим диалоги (собеседник в них есть: он нам писал) и пробуем снова, а
    * не вышло — пишем на @адрес.
    */
-  const toPeer = async (reply, send) => {
+  const held = Symbol("Переписка остановлена");
+  const toPeer = async (reply, deliver, { message = reply, blogger = false } = {}) => {
+    // Ответы блогерам идут из другой таблицы. В касаниях проверку повторяем
+    // после обновления диалогов и перед запасной отправкой по @адресу.
+    const send = async (to) => {
+      if (!blogger && !(await canDeliverReply(message, key, to).catch(() => false))) throw held;
+      return deliver(to);
+    };
     try {
       return await send(reply.target);
     } catch (error) {
@@ -1042,6 +1049,7 @@ function startWorker({ client, Api, NewMessage, key, label, cap, paused, othersA
       // Первым — только «Здравствуйте» (lib/admin/hello-first.ts): письмо о
       // сайте от незнакомца получает жалобы «спам», за них Telegram и
       // ограничивает аккаунт. Письмо уйдёт, когда клиент ответит.
+      if (!(await canDeliverHello(job, String(userId), key).catch(() => false))) return;
       const sent = await client.sendMessage(userId, { message: job.hello });
       const messageId = sent?.id === undefined || sent?.id === null ? null : Number(sent.id);
       await markSent(job.id, userId, messageId, key, job.hello);
@@ -1126,7 +1134,7 @@ function startWorker({ client, Api, NewMessage, key, label, cap, paused, othersA
     }
     if (!reply) return;
     try {
-      await toPeer(reply, (to) => client.sendMessage(to, { message: reply.body }));
+      await toPeer(reply, (to) => client.sendMessage(to, { message: reply.body }), { blogger: true });
       await markBloggerReplySent(reply.id);
       console.log(`блогеры${tag}: текст о программе — @${reply.handle}`);
     } catch (error) {
@@ -1141,7 +1149,7 @@ function startWorker({ client, Api, NewMessage, key, label, cap, paused, othersA
   // Ответы модели тем, кто ответил на наше письмо. Очередь отдельная от
   // касаний и без часового предела: он про первые письма незнакомым людям,
   // а молчать в ответ на вопрос клиента — не осторожность, а потеря лида.
-  timers.push(setInterval(async () => {
+  const replyOnce = async () => {
     let reply;
     try {
       reply = await nextReply(key);
@@ -1180,7 +1188,7 @@ function startWorker({ client, Api, NewMessage, key, label, cap, paused, othersA
         // Строка перед кружком: «Это про ваш сайт …, 40 секунд». Хост текстом,
         // без превью страницы. Через несколько секунд — сам кружок.
         if (reply.intro) {
-          const sentIntro = await toPeer(reply, (to) => client.sendMessage(to, { message: reply.intro.body, linkPreview: false }));
+          const sentIntro = await toPeer(reply, (to) => client.sendMessage(to, { message: reply.intro.body, linkPreview: false }), { message: reply.intro });
           await markReplySent(reply.intro.id, sentIntro?.id ?? null);
           await new Promise((resolve) => setTimeout(resolve, reply.introGapMs ?? 7_000));
         }
@@ -1194,11 +1202,22 @@ function startWorker({ client, Api, NewMessage, key, label, cap, paused, othersA
       await markReplySent(reply.id, sent?.id ?? null);
       console.log(`переписка${tag}: ответил ${reply.target} по сайту ${reply.host}`);
     } catch (error) {
+      if (error === held) return;
       const why = error?.errorMessage ?? error?.message ?? String(error);
       // Не ушёл кружок — вместо него уходит письмо, разговор у бота.
       if (reply.kind === "circle") await markCircleSkipped(reply.id, `Кружок не ушёл: ${why}`);
       else await markReplyFailed(reply.id, why);
       console.error(`переписка${tag}: ${reply.kind === "circle" ? "кружок" : "ответ"} не ушёл ${reply.target} — ${why}`);
+    }
+  };
+  let replying = false;
+  timers.push(setInterval(async () => {
+    if (replying) return;
+    replying = true;
+    try {
+      await replyOnce();
+    } finally {
+      replying = false;
     }
   }, REPLY_MS));
 

@@ -22,8 +22,8 @@ import { IDLE_DAYS, TASHKENT_OFFSET_MS } from "@/lib/admin/pulse";
  *   Третий раз подряд «ещё в работе» без смены статуса — у лида остаются
  *   только «выиграли» и «проиграли», руководителю — строка.
  * - Не отвечает боту два рабочих дня — руководителю строка в день.
- * - 21+ день без движения и три дня без ответа — «проиграли» сам, с
- *   пометкой (обратимо в карточке).
+ * - После 21 дня тишины и трёх дней без ответа руководитель получает
+ *   сводку. Статус сделки меняет человек.
  *
  * Здесь — чистые правила; база и Telegram — lib/admin/lead-tidy-store.ts.
  */
@@ -36,17 +36,14 @@ export const TIDY_LATEST_HOUR = 18;
 export const TIDY_HOUR = TIDY_SLOTS[0];
 /** Без движения — столько дней; одно число с «Главной» и командой за неделю (IDLE_DAYS). */
 export const STALE_DAYS = IDLE_DAYS;
-export const AUTO_LOST_DAYS = 21;
+export const REVIEW_DAYS = 21;
 /** Лидов в одном сообщении: больше — порциями, чтобы не засыпать чат. */
 export const BATCH = 8;
 /** Третье «ещё в работе» подряд — последнее: дальше только «выиграли» / «проиграли». */
 export const WAIT_LIMIT = 3;
 /** Сколько рабочих дней без ответа боту — и руководитель узнаёт. */
 export const SILENT_WORKDAYS = 2;
-/**
- * Сколько ждать ответа на вопрос, прежде чем закрыть лид самим: вопрос в
- * пятницу, а в понедельник лид уже «проиграли» — нечестно.
- */
+/** Минимальное время от вопроса до сводки руководителю. */
 export const ANSWER_GRACE_DAYS = 3;
 
 const DAY = 86_400_000;
@@ -153,15 +150,9 @@ export function unanswered(lead: IdleLead, now: Date): boolean {
   return askable(lead, now) && Boolean(lead.firstAskedAt);
 }
 
-/**
- * Закрыть самим: 21+ день без движения, бот спрашивал, а ответа нет —
- * с первого вопроса без ответа прошло ANSWER_GRACE_DAYS. Отложенный
- * задачей не закрывается, пока срок задачи не прошёл. Не спрашивали (нет
- * Telegram, бот молчал) — не закрываем: человек не успел ответить.
- */
-export function autoLose(lead: IdleLead, now: Date): boolean {
-  if (idleDays(lead.movedAt, now) < AUTO_LOST_DAYS) return false;
-  if (lead.snoozedUntil && Date.parse(lead.snoozedUntil) > now.getTime()) return false;
+/** Эскалация по неотвеченному вопросу не означает проигрыш сделки. */
+export function needsLeadReview(lead: IdleLead, now: Date): boolean {
+  if (!askable(lead, now) || idleDays(lead.movedAt, now) < REVIEW_DAYS) return false;
   const first = lead.firstAskedAt ?? null;
   if (!first) return false;
   const asked = Date.parse(first);
@@ -342,7 +333,7 @@ export function batchText(
   const lines = rows.map((r, i) => {
     const d = idleDays(r.movedAt, now);
     const warn =
-      d >= AUTO_LOST_DAYS - STALE_DAYS ? ` · без ответа через ${days(Math.max(1, AUTO_LOST_DAYS - d))} уйдёт в «проиграли»` : "";
+      d >= REVIEW_DAYS ? " · проверьте с руководителем" : "";
     const last = (r.waitStreak ?? 0) >= WAIT_LIMIT ? " · откладывали трижды — только 🏆 или ❌" : "";
     return `<b>${from + i}.</b> ${r.label} — ${days(d)}${warn}${last}`;
   });
@@ -376,12 +367,12 @@ export function botSilenceNotice(name: string, n: number): string {
   return `📵 ${name}: ${n} ${plural(n, "лид", "лида", "лидов")} без ответа боту — ${SILENT_WORKDAYS} рабочих дня не отмечает, чем кончилось.`;
 }
 
-/** Строка руководителю: какие лиды ушли в «проиграли» сами. Имена экранированы. */
-export function autoLostNotice(byPerson: ReadonlyMap<string, number>): string | null {
+/** Строка руководителю: сколько открытых лидов требуют решения. Имена экранированы. */
+export function leadReviewNotice(byPerson: ReadonlyMap<string, number>): string | null {
   if (!byPerson.size) return null;
   const list = [...byPerson.entries()]
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "ru"))
     .map(([name, n]) => `${name} — ${n}`)
     .join(", ");
-  return `🗂 Лиды без движения ${AUTO_LOST_DAYS}+ день и без ответа на вопрос бота ушли в «проиграли»: ${list}. Вернуть можно в карточке лида.`;
+  return `🗂 Требуют разбора лиды без движения от ${REVIEW_DAYS} дня. ${list}. Они остаются в работе. Сверьте переписку и назначьте следующий шаг или отметьте результат.`;
 }

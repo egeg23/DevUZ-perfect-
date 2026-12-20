@@ -29,7 +29,7 @@ import {
   type Route,
   type RouteKind,
 } from "@/lib/admin/outreach";
-import { recordManualInbound } from "@/lib/admin/outreach-talk-store";
+import { recordManualInbound, TALK_FRESH_MS } from "@/lib/admin/outreach-talk-store";
 import type { Staff } from "@/lib/admin/session";
 import { AUTOPILOT_SENDER } from "@/lib/admin/autopilot";
 import type { Finding } from "@/lib/audit/checks";
@@ -1125,6 +1125,7 @@ export async function queueOutreach(
   const prospect = await prospectById(id);
   if (!prospect) return { ok: false, why: "Такого сайта в списке уже нет.", code: "gone" };
 
+  if (prospect.closed_reason) return { ok: false, why: "Касание уже закрыто.", code: "already_closed" };
   const reason = canContact({
     contacts: prospect.contacts,
     findings: prospect.findings,
@@ -1182,13 +1183,14 @@ export async function queueOutreach(
       failure: null,
     })
     .eq("id", id)
+    .is("closed_reason", null)
     .in("status", ["new", "contacting"]);
   // Автопрогон ставит только ничью карточку: пока он писал письмо, менеджер
   // мог нажать «Связаться» — тогда карточка его.
   if (auto) update = update.is("claimed_by", null);
   const { data: queuedRows, error } = await update.select("id");
   if (error) return { ok: false, why: "Не получилось поставить в очередь.", code: "queue_failed" };
-  if (auto && !queuedRows?.length) return { ok: false, why: "Карточку уже взял сотрудник.", code: "queue_failed" };
+  if (!queuedRows?.length) return { ok: false, why: "Карточку уже взял сотрудник.", code: "queue_failed" };
 
   await record("prospect.queued", {
     actorStaffId: ownerId(staff),
@@ -1219,6 +1221,9 @@ export async function manualReplies(): Promise<Record<string, string>> {
     .select("id")
     .eq("target_kind", "manual")
     .eq("status", "sent")
+    .is("closed_reason", null)
+    .eq("ai_handling", true)
+    .order("sent_at", { ascending: false })
     .limit(200);
   const ids = (manual ?? []).map((row) => String(row.id));
   if (!ids.length) return {};
@@ -1228,6 +1233,7 @@ export async function manualReplies(): Promise<Record<string, string>> {
     .select("prospect_id, body, created_at")
     .eq("direction", "out")
     .eq("status", "queued")
+    .gte("created_at", new Date(Date.now() - TALK_FRESH_MS).toISOString())
     .in("prospect_id", ids)
     .order("created_at", { ascending: true })
     .limit(200);
@@ -1644,6 +1650,9 @@ export async function closeTouch(
     .from("prospects")
     .update({
       closed_reason: reason,
+      letter_wanted: null,
+      letter_wanted_at: null,
+      boss_promised_at: null,
       closed_at: new Date().toISOString(),
       closed_by: staff.id,
       ai_handling: false,

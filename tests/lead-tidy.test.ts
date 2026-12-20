@@ -1,6 +1,6 @@
 /**
  * Порядок в лидах: утренний вопрос по лидам «в работе» без движения,
- * забытые 21+ день — «проиграли» сами, «Выиграли» — проект на того, у кого лид.
+ * забытые 21+ день — руководителю на разбор, «Выиграли» — проект на того, у кого лид.
  *
  * Владелец, 13.10.2026, «Делаем».
  *
@@ -16,8 +16,8 @@ import {
   TIDY_SLOTS,
   WAIT_LIMIT,
   afterPress,
-  autoLose,
-  autoLostNotice,
+  needsLeadReview,
+  leadReviewNotice,
   batchRows,
   batchText,
   batches,
@@ -190,19 +190,19 @@ test("молчит боту два рабочих дня — руководит�
   assert.match(botSilenceNotice("Камила", 12), /^📵 Камила: 12 лидов без ответа боту/);
 });
 
-test("сам в «проиграли» — только 21+ день, спросили и три дня без ответа", () => {
-  assert.equal(autoLose(lead({ movedAt: ago(25) }), now), false, "не спрашивали — не закрываем");
-  assert.equal(autoLose(lead({ movedAt: ago(25), firstAskedAt: ago(4) }), now), true);
-  assert.equal(autoLose(lead({ movedAt: ago(25), firstAskedAt: ago(1), askedAt: ago(0.1) }), now), false, "вопрос свежий");
-  assert.equal(autoLose(lead({ movedAt: ago(20), firstAskedAt: ago(10) }), now), false, "меньше 21 дня");
-  assert.equal(autoLose(lead({ movedAt: ago(25), firstAskedAt: ago(30) }), now), false, "спрашивали до последнего движения");
+test("на проверку, без смены статуса — только 21+ день, спросили и три дня без ответа", () => {
+  assert.equal(needsLeadReview(lead({ movedAt: ago(25) }), now), false, "не спрашивали — не закрываем");
+  assert.equal(needsLeadReview(lead({ movedAt: ago(25), firstAskedAt: ago(4) }), now), true);
+  assert.equal(needsLeadReview(lead({ movedAt: ago(25), firstAskedAt: ago(1), askedAt: ago(0.1) }), now), false, "вопрос свежий");
+  assert.equal(needsLeadReview(lead({ movedAt: ago(20), firstAskedAt: ago(10) }), now), false, "меньше 21 дня");
+  assert.equal(needsLeadReview(lead({ movedAt: ago(25), firstAskedAt: ago(30) }), now), false, "спрашивали до последнего движения");
   assert.equal(
-    autoLose(lead({ movedAt: ago(25), firstAskedAt: ago(4), snoozedUntil: new Date(now.getTime() + DAY).toISOString() }), now),
+    needsLeadReview(lead({ movedAt: ago(25), firstAskedAt: ago(4), snoozedUntil: new Date(now.getTime() + DAY).toISOString() }), now),
     false,
     "задача «Связаться» ещё впереди — не закрываем",
   );
-  assert.equal(autoLostNotice(new Map()), null);
-  assert.match(autoLostNotice(new Map([["Ренат", 2], ["Истам", 5]])) ?? "", /Истам — 5, Ренат — 2/);
+  assert.equal(leadReviewNotice(new Map()), null);
+  assert.match(leadReviewNotice(new Map([["Ренат", 2], ["Истам", 5]])) ?? "", /Истам — 5, Ренат — 2/);
 });
 
 test("кнопки: свой формат, чужое не разбирается", () => {
@@ -244,7 +244,9 @@ test("проводка: свип, кнопки бота, журнал, прое�
   );
   assert.match(read("app/admin/leads/[id]/page.tsx"), /lead\.tidy_auto_lost_at/);
   const store = read("lib/admin/lead-tidy-store.ts");
-  assert.match(store, /\.eq\("status", "taken"\)\s*\.select\("id"\)/, "закрываем только то, что ещё «в работе»");
+  const sweep = store.slice(store.indexOf("export async function runLeadTidy"), store.indexOf("export type TidyResult"));
+  assert.match(sweep, /leadReviewNotice\(reviewBy\)/);
+  assert.doesNotMatch(sweep, /tidy_auto_lost_at|status:\s*["']lost|cancelAutoReminders|setStatus\(/);
   assert.match(store, /wants\(r\.notify_off, "reports"\)/);
 });
 
@@ -280,4 +282,20 @@ test("«Главная»: без ответа боту у человека и с
   assert.equal(attentionHref(silent[0]), "/admin?owner=s1&status=taken", "ссылка — в его лиды «в работе»");
   const store = read("lib/admin/hq-store.ts");
   assert.match(store, /botSilent: silent\.get\(s\.id\) \?\? 0/);
+});
+
+test("после отсрочки все 14 снова попадут в разбор с доступными кнопками", () => {
+  const batch = Array.from({ length: 14 }, (_, i) => lead({
+    id: String(i), movedAt: "2026-11-28T05:00:00Z", firstAskedAt: "2026-12-15T05:00:00Z",
+    snoozedUntil: "2026-12-28T05:00:00Z",
+  }));
+  for (const slot of ["2026-12-21T05:00:00Z", "2026-12-21T11:00:00Z"]) {
+    assert.equal(pickToAsk(batch, new Date(slot)).size, 0);
+    assert.ok(batch.every(item => !needsLeadReview(item, new Date(slot))));
+  }
+  const due = new Date("2026-12-28T05:00:00Z");
+  assert.ok(batch.every(item => needsLeadReview(item, due)));
+  assert.equal(pickToAsk(batch, due).get("m1")?.length, 14);
+  assert.doesNotMatch(batchText(batch, due, 1, 1), /уйдёт в «проиграли»/);
+  assert.match(leadReviewNotice(new Map([["Имя",14]])) ?? "", /остаются в работе/);
 });
