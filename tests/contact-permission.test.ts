@@ -10,9 +10,14 @@ test("перед первым касанием проверяем текущую
   assert.ok(check > runner.indexOf("const userId = reach.verdict.userId;") && check < runner.indexOf("await client.sendMessage(userId, { message: job.hello })"));
   const queue = read("lib/admin/outreach-queue.ts").split("export async function canDeliverHello(")[1].split("\n}")[0];
   assert.match(queue, /eq\("dispatch_by", account\)/);
-  assert.match(queue, /eq\("closed_reason", "refused"\).eq\("target_user_id", userId\)/);
-  assert.match(queue, /eq\("closed_reason", "refused"\).eq\("target", job.target\)/);
-  assert.match(queue, /byPeer.error \|\| byTarget.error/);
+  assert.match(queue, /await contactConflict\(db,/);
+  assert.match(queue, /target: job.target, target_user_id: userId/);
+  assert.match(queue, /if \(match === null\) return true;/);
+  const policy = read("lib/admin/manual-review.ts");
+  assert.match(policy, /query.eq\("closed_reason", "refused"\)/);
+  assert.match(policy, /if \(error \|\| !data\) return "unknown"/);
+  assert.match(policy, /current.peer === other.peer/);
+  assert.match(policy, /other.handles.has\(h\)/);
 });
 
 test("закрытие менеджером снимает отложенное письмо и черновик", () => {

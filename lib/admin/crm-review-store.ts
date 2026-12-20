@@ -31,7 +31,7 @@ export async function reviewData(staff: Staff, now: Date, page: number) {
         .in("status", ["new", "taken"]).order("created_at", { ascending: false }).limit(1000),
       db.from("staff").select("id, display_name").eq("is_active", true),
       // В PL нет чтения журнала. Не объявляем сделки старого офиса польскими.
-      office === "pl" ? [] : withOffice("uz_ge", () => loadIdle()),
+      office === "pl" ? [] : withOffice("uz_ge", () => loadIdle(undefined, true)),
       callsAllowed ? manual(db, true).order("autopilot_at", { ascending: false }).order("id").range(start, start + REVIEW_PAGE - 1) : null,
       callsAllowed ? db.from("touch_portions").select("id", { count: "exact", head: true })
         .eq("office", "uz_ge").eq("outcome", "expired").gte("closed_at", new Date(now.getTime() - 7 * 86400_000).toISOString()) : null,

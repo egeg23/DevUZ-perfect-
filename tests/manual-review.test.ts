@@ -39,7 +39,7 @@ function fixture(options: {
           Object.assign(prospect, patch);
           return { data: [{ id: "p" }] };
         },
-        limit() { return { data: options.matches ?? [], error: options.lookupError }; },
+        limit() { return { data: options.matches?.map(m => ({ target: phone, ...m })) ?? [], error: options.lookupError }; },
         get data() {
           assert.deepEqual(where, { role: "head", is_active: true, office: "uz_ge" });
           return options.staff ?? [head];
@@ -79,7 +79,7 @@ test("нет номера, дубль, отказ, неопределённый 
     assert.equal(prospect.ai_handling, false);
     assert.deepEqual(prospect.contacts, { phones: [phone] });
     assert.ok(String(prospect.failure).length > "нет Telegram".length);
-    if ("matches" in options && options.matches[0].closed_reason) assert.match(String(prospect.failure), /отказался/);
+    if (options.matches?.[0]?.closed_reason) assert.match(String(prospect.failure), /отказался/);
   }
   const orphan = fixture();
   await routeAutoCard(orphan.db, "p", { ...card, contacts: {} }, null, null, "нет Telegram");
@@ -108,10 +108,10 @@ test("до ручного разбора можно проверить след�
   assert.equal(prospect.status, "sending");
   assert.equal(prospect.claimed_by, null);
   const filters = contactChecks({ ...updated, target: "@studio", target_user_id: "123" });
-  assert.ok(filters.includes("target.eq." + next));
-  assert.ok(filters.includes("target.ilike.@studio"));
+  assert.ok(filters.includes("target.like.*9*0*1*1*1*1*1*1*1*"));
+  assert.ok(filters.includes("target.ilike.*studio*"));
   assert.ok(filters.includes("target_user_id.eq.123"));
-  assert.ok(filters.includes('contacts->whatsapp.cs.["' + phone + '"]'));
+  assert.ok(filters.includes("contacts->>whatsapp.like.*9*0*0*0*0*0*0*0*0*"));
 });
 
 test("ручная карточка автопрогона не привязывается к входящему до реального контакта", () => {

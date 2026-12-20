@@ -309,8 +309,9 @@ export function OutreachList({
       <ul className="mt-4 space-y-3">
         {rows.map((row) => {
           const noSite = !row.host;
-          const heldForReview = row.status === "manual" && !!row.autopilot_at &&
-            (!row.claimed_by || !viewer || (viewer.role !== "admin" && viewer.id !== row.claimed_by));
+          const review = row.status === "manual" && !!row.autopilot_at;
+          const canReview = lead && (!row.claimed_by || viewer?.role === "admin" || viewer?.id === row.claimed_by);
+          const heldForReview = review && (!row.claimed_by || !canReview);
           const reason = canContact({
             contacts: row.contacts,
             findings: row.findings,
@@ -507,12 +508,8 @@ export function OutreachList({
                     {row.message ? <CopyMessage text={row.message} label={t.copyText} /> : null}
                   </div>
 
-                  {/* Отметка не отчётность: с неё начинается разговор.
-                      Первое письмо ложится в ленту, модель считается
-                      ведущей, и ответ клиента, который менеджер сюда
-                      перенесёт, ей будет с чем связать. Без отметки карточка
-                      висела бы «дальше руками», и второй менеджер написал бы
-                      тому же человеку второй раз. */}
+                  {/* Для ручной проверки автопрогона фиксируется только
+                      подтверждённый контакт. Черновик в переписку не попадает. */}
                   <form action={markSelfContactedAction} className="mt-3 flex flex-wrap items-center gap-2">
                     <input type="hidden" name="prospect" value={row.id} />
                     <input
@@ -881,7 +878,7 @@ export function OutreachList({
                 </form>
               ) : null}
 
-              {row.status === "new" || row.status === "contacting" || row.status === "manual" ? (
+              {row.status === "new" || row.status === "contacting" || (row.status === "manual" && (!review || canReview)) ? (
                 <form action={skipProspectAction} className="mt-2 flex flex-wrap items-center gap-2">
                   <input type="hidden" name="prospect" value={row.id} />
                   <input

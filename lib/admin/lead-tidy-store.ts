@@ -1,3 +1,4 @@
+import { sentInSlot, requireFullRead } from "@/lib/admin/lead-tidy-delivery";
 import { record } from "@/lib/admin/audit";
 import {
   TERMS,
@@ -64,19 +65,22 @@ function laterOf(a: string | null, b: string | null): string | null {
 }
 
 /** Все лиды «в работе» действующих сотрудников — с последним движением. */
-export async function loadIdle(ownerIds?: readonly string[]): Promise<IdleLead[]> {
+export async function loadIdle(ownerIds?: readonly string[], strict = false): Promise<IdleLead[]> {
   const db = serviceClient();
   if (!db) return [];
+  const opts = strict ? { count: "exact" as const } : {};
   let query = db
     .from("leads")
     .select(
-      "id, created_at, assigned_at, assigned_staff_id, company, contact_name, request_no, tidy_asked_at, tidy_snoozed_until, tidy_first_asked_at, tidy_wait_streak",
+      "id, created_at, assigned_at, assigned_staff_id, company, contact_name, request_no, tidy_asked_at, tidy_snoozed_until, tidy_first_asked_at, tidy_wait_streak", opts,
     )
     .eq("status", "taken")
     .not("assigned_staff_id", "is", null)
     .limit(5000);
   if (ownerIds) query = query.in("assigned_staff_id", [...ownerIds]);
-  const { data: leads, error } = await query;
+  const result = await query;
+  if (strict) requireFullRead(result);
+  const { data: leads, error } = result;
   if (error || !leads?.length) return [];
 
   const moved = new Map<string, string>();
@@ -98,19 +102,21 @@ export async function loadIdle(ownerIds?: readonly string[]): Promise<IdleLead[]
   // Кусками: длинный список id не влезает в адрес запроса.
   for (let i = 0; i < ids.length; i += 200) {
     const part = ids.slice(i, i + 200);
-    const [{ data: msgs }, { data: acts }, { data: steps }] = await Promise.all([
-      db.from("lead_messages").select("lead_id, created_at").in("lead_id", part).limit(20000),
+    const chunk = await Promise.all([
+      db.from("lead_messages").select("lead_id, created_at", opts).in("lead_id", part).limit(20000),
       db
         .from("audit_events")
-        .select("target_id, created_at, action")
+        .select("target_id, created_at, action", opts)
         .eq("target_type", "lead")
         .in("target_id", part)
         .not("actor_staff_id", "is", null)
         // Просмотры движением не считаются — и не читаются: их больше всего.
         .not("action", "in", `(${NOT_MOVES.join(",")})`)
         .limit(20000),
-      db.from("lead_reminders").select("lead_id, due_at").in("lead_id", part).is("done_at", null).gt("due_at", nowIso).is("cancelled_at", null).limit(20000),
+      db.from("lead_reminders").select("lead_id, due_at", opts).in("lead_id", part).is("done_at", null).gt("due_at", nowIso).is("cancelled_at", null).limit(20000),
     ]);
+    if (strict) for (const response of chunk) requireFullRead(response);
+    const [{ data: msgs }, { data: acts }, { data: steps }] = chunk;
     for (const r of steps ?? []) {
       const prev = planned.get(r.lead_id as string);
       if (!prev || Date.parse(r.due_at as string) > Date.parse(prev)) planned.set(r.lead_id as string, r.due_at as string);
@@ -165,11 +171,16 @@ function readersOf(team: readonly Row[], about: string): Row[] {
   );
 }
 
-async function tellReaders(team: readonly Row[], about: string, key: string, text: string): Promise<void> {
+async function tellReaders(team: readonly Row[], about: string, key: string, text: string): Promise<boolean> {
+  let retry = false;
   for (const r of readersOf(team, about)) {
     if (!(await claim(key, r.id))) continue;
-    if (!(await sendMessage(Number(r.telegram_user_id), text))) await unclaim(key, r.id);
+    if (!(await sendMessage(Number(r.telegram_user_id), text))) {
+      await unclaim(key, r.id);
+      retry = true;
+    }
   }
+  return retry;
 }
 
 export async function runLeadTidy(now: Date = new Date()): Promise<{ asked: number; lost: number }> {
@@ -185,14 +196,15 @@ export async function runLeadTidy(now: Date = new Date()): Promise<{ asked: numb
   const db = serviceClient();
   if (!db) return result;
 
-  const { data: staff } = await db
+  const { data: staff, error: teamError } = await db
     .from("staff")
     .select("id, role, display_name, telegram_user_id, notify_off")
     .eq("is_active", true);
-  const team = (staff ?? []) as Row[];
+  if (teamError || !staff) throw new Error("Не удалось прочитать список сотрудников");
+  const team = staff as Row[];
   const active = new Set(team.map((s) => s.id));
   const nameOf = (id: string) => esc(String(team.find((s) => s.id === id)?.display_name ?? "—"));
-  const leads = (await loadIdle()).filter((l) => active.has(l.ownerId));
+  const leads = (await loadIdle(undefined, true)).filter((l) => active.has(l.ownerId));
 
   // 1. Молчание менеджера не определяет исход сделки. Оставляем лид в работе,
   // в очереди вопросов и со всеми напоминаниями. Одна сводка в день.
@@ -203,7 +215,7 @@ export async function runLeadTidy(now: Date = new Date()): Promise<{ asked: numb
     reviewBy.set(label, (reviewBy.get(label) ?? 0) + 1);
   }
   const notice = leadReviewNotice(reviewBy);
-  if (notice) await tellReaders(team, "", `lead-review:${day}`, notice);
+  let retry = notice ? await tellReaders(team, "", `lead-review:${day}`, notice) : false;
   const open = leads;
 
   // 2. Не отвечает боту два рабочих дня — руководителям строка в день на
@@ -213,23 +225,27 @@ export async function runLeadTidy(now: Date = new Date()): Promise<{ asked: numb
     for (const lead of open) if (silentToBot(lead, now)) silentBy.set(lead.ownerId, 0);
     for (const lead of open) if (silentBy.has(lead.ownerId) && unanswered(lead, now)) silentBy.set(lead.ownerId, (silentBy.get(lead.ownerId) ?? 0) + 1);
     for (const [ownerId, n] of silentBy) {
-      if (n) await tellReaders(team, ownerId, `lead-silent:${day}:${ownerId}`, botSilenceNotice(nameOf(ownerId), n));
+      if (n && await tellReaders(team, ownerId, `lead-silent:${day}:${ownerId}`, botSilenceNotice(nameOf(ownerId), n))) retry = true;
     }
   }
 
   // 3. Вопрос — все неотвеченные: сводка и порции по восемь.
   const key = `lead-tidy:${mark}`;
-  let retry = false;
-  for (const [ownerId, mine] of pickToAsk(open, now)) {
+  for (const [ownerId, all] of pickToAsk(open, now)) {
+    // Если Telegram принял только часть порций, оставляем их за рамками повтора.
+    const mine = all.filter(l => !sentInSlot(l.askedAt, now));
+    if (!mine.length) continue;
     const person = team.find((s) => s.id === ownerId);
     const chat = Number(person?.telegram_user_id);
     if (!person || !Number.isFinite(chat) || chat === 0) continue;
     if (!(await claim(key, ownerId))) continue;
-    if (!(await sendMessage(chat, tidySummary(mine.length, slot)))) {
+    if (await claim(key + ":summary", ownerId) && !(await sendMessage(chat, tidySummary(mine.length, slot)))) {
+      await unclaim(key + ":summary", ownerId);
       await unclaim(key, ownerId);
       retry = true;
       continue;
     }
+    let missed = false;
     const parts = batches(mine);
     let from = 1;
     for (const [i, part] of parts.entries()) {
@@ -249,12 +265,23 @@ export async function runLeadTidy(now: Date = new Date()): Promise<{ asked: numb
       );
       const ok = await sendWithRows(chat, text, batchRows(part, from), { link_preview_options: { is_disabled: true } });
       from += part.length;
-      if (!ok) continue;
+      if (!ok) {
+        missed = true;
+        continue;
+      }
       const ids = part.map((l) => l.id);
-      await db.from("leads").update({ tidy_asked_at: now.toISOString() }).in("id", ids);
+      const { error: deliveredError } = await db.from("leads").update({ tidy_asked_at: now.toISOString() })
+        .in("id", ids).eq("status", "taken").eq("assigned_staff_id", ownerId);
+      // Не освобождаем бронь после подтверждённой отправки с неопределённой записью.
+      if (deliveredError) throw new Error("Не записана доставка вопроса по лидам");
       // Первый вопрос без ответа — от него считаются сроки эскалации.
-      await db.from("leads").update({ tidy_first_asked_at: now.toISOString() }).in("id", ids).is("tidy_first_asked_at", null);
+      await db.from("leads").update({ tidy_first_asked_at: now.toISOString() }).in("id", ids)
+        .eq("status", "taken").eq("assigned_staff_id", ownerId).is("tidy_first_asked_at", null);
       result.asked += part.length;
+    }
+    if (missed) {
+      await unclaim(key, ownerId);
+      retry = true;
     }
   }
   // Не дошло до кого-то — следующий проход попробует снова.

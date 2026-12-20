@@ -15,42 +15,70 @@ type AutoCard = {
 
 const FAILED_CHECK = "Не удалось сверить карточку. Не связываться до проверки.";
 
-/** Фильтр PostgREST строится только из проверенных телефонов, имён и ID.
- * У отказавшегося адресатом мог быть @адрес, а номер остался в contacts. */
-export function contactChecks(card: Pick<AutoCard, "contacts" | "target" | "target_user_id">): string[] {
+type Identity = Pick<AutoCard, "contacts" | "target" | "target_user_id">;
+type Match = "refused" | "duplicate" | "unknown" | null;
+const MAX_CHECK = 20;
+
+function keys(card: Identity) {
   const contacts = contactsFrom(card.contacts);
-  const filters = new Set<string>();
-  const numbers = [card.target, ...contacts.phones, ...contacts.whatsapp];
-  for (const raw of numbers) {
-    if (!/^[+\d\s()-]+$/.test(raw)) continue;
-    const phone = normalizePhone(raw);
-    if (!phone) continue;
-    for (const value of [phone, phone.slice(1)]) {
-      filters.add(`target.eq.${value}`);
-      filters.add(`contacts->phones.cs.["${value}"]`);
-      filters.add(`contacts->whatsapp.cs.["${value}"]`);
-    }
+  const phones = new Set<string>();
+  const handles = new Set<string>();
+  for (const raw of [card.target, ...contacts.phones, ...contacts.whatsapp]) {
+    const phone = /^[+\d\s()-]+$/.test(raw) && normalizePhone(raw);
+    if (phone) phones.add(phone);
   }
   for (const raw of [card.target, ...contacts.telegram]) {
     const handle = normalizeHandle(raw);
-    if (!/^[a-z][a-z0-9_]{2,31}$/.test(handle)) continue;
-    filters.add(`target.ilike.@${handle}`);
-    filters.add(`target.ilike.${handle}`);
-    filters.add(`contacts->telegram.cs.["@${handle}"]`);
-    filters.add(`contacts->telegram.cs.["${handle}"]`);
+    if (/^[a-z][a-z0-9_]{2,31}$/.test(handle)) handles.add(handle);
   }
-  if (/^\d+$/.test(String(card.target_user_id))) filters.add(`target_user_id.eq.${card.target_user_id}`);
-  return [...filters];
+  const peer = /^\d+$/.test(String(card.target_user_id)) ? String(card.target_user_id) : null;
+  return { peer, phones, handles };
 }
 
-async function conflict(db: Db, id: string, card: AutoCard): Promise<string | null> {
+/** PostgREST отбирает кандидатов. У Telegram регистр не важен, а у телефона
+ * возможны пробелы, дефисы и местная запись без +998. Ни LIKE, ни совпадение
+ * части имени сами по себе не доказывают, что это один человек. */
+export function contactChecks(card: Identity): string[] {
+  const { phones, handles, peer } = keys(card);
+  const filters: string[] = [];
+  if (peer) filters.push(`target_user_id.eq.${peer}`);
+  for (const phone of phones) {
+    const digits = phone.replace(/^\+998(?=\d{9}$)|^\+/, "");
+    const pattern = "*" + digits.split("").join("*") + "*";
+    filters.push(`target.like.${pattern}`, `contacts->>phones.like.${pattern}`, `contacts->>whatsapp.like.${pattern}`);
+  }
+  for (const handle of handles) {
+    filters.push(`target.ilike.*${handle}*`, `contacts->>telegram.ilike.*${handle}*`);
+  }
+  return filters;
+}
+
+/** Только идентификаторы для сверки внутри офиса. Вручную проверяем и дубли,
+ * перед отправкой — только отказы, включая отказ по самой карточке. */
+export async function contactConflict(
+  db: Db, card: Identity & { office: string }, duplicateOf?: string,
+): Promise<Match> {
   const checks = contactChecks(card);
-  if (!checks.length) return "В карточке нет контакта для сверки.";
-  const { data, error } = await db.from("prospects").select("closed_reason")
-    .eq("office", card.office).neq("id", id).or(checks.join(",")).limit(20);
-  if (error || !data) return FAILED_CHECK;
-  if (data.some((row) => row.closed_reason === "refused")) return "Клиент уже отказался. Не связываться.";
-  return data.length ? "Контакт встречается в другой карточке. Проверить дубль до связи." : null;
+  if (!checks.length || !card.office) return "unknown";
+  const current = keys(card);
+  let query = db.from("prospects")
+    .select("target, target_user_id, closed_reason, telegram:contacts->telegram, phones:contacts->phones, whatsapp:contacts->whatsapp")
+    .eq("office", card.office);
+  query = duplicateOf ? query.neq("id", duplicateOf) : query.eq("closed_reason", "refused");
+  const { data, error } = await query.or(checks.join(",")).limit(MAX_CHECK + 1);
+  if (error || !data) return "unknown";
+  let found = false;
+  for (const row of data) {
+    const other = keys({ target: row.target ?? "", target_user_id: row.target_user_id, contacts: row });
+    const same = (current.peer && current.peer === other.peer) ||
+      [...current.phones].some(p => other.phones.has(p)) ||
+      [...current.handles].some(h => other.handles.has(h));
+    if (!same) continue;
+    if (row.closed_reason === "refused") return "refused";
+    found = true;
+  }
+  if (data.length > MAX_CHECK) return "unknown";
+  return found ? "duplicate" : null;
 }
 
 /** Карточка автопрогона без лида. Назначение означает только разбор.
@@ -61,7 +89,10 @@ export async function routeAutoCard(
   if (card.office !== "uz_ge" || !card.autopilot_at || !card.target) return null;
   const contacts = contactsFrom(card.contacts);
   const keepOriginal = /^[+\d\s()-]+$/.test(card.target) && ![...contacts.phones, ...contacts.whatsapp].includes(card.target);
-  let reason = await conflict(db, id, card).catch(() => FAILED_CHECK);
+  const match = await contactConflict(db, card, id).catch(() => "unknown" as const);
+  let reason = match === "refused" ? "Клиент уже отказался. Не связываться."
+    : match === "duplicate" ? "Контакт встречается в другой карточке. Проверить дубль до связи."
+    : match === "unknown" ? FAILED_CHECK : null;
   if (!reason && keepOriginal) reason = "Номер изменился после постановки в очередь. Сверить контакты.";
   if (!reason && (!hand || !/^[+\d\s()-]+$/.test(hand) || !normalizePhone(hand))) reason = "Нет подходящего номера. Сверить контакты.";
 

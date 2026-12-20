@@ -15,7 +15,7 @@ import { isFrozenError } from "@/lib/admin/tg-frozen";
 import { mainLimitUntil } from "@/lib/admin/account-ban-store";
 import { HELLO_TEXT, sentHello, type HelloTexts } from "@/lib/admin/hello-first";
 import { autopilotRoom } from "@/lib/admin/autopilot";
-import { routeAutoCard } from "@/lib/admin/manual-review";
+import { contactConflict, routeAutoCard } from "@/lib/admin/manual-review";
 import { contactsFrom } from "@/lib/audit/contacts";
 import { tashkentMidnight, todayInTashkent } from "@/lib/admin/pulse";
 import { helloTexts } from "@/lib/admin/hello-text-store";
@@ -126,19 +126,21 @@ async function take(
 export async function canDeliverHello(job: Queued, userId: string, account: string): Promise<boolean> {
   const db = serviceClient();
   if (!db || !userId || !job.target) return false;
-  const [current, byPeer, byTarget] = await Promise.all([
-    db.from("prospects").select("id").eq("id", job.id).eq("dispatch_by", account)
-      .eq("status", "sending").eq("target", job.target).is("closed_reason", null)
-      .eq("ai_handling", true).maybeSingle(),
-    db.from("prospects").select("id").eq("closed_reason", "refused").eq("target_user_id", userId).limit(1),
-    db.from("prospects").select("id").eq("closed_reason", "refused").eq("target", job.target).limit(1),
-  ]);
-  if (current.error || !current.data || byPeer.error || byTarget.error || !byPeer.data || !byTarget.data) return false;
-  if (!byPeer.data.length && !byTarget.data.length) return true;
+  const { data: current, error } = await db.from("prospects")
+    .select("office, phones:contacts->phones, whatsapp:contacts->whatsapp, telegram:contacts->telegram")
+    .eq("id", job.id).eq("dispatch_by", account)
+    .eq("status", "sending").eq("target", job.target).is("closed_reason", null)
+    .eq("ai_handling", true).maybeSingle();
+  if (error || !current) return false;
+  const match = await contactConflict(db, {
+    office: current.office, target: job.target, target_user_id: userId, contacts: current,
+  });
+  if (match === null) return true;
+  if (match !== "refused") return false;
   await db.from("prospects").update({
     status: "failed", failure: "Контакт уже отказался от сообщений", ai_handling: false,
     dispatch_by: null, dispatch_at: null,
-  }).eq("id", job.id).eq("dispatch_by", account).eq("status", "sending");
+  }).eq("id", job.id).eq("dispatch_by", account).eq("status", "sending").eq("target", job.target).is("closed_reason", null);
   return false;
 }
 

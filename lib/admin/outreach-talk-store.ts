@@ -1,3 +1,4 @@
+import { contactConflict } from "@/lib/admin/manual-review";
 import { wants } from "@/lib/admin/notify-prefs";
 import {
   HANDOVER_TEXT,
@@ -1139,7 +1140,7 @@ export async function markAnswered(messageId: string): Promise<void> {
  * закрывается «проиграли». Клиент напишет снова — его ответ придёт как
  * обычно (saveInbound → writesAgain).
  */
-export async function closeRefused(prospectId: string, words: string): Promise<boolean> {
+export async function closeRefused(prospectId: string, _words: string): Promise<boolean> {
   const db = serviceClient();
   if (!db) return false;
   const now = new Date().toISOString();
@@ -1184,7 +1185,7 @@ export async function closeRefused(prospectId: string, words: string): Promise<b
     actorStaffId: null,
     targetType: "prospect",
     targetId: prospectId,
-    meta: { host: p.host, reason: "refused", via: "auto", lead: leadId, lead_closed: leadClosed, words: words.slice(0, 200) },
+    meta: { host: p.host, reason: "refused", via: "auto", lead: leadId, lead_closed: leadClosed },
   });
   return true;
 }
@@ -1303,7 +1304,7 @@ export async function canDeliverReply(
     .eq("id", message.id).eq("direction", "out").eq("status", "queued").maybeSingle();
   if (error || !row || row.body !== message.body || (row.send_after && !(Date.parse(row.send_after) <= Date.now()))) return false;
   const [current, inbound] = await Promise.all([
-    db.from("prospects").select("status, closed_reason, ai_handling, handover_reason, handled_by, sent_via, target_kind, target, target_user_id")
+    db.from("prospects").select("status, closed_reason, ai_handling, handover_reason, handled_by, sent_via, target_kind, target, target_user_id, office, phones:contacts->phones, whatsapp:contacts->whatsapp, telegram:contacts->telegram")
       .eq("id", row.prospect_id).maybeSingle(),
     db.from("outreach_messages").select("body").eq("prospect_id", row.prospect_id).eq("direction", "in")
       .order("created_at", { ascending: false }).limit(1).maybeSingle(),
@@ -1312,7 +1313,13 @@ export async function canDeliverReply(
   if (current.error || inbound.error || !p?.target || p.target_kind === "manual" || accountOf(p.sent_via) !== account) return false;
   const primary = String(p.target_user_id ?? "") || String(p.target);
   if (target !== primary && !(target.startsWith("@") && target === p.target)) return false;
-  if (replyAllowed(p, row.author, inbound.data?.body)) return true;
+  if (replyAllowed(p, row.author, inbound.data?.body)) {
+    const match = await contactConflict(db, {
+      office: p.office, target: p.target, target_user_id: p.target_user_id, contacts: p,
+    });
+    if (match === null) return true;
+    if (match === "unknown") return false;
+  }
   await db.from("outreach_messages").update({ status: "failed", failure: "не отправлено: переписка остановлена" })
     .eq("id", message.id).eq("status", "queued");
   return false;
