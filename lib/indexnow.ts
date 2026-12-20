@@ -93,8 +93,8 @@ export function buildPayload(input: {
   return {
     host,
     key,
-    // Ключ лежит в корне — так его отдаёт rewrite из next.config.ts.
-    keyLocation: `${input.siteUrl.replace(/\/+$/, "")}/${key}.txt`,
+    // Файл в корне подтверждает весь сайт. Адрес постоянный даже при смене ключа.
+    keyLocation: `${input.siteUrl.replace(/\/+$/, "")}/indexnow.txt`,
     urlList,
   };
 }

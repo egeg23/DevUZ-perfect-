@@ -98,11 +98,6 @@ const config: NextConfig = {
       { source: "/:locale(ru|en|uz|zh|uk|pl)/index.:ext(html|htm|php)", destination: "/:locale", statusCode: 301 },
     ];
   },
-  async rewrites() {
-    const key = process.env.INDEXNOW_KEY;
-    // IndexNow требует, чтобы ключ отдавался по адресу /<ключ>.txt в корне.
-    return key ? [{ source: `/${key}.txt`, destination: "/indexnow" }] : [];
-  },
   async headers() {
     // Отдельным списком, чтобы не повторять его для /admin и /admin/:path*.
     const admin = [

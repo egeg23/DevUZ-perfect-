@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { dynamic, GET } from "@/app/indexnow.txt/route";
 
 import {
   MAX_URLS,
@@ -68,7 +69,7 @@ test("keyLocation собирается без двойного слэша", () =
     siteUrl: `${SITE}/`,
     urls: [`${SITE}/ru`],
   });
-  assert.equal(payload.keyLocation, `${SITE}/a1b2c3d4e5.txt`);
+  assert.equal(payload.keyLocation, `${SITE}/indexnow.txt`);
   assert.equal(payload.host, "devuz.studio");
 });
 
@@ -214,4 +215,26 @@ test("выкатка отличает отправленный пинг от п�
   const deploy = readFileSync(new URL("../scripts/vps-deploy.sh", import.meta.url), "utf8");
   assert.match(deploy, /skipped/, "ответ маршрута не разбирается");
   assert.match(deploy, /INDEXNOW_KEY не задан/);
+});
+
+test("IndexNow проверяет домен по актуальному ключу контейнера без пересборки", async (t) => {
+  const original = process.env.INDEXNOW_KEY;
+  t.after(() => {
+    if (original === undefined) delete process.env.INDEXNOW_KEY;
+    else process.env.INDEXNOW_KEY = original;
+  });
+  assert.equal(dynamic, "force-dynamic");
+  delete process.env.INDEXNOW_KEY;
+  assert.equal((await GET()).status, 404);
+  process.env.INDEXNOW_KEY = "bad";
+  assert.equal((await GET()).status, 404);
+  for (const key of ["first-1234", "second-1234"]) {
+    process.env.INDEXNOW_KEY = ` ${key}\n`;
+    const payload = buildPayload({ key, siteUrl: SITE, urls: [SITE] });
+    assert.equal(payload.keyLocation, `${SITE}/indexnow.txt`);
+    const file = await GET();
+    assert.equal(file.status, 200);
+    assert.equal(file.headers.get("cache-control"), "no-store");
+    assert.equal(await file.text(), payload.key);
+  }
 });
