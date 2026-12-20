@@ -368,3 +368,14 @@ test("карточка недели: что ушло само — отдельн
   assert.doesNotMatch(onlyAuto, /Скопировать/);
   assert.match(weekCardText([{ platform: "vcru", title: "X" }], [], (s) => s), /Скопировать/);
 });
+
+test("у подписи Telegraph и ссылки внутри статьи разный rel", () => {
+  const text = "Смотрите [разбор](https://devuz.studio/ru/cases/devuz).";
+  const author = '<a href="https://devuz.studio/ru">Автор</a>';
+  const content = '<a href="https://devuz.studio/ru/cases/devuz?utm_source=telegraph" rel="nofollow">Разбор</a>';
+  assert.equal(ourLinkOn(author + content, text).state, "nofollow");
+  assert.equal(ourLinkOn(author, text).state, "missing");
+  assert.equal(ourLinkOn('<a href="https://devuz.studio.example/ru/cases/devuz">x</a>', text).state, "missing");
+  const vc = '<a href="https://api.vc.ru/redirect?id=1&amp;to=https%3A%2F%2Fdevuz.studio%2Fru%2Fcases%2Fdevuz" rel="nofollow noopener">Кейс</a>';
+  assert.equal(ourLinkOn(vc, text).state, "nofollow");
+});

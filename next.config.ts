@@ -98,6 +98,11 @@ const config: NextConfig = {
       { source: "/:locale(ru|en|uz|zh|uk|pl)/index.:ext(html|htm|php)", destination: "/:locale", statusCode: 301 },
     ];
   },
+  async rewrites() {
+    // Ключ известен только после запуска контейнера. После статических файлов
+    // пробуем допустимое имя, точное совпадение проверяет сам обработчик.
+    return [{ source: "/:proof([a-zA-Z0-9-]{8,128}).txt", destination: "/indexnow/:proof" }];
+  },
   async headers() {
     // Отдельным списком, чтобы не повторять его для /admin и /admin/:path*.
     const admin = [
