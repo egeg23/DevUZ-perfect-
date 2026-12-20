@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 
 import { inspectAudio, packAudio, restoreAudio } from "@/lib/callhelper/box-audio";
+import { BOX_OAUTH, boxTicket, ownerCode } from "@/lib/callhelper/box-oauth";
 import { BoxDrive } from "@/lib/callhelper/box-drive";
 import { boxRequest } from "@/lib/callhelper/box-archive-store";
 import { sharedTactics } from "@/lib/callhelper/niche-experience";
@@ -90,4 +91,30 @@ test("WOW: без цитат и данных компании, при пусто
   const events = [];
   for await (const event of suggestStream(script, lines, async function*(){yield phrase;},async()=>null,async()=>tactics)) events.push(event);
   assert.ok(events.some(e=>"wow" in e && e.wow==="shared"));
+});
+
+test("Box OAuth: обмен под /admin только для владельца начавшего подключение", () => {
+  const key = randomBytes(32), now = Date.now();
+  const admin = { id: randomUUID(), role: "admin" };
+  const state = signLinkState({ kind: "box", staffId: admin.id }, key, now);
+  const params = new URLSearchParams({ code: "test-only-authorization", state });
+  const ticket = boxTicket(key, params, state, now);
+  assert.ok(ticket);
+  assert.ok(!ticket.includes(params.get("code")!));
+  assert.equal(BOX_OAUTH.finish.startsWith("/admin/"), true);
+  assert.equal(BOX_OAUTH.callback, "/api/callhelper/storage/google/callback");
+  assert.equal(ownerCode(key, ticket, admin, now), params.get("code"));
+  assert.equal(ownerCode(key, ticket, null, now), null);
+  assert.equal(ownerCode(key, ticket, { ...admin, id: randomUUID() }, now), null);
+  assert.equal(ownerCode(key, ticket, { ...admin, role: "manager" }, now), null);
+  assert.equal(ownerCode(key, ticket, admin, now + 90000), null);
+  assert.equal(ownerCode(key, ticket, admin, now - 1), null);
+  assert.equal(ownerCode(randomBytes(32), ticket, admin, now), null);
+  assert.equal(boxTicket(key, params, undefined, now), null);
+  assert.equal(boxTicket(key, params, state + "x", now), null);
+  assert.equal(boxTicket(key, params, state, now + 1800001), null);
+  const orgState = signLinkState({ kind: "org", orgId: admin.id }, key, now);
+  assert.equal(boxTicket(key, new URLSearchParams({ state: orgState, code: "test" }), orgState, now), null);
+  params.set("error", "access_denied");
+  assert.equal(boxTicket(key, params, state, now), null);
 });

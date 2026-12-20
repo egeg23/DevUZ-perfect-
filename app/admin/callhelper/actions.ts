@@ -8,6 +8,7 @@ import { record } from "@/lib/admin/audit";
 import { requestIp, requireRole } from "@/lib/admin/guard";
 import { resetPassword } from "@/lib/callhelper/account-store";
 import { cancelBankInvoice, confirmBankInvoice } from "@/lib/callhelper/billing-store";
+import { BOX_OAUTH } from "@/lib/callhelper/box-oauth";
 import { setBoxEnrollment } from "@/lib/callhelper/box-store";
 import { createOrg, parseOrgPatch, reissueKey, updateOrg } from "@/lib/callhelper/orgs-admin";
 import { setSignupOpen } from "@/lib/callhelper/signup-store";
@@ -220,8 +221,8 @@ export async function connectBoxDrive(): Promise<void> {
   const staff = await requireRole("admin");
   const url = await linkUrl("google", { kind: "box", staffId: staff.id });
   if (!url) redirect(`${PAGE}?box=failed#box`);
-  (await cookies()).set("ch_box_state", new URL(url).searchParams.get("state")!, {
-    httpOnly: true, secure: true, sameSite: "lax", maxAge: 1800, path: "/api/callhelper/storage/google/callback",
+  (await cookies()).set(BOX_OAUTH.state, new URL(url).searchParams.get("state")!, {
+    httpOnly: true, secure: true, sameSite: "lax", maxAge: 1800, path: BOX_OAUTH.callback,
   });
   await record("callhelper.disk_keys_saved", { actorStaffId: staff.id, ip: await requestIp(), meta: { action: "box_google_start" } });
   redirect(url);
