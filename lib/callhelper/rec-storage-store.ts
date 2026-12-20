@@ -97,7 +97,7 @@ export async function linkUrl(provider: DiskProvider, state: LinkState): Promise
 
 type Tokens = { access: string; refresh: string | null; until: number };
 
-async function tokenRequest(provider: DiskProvider, form: Record<string, string>): Promise<Tokens | null> {
+export async function tokenRequest(provider: DiskProvider, form: Record<string, string>): Promise<Tokens | null> {
   const [id, secret] =
     provider === "google"
       ? await Promise.all([appSecret("GOOGLE_ADS_CLIENT_ID"), appSecret("GOOGLE_ADS_CLIENT_SECRET")])
@@ -225,6 +225,7 @@ async function yandexAccount(token: string): Promise<string | null> {
 
 /** Callback: сохранить подключение. Ответ — для страницы возврата. */
 export async function finishLink(provider: DiskProvider, state: LinkState, code: string): Promise<"ok" | "keys" | "denied" | "folder" | "failed"> {
+  if (state.kind === "box") return "failed";
   const tokens = await exchangeLinkCode(provider, code);
   if (!tokens) return "denied";
   const key = await tokenKey();

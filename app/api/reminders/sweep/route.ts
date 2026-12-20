@@ -21,6 +21,7 @@ import { sendStaffReport } from "@/lib/admin/staff-report-store";
 import { sendBotSubsReport } from "@/lib/admin/bot-subs-report-store";
 import { deliverFriendGifts } from "@/lib/partners/friend-store";
 import { checkCallhelperPayments, tellOwnerInvoices } from "@/lib/callhelper/billing-store";
+import { sweepBox } from "@/lib/callhelper/box-archive-store";
 import { sweepRecordings } from "@/lib/callhelper/rec-storage-store";
 import { checkYandexBalance } from "@/lib/callhelper/yandex-balance-store";
 import { checkClauderyPayments } from "@/lib/claudery/store";
@@ -202,6 +203,7 @@ async function sweep(): Promise<Response> {
   after(async () => {
     await runProtoAutoClose(new Date()).catch((error) => console.error("закрытие макетов:", error));
   });
+  after(() => sweepBox().catch(() => console.error("CallHelper Box: очередь недоступна")));
   // Вечерний отчёт по сотрудникам — владельцу и руководителям, после того
   // как порция дня закрыта (lib/admin/staff-report-store).
   after(async () => {

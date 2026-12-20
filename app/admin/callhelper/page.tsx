@@ -1,4 +1,5 @@
 import { AdminShell } from "@/components/admin/shell";
+import { CallHelperBox } from "@/components/admin/callhelper-box";
 import { CallHelperBalance } from "@/components/admin/callhelper-balance";
 import { CallHelperDesk } from "@/components/admin/callhelper-desk";
 import { CallHelperKeys } from "@/components/admin/callhelper-keys";
@@ -39,9 +40,9 @@ const BAL_RESULTS = new Set(["ok", "fresh", "bad-account", "bad-key", "key", "ac
  * владельца; лист ожидания и ключ распознавания речи — блоками под суфлёром,
  * тоже только ему.
  */
-export default async function CallHelperPage({ searchParams }: { searchParams: Promise<{ k?: string; o?: string; b?: string; i?: string; d?: string; storage?: string }> }) {
+export default async function CallHelperPage({ searchParams }: { searchParams: Promise<{ k?: string; o?: string; b?: string; i?: string; d?: string; storage?: string; box?: string }> }) {
   const staff = await requireSection("/admin/callhelper");
-  const { k, o, b, i, d, storage } = await searchParams;
+  const { k, o, b, i, d, storage, box } = await searchParams;
   const diskResult = d ?? storage;
   const owner = staff.role === "admin";
   const [state, wait, orgs, open, stats, extErrors, billing, balance, invoices] = owner
@@ -58,6 +59,7 @@ export default async function CallHelperPage({ searchParams }: { searchParams: P
       {owner ? <CallHelperSignupSwitch locale={staff.panel_locale} open={open} /> : null}
       {owner ? <CallHelperWaitlist locale={staff.panel_locale} rows={wait} /> : null}
       {owner && state ? <CallHelperKeys locale={staff.panel_locale} state={state} result={k && RESULTS.has(k) ? k : null} /> : null}
+      {owner ? <CallHelperBox locale={staff.panel_locale} failed={box === "failed"} /> : null}
       {owner ? <CallHelperStorage locale={staff.panel_locale} keys={diskKeys} disk={disk} usage={diskUse} result={diskResult && DISK_RESULTS.has(diskResult) ? diskResult : null} /> : null}
       {owner && billing ? <CallHelperBalance locale={staff.panel_locale} state={billing} snap={balance} result={b && BAL_RESULTS.has(b) ? b : null} /> : null}
     </AdminShell>

@@ -6,6 +6,20 @@ import { defineDict } from "@/lib/admin/i18n";
  * по-русски (решение владельца, 25.11.2026), переводится только панель.
  */
 export const callhelperDict = defineDict({
+  boxArchive: { ru: "DevUz Box · Архив программы", uz: "DevUz Box · Dastur arxivi", pl: "DevUz Box · Archiwum programu" },
+  boxHelp: {
+    ru: "Учитываем длительность проверенных записей из АТС участников. Тестовые и отозванные записи исключены. Для загрузки нужно отдельное соглашение и согласие обоих собеседников.",
+    uz: "Faqat ishtirokchilar ATSidan olingan tekshirilgan yozuvlar hisoblanadi. Sinov va bekor qilingan yozuvlar kirmaydi. Alohida shartnoma va ikkala tomonning roziligi kerak.",
+    pl: "Liczymy czas zweryfikowanych nagrań z central uczestników. Pomijamy testy i wycofane nagrania. Potrzebna jest oddzielna umowa i zgoda obu rozmówców.",
+  },
+  boxHour: { ru: "ч", uz: "soat", pl: "godz." },
+  boxFiles: { ru: "В архиве", uz: "Arxivda", pl: "W archiwum" },
+  boxPending: { ru: "В очереди", uz: "Navbatda", pl: "Oczekujące" },
+  boxDeleting: { ru: "К удалению", uz: "O‘chiriladi", pl: "Do usunięcia" },
+  boxConnect: { ru: "Подключить Google Диск", uz: "Google Drive ulash", pl: "Połącz Dysk Google" },
+  boxRenew: { ru: "Обновить доступ", uz: "Ruxsatni yangilash", pl: "Odnów dostęp" },
+  boxOpen: { ru: "Открыть архив", uz: "Arxivni ochish", pl: "Otwórz archiwum" },
+  boxFailure: { ru: "Проверьте доступ к Диску и настройки архива", uz: "Disk ruxsati va arxiv sozlamalarini tekshiring", pl: "Sprawdź dostęp do dysku i ustawienia archiwum" },
   title: { ru: "DevUz CallHelper", uz: "DevUz CallHelper", pl: "DevUz CallHelper" },
   lead: {
     ru: "Суфлёр для звонков: вы вводите, что сказал клиент и что ответил оператор, а суфлёр сразу показывает, что сказать дальше, узнаёт возражения и следит за запрещёнными словами. Пока реплики вводятся руками, распознавание голоса подключим следующим шагом.",

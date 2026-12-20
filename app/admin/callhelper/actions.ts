@@ -1,5 +1,6 @@
 "use server";
 
+import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -213,4 +214,15 @@ export async function dropDevuzDisk(): Promise<void> {
   if (!(await saveAppSecret(DEVUZ_TOKEN, null))) redirect(`${PAGE}?d=failed#storage`);
   await record("callhelper.disk_dropped", { actorStaffId: staff.id, ip: await requestIp(), meta: {} });
   redirect(`${PAGE}?d=dropped#storage`);
+}
+
+export async function connectBoxDrive(): Promise<void> {
+  const staff = await requireRole("admin");
+  const url = await linkUrl("google", { kind: "box", staffId: staff.id });
+  if (!url) redirect(`${PAGE}?box=failed#box`);
+  (await cookies()).set("ch_box_state", new URL(url).searchParams.get("state")!, {
+    httpOnly: true, secure: true, sameSite: "lax", maxAge: 1800, path: "/api/callhelper/storage/google/callback",
+  });
+  await record("callhelper.disk_keys_saved", { actorStaffId: staff.id, ip: await requestIp(), meta: { action: "box_google_start" } });
+  redirect(url);
 }

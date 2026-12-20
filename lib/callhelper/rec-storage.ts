@@ -77,12 +77,12 @@ export const YANDEX_SCOPE_ORG = "cloud_api:disk.app_folder";
 export const YANDEX_SCOPE_DEVUZ = "cloud_api:disk.read cloud_api:disk.write cloud_api:disk.info";
 
 /** Что приходит в callback: подключение диска колл-центра или хранилища DevUz владельцем. */
-export type LinkState = { kind: "org"; orgId: string } | { kind: "devuz"; staffId: string };
-export const stateBody = (s: LinkState) => (s.kind === "org" ? `org.${s.orgId}` : `devuz.${s.staffId}`);
+export type LinkState = { kind: "org"; orgId: string } | { kind: "devuz"; staffId: string } | { kind: "box"; staffId: string };
+export const stateBody = (s: LinkState) => (s.kind === "org" ? `org.${s.orgId}` : `${s.kind}.${s.staffId}`);
 export function stateOfBody(body: string): LinkState | null {
   const [kind, id] = body.split(".");
   if (!id || !/^[0-9a-f-]{36}$/.test(id)) return null;
-  return kind === "org" ? { kind: "org", orgId: id } : kind === "devuz" ? { kind: "devuz", staffId: id } : null;
+  return kind === "org" ? { kind: "org", orgId: id } : kind === "devuz" || kind === "box" ? { kind, staffId: id } : null;
 }
 
 /** Как выглядят ключи приложения Яндекс OAuth (oauth.yandex.ru): 32 знака hex. */

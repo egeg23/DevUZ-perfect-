@@ -387,8 +387,9 @@ export const apiStore: ApiStore = {
 
   async setSummary(orgId, callId, summary) {
     const db = serviceClient();
-    if (!db) return;
-    await db.from("callhelper_calls").update({ summary }).eq("id", callId).eq("org_id", orgId);
+    if (!db) throw new Error("callhelper offline");
+    const { error } = await db.from("callhelper_calls").update({ summary }).eq("id", callId).eq("org_id", orgId).select("id").single();
+    if (error) throw new Error("callhelper outcome");
   },
 
   async endCall(orgId, callId, summary, now) {
