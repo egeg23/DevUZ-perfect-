@@ -93,19 +93,22 @@ test("Telegram не отвечает вовсе — дороги нет", async 
 
 test("свип: досылает потерянные карточки и не бросает напоминания, пока Telegram недоступен", () => {
   const sweep = read("app/api/reminders/sweep/route.ts");
-  const queueAt = sweep.indexOf("await advanceQueues(");
-  const lostAt = sweep.indexOf("await redeliverLostCards(");
+  const queueAt = sweep.indexOf("await advanceAllOfficeQueues(");
+  const lostAt = sweep.indexOf('await withOffice("uz_ge", () => redeliverLostCards(');
   assert.ok(queueAt > 0 && lostAt > queueAt, "досылка карточек — сразу после очереди");
+  assert.ok(sweep.indexOf('await withOffice("pl", () => redeliverLostCards(') > lostAt);
+  assert.match(sweep, /await runLeadReminders\(/);
+  const reminder = read("lib/admin/lead-reminder-sweep.ts");
   // Неудача без дороги — не попытка напоминания.
-  const failAt = sweep.indexOf("if (!ok) {");
-  const reachAt = sweep.indexOf("await telegramReachable()", failAt);
-  const countAt = sweep.indexOf("attempts:", failAt);
+  const failAt = reminder.indexOf("if (!ok) {");
+  const reachAt = reminder.indexOf("await telegramReachable()", failAt);
+  const countAt = reminder.indexOf("attempts:", failAt);
   assert.ok(failAt > 0 && reachAt > failAt && reachAt < countAt, "попытка засчитывается раньше, чем проверена дорога");
 
   const store = read("lib/admin/lead-queue-store.ts");
   // Досылка — только когда Telegram отвечает, и по правилам очереди.
   assert.match(store, /if \(!lost\.length \|\| !\(await telegramReachable\(\)\)\) return report;/);
   // Шапка — «не дошла из-за сбоя», а лид, придержанный ночью, — «пришёл ночью» (night-quiet).
-  assert.match(store, /heldAtNight \? heldHeading\(lead\.created_at as string\) : lostHeading\(lead\.created_at as string\)/);
+  assert.match(store, /heldAtNight \? heldHeading\(lead\.created_at as string, office\) : lostHeading\(lead\.created_at as string, office\)/);
   assert.match(store, /await requeueLead\(lead\.id as string, heading, now\)/);
 });

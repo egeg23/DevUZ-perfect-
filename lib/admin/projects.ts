@@ -53,6 +53,7 @@ export type Project = {
   lead_id: string | null;
   owner_staff_id: string | null;
   owner_name: string | null;
+  owner_active?: boolean | null;
   stage: string;
   stage_since: string;
   started_at: string | null;
@@ -83,7 +84,7 @@ export type Project = {
 };
 
 const COLUMNS =
-  "id, created_at, title, client, lead_id, owner_staff_id, stage, stage_since, started_at, deadline, amount_usd, notes, kind, tax_percent, dev_cost_usd, partner_id, partner_percent, partner_void_reason, partner_model, partner_agency_id, partner_payout_id, partner_bonus_percent, quote, product, staff!projects_owner_staff_id_fkey(display_name)";
+  "id, created_at, title, client, lead_id, owner_staff_id, stage, stage_since, started_at, deadline, amount_usd, notes, kind, tax_percent, dev_cost_usd, partner_id, partner_percent, partner_void_reason, partner_model, partner_agency_id, partner_payout_id, partner_bonus_percent, quote, product, staff!projects_owner_staff_id_fkey(display_name, is_active)";
 
 function shape(row: Record<string, unknown>): Project {
   // Связанная запись приходит объектом или массивом — PostgREST выводит
@@ -91,7 +92,7 @@ function shape(row: Record<string, unknown>): Project {
   // превращается в прочерк при первом же изменении схемы.
   const joined = row.staff as unknown;
   const owner = (Array.isArray(joined) ? joined[0] : joined) as
-    | { display_name?: string }
+    | { display_name?: string; is_active?: boolean }
     | null
     | undefined;
 
@@ -103,6 +104,7 @@ function shape(row: Record<string, unknown>): Project {
     lead_id: (row.lead_id as string | null) ?? null,
     owner_staff_id: (row.owner_staff_id as string | null) ?? null,
     owner_name: owner?.display_name ?? null,
+    owner_active: owner?.is_active ?? null,
     stage: row.stage as string,
     stage_since: row.stage_since as string,
     started_at: (row.started_at as string | null) ?? null,

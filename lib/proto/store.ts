@@ -14,6 +14,7 @@ import type { ProtoProblem } from "@/lib/proto/check";
 import { missingParts, type ProtoFacts } from "@/lib/proto/facts";
 import { buildProto } from "@/lib/proto/render";
 import { stampedBundle } from "@/lib/proto/bundles";
+import { publicationExpired } from "@/lib/proto/auto-close";
 import { activeLock } from "@/lib/proto/lock";
 import { withBase } from "@/lib/proto/pages";
 import { STAMP_VERSION, newSeed, stampHtml, stampPages, type Stamp } from "@/lib/proto/stamp";
@@ -67,7 +68,7 @@ function shape(row: Record<string, unknown>): Proto {
 
 /** Публичная ссылка на прототип — та, что уходит клиенту. */
 export function protoUrl(token: string): string {
-  return `${siteUrl}/proto/${token}`;
+  return `${siteUrl}/cases/${token}`;
 }
 
 export type SaveResult =
@@ -112,7 +113,7 @@ export async function saveProto(input: {
       locale: input.facts.locale,
       name: input.facts.name,
       source: input.facts.source,
-      facts: input.facts,
+      facts: input.auto ? input.facts : { ...input.facts, openHours: 48, search: false },
       // Отпечаток — у каждого прототипа свой (lib/proto/stamp): правило
       // владельца для всех макетов, CLAUDE.md «Макеты и прототипы».
       ...(() => {
@@ -172,12 +173,13 @@ export async function protoById(id: string): Promise<Proto | null> {
 export async function protoPage(
   token: string,
   path = "",
+  root: "proto" | "cases" = "proto",
 ): Promise<{ html: string; id: string; lock: string | null; closed: boolean; search: boolean } | null> {
   const db = serviceClient();
   if (!db) return null;
   const { data } = await db
     .from("protos")
-    .select("id, html, pages, status, stamp, facts, closed_at")
+    .select("id, html, pages, status, stamp, facts, closed_at, created_at, auto")
     .eq("token", token)
     .maybeSingle();
   if (!data) return null;
@@ -209,10 +211,10 @@ export async function protoPage(
     ? {
         // Видео DevUz — и в макетах, собранных до правила (lib/proto/dz-video):
         // на главной, внутренние страницы без заставки.
-        html: withBase(path ? page : withDzIntro(page), token),
+        html: withBase(path ? page : withDzIntro(page), token, root),
         id,
         lock,
-        closed: Boolean(data.closed_at),
+        closed: Boolean(data.closed_at) || publicationExpired(data),
         // facts.search = false — макет в поиск не идёт, даже открытый: у клиента
         // уже работает настоящий сайт, и копия на нашем адресе спорила бы с ним
         // в выдаче (lib/proto/indexing).

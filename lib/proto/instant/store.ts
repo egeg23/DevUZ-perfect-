@@ -1,8 +1,8 @@
 /**
  * «Макет в боте» в базе.
  *
- * - Макет — обычная запись `protos` (раздел «Макеты», ссылка /proto/<токен>,
- *   журнал показа, пароль через 24 часа, «Проверить сайт»): готовая страница
+ * - Макет — обычная запись `protos` (раздел «Макеты», ссылка /cases/<токен>,
+ *   журнал показа, пароль через 48 часов, «Проверить сайт»): готовая страница
  *   с отпечатком, `facts.instant` — чей и из чего собран. `facts.niche` —
  *   «instant-<ниша>»: пересборка панели (upgradeProto) такой макет не
  *   переписывает своим шаблоном.
@@ -177,6 +177,8 @@ export async function saveInstantProto(
       name: build.site.name,
       source: build.site.source,
       facts: {
+        openHours: 48,
+        search: false,
         niche: `instant-${build.site.niche}`,
         // Ключ пролёта ниши (SCENES в lib/proto/promo.ts): отдаёт маршрут promo/scene.
         scene: `instant-${build.site.niche}`,

@@ -56,7 +56,11 @@ export type TenderRow = {
 
 export type ScanState = {
   at: string;
-  sources: { source: TenderSource; seen: number; ours: number; error: string | null }[];
+  sources: { source: TenderSource; seen: number; ours: number; error: string | null; lastOkAt?: string | null }[];
+  running?: boolean;
+  failedNotices?: number;
+  lastSentAt?: string | null;
+  processingErrors?: number;
   added: number;
 };
 
@@ -69,6 +73,24 @@ export function scanDue(last: ScanState | null, now: Date): boolean {
   if (!last) return true;
   const at = new Date(last.at).getTime();
   return !Number.isFinite(at) || now.getTime() - at >= SCAN_EVERY_MS;
+}
+
+export function scanSources(results: SourceResult[], last: ScanState | null, at: string): ScanState["sources"] {
+  return results.map(({ source, seen, lots, error }) => {
+    const prev = last?.sources.find((row) => row.source === source);
+    const previousOk = prev?.lastOkAt ?? (prev && !prev.error && !last?.running ? last?.at : null);
+    return { source, seen, ours: lots.length, error, lastOkAt: error ? previousOk : at };
+  });
+}
+
+/** Код сбоя без URL и тела ответа. Старые снимки могли содержать текст площадки. */
+export function scanFailureCode(error: string): string {
+  return error.match(/\b(?:HTTP_\d{3}|INVALID_(?:JSON|LIST)|E[A-Z_]{3,30}|UND_ERR_[A-Z_]{3,30}|NETWORK)\b/)?.[0] ?? "";
+}
+
+export function scanStale(scan: ScanState, now: number): boolean {
+  const age = now - Date.parse(scan.at);
+  return !Number.isFinite(age) || age >= (scan.running ? 15 * 60_000 : 2 * SCAN_EVERY_MS);
 }
 
 /** Цена словами для строки: «1 700 000 000 UZS». */
@@ -109,15 +131,17 @@ export function tenderNotice(lot: TenderLot): string {
 async function readScan(): Promise<ScanState | null> {
   const db = serviceClient();
   if (!db) return null;
-  const { data } = await db.from("stats_snapshots").select("payload").eq("key", SCAN_KEY).maybeSingle();
+  const { data, error } = await db.from("stats_snapshots").select("payload").eq("key", SCAN_KEY).maybeSingle();
+  if (error) throw new Error("Не прочитано состояние проверки тендеров");
   const payload = (data?.payload ?? null) as ScanState | null;
-  return payload && typeof payload.at === "string" ? payload : null;
+  return payload && typeof payload.at === "string" && Array.isArray(payload.sources) ? payload : null;
 }
 
 async function writeScan(state: ScanState): Promise<void> {
   const db = serviceClient();
   if (!db) return;
-  await db.from("stats_snapshots").upsert({ key: SCAN_KEY, payload: state, computed_at: state.at }, { onConflict: "key" });
+  const { error } = await db.from("stats_snapshots").upsert({ key: SCAN_KEY, payload: state, computed_at: state.at }, { onConflict: "key" });
+  if (error) throw new Error("Не записано состояние проверки тендеров");
 }
 
 export async function loadScan(): Promise<ScanState | null> {
@@ -163,7 +187,7 @@ async function saveLots(lots: TenderLot[]): Promise<TenderLot[] | null> {
 }
 
 /** Контакт и русская фраза, дочитанные после записи, — в строку лота. */
-async function saveExtras(lots: TenderLot[]): Promise<void> {
+async function saveExtras(lots: TenderLot[], errors: string[]): Promise<void> {
   const db = serviceClient();
   if (!db) return;
   for (const lot of lots) {
@@ -171,7 +195,8 @@ async function saveExtras(lots: TenderLot[]): Promise<void> {
     if (lot.contact) Object.assign(patch, { phone: lot.contact.phone, email: lot.contact.email, contact_person: lot.contact.person, customer_inn: lot.contact.inn });
     if (lot.titleRu) patch.title_ru = lot.titleRu.slice(0, 400);
     if (!Object.keys(patch).length) continue;
-    await db.from("scout_tenders").update(patch).eq("source", lot.source).eq("external_id", lot.externalId);
+    const { error } = await db.from("scout_tenders").update(patch).eq("source", lot.source).eq("external_id", lot.externalId);
+    if (error) errors.push("Тендеры, не сохранены дополнения");
   }
 }
 
@@ -181,11 +206,12 @@ export async function enrichLot(lot: TenderLot): Promise<TenderLot> {
   return { ...withPhone, titleRu: await tenderRu(withPhone.title).catch(() => null) };
 }
 
-async function markNotified(lots: TenderLot[]): Promise<void> {
+async function markNotified(lots: TenderLot[], errors: string[]): Promise<void> {
   const db = serviceClient();
   if (!db) return;
   for (const lot of lots) {
-    await db.from("scout_tenders").update({ notified_at: new Date().toISOString() }).eq("source", lot.source).eq("external_id", lot.externalId);
+    const { error } = await db.from("scout_tenders").update({ notified_at: new Date().toISOString() }).eq("source", lot.source).eq("external_id", lot.externalId);
+    if (error) errors.push("Тендеры, не записана отметка доставки");
   }
 }
 
@@ -206,20 +232,24 @@ export async function runTenderScan(
 ): Promise<{ ran: boolean; added: number; errors: string[] }> {
   const db = serviceClient();
   if (!db) return { ran: false, added: 0, errors: [] };
-  if (!scanDue(await readScan(), now)) return { ran: false, added: 0, errors: [] };
-  await writeScan({ at: now.toISOString(), sources: [], added: 0 });
+  const last = await readScan();
+  if (!scanDue(last, now)) return { ran: false, added: 0, errors: [] };
+  const at = now.toISOString();
+  // До окончания прохода видны предыдущие результаты, при обрыве — возраст прохода.
+  await writeScan({ ...last, at, running: true, sources: last?.sources ?? [], added: 0 });
 
   const results = await read();
+  const sources = scanSources(results, last, at);
   const lots = mergeLots(results.flatMap((result) => result.lots));
+  const errors = results.map((result) => result.error).filter((error): error is string => Boolean(error));
   const saved = await saveLots(lots);
   // Новым лотам — контакт, которого не было в списке площадки, и русская фраза.
   let fresh: TenderLot[] | null = saved;
   if (saved?.length) {
     fresh = [];
     for (const lot of saved) fresh.push(await enrich(lot));
-    await saveExtras(fresh.filter((lot, index) => lot.contact !== saved[index].contact || Boolean(lot.titleRu)));
+    await saveExtras(fresh.filter((lot, index) => lot.contact !== saved[index].contact || Boolean(lot.titleRu)), errors);
   }
-  const errors = results.map((result) => result.error).filter((error): error is string => Boolean(error));
   if (fresh === null) errors.push("scout_tenders: таблица не ответила (миграция 0184 применена?)");
 
   const toSend = (fresh ?? [])
@@ -227,10 +257,12 @@ export async function runTenderScan(
     .sort((a, b) => (a.deadline ?? "9").localeCompare(b.deadline ?? "9"))
     .slice(0, NOTIFY_CAP);
   const sent: TenderLot[] = [];
-  for (const lot of toSend) if (await notify(tenderNotice(lot))) sent.push(lot);
-  await markNotified(sent);
+  for (const lot of toSend) if (await notify(tenderNotice(lot)).catch(() => false)) sent.push(lot);
+  let failedNotices = toSend.length - sent.length;
+  await markNotified(sent, errors);
   if ((fresh?.length ?? 0) > toSend.length) {
-    await notify(`🏛 Ещё ${(fresh?.length ?? 0) - toSend.length} новых тендеров — в разделе: ${siteUrl}/admin/tenders`);
+    const ok = await notify(`🏛 Ещё ${(fresh?.length ?? 0) - toSend.length} новых тендеров — в разделе: ${siteUrl}/admin/tenders`).catch(() => false);
+    if (!ok) failedNotices += 1;
   }
 
   // Новые наши лоты — лидами в очередь менеджеров.
@@ -239,45 +271,69 @@ export async function runTenderScan(
   errors.push(...(await fillTaken(now).catch((error) => ({ errors: [String(error)] }))).errors);
 
   await writeScan({
-    at: now.toISOString(),
+    at, sources, failedNotices,
     added: fresh?.length ?? 0,
-    sources: results.map((result) => ({ source: result.source, seen: result.seen, ours: result.lots.length, error: result.error })),
+    lastSentAt: sent.length ? new Date().toISOString() : last?.lastSentAt ?? null,
+    processingErrors: errors.length - results.filter((result) => result.error).length,
   });
+  if (failedNotices) errors.push(`Тендеры, не подтверждена доставка в канал: ${failedNotices}`);
   return { ran: true, added: fresh?.length ?? 0, errors };
 }
 
-/** Лента раздела: по статусу, сначала те, у кого срок ближе. Просроченные новые — в конце. */
+/** Срок и время для списка и счётчика совпадают. Сохраняем сутки на разбор недавно закрытых лотов. */
+export function newTenderDeadlines(now: Date): string {
+  return `deadline.is.null,deadline.gte.${new Date(now.getTime() - 86_400_000).toISOString()}`;
+}
+
+export const TENDER_LIST_LIMIT = 300;
 export async function listTenders(status: TenderStatus | "all", now = new Date()): Promise<TenderRow[] | null> {
   const db = serviceClient();
   if (!db) return null;
-  let query = db.from("scout_tenders").select("*").order("deadline", { ascending: true, nullsFirst: false }).limit(300);
+  let query = db.from("scout_tenders").select("*").order("deadline", { ascending: true, nullsFirst: false }).limit(TENDER_LIST_LIMIT);
   if (status !== "all") query = query.eq("status", status);
-  if (status === "new") query = query.or(`deadline.is.null,deadline.gte.${new Date(now.getTime() - 86_400_000).toISOString()}`);
+  if (status === "new") query = query.or(newTenderDeadlines(now));
   const { data, error } = await query;
   if (error) return null;
   return (data ?? []) as TenderRow[];
 }
 
-export async function tenderCounts(): Promise<Record<TenderStatus, number> | null> {
+export async function tenderCounts(now = new Date()): Promise<Record<TenderStatus, number> | null> {
   const db = serviceClient();
   if (!db) return null;
   const out = {} as Record<TenderStatus, number>;
   for (const status of TENDER_STATUSES) {
-    const { count, error } = await db.from("scout_tenders").select("id", { count: "exact", head: true }).eq("status", status);
+    let query = db.from("scout_tenders").select("id", { count: "exact", head: true }).eq("status", status);
+    if (status === "new") query = query.or(newTenderDeadlines(now));
+    const { count, error } = await query;
     if (error) return null;
     out[status] = count ?? 0;
   }
   return out;
 }
 
-/** «Беру», «Подали», «Не наше», «Вернуть» — любой, кому открыт раздел. */
-export async function setTenderStatus(staff: Staff, id: string, status: string, ip: string): Promise<boolean> {
+/** У заявки на площадке и лида разные этапы. Прочитать статусы доступных
+ * лидов одним запросом с тем же серверным фильтром офиса. */
+export async function tenderLeads(rows: TenderRow[]) {
   const db = serviceClient();
-  if (!db || !isTenderStatus(status) || !/^[0-9a-f-]{36}$/.test(id)) return false;
+  const leads = new Map<string, { status: string; assigned_staff_id: string | null }>();
+  const ids = [...new Set(rows.flatMap((row) => row.lead_id ? [row.lead_id] : []))];
+  if (!db || !ids.length) return leads;
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data, error } = await db.from("leads").select("id,status,assigned_staff_id").in("id", ids.slice(i, i + 100));
+    if (error) return null;
+    for (const lead of data ?? []) leads.set(lead.id, lead);
+  }
+  return leads;
+}
+
+/** «Беру», «Подали», «Не наше», «Вернуть» — любой, кому открыт раздел. */
+export async function setTenderStatus(staff: Staff, id: string, status: string, ip: string, previous: string): Promise<boolean> {
+  const db = serviceClient();
+  if (!db || !isTenderStatus(status) || !isTenderStatus(previous) || status === previous || !/^[0-9a-f-]{36}$/.test(id)) return false;
   const patch: Record<string, unknown> = { status };
   if (status === "taken") Object.assign(patch, { taken_by: staff.id, taken_at: new Date().toISOString() });
   if (status === "new") Object.assign(patch, { taken_by: null, taken_at: null });
-  const { data, error } = await db.from("scout_tenders").update(patch).eq("id", id).select("id, title").maybeSingle();
+  const { data, error } = await db.from("scout_tenders").update(patch).eq("id", id).eq("status", previous).select("id, title").maybeSingle();
   if (error || !data) return false;
   await record("scout.tender_status", { actorStaffId: staff.id, targetType: "tender", targetId: id, meta: { status }, ip });
   return true;

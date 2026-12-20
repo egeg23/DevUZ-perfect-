@@ -23,9 +23,10 @@ export type Signal = {
 const COLUMNS =
   "id, created_at, chat_title, message_link, author_username, excerpt, topics, score, category, rationale, status, lead_id, expires_at";
 
-export async function listSignals(status?: string): Promise<Signal[]> {
+export const SIGNAL_LIST_LIMIT = 200;
+export async function listSignals(status?: string): Promise<Signal[] | null> {
   const db = serviceClient();
-  if (!db) return [];
+  if (!db) return null;
 
   let query = db
     .from("scout_signals")
@@ -37,56 +38,30 @@ export async function listSignals(status?: string): Promise<Signal[]> {
     query = query.eq("status", status);
   }
 
-  const { data, error } = await query.limit(200);
+  const { data, error } = await query.limit(SIGNAL_LIST_LIMIT);
   if (error) {
     console.error("admin: не прочитал сигналы", error.message);
-    return [];
+    return null;
   }
   return (data ?? []) as unknown as Signal[];
 }
 
-/**
- * Ответ на единственный вопрос, ради которого скаут и оценивают: сколько
- * сделок он принёс.
- *
- * Доля считается от отвеченных, а не от всех сигналов. Сигнал, который
- * никто не открывал, ничего не говорит о качестве отбора — он говорит о
- * том, что до него не дошли руки, и мешать одно с другим значит списать
- * скаут за чужую загруженность.
+/** Статус converted ставит в том числе автоматический разбор поста.
+ * Ссылку на действующий лид и ручную отметку оператора считаем отдельно.
+ * Ни одно из этих событий не доказывает ответ клиента или сделку.
  */
-export async function scoutCounts(): Promise<{
-  total: number;
-  fresh: number;
-  answered: number;
-  converted: number;
-  conversion: number | null;
-  offline: boolean;
-}> {
+export async function scoutCounts() {
   const db = serviceClient();
-  if (!db) {
-    return { total: 0, fresh: 0, answered: 0, converted: 0, conversion: null, offline: true };
-  }
-
-  const head = { count: "exact" as const, head: true };
-  const [all, fresh, answered, converted] = await Promise.all([
-    db.from("scout_signals").select("id", head),
-    db.from("scout_signals").select("id", head).eq("status", "new"),
-    db.from("scout_signals").select("id", head).eq("status", "answered"),
-    db.from("scout_signals").select("id", head).eq("status", "converted"),
+  if (!db) return null;
+  const count = () => db.from("scout_signals").select("id", { count: "exact", head: true });
+  const [all, fresh, answered, linked] = await Promise.all([
+    count(),
+    count().eq("status", "new"),
+    count().not("answered_at", "is", null),
+    count().not("lead_id", "is", null),
   ]);
-
-  const answeredCount = answered.count ?? 0;
-  const convertedCount = converted.count ?? 0;
-  const worked = answeredCount + convertedCount;
-
-  return {
-    total: all.count ?? 0,
-    fresh: fresh.count ?? 0,
-    answered: answeredCount,
-    converted: convertedCount,
-    conversion: worked ? Math.round((convertedCount / worked) * 100) : null,
-    offline: Boolean(all.error),
-  };
+  if ([all, fresh, answered, linked].some((result) => result.error || result.count === null)) return null;
+  return { total: all.count, fresh: fresh.count, answered: answered.count, linked: linked.count };
 }
 
 export async function setSignalStatus(
@@ -95,7 +70,7 @@ export async function setSignalStatus(
   staff: Staff,
   ip: string,
 ): Promise<boolean> {
-  if (!(SIGNAL_STATUSES as readonly string[]).includes(status)) return false;
+  if (status === "converted" || !(SIGNAL_STATUSES as readonly string[]).includes(status)) return false;
 
   const db = serviceClient();
   if (!db) return false;
@@ -106,8 +81,9 @@ export async function setSignalStatus(
     patch.answered_at = new Date().toISOString();
   }
 
-  const { error } = await db.from("scout_signals").update(patch).eq("id", signalId);
-  if (error) return false;
+  const { data, error } = await db.from("scout_signals").update(patch)
+    .eq("id", signalId).neq("status", status).select("id").maybeSingle();
+  if (error || !data) return false;
 
   await record("signal.status_changed", {
     actorStaffId: staff.id,

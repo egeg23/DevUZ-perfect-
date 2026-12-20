@@ -51,11 +51,13 @@ export default async function TaskCardPage({
                 ? t.statusDone
                 : task.status === "failed"
                   ? t.statusFailed
-                  : isOverdue(task, now)
-                    ? t.overdue
-                    : task.status === "in_work"
-                      ? t.statusInWork
-                      : t.statusNew;
+                  : task.status === "cancelled"
+                    ? t.statusCancelled
+                    : isOverdue(task, now)
+                      ? t.overdue
+                      : task.status === "in_work"
+                        ? t.statusInWork
+                        : t.statusNew;
             const warn = isOverdue(task, now);
             return (
               <>
@@ -69,7 +71,7 @@ export default async function TaskCardPage({
                   {[
                     t.from(card.names.get(task.creator_id) ?? "—"),
                     t.to(card.names.get(task.assignee_id) ?? "—"),
-                    task.due_at ? t.due(formatDue(task.due_at)) : t.noDue,
+                    task.due_at ? t.due(formatDue(task.due_at, staff.office)) : t.noDue,
                   ].join(" · ")}
                   {task.project_id ? (
                     <>
@@ -95,7 +97,7 @@ export default async function TaskCardPage({
                   now={now}
                 />
                 <h2 className="mt-5 text-xs font-medium uppercase tracking-wider text-faint">{c.history}</h2>
-                <TaskStepList t={t} steps={card.steps} names={card.names} projects={card.projects} />
+                <TaskStepList office={staff.office} t={t} steps={card.steps} names={card.names} projects={card.projects} />
               </>
             );
           })()}

@@ -114,6 +114,7 @@ export async function takeLead(
   // тем, кто в очереди. Владелец вне её, у «Без лимита лидов» потолка нет.
   const share = queue.fairShare ? await nightShareFor(staff) : null;
   const verdict = mayTake({
+    office: staff.office,
     role: staff.role,
     staffId: staff.id,
     offers: queue.offers,
@@ -447,7 +448,7 @@ const REMINDER_COLUMNS =
 /**
  * После скольких неудач свип перестаёт пробовать.
  *
- * Совпадает с MAX_ATTEMPTS в app/api/reminders/sweep — здесь значение
+ * Предел попыток в lib/admin/lead-reminder-sweep — здесь значение
  * нужно, чтобы карточка показала «не доставлено» ровно тогда, когда свип
  * действительно сдался, а не раньше.
  */
@@ -538,18 +539,20 @@ export async function completeReminder(
   reminderId: string,
   staff: Staff,
   ip: string,
+  via: ActionSource = "panel",
 ): Promise<boolean> {
   const db = serviceClient();
   if (!db) return false;
 
-  // Своё напоминание закрывает менеджер, чужое — только админ.
+  // В личке бот меняет только собственные напоминания сотрудника.
   let query = db
     .from("lead_reminders")
     .update({ done_at: new Date().toISOString() })
     .eq("id", reminderId)
-    .is("done_at", null);
+    .is("done_at", null)
+    .is("cancelled_at", null);
 
-  if (!seesEveryone(staff.role)) query = query.eq("staff_id", staff.id);
+  if (via === "telegram" || !seesEveryone(staff.role)) query = query.eq("staff_id", staff.id);
 
   const { data, error } = await query.select("id, lead_id").maybeSingle();
   if (error || !data) return false;
@@ -580,6 +583,7 @@ export async function snoozeReminder(
   staff: Staff,
   hours: number,
   ip: string,
+  via: ActionSource = "panel",
 ): Promise<boolean> {
   const db = serviceClient();
   if (!db) return false;
@@ -587,8 +591,7 @@ export async function snoozeReminder(
 
   const dueAt = new Date(Date.now() + hours * 3600_000).toISOString();
 
-  // Своё напоминание откладывает менеджер, чужое — только админ. То же
-  // правило, что и в completeReminder, и стоит оно в самом update.
+  // Ограничение для кнопки в личке — в самом UPDATE, как в completeReminder.
   let query = db
     .from("lead_reminders")
     .update({ due_at: dueAt, sent_at: null, attempts: 0, last_attempt_at: null })
@@ -596,7 +599,7 @@ export async function snoozeReminder(
     .is("done_at", null)
     .is("cancelled_at", null);
 
-  if (!seesEveryone(staff.role)) query = query.eq("staff_id", staff.id);
+  if (via === "telegram" || !seesEveryone(staff.role)) query = query.eq("staff_id", staff.id);
 
   const { data, error } = await query.select("id, lead_id").maybeSingle();
   if (error || !data) return false;

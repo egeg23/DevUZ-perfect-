@@ -276,6 +276,7 @@ export async function promoteTenders(now: Date = new Date()): Promise<TenderLead
     .from("scout_tenders")
     .select("id, created_at, source, external_id, url, title, title_ru, customer, region, kind, price, currency, deadline, topics, phone, email, contact_person, customer_inn")
     .is("lead_at", null)
+    .is("lead_id", null)
     .eq("status", "new")
     .gte("created_at", since)
     .or(`deadline.is.null,deadline.gt.${now.toISOString()}`)
@@ -290,18 +291,25 @@ export async function promoteTenders(now: Date = new Date()): Promise<TenderLead
   for (const raw of data ?? []) {
     if (report.leads >= PER_PASS) break;
     let row = raw as TenderLeadRow;
-    const { data: claimed } = await db
+    const { data: claimed, error: claimError } = await db
       .from("scout_tenders")
       .update({ lead_at: now.toISOString() })
       .eq("id", row.id)
+      .eq("status", "new")
       .is("lead_at", null)
+      .is("lead_id", null)
       .select("id");
+    if (claimError) {
+      report.errors.push(`${row.id}: не удалось закрепить лот`);
+      continue;
+    }
     if (!claimed?.length) continue;
     if (!studioTender(row.title)) {
       report.skipped += 1;
       continue;
     }
 
+    let saved = false;
     try {
       const done = await completeRow(row);
       row = done.row;
@@ -310,7 +318,11 @@ export async function promoteTenders(now: Date = new Date()): Promise<TenderLead
       const requestNo = newRequestNo(now);
       const leadId = await saveLead(lead, [], "scout", { requestNo, origin: { source: "scout" } });
       if (!leadId) throw new Error("лид не записался");
-      await db.from("scout_tenders").update({ lead_id: leadId }).eq("id", row.id);
+      saved = true;
+      report.leads += 1;
+      const link = await db.from("scout_tenders").update({ lead_id: leadId })
+        .eq("id", row.id).is("lead_id", null).select("id").maybeSingle();
+      if (link.error || !link.data) report.errors.push(`${row.id}: нужна проверка связи с лидом ${leadId}`);
       await routeNewLead({
         leadId,
         lead,
@@ -320,10 +332,9 @@ export async function promoteTenders(now: Date = new Date()): Promise<TenderLead
         kind: "tender",
         fallback: await salesRecipients(),
       });
-      report.leads += 1;
     } catch (err) {
-      // Лид не записался — лот вернётся в следующий проход.
-      await db.from("scout_tenders").update({ lead_at: null }).eq("id", row.id).is("lead_id", null);
+      // Созданный лид нельзя дублировать при сбое связи с лотом или маршрутизации.
+      if (!saved) await db.from("scout_tenders").update({ lead_at: null }).eq("id", row.id).is("lead_id", null);
       report.errors.push(`${row.id}: ${err instanceof Error ? err.message : String(err)}`);
     }
   }

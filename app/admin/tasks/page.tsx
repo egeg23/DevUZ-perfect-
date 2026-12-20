@@ -1,5 +1,6 @@
 import { AdminShell } from "@/components/admin/shell";
 import { TaskHistoryView } from "@/components/admin/task-history";
+import { TaskRecovery } from "@/components/admin/task-recovery";
 import { TasksBlock } from "@/components/admin/tasks-block";
 import { requireSection } from "@/lib/admin/guard";
 import { taskHistory } from "@/lib/admin/task-store";
@@ -38,8 +39,9 @@ export default async function TasksPage({
         projectFilter={params.tf}
         prefillProject={params.tp}
       />
+      {staff.role === "admin" && staff.office === "all" ? <TaskRecovery staff={staff} /> : null}
       <TaskHistoryView
-        viewer={{ id: staff.id, role: staff.role }}
+        viewer={{ id: staff.id, role: staff.role, office: staff.office }}
         locale={staff.panel_locale}
         history={history}
         days={days}

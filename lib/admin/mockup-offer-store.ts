@@ -53,7 +53,7 @@ async function resolve(link: MockupLink): Promise<Resolved | null> {
   return {
     ref: `p:${data.id}`,
     name: String(data.name ?? ""),
-    url: `${siteUrl}/proto/${data.token}`,
+    url: `${siteUrl}/cases/${data.token}`,
     lang: data.locale === "uz" ? "uz" : null,
     owner: {
       prospectId: (data.prospect_id as string | null) ?? null,

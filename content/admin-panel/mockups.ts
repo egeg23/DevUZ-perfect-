@@ -49,9 +49,9 @@ export const mockupsDict = defineDict({
     pl: (time: string) => `zamknięta na hasło od ${time}`,
   },
   closedAuto: {
-    ru: (time: string) => `закрыт паролем с ${time}: прошло 24 часа`,
-    uz: (time: string) => `${time} dan parol bilan yopiq: 24 soat o‘tdi`,
-    pl: (time: string) => `zamknięta na hasło od ${time}: minęły 24 godziny`,
+    ru: (time: string) => `закрыт паролем с ${time}`,
+    uz: (time: string) => `${time} dan parol bilan yopiq`,
+    pl: (time: string) => `zamknięta na hasło od ${time}`,
   },
   ownPromo: {
     ru: (price: number, regular: number) => `акция 48 ч: ${price} $ вместо ${regular} $`,

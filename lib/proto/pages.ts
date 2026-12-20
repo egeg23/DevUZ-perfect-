@@ -16,9 +16,14 @@
 /** Заглушка в html вместо `/proto/<токен>`. */
 export const PROTO_BASE = "__PROTO_BASE__";
 
+/** Ссылки, ролик и куки пароля остаются внутри того же макета. */
+export function protoRoot(request: Request): "cases" | "proto" {
+  return new URL(request.url).pathname.startsWith("/cases/") ? "cases" : "proto";
+}
+
 /** Подставить адрес прототипа вместо заглушки. */
-export function withBase(html: string, token: string): string {
-  return html.split(PROTO_BASE).join(`/proto/${token}`);
+export function withBase(html: string, token: string, root: "proto" | "cases" = "proto"): string {
+  return html.split(PROTO_BASE).join(`/${root}/${token}`);
 }
 
 /**

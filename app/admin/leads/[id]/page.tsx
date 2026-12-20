@@ -34,7 +34,7 @@ import { isPolishTeam, opens } from "@/lib/admin/roles";
 import { SubmitButton } from "@/components/admin/submit-button";
 import { HelpHint } from "@/components/admin/help-link";
 import { helpAnchor } from "@/lib/admin/help";
-import { pick, tr, type PanelLocale, type Tr } from "@/lib/admin/i18n";
+import { PANEL_INTL, pick, tr, type PanelLocale, type Tr } from "@/lib/admin/i18n";
 import {
   cardWhen,
   leadAuthorityDict,
@@ -141,7 +141,10 @@ export default async function LeadPage({
   const locale = staff.panel_locale;
   const t = pick(leadCardDict, locale);
   const sortT = pick(leadSortDict, locale);
-  const when = (iso: string) => cardWhen(iso, locale);
+  const warsaw = staff.office === "pl"
+    ? new Intl.DateTimeFormat(PANEL_INTL[locale], { timeZone: "Europe/Warsaw", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
+    : null;
+  const when = (iso: string) => warsaw ? warsaw.format(new Date(iso)) : cardWhen(iso, locale);
   const { id } = await params;
   const {
     r: result,
@@ -250,6 +253,7 @@ export default async function LeadPage({
    * того, чья сейчас очередь, и владельца.
    */
   const turn = mayTake({
+    office: staff.office,
     role: staff.role,
     staffId: staff.id,
     offers: queue.offers,
@@ -353,12 +357,12 @@ export default async function LeadPage({
           видит только владелец: остальным имя ни к чему, кроме спора. */}
       {free && offer && offer.staffId === staff.id ? (
         <p className="mt-4 rounded-lg border border-green/30 bg-green/5 px-4 py-3 text-sm text-green">
-          {t.yourTurn(clock(offer.expiresAt))}{" "}
+          {t.yourTurn(clock(offer.expiresAt, staff.office ?? "uz_ge"))}{" "}
           <HelpHint topic={helpAnchor("/admin", "queue")} label={t.queueHelp} />
         </p>
       ) : free && offer && staff.role === "admin" ? (
         <p className="mt-4 rounded-lg border border-line bg-surface-2 px-4 py-3 text-sm text-muted">
-          {t.adminQueue(holderName ?? t.someone, clock(offer.expiresAt))}
+          {t.adminQueue(holderName ?? t.someone, clock(offer.expiresAt, staff.office ?? "uz_ge"))}
         </p>
       ) : hideHandle && !turn.ok && turn.reason === "share" ? (
         <p className="mt-4 rounded-lg border border-line bg-surface-2 px-4 py-3 text-sm text-muted">
@@ -546,7 +550,7 @@ export default async function LeadPage({
               </form>
             ))}
             {lead.status === "lost" && lead.tidy_auto_lost_at ? (
-              <p className="w-full text-xs text-gold">{t.autoLost(cardWhen(lead.tidy_auto_lost_at, locale))}</p>
+              <p className="w-full text-xs text-gold">{t.autoLost(when(lead.tidy_auto_lost_at))}</p>
             ) : null}
           </div>
         ) : null}
@@ -1022,7 +1026,7 @@ export default async function LeadPage({
           следом, и два разных описания одного и того же места сбивают.
         */}
         <Field label={t.wroteFrom} value={`${channelName(lead.source, locale)} · ${lead.locale}`} />
-        <Field label={t.when} value={atTashkent(lead.created_at, locale)} />
+        <Field label={t.when} value={warsaw ? when(lead.created_at) : atTashkent(lead.created_at, locale)} />
         <Field
           label={t.where}
           value={

@@ -1,3 +1,4 @@
+import type { Office } from "@/lib/admin/office-context";
 import Link from "next/link";
 
 import { HelpHint } from "@/components/admin/help-link";
@@ -49,7 +50,7 @@ export function TaskHistoryView({
   person,
   now,
 }: {
-  viewer: { id: string; role: Role };
+  viewer: { id: string; role: Role; office?: Office | null };
   locale: PanelLocale;
   history: TaskHistory;
   days: HistoryDays;
@@ -173,7 +174,7 @@ export function TaskHistoryView({
           const meta = [
             t.from(history.names.get(task.creator_id) ?? "—"),
             t.to(history.names.get(task.assignee_id) ?? "—"),
-            task.due_at ? t.due(formatDue(task.due_at)) : t.noDue,
+            task.due_at ? t.due(formatDue(task.due_at, viewer.office)) : t.noDue,
           ];
           return (
             <li key={task.id} className="rounded-lg border border-line bg-surface px-3 py-2.5">
@@ -192,7 +193,7 @@ export function TaskHistoryView({
                   </>
                 ) : null}
               </p>
-              <TaskStepList t={t} steps={history.steps.get(task.id) ?? []} names={history.names} projects={history.projects} />
+              <TaskStepList office={viewer.office} t={t} steps={history.steps.get(task.id) ?? []} names={history.names} projects={history.projects} />
             </li>
           );
         })}

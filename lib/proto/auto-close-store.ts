@@ -1,13 +1,13 @@
 import { record } from "@/lib/admin/audit";
 import { orderOwners } from "@/lib/admin/mockup-order-store";
 import { offerReaders } from "@/lib/admin/mockup-offer-bot";
-import { LATE_MS, autoCloseAt, closeDue, closedDigest, closedText, CODE_CALLBACK } from "@/lib/proto/auto-close";
+import { LATE_MS, openFrom, autoCloseAt, closeDue, closedDigest, closedText, CODE_CALLBACK } from "@/lib/proto/auto-close";
 import { firstSends, inputOf, type FirstSend, type ProtoRow } from "@/lib/proto/auto-close-read";
 import { esc, sendMessage, sendWithRows } from "@/lib/qualify/telegram";
 import { serviceClient } from "@/lib/supabase";
 
 /**
- * Макет открыт 24 часа, потом — по паролю (lib/proto/auto-close.ts). Из
+ * Макет закрывается по сроку (lib/proto/auto-close.ts). Из
  * свипа раз в пять минут, без модели.
  *
  * Закрытие — условное (closed_at is null): второй проход свипа тот же
@@ -46,13 +46,13 @@ export async function runProtoAutoClose(now: Date = new Date()): Promise<AutoClo
   if (!db) return run;
   const { data, error } = await db
     .from("protos")
-    .select("id, name, prospect_id, auto, closed_at, opened_at, created_at, owner_staff_id, lock:facts->>lock, lockAt:facts->>lockAt, open:facts->>open")
+    .select("id, name, prospect_id, auto, closed_at, opened_at, created_at, owner_staff_id, lock:facts->>lock, lockAt:facts->>lockAt, open:facts->>open, openHours:facts->openHours")
     .neq("status", "draft")
     .is("closed_at", null)
     .or("auto.is.null,auto.eq.false")
     .limit(1000);
   if (error) {
-    console.error("макеты, 24 часа: не прочитал прототипы", error.message);
+    console.error("макеты, срок доступа: не прочитал прототипы", error.message);
     return run;
   }
   const rows = (data ?? []) as ProtoRow[];
@@ -76,7 +76,7 @@ export async function runProtoAutoClose(now: Date = new Date()): Promise<AutoClo
       actorStaffId: null,
       targetType: "proto",
       targetId: p.id,
-      meta: { name: p.name, from: sent ? "sent" : p.opened_at ? "opened" : "published" },
+      meta: { name: p.name, from: openFrom(input).by, hours: input.openHours },
       ip: null,
     }).catch(() => {});
 
@@ -92,7 +92,7 @@ export async function runProtoAutoClose(now: Date = new Date()): Promise<AutoClo
     const ordered = p.owner_staff_id ? null : ((await orderOwners([`p:${p.id}`])).get(`p:${p.id}`) ?? null);
     const chat = await senderChat(sent, p.prospect_id, p.owner_staff_id ?? ordered);
     const chats = chat ? [chat] : (await offerReaders()).map((r) => r.chat);
-    for (const c of chats) await sendWithRows(c, closedText(esc(p.name)), rowsBtn);
+    for (const c of chats) await sendWithRows(c, closedText(esc(p.name), input.openHours), rowsBtn);
     run.told += chats.length;
   }
 
