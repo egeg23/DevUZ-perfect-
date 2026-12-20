@@ -1,14 +1,13 @@
 import { record } from "@/lib/admin/audit";
 import {
-  AUTO_LOST_DAYS,
   TERMS,
   TERM_BUTTONS,
   TIDY_SLOTS,
   WAIT_LIMIT,
   WON_HINT,
   afterPress,
-  autoLose,
-  autoLostNotice,
+  needsLeadReview,
+  leadReviewNotice,
   batchRows,
   batchText,
   batches,
@@ -33,7 +32,7 @@ import {
   type TidyAnswer,
 } from "@/lib/admin/lead-tidy";
 import { wants } from "@/lib/admin/notify-prefs";
-import { cancelAutoReminders, setStatus } from "@/lib/admin/ownership";
+import { setStatus } from "@/lib/admin/ownership";
 import { isWorkday } from "@/lib/admin/portion";
 import { NOT_MOVES as PULSE_NOT_MOVES, todayInTashkent } from "@/lib/admin/pulse";
 import type { Staff } from "@/lib/admin/session";
@@ -45,13 +44,13 @@ import { serviceClient } from "@/lib/supabase";
 /**
  * Порядок в лидах (lib/admin/lead-tidy.ts): вопросы в 10:00 и 16:00 по всем
  * лидам без движения, ответы на кнопки, задача по «ещё в работе», строки
- * руководителю, закрытие забытых.
+ * руководителю, разбор зависших сделок.
  */
 
 /**
  * Не движение: просмотр карточки (открыть может кто угодно) и «ещё в
  * работе» боту — это ответ про лид, а не шаг с клиентом. Иначе одно нажатие
- * «⏳» снова прятало бы лид на неделю, а 21 день до «проиграли» начинался
+ * «⏳» снова прятало бы лид на неделю, а 21 день до проверки начинался
  * заново.
  */
 // Что не движение — то же, что у «Главной» и команды за неделю (lib/admin/pulse.ts).
@@ -110,7 +109,7 @@ export async function loadIdle(ownerIds?: readonly string[]): Promise<IdleLead[]
         // Просмотры движением не считаются — и не читаются: их больше всего.
         .not("action", "in", `(${NOT_MOVES.join(",")})`)
         .limit(20000),
-      db.from("lead_reminders").select("lead_id, due_at").in("lead_id", part).is("done_at", null).gt("due_at", nowIso).limit(20000),
+      db.from("lead_reminders").select("lead_id, due_at").in("lead_id", part).is("done_at", null).gt("due_at", nowIso).is("cancelled_at", null).limit(20000),
     ]);
     for (const r of steps ?? []) {
       const prev = planned.get(r.lead_id as string);
@@ -195,35 +194,17 @@ export async function runLeadTidy(now: Date = new Date()): Promise<{ asked: numb
   const nameOf = (id: string) => esc(String(team.find((s) => s.id === id)?.display_name ?? "—"));
   const leads = (await loadIdle()).filter((l) => active.has(l.ownerId));
 
-  // 1. Забытые: 21+ день, спросили, три дня без ответа — «проиграли» с пометкой.
-  const lostBy = new Map<string, number>();
-  for (const lead of leads.filter((l) => autoLose(l, now))) {
-    const { data: closed } = await db
-      .from("leads")
-      .update({ status: "lost", tidy_auto_lost_at: now.toISOString() })
-      .eq("id", lead.id)
-      .eq("status", "taken")
-      .select("id")
-      .maybeSingle();
-    if (!closed) continue;
-    await cancelAutoReminders(lead.id);
-    await record("lead.auto_lost", {
-      targetType: "lead",
-      targetId: lead.id,
-      meta: { owner: lead.ownerId, moved_at: lead.movedAt, asked_at: lead.firstAskedAt, days: AUTO_LOST_DAYS },
-    });
-    lostBy.set(nameOf(lead.ownerId), (lostBy.get(nameOf(lead.ownerId)) ?? 0) + 1);
-    result.lost += 1;
+  // 1. Молчание менеджера не определяет исход сделки. Оставляем лид в работе,
+  // в очереди вопросов и со всеми напоминаниями. Одна сводка в день.
+  const reviewBy = new Map<string, number>();
+  for (const lead of leads) {
+    if (!needsLeadReview(lead, now)) continue;
+    const label = nameOf(lead.ownerId);
+    reviewBy.set(label, (reviewBy.get(label) ?? 0) + 1);
   }
-  const notice = autoLostNotice(lostBy);
-  if (notice) {
-    const key = `lead-autolost:${day}`;
-    for (const r of readersOf(team, "")) {
-      if (!(await claim(key, r.id))) continue;
-      await sendMessage(Number(r.telegram_user_id), notice);
-    }
-  }
-  const open = leads.filter((l) => !autoLose(l, now));
+  const notice = leadReviewNotice(reviewBy);
+  if (notice) await tellReaders(team, "", `lead-review:${day}`, notice);
+  const open = leads;
 
   // 2. Не отвечает боту два рабочих дня — руководителям строка в день на
   // человека. Утром: к вечеру число то же.
@@ -271,7 +252,7 @@ export async function runLeadTidy(now: Date = new Date()): Promise<{ asked: numb
       if (!ok) continue;
       const ids = part.map((l) => l.id);
       await db.from("leads").update({ tidy_asked_at: now.toISOString() }).in("id", ids);
-      // Первый вопрос без ответа — с него считаются «два рабочих дня» и три дня до «проиграли».
+      // Первый вопрос без ответа — от него считаются сроки эскалации.
       await db.from("leads").update({ tidy_first_asked_at: now.toISOString() }).in("id", ids).is("tidy_first_asked_at", null);
       result.asked += part.length;
     }

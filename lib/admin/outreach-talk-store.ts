@@ -6,6 +6,7 @@ import {
   needsBinding,
   normalizeHandle,
   readInbound,
+  replyAllowed,
   type HandTouch,
   type PitchStage,
   type TalkRow,
@@ -455,18 +456,37 @@ async function saveInbound(
   const body = raw.trim().slice(0, 4000);
   if (!body) return { matched: false };
 
+  // Отказ или просьба позвать человека важнее автоответчика, приветствия,
+  // дожима и уже поставленного письма. Сначала выключаем автоматическую
+  // отправку, затем записываем входящее и передаём его по обычному маршруту.
+  const priority = readInbound(body);
+  const pause = priority === "stop" || priority === "human";
+  if (pause) await pauseTalk(String(prospect.id), priority);
+
+  // Закрытое касание не запускаем заново даже при старом hello_at.
+  if (prospect.closed_reason) {
+    await db.from("outreach_messages").insert({
+      prospect_id: prospect.id, lead_id: prospect.lead_id, direction: "in",
+      author: "staff", body, status: "done",
+    });
+    if (priority !== "stop") await tellManager(String(prospect.id), writesAgain(prospect.closed_reason) + "\n\n" + body.slice(0, 500));
+    return { matched: true, host: String(prospect.host), verdict: priority === "stop" ? "stop" : "human" };
+  }
+
   // Автоответчик компании («Мы отвечаем в рабочее время», «Ваше сообщение
   // передано менеджеру») — не ответ (lib/admin/sales-after-reply.ts): ни
   // кружка, ни письма, ни модели, ни строки менеджеру. Ждём живого ответа.
   // Для обеих половин A/B: это исправление ошибки.
-  if (isAutoReply(body)) {
-    await saveAutoReply(prospect, body);
-    return { matched: true, host: String(prospect.host), verdict: "auto" };
+  if (!pause) {
+    if (isAutoReply(body)) {
+      await saveAutoReply(prospect, body);
+      return { matched: true, host: String(prospect.host), verdict: "auto" };
+    }
   }
 
   // «Передам руководству» — у половины «new» через 2 дня один вопрос
   // «Руководитель успел посмотреть?» (sales-after-reply-store → runBossAsks).
-  if (objectionOf(body) === "boss" && salesNew({ sales_arm: await salesArmOf(String(prospect.id)) })) {
+  if (!pause && objectionOf(body) === "boss" && salesNew({ sales_arm: await salesArmOf(String(prospect.id)) })) {
     await db
       .from("prospects")
       .update({ boss_promised_at: new Date().toISOString() })
@@ -478,12 +498,14 @@ async function saveInbound(
   // (lib/admin/hello-first.ts). Отказ и просьба позвать человека идут
   // обычным путём — к человеку, письмо не уходит.
   const hello = waitsForPitch(prospect);
-  if (hello && pitchAfter(readInbound(body))) return answerHello(prospect, body);
+  if (prospect.ai_handling === true) {
+    if (hello && pitchAfter(readInbound(body))) return answerHello(prospect, body);
+  }
 
   // Письмо после «Здравствуйте» стоит в очереди, а клиент написал ещё раз
   // («да?», «кто это?»): на это ответит само письмо — второй ответ модели
   // поверх него вышел бы перебивающим.
-  const pitching = Boolean(prospect.pitch_at) && (await pitchQueued(String(prospect.id)));
+  const pitching = !pause && prospect.ai_handling === true && Boolean(prospect.pitch_at) && (await pitchQueued(String(prospect.id)));
 
   // Что уже ушло после «Здравствуйте». Кружок обещает расписать ошибки на
   // сайте, и ответ на него получает разбор, а не «готовим макет» (владелец,
@@ -510,7 +532,9 @@ async function saveInbound(
   });
   if (pitching) return { matched: true, host: String(prospect.host), verdict: "hello" };
   if (resumed) {
-    await db.from("prospects").update({ ai_handling: true, handover_reason: null }).eq("id", prospect.id);
+    const { data: resumedNow } = await db.from("prospects").update({ ai_handling: true, handover_reason: null })
+      .eq("id", prospect.id).is("closed_reason", null).eq("handover_reason", HANDOVER_TEXT.unclear).select("id");
+    if (!resumedNow?.length) return { matched: true, host: String(prospect.host), verdict: "human" };
     await tellManager(
       String(prospect.id),
       `Клиент по ${touchName(prospect)} ответил ясно, а после кружка ему никто не писал: бот сам отправит обещанный разбор через 3 минуты и дальше ведёт разговор. Хотите ответить сами — «Отвечать самому» в карточке лида.\n\n${body.slice(0, 500)}`,
@@ -612,6 +636,21 @@ async function saveInbound(
   return { matched: true, host: String(prospect.host), verdict };
 }
 
+async function pauseTalk(prospectId: string, priority: "stop" | "human"): Promise<void> {
+  const db = serviceClient();
+  if (!db) return;
+  const { error: pauseError } = await db.from("prospects")
+    .update({
+      ai_handling: false, handover_reason: HANDOVER_TEXT[priority],
+      letter_wanted: null, letter_wanted_at: null, boss_promised_at: null,
+    })
+    .eq("id", prospectId);
+  const { error: cancelError } = await db.from("outreach_messages")
+    .update({ status: "failed", failure: "не отправлено: " + HANDOVER_TEXT[priority] })
+    .eq("prospect_id", prospectId).eq("direction", "out").eq("status", "queued");
+  if (pauseError || cancelError) console.error("касания: остановка требует проверки", pauseError?.code, cancelError?.code);
+}
+
 /**
  * Клиент ответил на «Здравствуйте» (lib/admin/hello-first.ts).
  *
@@ -657,6 +696,8 @@ async function answerHello(
     .update({ replied_at: at, pitch_at: at })
     .eq("id", id)
     .is("pitch_at", null)
+    .is("closed_reason", null)
+    .eq("ai_handling", true)
     .select("id");
   if (!claimed?.length) return { matched: true, host, verdict: "hello" };
 
@@ -782,7 +823,9 @@ async function queueHelloLetter(
       .eq("id", id)
       // Клиент дописал, пока письмо не готово: отметку не переставляем, иначе
       // каждое его сообщение отодвигало бы разбор ещё на три минуты.
-      .is("letter_wanted", null);
+      .is("letter_wanted", null)
+      .is("closed_reason", null)
+      .eq("ai_handling", true);
     return true;
   }
   if (!letter) return handOverHello(noSite ? `${onWhat}, а сайта у компании нет и письма для неё нет — напишите сами` : `${onWhat}, а письма о сайте нет — напишите сами`);
@@ -798,6 +841,10 @@ async function queueHelloLetter(
     text = translated;
   }
 
+  // Пока письмо переводили, клиент мог отказаться или попросить менеджера.
+  const { data: open } = await db.from("prospects").select("id")
+    .eq("id", id).is("closed_reason", null).eq("ai_handling", true).maybeSingle();
+  if (!open) return false;
   await db.from("outreach_messages").insert({
     prospect_id: id,
     lead_id: prospect.lead_id,
@@ -833,7 +880,7 @@ export async function queueLaterLetter(prospectId: string, lang: HelloLang): Pro
   const db = serviceClient();
   if (!db) return false;
   const { data: prospect } = await db.from("prospects").select(PROSPECT_FIELDS).eq("id", prospectId).maybeSingle();
-  if (!prospect) return false;
+  if (!prospect || prospect.ai_handling !== true || prospect.closed_reason !== null) return false;
   const { data: inbound } = await db
     .from("outreach_messages")
     .select("body")
@@ -915,6 +962,7 @@ export async function pendingTalks(limit = 5): Promise<Inbound[]> {
     .eq("direction", "in")
     .is("answered_at", null)
     .eq("prospects.ai_handling", true)
+    .is("prospects.closed_reason", null)
     // Только свежее. 22–23.10.2026 очередь, которую неделю ничто не
     // разбирало, разом выплеснулась ночью: модель отвечала на «Нет, спасибо»
     // недельной давности. Старше суток отвечает человек — оно в «Надзоре».
@@ -926,7 +974,7 @@ export async function pendingTalks(limit = 5): Promise<Inbound[]> {
   for (const row of data ?? []) {
     const { data: p } = await db
       .from("prospects")
-      .select("id, host, label, niche, target, message, findings, lead_id, ai_handling, request_no, claimed_by, autopilot_at")
+      .select("id, host, label, niche, target, message, findings, lead_id, ai_handling, request_no, claimed_by, autopilot_at, closed_reason")
       .eq("id", row.prospect_id)
       .maybeSingle();
     if (!p) continue;
@@ -934,7 +982,7 @@ export async function pendingTalks(limit = 5): Promise<Inbound[]> {
     // Модель отпустили — входящее остаётся неотвеченным намеренно: на него
     // отвечает человек, и пометить его «обработанным» значило бы потерять
     // его из виду в панели.
-    if (!p.ai_handling) continue;
+    if (!p.ai_handling || p.closed_reason !== null) continue;
 
     const { data: staff } = p.claimed_by
       ? // Только работающий: отключённому не пишем о клиенте и его именем
@@ -1023,6 +1071,10 @@ export async function queueReply(input: {
 }): Promise<void> {
   const db = serviceClient();
   if (!db) return;
+  const { data: p } = await db.from("prospects")
+    .select("status, closed_reason, ai_handling, handover_reason, handled_by")
+    .eq("id", input.prospectId).maybeSingle();
+  if (!p || !replyAllowed(p, "ai")) return;
   const row = {
     prospect_id: input.prospectId,
     lead_id: input.leadId,
@@ -1093,6 +1145,9 @@ export async function closeRefused(prospectId: string, words: string): Promise<b
     .from("prospects")
     .update({
       closed_reason: "refused",
+      letter_wanted: null,
+      letter_wanted_at: null,
+      boss_promised_at: null,
       closed_at: now,
       closed_by: null,
       ai_handling: false,
@@ -1138,7 +1193,7 @@ export async function handOver(prospectId: string, reason: string, note: string)
   await db
     .from("prospects")
     .update({ ai_handling: false, handover_reason: HANDOVER_TEXT[reason] ?? reason })
-    .eq("id", prospectId);
+    .eq("id", prospectId).is("closed_reason", null).eq("ai_handling", true);
   // Касание автопрогона, которое модель вела до макета, ничьё: лид
   // заводится сейчас и идёт в очередь на тёплые лиды — строку о нём получит
   // тот, кому лид достанется (lib/admin/autopilot-reply.ts).
@@ -1234,6 +1289,33 @@ async function circleExtras(prospectId: string): Promise<{ niche: CircleNiche; i
   };
 }
 
+/** Проверяем заново перед каждой попыткой, включая повтор по @адресу
+ * и кружок после паузы. Ошибка чтения оставляет строку до следующего тика. */
+export async function canDeliverReply(
+  message: { id: string; body: string }, account: string, target: string,
+): Promise<boolean> {
+  const db = serviceClient();
+  if (!db) return false;
+  const { data: row, error } = await db.from("outreach_messages")
+    .select("prospect_id, body, author, send_after")
+    .eq("id", message.id).eq("direction", "out").eq("status", "queued").maybeSingle();
+  if (error || !row || row.body !== message.body || (row.send_after && !(Date.parse(row.send_after) <= Date.now()))) return false;
+  const [current, inbound] = await Promise.all([
+    db.from("prospects").select("status, closed_reason, ai_handling, handover_reason, handled_by, sent_via, target_kind, target, target_user_id")
+      .eq("id", row.prospect_id).maybeSingle(),
+    db.from("outreach_messages").select("body").eq("prospect_id", row.prospect_id).eq("direction", "in")
+      .order("created_at", { ascending: false }).limit(1).maybeSingle(),
+  ]);
+  const p = current.data;
+  if (current.error || inbound.error || !p?.target || p.target_kind === "manual" || accountOf(p.sent_via) !== account) return false;
+  const primary = String(p.target_user_id ?? "") || String(p.target);
+  if (target !== primary && !(target.startsWith("@") && target === p.target)) return false;
+  if (replyAllowed(p, row.author, inbound.data?.body)) return true;
+  await db.from("outreach_messages").update({ status: "failed", failure: "не отправлено: переписка остановлена" })
+    .eq("id", message.id).eq("status", "queued");
+  return false;
+}
+
 /** Следующий ответ на отправку — для скаута. */
 export async function nextReply(
   /** Чей разговор: отвечаем с того аккаунта, с которого ушло первое письмо. */
@@ -1271,7 +1353,7 @@ export async function nextReply(
   // временем, и порядок между ними решает send_after: кружок раньше.
   const { data: queued } = await db
     .from("outreach_messages")
-    .select("id, body, prospect_id, kind, send_after")
+    .select("id, body, prospect_id, kind, send_after, author")
     .eq("direction", "out")
     .eq("status", "queued")
     .order("created_at", { ascending: true })
@@ -1298,7 +1380,7 @@ export async function nextReply(
   // 22.11.2026 кончился трафик базы (exceed_egress_quota).
   const ids = [...new Set(queued.map((r) => String(r.prospect_id)).filter(Boolean))];
   const { data: rows } = ids.length
-    ? await db.from("prospects").select("id, target, host, target_kind, target_user_id, sent_via").in("id", ids)
+    ? await db.from("prospects").select("id, target, host, target_kind, target_user_id, sent_via, status, closed_reason, ai_handling, handover_reason, handled_by").in("id", ids)
     : { data: [] };
   const prospectsById = new Map(((rows ?? []) as Record<string, unknown>[]).map((r) => [String(r.id), r]));
 
@@ -1314,6 +1396,11 @@ export async function nextReply(
     if (waiting.has(String(row.prospect_id))) continue;
     const p = prospectsById.get(String(row.prospect_id));
     if (!p?.target) continue;
+    if (!replyAllowed(p, row.author)) {
+      await db.from("outreach_messages").update({ status: "failed", failure: "не отправлено: переписка остановлена" })
+        .eq("id", row.id).eq("status", "queued");
+      continue;
+    }
     // Чужой разговор — его отправит тот аккаунт, которому клиент отвечал.
     // Ответ с другого номера для клиента — незнакомец в его переписке.
     const owner = accountOf(p.sent_via as string | null);
@@ -1370,6 +1457,7 @@ export async function markReplySent(
     .from("outreach_messages")
     .update({ status: "sent", sent_at: new Date().toISOString(), failure: null, ...(number ? { tg_message_id: number } : {}) })
     .eq("id", id)
+    .eq("status", "queued")
     .select("prospect_id, lead_id, body")
     .maybeSingle();
 
@@ -1400,6 +1488,7 @@ export async function markCircleSkipped(id: string, reason: string): Promise<voi
     .from("outreach_messages")
     .update({ status: "done", failure: why.slice(0, 500) })
     .eq("id", id)
+    .eq("status", "queued")
     .select("prospect_id, created_at")
     .maybeSingle();
   if (!row?.prospect_id) return;
@@ -1435,6 +1524,8 @@ export async function markCircleSkipped(id: string, reason: string): Promise<voi
   const { data: prospect } = await db
     .from("prospects")
     .select("id, host, url, label, lead_id, ai_handling, message, checked_at, walked, proto_url, autopilot_at")
+    .eq("ai_handling", true)
+    .is("closed_reason", null)
     .eq("id", row.prospect_id)
     .maybeSingle();
   if (!prospect) return;
@@ -1471,6 +1562,7 @@ export async function markReplyFailed(id: string, why: string): Promise<void> {
     .from("outreach_messages")
     .update({ status: "failed", failure: why.slice(0, 500) })
     .eq("id", id)
+    .eq("status", "queued")
     .select("prospect_id")
     .maybeSingle();
 
@@ -1651,17 +1743,22 @@ export async function queueStaffReply(input: {
 
   const { data: p } = await db
     .from("prospects")
-    .select("id, status, target, target_kind, lead_id")
+    .select("id, status, target, target_kind, lead_id, ai_handling, handover_reason, handled_by")
+    .is("closed_reason", null)
     .eq("id", input.prospectId)
     .maybeSingle();
   if (!p || String(p.lead_id ?? "") !== input.leadId || p.status !== "sent" || !p.target) return { ok: false, reason: "gone" };
   if (p.target_kind === "manual") return { ok: false, reason: "manual" };
 
   const now = new Date().toISOString();
-  await db
+  const { data: taken } = await db
     .from("prospects")
-    .update({ ai_handling: false, handover_reason: "менеджер отвечает сам", handled_by: input.staffId })
-    .eq("id", p.id);
+    .update({ ai_handling: false, handover_reason: "менеджер отвечает сам", handled_by: input.staffId, letter_wanted: null, letter_wanted_at: null })
+    .eq("id", p.id).is("closed_reason", null).select("id");
+  if (!taken?.length) return { ok: false, reason: "gone" };
+  // Письмо и кружок тоже записаны как staff. При первом перехвате снимаем
+  // всю прежнюю очередь, при следующих ответах сохраняем сообщения менеджера.
+  if (!replyAllowed(p, "staff") || p.ai_handling !== false) await cancelPending(String(p.id));
   await db
     .from("outreach_messages")
     .update({ status: "done", failure: STAFF_TOOK_OVER })
@@ -1692,6 +1789,13 @@ export async function queueStaffReply(input: {
   return { ok: true };
 }
 
+async function cancelPending(prospectId: string): Promise<void> {
+  const db = serviceClient();
+  if (!db) return;
+  await db.from("outreach_messages").update({ status: "done", failure: STAFF_TOOK_OVER })
+    .eq("prospect_id", prospectId).eq("direction", "out").eq("status", "queued");
+}
+
 /**
  * Менеджер забирает разговор себе.
  *
@@ -1710,10 +1814,12 @@ export async function takeOverTalk(prospectId: string, staffId: string, leadId?:
   if (!db) return false;
   let update = db
     .from("prospects")
-    .update({ ai_handling: false, handover_reason: "менеджер отвечает сам", handled_by: staffId })
+    .update({ ai_handling: false, handover_reason: "менеджер отвечает сам", handled_by: staffId, letter_wanted: null, letter_wanted_at: null })
+    .is("closed_reason", null)
     .eq("id", prospectId);
   if (leadId !== undefined) update = update.eq("lead_id", leadId);
   const { data } = await update.select("id");
+  if (data?.length) await cancelPending(prospectId);
   return (data?.length ?? 0) > 0;
 }
 

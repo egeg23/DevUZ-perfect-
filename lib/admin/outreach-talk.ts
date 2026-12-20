@@ -181,6 +181,22 @@ export type PitchStage = "circle" | "letter";
 const NE = "(?:^|[^а-яё])не";
 
 const STOP_WORDS = [
+  // Проверяем до слов «макет», «пришлите» и просьбы позвонить.
+  /(?:^|[^\p{L}])не\s+(?:делайте|готовьте|делать|готовить|создавайте|соглас(?:ен|на|ны)|будем\s+заказывать)\s+(?:на\s+)?(?:ваш\p{L}*\s+)?(?:макет|прототип)/iu,
+  /(?:^|[^\p{L}])(?:давайте\s+без|откажусь\s+от)\s+(?:ваш\p{L}*\s+)?(?:макет|прототип)/iu,
+  /(?:макет|прототип)\p{L}*\s+(?:мы\s+)?не\s+(?:хочу|хотим|заказывал|требуется|интересен|присылайте)/iu,
+  /(?:^|[^\p{L}])(?:стоп|stop)(?![\p{L}])/iu,
+  /(?:^|[^\p{L}])не(?:интересно|интересу(?:ет|ют)|интересен|интересна)(?!\p{L})/iu,
+  /(?:^|[^\p{L}])не\s+(?:заинтересован[аы]?|звоните|звони|звонить|перезванивайте|связывайтесь|беспокойте|беспокой|присылайте|отправляйте|предлагайте|обращайтесь|контактируйте)(?!\p{L})/iu,
+  /(?:^|[^\p{L}])не\s+(?:хочу|хотим|желаю|желаем)(?:\s*(?:$|[.,!])|\s+(?:ваш\p{L}*\s+)?(?:никак\p{L}*\s+)?(?:макет|прототип|сайт|сотруднича|общаться|получать|созванива|продолжать|предложени|больше\s+писем))/iu,
+  /(?:прекрат(?:и|ите)|перестан(?:ь|ьте)|хватит)\s+(?:мне\s+|нам\s+)?(?:писать|звонить|отправлять|присылать|беспокоить)/iu,
+  /(?:удали(?:те)?|убери(?:те)?|исключи(?:те)?)\s+(?:меня|нас|мой\s+номер|мои\s+(?:данные|контакты)|из\s+(?:базы|рассылки))/iu,
+  /(?:отказыва(?:юсь|емся)|отказ\s+от)\s+(?:от\s+)?(?:макета|прототипа|рассылки|услуг)/iu,
+  /(?:^|[^a-z])yo['ʻ‘’ʼ\x60]?q[\s,!.]*rahmat/iu,
+  /(?:xohlamayman|xohlamaymiz|istamayman|istamaymiz|jo['ʻ‘’ʼ\x60]?natmang|yubormang|qo['ʻ‘’ʼ\x60]?ng['ʻ‘’ʼ\x60]?iroq\s+qilmang|telefon\s+qilmang|(?:o['ʻ‘’ʼ\x60]?chirib|chiqarib)\s+tashlang|ёзманг|йўқ[,\s]+раҳмат|безовта\s+қилманг)/iu,
+  /(?:^|[^\p{L}])nie\s+(?:pisz(?:cie)?|pisa[ćc]|dzwo[nń](?:cie)?|dzwoni[ćc]|kontaktuj(?:cie)?|kontaktowa[ćc]|wysy[łl]aj(?:cie)?|(?:chc[ęe]|chcemy|potrzebuj[ęe]|potrzebujemy)(?=\s*(?:$|[.,!]|makiet|prototyp|kontaktu|ofert|wiadomo[śs]ci))|interesuje|(?:jestem|jeste[śs]my)\s+zainteresowan\p{L}*)(?!\p{L})/iu,
+  /(?:nie[\s,!.]+dzi[ęe]kuj|(?:usu[ńn]|wypisz)(?:cie)?\s+(?:mnie|nas|moje)|prosz[ęe]\s+o\s+(?:usuni[ęe]cie|zaprzestanie))/iu,
+  /(?:do not|don['’]?t)\s+(?:want\s+(?:a\s+)?(?:prototype|mock-?up|messages)|message|contact|call|write|send)|remove me|no[,\s]+thanks/iu,
   new RegExp(`${NE}\\s+пиш`, "i"),
   new RegExp(`${NE}\\s+писать`, "i"),
   new RegExp(`${NE}\\s+интересует`, "i"),
@@ -222,6 +238,10 @@ const STOP_WORDS = [
 ];
 
 const HUMAN_WORDS = [
+  /^(?:менеджер|оператор|человек|menejer|operator|konsultant)(?:а|у)?[\s!.,?]*$/iu,
+  /(?:позовите|передайте|переключите|пригласите|дайте|хочу|нужен|соедините|переведите|можно)\s+(?:мне\s+)?(?:на\s+|с\s+)?(?:жив\p{L}*\s+)?(?:человек|менеджер|оператор|специалист)/iu,
+  /(?:menejer|operator|mutaxassis|odam)(?:ga|ni)?\s+(?:ulang|chaqir|bering|bilan|kerak)|(?:менежер|менеджер|оператор)\s+билан/iu,
+  /(?:zadzwo[ńn]|oddzwo[ńn]|poprosz[ęe]\s+(?:o\s+)?(?:kontakt|konsultanta|cz[łl]owieka|rozmow[ęe])|z\s+(?:cz[łl]owiekiem|konsultantem|mened[żz]erem|pracownikiem)|prosz[ęe]\s+o\s+(?:telefon|rozmow[ęe]|kontakt\s+telefoniczny))/iu,
   /позвон/i,
   /перезвон/i,
   /созвон/i,
@@ -233,7 +253,7 @@ const HUMAN_WORDS = [
   /живо[йг]о?\s+человек/i,
   /встрет/i,
   // Узбекский: «позвоните», «поговорим», «с менеджером», «встретимся».
-  /qo['ʻ‘`]?ng['ʻ‘`]?iroq/i,
+  /qo['ʻ‘’ʼ\x60]?ng['ʻ‘’ʼ\x60]?iroq/i,
   /telefon\s*qil/i,
   /gaplash(?:amiz|sak|aylik)/i,
   /menejer\s*bilan/i,
@@ -404,6 +424,23 @@ export const HANDOVER_TEXT: Record<string, string> = {
   bad_reply: "ответ модели не прошёл проверку",
   failed: "сообщение не удалось доставить",
 };
+
+/** Очередь общая для писем, модели и ответов из карточки. Письма и
+ * кружки тоже записаны как staff, поэтому одного автора недостаточно. */
+export function replyAllowed(p: Record<string, unknown>, author: unknown, lastInbound?: string): boolean {
+  if (p.status !== "sent" || p.closed_reason !== null || (author !== "ai" && author !== "staff")) return false;
+  const manual = author === "staff" && p.ai_handling === false && !!p.handled_by &&
+    p.handover_reason === "менеджер отвечает сам";
+  const intent = lastInbound ? readInbound(lastInbound) : null;
+  if (intent === "stop" || p.handover_reason === HANDOVER_TEXT.stop) return false;
+  if (manual) return true;
+  if (intent === "human" || p.handover_reason === HANDOVER_TEXT.human) return false;
+  if (p.ai_handling === true) return true;
+  // Два штатных сообщения ставятся на границе передачи менеджеру:
+  // условия согласованного макета и завершение первичной беседы.
+  return p.ai_handling === false && author === "ai" &&
+    (p.handover_reason === HANDOVER_TEXT.proto || p.handover_reason === HANDOVER_TEXT.qualified);
+}
 
 /** Шутка в ответ на вопрос об ИИ иногда приходит со смайликом.
  * Убираем улыбки. Только на одиночный вопрос о собеседнике у нас

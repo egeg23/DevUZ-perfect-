@@ -38,6 +38,8 @@ export async function writeWantedLetters(now: Date = new Date()): Promise<LaterR
     .from("prospects")
     .select("id, letter_wanted, letter_wanted_at, pitch_at")
     .not("letter_wanted", "is", null)
+    .is("closed_reason", null)
+    .eq("ai_handling", true)
     .lte("letter_wanted_at", now.toISOString())
     .order("letter_wanted_at", { ascending: true })
     .limit(LATER_PER_PASS);
@@ -51,6 +53,8 @@ export async function writeWantedLetters(now: Date = new Date()): Promise<LaterR
       .update({ letter_wanted_at: new Date(now.getTime() + LATER_RETRY_MS).toISOString() })
       .eq("id", id)
       .eq("letter_wanted_at", String(row.letter_wanted_at))
+      .is("closed_reason", null)
+      .eq("ai_handling", true)
       .select("id");
     if (!claimed?.length) continue;
 

@@ -112,8 +112,32 @@ async function take(
     .eq("id", id)
     .eq("status", "sending")
     .or(`dispatch_by.is.null,dispatch_at.lt."${stale}"`)
+    .is("closed_reason", null)
+    .eq("ai_handling", true)
     .select("id");
   return Boolean(data?.length);
+}
+
+/** Пока Telegram искал пользователя, карточку могли отменить. Второй
+ * адрес того же клиента не даёт разрешения после отказа по первой карточке.
+ * При ошибке чтения не отправляем, бронь освободится по штатному таймауту. */
+export async function canDeliverHello(job: Queued, userId: string, account: string): Promise<boolean> {
+  const db = serviceClient();
+  if (!db || !userId || !job.target) return false;
+  const [current, byPeer, byTarget] = await Promise.all([
+    db.from("prospects").select("id").eq("id", job.id).eq("dispatch_by", account)
+      .eq("status", "sending").eq("target", job.target).is("closed_reason", null)
+      .eq("ai_handling", true).maybeSingle(),
+    db.from("prospects").select("id").eq("closed_reason", "refused").eq("target_user_id", userId).limit(1),
+    db.from("prospects").select("id").eq("closed_reason", "refused").eq("target", job.target).limit(1),
+  ]);
+  if (current.error || !current.data || byPeer.error || byTarget.error || !byPeer.data || !byTarget.data) return false;
+  if (!byPeer.data.length && !byTarget.data.length) return true;
+  await db.from("prospects").update({
+    status: "failed", failure: "Контакт уже отказался от сообщений", ai_handling: false,
+    dispatch_by: null, dispatch_at: null,
+  }).eq("id", job.id).eq("dispatch_by", account).eq("status", "sending");
+  return false;
 }
 
 /**
@@ -276,6 +300,8 @@ export async function nextQueued(
       .from("prospects")
       .select(QUEUED_COLUMNS)
       .eq("status", "sending")
+      .is("closed_reason", null)
+      .eq("ai_handling", true)
       .or(`dispatch_by.is.null,dispatch_at.lt."${stale}"`);
     if (owners) query = query.in("claimed_by", owners);
     // С запасом: верхние письма могут принадлежать менеджерам других аккаунтов.
@@ -569,11 +595,14 @@ export async function markUnreachable(
     return "phone";
   }
 
-  await db
+  const { data: changed } = await db
     .from("prospects")
     .update({ status: "manual", target_kind: "manual", target: hand, failure: note.slice(0, 500), dispatch_by: null, dispatch_at: null })
-    .eq("id", id);
-  return "manual";
+    .eq("id", id)
+    .eq("status", "sending")
+    .is("closed_reason", null)
+    .select("id");
+  return changed?.length ? "manual" : null;
 }
 
 /**
