@@ -25,6 +25,10 @@ import { callhelperTopics, isCallhelperTopic } from "@/lib/outside/callhelper-to
 import { POSTIZ_KEY, channelFor, postizChannels, postizPosts, postizPublish, releaseOf, type PostizChannel } from "@/lib/outside/postiz";
 import {
   listPosts,
+  claimQueuedPost,
+  queuedPosts,
+  readyPost,
+  publishedUrlFor,
   markAutoFailed,
   markAutoPublished,
   markAutoSent,
@@ -37,7 +41,7 @@ import {
 } from "@/lib/outside/store";
 import { channelPublish, savedChannel } from "@/lib/outside/tgchannel";
 import { VK_KEY, vkPublish } from "@/lib/outside/vk";
-import { vcruPublish, vcruReady } from "@/lib/outside/vcru";
+import { draftIdOf, vcruPublish, vcruReady } from "@/lib/outside/vcru";
 import { tenchatPublish, tenchatReady } from "@/lib/outside/tenchat";
 import { tenchatKeepAlive, touchTenchatCheck } from "@/lib/outside/auto-store";
 import { telegraphPublish } from "@/lib/outside/telegraph";
@@ -65,7 +69,7 @@ import { serviceClient } from "@/lib/supabase";
  * 03.12.2026: «Статьи про callhelper должны быть на всех площадках где есть
  * авто постинг, каждый день, про сам девуз - и направления - тут как раньше».
  * Каждой
- * площадке, у которой нет неопубликованного черновика, — тема (pickTopics),
+ * площадке, которая не ждёт ответа Postiz, — тема (pickTopics),
  * запросы по России (Вордстат и Trends), черновик (writeDraft). Потом
  * карточка тому, кто публикует. Что не вышло — строкой владельцу через
  * отчёты смен.
@@ -122,6 +126,8 @@ export async function runOutsidePosts(now = new Date()): Promise<OutsideRun> {
   if (!serviceClient()) return run;
   run.synced = await syncSent(now);
   run.checked = await checkPublished(now);
+  // Явная отправка владельца не зависит от окна генерации и не забирает её слот.
+  await dispatchQueue(run, now).catch((error) => run.errors.push(String(error)));
   if (!generationHour(now)) return run;
 
   // Ключ сессии Tenchat живёт 14 дней: обновляем сами (днём, в часы черновиков), слетел — говорим один раз.
@@ -166,7 +172,7 @@ export async function runOutsidePosts(now = new Date()): Promise<OutsideRun> {
   run.week = hand ? week : (slot ?? chSlot);
 
   const written = posts.map((p) => ({ platform: p.platform, topic_key: p.topic_key }));
-  const waiting = posts.filter((p) => p.status === "ready" || p.status === "sent");
+  const waiting = posts.filter((p) => p.status === "sent");
   const made: CardLine[] = [];
   const auto: CardLine[] = [];
 
@@ -192,8 +198,7 @@ export async function runOutsidePosts(now = new Date()): Promise<OutsideRun> {
     }
   }
 
-  // CallHelper — каждый день, всем площадкам, которые публикуются сами. Площадка
-  // с неопубликованным черновиком новую не получает: черновики не копятся.
+  // CallHelper — каждый день, всем площадкам, которые публикуются сами. Ошибки прошлых статей не останавливают очередь.
   if (chOn) {
     const active = PLATFORMS.filter(selfPublishes);
     const topics = pickTopics(
@@ -209,7 +214,7 @@ export async function runOutsidePosts(now = new Date()): Promise<OutsideRun> {
   }
 
   // Ждущие ручные — в карточке раз в неделю, не каждый слот «сами».
-  const stuck = hand ? waiting.filter((p) => p.status === "ready") : [];
+  const stuck = hand ? posts.filter((p) => p.status === "ready").slice(0, 8) : [];
   if (made.length || stuck.length || auto.length) {
     await sendCard(made, stuck.map((p) => ({ platform: p.platform, title: p.title })), auto);
   }
@@ -259,7 +264,7 @@ async function produce(ctx: Ctx, platform: Platform, topic: OutsideTopic, made: 
       if (self === "tenchat") await touchTenchatCheck("error" in post ? post.error : null, now);
       if ("url" in post && (await markAutoPublished(saved.id, platform, self, post.url, now))) {
         run.auto.push(platform);
-        auto.push({ platform, title: draft.title });
+        auto.push({ platform, title: draft.title, url: post.url });
         return;
       }
       const reason = "error" in post ? post.error : `адрес не ${PLATFORM[platform].name}: ${post.url.slice(0, 80)}`;
@@ -277,7 +282,7 @@ async function produce(ctx: Ctx, platform: Platform, topic: OutsideTopic, made: 
       made.push({ platform, title: draft.title });
     } else {
       run.auto.push(platform);
-      auto.push({ platform, title: draft.title });
+      auto.push({ platform, title: draft.title, url: (await publishedUrlFor(saved.id)) });
     }
   } catch (error) {
     run.errors.push(`${platform}: ${error instanceof Error ? error.message : String(error)}`);
@@ -346,6 +351,55 @@ async function publishAuto(
   }
   await markAutoFailed(id, reason);
   return reason;
+}
+
+/** До одной явной отправки на площадку за проход. Без подключения оставляем в очереди. */
+async function dispatchQueue(run: OutsideRun, now: Date) {
+  const seen = new Set<Platform>();
+  for (const draft of await queuedPosts()) {
+    const { platform, id, topic_key: key } = draft;
+    if (platform === "dzen" || seen.has(platform)) continue; // Дзен читает RSS
+    seen.add(platform);
+    try {
+      if (platform === "tenchat" && !(await tenchatReady())) continue;
+      if (platform === "vcru" && !(await vcruReady())) continue;
+      let route: Route = null;
+      let channels: PostizChannel[] = [];
+      if (platform === "telegram" || platform === "vk") {
+        const direct = platform === "telegram" ? await savedChannel() : await appSecret(VK_KEY);
+        if (!direct) channels = await connectedChannels();
+        route = routeOf(platform, Boolean(direct), channels);
+        if (!route) continue;
+      }
+      if (!(await claimQueuedPost(draft, now))) continue;
+      const current = await readyPost(id);
+      if (!current || current.sent_at === null || current.body !== draft.body) continue;
+      if (platform === "vcru" || platform === "tenchat") {
+        const post = platform === "vcru"
+          ? await vcruPublish(draft.title, draft.body, platform, key, draftIdOf(draft.publish_error), true)
+          : await tenchatPublish(draft.title, draft.body, platform, key);
+        if (platform === "tenchat") await touchTenchatCheck("error" in post ? post.error : null, now);
+        if ("error" in post) {
+          await markAutoFailed(id, post.error);
+          run.errors.push(platform + ": " + post.error);
+          continue;
+        }
+        if (!(await markAutoPublished(id, platform, platform, post.url, now))) {
+          run.errors.push(platform + ": проверьте ссылку " + post.url);
+          continue;
+        }
+      } else {
+        const error = await publishAuto(id, platform, key, draft, channels, route, now);
+        if (error) {
+          run.errors.push(platform + ": " + error);
+          continue;
+        }
+      }
+      run.auto.push(platform);
+    } catch (error) {
+      run.errors.push(platform + ": " + String(error));
+    }
+  }
 }
 
 /** Окно запроса постов Postiz: от самого старого отданного минус сутки. */

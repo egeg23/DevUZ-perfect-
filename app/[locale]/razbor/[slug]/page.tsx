@@ -1,3 +1,4 @@
+import { articleDiagram } from "@/content/article-diagrams";
 import type { Metadata } from "next";
 import { jsonLdText } from "@/lib/schema";
 import Image from "next/image";
@@ -8,7 +9,7 @@ import { Container } from "@/components/ui/container";
 import { razborCopy, tenderCopy } from "@/content/razbor/page-copy";
 import type { RazborFinding, RazborShot } from "@/content/razbor/items";
 import { evidenceFor } from "@/lib/razbor/evidence";
-import { listRazbors, razborBySlug, razborVersions, siblings } from "@/lib/razbor/store";
+import { razborBySlug, razborVersions, siblings } from "@/lib/razbor/store";
 import { isLocale } from "@/lib/i18n";
 import { buildMetadata, siteUrl, type AltPaths } from "@/lib/seo";
 import { RAZBOR_LOCALES, isRazborBorrowing, isRazborLocale, localeHref } from "@/lib/razbor/routing";
@@ -16,31 +17,8 @@ import type { RazborReadLocale } from "@/lib/razbor/model";
 import { serviceFor } from "@/lib/razbor/service-link";
 import { isTender } from "@/lib/razbor/tender";
 
-/**
- * Разборы приходят из базы, а не только из репозитория.
- *
- * Раньше здесь стояло `dynamicParams = false`, а список адресов строился из
- * `content/razbor/items.ts` — файла, который пуст с самого начала. Это и был
- * ответ на «нажал опубликовать, а на странице ничего не появилось»: кнопка
- * честно писала в базу, а маршрут знал ровно те адреса, что были известны на
- * сборке, и всем остальным отвечал 404. Опубликовать что-либо без выкатки
- * было нельзя в принципе.
- *
- * Теперь известные на сборке адреса по-прежнему собираются заранее — ради
- * скорости, — а новый открывается по первому запросу. Плюс `revalidate`:
- * даже если сброс кэша из панели не дойдёт, страница обновится сама в
- * пределах минуты, а не будет ждать следующей выкатки.
- */
-export const revalidate = 60;
-
-export async function generateStaticParams() {
-  const lists = await Promise.all(
-    RAZBOR_LOCALES.map(async (locale) =>
-      (await listRazbors(locale)).map((item) => ({ locale: locale as string, slug: item.slug })),
-    ),
-  );
-  return lists.flat();
-}
+// Данные из базы читаются с no-store. На сборке в CI базы нет.
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({
   params,
@@ -59,7 +37,10 @@ export async function generateMetadata({
   const pages: AltPaths = { [locale]: `razbor/${item.slug}` };
   for (const alt of item.alts) pages[alt.locale] = `razbor/${alt.slug}`;
 
+  const diagram = articleDiagram(locale, slug);
   return buildMetadata({
+    ogImage: diagram && siteUrl + diagram.src,
+    ogImageAlt: diagram?.alt,
     locale,
     path: `razbor/${slug}`,
     title: item.title,
@@ -109,7 +90,8 @@ export default async function RazborPage({
   const near = await siblings(item);
   const service = serviceFor(item.niche);
   const hasBefore = Boolean(item.shots.beforeDesktop || item.shots.beforeMobile);
-  const images = [item.shots.beforeDesktop, hasBefore ? item.shots.afterDesktop : ""]
+  const diagram = articleDiagram(locale, slug);
+  const images = [diagram?.src ?? "", item.shots.beforeDesktop, hasBefore ? item.shots.afterDesktop : ""]
     .filter(Boolean)
     .map((src) => (src.startsWith("/") ? `${siteUrl}${src}` : src));
 
@@ -121,6 +103,11 @@ export default async function RazborPage({
       <h1 className="mt-4 max-w-4xl text-4xl font-semibold leading-tight tracking-tight sm:text-5xl">
         {item.title}
       </h1>
+
+      {diagram && (
+        <Image unoptimized loading="eager" src={diagram.src} alt={diagram.alt} width={1200} height={630}
+          className="mt-7 h-auto w-full max-w-3xl rounded-2xl" />
+      )}
 
       <div className="mt-10 max-w-3xl space-y-4 text-lg leading-relaxed text-muted">
         {item.intro.map((paragraph) => (
