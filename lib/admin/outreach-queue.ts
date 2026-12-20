@@ -15,6 +15,8 @@ import { isFrozenError } from "@/lib/admin/tg-frozen";
 import { mainLimitUntil } from "@/lib/admin/account-ban-store";
 import { HELLO_TEXT, sentHello, type HelloTexts } from "@/lib/admin/hello-first";
 import { autopilotRoom } from "@/lib/admin/autopilot";
+import { routeAutoCard } from "@/lib/admin/manual-review";
+import { contactsFrom } from "@/lib/audit/contacts";
 import { tashkentMidnight, todayInTashkent } from "@/lib/admin/pulse";
 import { helloTexts } from "@/lib/admin/hello-text-store";
 import { pickArm } from "@/lib/admin/sales-after-reply";
@@ -560,9 +562,12 @@ export async function markUnreachable(
    * Номера нет вовсе — стираем цель совсем: пустая карточка с объяснением
    * честнее, чем две кнопки, которые никуда не ведут.
    */
-  const { data } = await db.from("prospects").select("contacts").eq("id", id).maybeSingle();
-  const contacts = (data?.contacts ?? {}) as { whatsapp?: string[]; phones?: string[] };
-  const hand = handTargetFrom({ whatsapp: contacts.whatsapp ?? [], phones: contacts.phones ?? [] });
+  const { data } = await db.from("prospects")
+    .select("contacts, office, autopilot_at, target, target_user_id, dispatch_by, dispatch_at")
+    .eq("id", id).eq("status", "sending").is("closed_reason", null).maybeSingle();
+  if (!data || (tried && data.target !== tried)) return null;
+  const contacts = contactsFrom(data.contacts);
+  const hand = handTargetFrom(contacts);
 
   /**
    * Адрес не подошёл — пробуем номер, а не сдаёмся.
@@ -578,9 +583,13 @@ export async function markUnreachable(
   // не оказалось, а второй никто не попробовал. Идём по списку дальше того,
   // что пробовали сейчас; по адресу — с первого.
   const mobiles = [...new Set([...(contacts.whatsapp ?? []), ...(contacts.phones ?? [])].filter(isMobile))];
-  const next = kind === "phone" ? mobiles[mobiles.indexOf(tried ?? "") + 1] : mobiles[0];
-  if (next && (kind !== "phone" || mobiles.includes(tried ?? ""))) {
-    await db
+  const at = mobiles.indexOf(tried ?? "");
+  const next = kind !== "phone" ? mobiles[0] : at < 0 ? null : mobiles[at + 1];
+  if (data.autopilot_at && data.office === "uz_ge") {
+    return routeAutoCard(db, id, data, hand, next ?? null, note);
+  }
+  if (next) {
+    const { data: changed } = await db
       .from("prospects")
       .update({
         target_kind: "phone",
@@ -591,14 +600,18 @@ export async function markUnreachable(
         dispatch_at: null,
       })
       .eq("id", id)
-      .eq("status", "sending");
-    return "phone";
+      .eq("status", "sending")
+      .is("closed_reason", null)
+      .eq("target", data.target)
+      .select("id");
+    return changed?.length ? "phone" : null;
   }
 
   const { data: changed } = await db
     .from("prospects")
     .update({ status: "manual", target_kind: "manual", target: hand, failure: note.slice(0, 500), dispatch_by: null, dispatch_at: null })
     .eq("id", id)
+    .eq("target", data.target)
     .eq("status", "sending")
     .is("closed_reason", null)
     .select("id");

@@ -1283,6 +1283,11 @@ export async function markSelfContacted(
 
   const prospect = await prospectById(id);
   if (!prospect) return { ok: false, why: "Такого сайта в списке уже нет.", code: "gone" };
+  const review = prospect.status === "manual" && !!prospect.autopilot_at;
+  if (prospect.closed_reason || (review && (!prospect.claimed_by || !prospect.target ||
+      (staff.role !== "admin" && prospect.claimed_by !== staff.id)))) {
+    return { ok: false, why: "Карточка требует проверки руководителем.", code: "not_yours" };
+  }
   if (!(SELF_CONTACT_FROM as readonly string[]).includes(prospect.status)) {
     return { ok: false, why: "По этой карточке касание уже отмечено.", code: "already_marked" };
   }
@@ -1307,7 +1312,7 @@ export async function markSelfContacted(
     leadId = await createOutreachLead(prospect, staff, body, requestNo, route);
   }
 
-  const { data: updated, error } = await db
+  const change = db
     .from("prospects")
     .update({
       status: "sent",
@@ -1327,8 +1332,10 @@ export async function markSelfContacted(
       failure: null,
     })
     .eq("id", id)
-    .in("status", [...SELF_CONTACT_FROM])
-    .select("id");
+    .is("closed_reason", null)
+    .in("status", [...SELF_CONTACT_FROM]);
+  if (review) change.eq("status", "manual").eq("claimed_by", prospect.claimed_by).eq("target", prospect.target);
+  const { data: updated, error } = await change.select("id");
   if (error) return { ok: false, why: "Не получилось отметить.", code: "mark_failed" };
   // Пока человек писал, бот успел отправить своё: второе письмо в ленту не кладём.
   if (!updated?.length) return { ok: false, why: "Бот уже отправил это письмо — отмечать не нужно.", code: "bot_sent" };

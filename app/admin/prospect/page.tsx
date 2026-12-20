@@ -1,3 +1,5 @@
+import { REVIEW_LINK } from "@/lib/admin/crm-review";
+import { reviewDict } from "@/content/admin-panel/crm-review";
 import Link from "next/link";
 
 import { AdminShell } from "@/components/admin/shell";
@@ -125,6 +127,7 @@ export default async function ProspectPage({
   return (
     <AdminShell staff={staff}>
       <h1 className="text-lg font-semibold">{t.title}</h1>
+      {seesMaps && <Link prefetch={false} href={REVIEW_LINK + "#manual"} className="mt-2 inline-flex min-h-10 items-center text-sm text-green hover:underline">{reviewDict.title[locale]} →</Link>}
       <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">{t.intro}</p>
       {/* Свои тексты писем и A/B (lib/admin/letter-texts.ts) — каждому: это
           его касания. Кнопкой, а не ссылкой: владелец, 11.10.2026, «чтобы её

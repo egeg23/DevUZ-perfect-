@@ -314,7 +314,7 @@ export type DayStats = {
   byAccount: readonly { name: string | null; n: number }[];
   inFlight: number;
   attempts: number;
-  /** Номер без Telegram: письмо ушло в ручной маршрут — звонок или WhatsApp. */
+  /** Эти карточки ждут ручного разбора. Контакт с клиентом не подтверждён. */
   manual: number;
   /** Проверка по факту ничего не подтвердила, сайт не открылся, письмо не прошло проверку. */
   dropped: number;
@@ -385,7 +385,7 @@ export function reportText(s: DayStats, escape: (t: string) => string): string {
     s.inFlight
       ? `Ждут отправки: ${s.inFlight} — уйдут ${reportClock(s.day) === "18:00" ? "сегодня до 20:30 или " : ""}завтра с 07:30`
       : null,
-    s.manual ? `Не нашлись в Telegram — карточки ушли на звонок: ${s.manual}` : null,
+    s.manual ? `Ждут ручного разбора — ${s.manual}. Связь с клиентом не подтверждена.` : null,
     s.dropped ? `Не написали — проверка по факту ничего не подтвердила или сайт не открылся: ${s.dropped}` : null,
     s.search ? searchLine(s.search) : null,
     s.circleMissing

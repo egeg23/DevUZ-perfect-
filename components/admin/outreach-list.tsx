@@ -309,6 +309,8 @@ export function OutreachList({
       <ul className="mt-4 space-y-3">
         {rows.map((row) => {
           const noSite = !row.host;
+          const heldForReview = row.status === "manual" && !!row.autopilot_at &&
+            (!row.claimed_by || !viewer || (viewer.role !== "admin" && viewer.id !== row.claimed_by));
           const reason = canContact({
             contacts: row.contacts,
             findings: row.findings,
@@ -483,7 +485,7 @@ export function OutreachList({
                   рядом, чтобы касание не выродилось в «здравствуйте, я из
                   студии»: он построен вокруг находки, которую собеседник
                   может пойти и проверить. */}
-              {row.status === "manual" && row.target ? (
+              {row.status === "manual" && !heldForReview && row.target ? (
                 <div className="mt-3 rounded-lg border border-blue-soft/30 bg-blue-soft/5 px-4 py-3">
                   <p className="text-sm text-blue-soft">{t.manualNext(row.target)}</p>
                   <p className="mt-2 text-xs leading-relaxed text-muted">{routeText.manual}</p>

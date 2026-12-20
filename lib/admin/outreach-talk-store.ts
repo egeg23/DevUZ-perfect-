@@ -219,6 +219,8 @@ export async function recordInbound(input: {
         .from("prospects")
         .select(MATCH_FIELDS)
         .in("status", ["manual", "sending"])
+        // Ручной разбор автопрогона ещё не означает, что клиенту писали.
+        .or("status.neq.manual,autopilot_at.is.null")
         .order("claimed_at", { ascending: false, nullsFirst: false })
         .limit(300),
     ]);
@@ -229,7 +231,7 @@ export async function recordInbound(input: {
     const { data } = await db.from("prospects").select(PROSPECT_FIELDS).eq("id", matchId).maybeSingle();
     prospect = (data as unknown as ProspectRow | null) ?? null;
   }
-  if (!prospect) return { matched: false };
+  if (!prospect || (prospect.status === "manual" && prospect.autopilot_at)) return { matched: false };
 
   // Клиент ответил на рабочий аккаунт — переписка теперь здесь, и бот ведёт
   // её с этого же аккаунта (nextReply берёт по sent_via).
