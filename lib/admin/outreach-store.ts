@@ -1,6 +1,8 @@
 import Anthropic from "@anthropic-ai/sdk";
 
 import { record } from "@/lib/admin/audit";
+import { opens } from "@/lib/admin/roles";
+import { asInet } from "@/lib/net";
 import { setStatus, type ActionSource } from "@/lib/admin/ownership";
 import {
   CLOSE_TEXT,
@@ -33,7 +35,7 @@ import { recordManualInbound, TALK_FRESH_MS } from "@/lib/admin/outreach-talk-st
 import type { Staff } from "@/lib/admin/session";
 import { AUTOPILOT_SENDER } from "@/lib/admin/autopilot";
 import type { Finding } from "@/lib/audit/checks";
-import { contactsFrom, type Contacts } from "@/lib/audit/contacts";
+import { contactsFrom, normalizePhone, type Contacts } from "@/lib/audit/contacts";
 import { hostOf } from "@/lib/audit/pitch";
 import { BATCH_CAP, auditDeep, type ProspectRow, type Walked } from "@/lib/audit/batch";
 import { probe, recheck } from "@/lib/audit/fetch";
@@ -1283,6 +1285,25 @@ export async function markSelfContacted(
 
   const prospect = await prospectById(id);
   if (!prospect) return { ok: false, why: "Такого сайта в списке уже нет.", code: "gone" };
+  if (prospect.closed_reason) return { ok: false, why: "Касание уже закрыто.", code: "already_closed" };
+  if (prospect.status === "manual" && prospect.autopilot_at) {
+    // Здесь подтвердили контакт, а не отправку черновика. Создание лида
+    // и изменение карточки разделять нельзя: при повторном нажатии это
+    // оставляло два лида, а при ошибке вставки — отметку без лида.
+    if (!prospect.claimed_by || !prospect.target || !normalizePhone(prospect.target) ||
+        prospect.target_kind !== "manual" || prospect.lead_id || prospect.sent_at || prospect.touched_by ||
+        !mayReview(staff, prospect.claimed_by)) {
+      return { ok: false, why: "Карточка требует проверки руководителем.", code: "not_yours" };
+    }
+    const result = await db.rpc("confirm_manual_review", {
+      p_actor: staff.id, p_prospect: id, p_claimed: prospect.claimed_by, p_target: prospect.target,
+      p_autopilot_at: prospect.autopilot_at, p_note: note.trim().slice(0, 500),
+      p_request_no: newRequestNo(), p_ip: asInet(ip),
+    });
+    if (result.error) return { ok: false, why: "Не получилось отметить.", code: "mark_failed" };
+    if (result.data !== true) return { ok: false, why: "Карточка изменилась. Обновите список.", code: "already_marked" };
+    return { ok: true };
+  }
   if (!(SELF_CONTACT_FROM as readonly string[]).includes(prospect.status)) {
     return { ok: false, why: "По этой карточке касание уже отмечено.", code: "already_marked" };
   }
@@ -1305,9 +1326,10 @@ export async function markSelfContacted(
       target: prospect.target ?? "",
     };
     leadId = await createOutreachLead(prospect, staff, body, requestNo, route);
+    if (!leadId) return { ok: false, why: "Не получилось создать лид.", code: "mark_failed" };
   }
 
-  const { data: updated, error } = await db
+  const change = db
     .from("prospects")
     .update({
       status: "sent",
@@ -1327,8 +1349,11 @@ export async function markSelfContacted(
       failure: null,
     })
     .eq("id", id)
-    .in("status", [...SELF_CONTACT_FROM])
-    .select("id");
+    .is("closed_reason", null)
+    .eq("status", prospect.status);
+  // Старая форма не может перезаписать ручную проверку автопрогона.
+  if (!prospect.autopilot_at) change.is("autopilot_at", null);
+  const { data: updated, error } = await change.select("id");
   if (error) return { ok: false, why: "Не получилось отметить.", code: "mark_failed" };
   // Пока человек писал, бот успел отправить своё: второе письмо в ленту не кладём.
   if (!updated?.length) return { ok: false, why: "Бот уже отправил это письмо — отмечать не нужно.", code: "bot_sent" };
@@ -1541,50 +1566,61 @@ async function handledBy(id: string): Promise<string | null> {
   return (data?.handled_by as string | null | undefined) ?? null;
 }
 
-/**
- * Убрать сайт из очереди руками: не всякую находку стоит писать.
- * false — компанию ведёт другой сотрудник или она в чужой порции (maySkip).
- */
-export async function skipProspect(id: string, reason: string, staff: Pick<Staff, "id" | "role">): Promise<boolean> {
+type SkipActor = Pick<Staff, "id" | "role" | "office" | "section_access" | "sections_off">;
+
+function mayReview(staff: SkipActor, assigned: string | null) {
+  return opens(staff, "/admin/prospect") && (
+    (staff.role === "admin" && staff.office === "all") ||
+    (staff.role === "head" && staff.office === "uz_ge" && (!assigned || assigned === staff.id))
+  );
+}
+
+/** Снять только ту карточку, которую проверили. Потеря гонки не даёт замену. */
+export async function skipProspect(id: string, reason: string, staff: SkipActor): Promise<boolean> {
   const db = serviceClient();
   if (!db) return false;
-  if (!(await skipAllowed(db, id, staff))) return false;
-  await db
+  const before = await skipAllowed(db, id, staff);
+  if (!before) return false;
+  const change = db
     .from("prospects")
     .update({ status: "skipped", skip_reason: reason.trim().slice(0, 300) || null })
     .eq("id", id)
-    // «Писать руками» — тоже: кнопка «не пишем» там есть, и раньше она молча
-    // ничего не делала — карточка без телеграма так и висела в работе.
-    .in("status", ["new", "contacting", "manual"]);
-  return true;
+    .eq("status", before.status)
+    .is("closed_reason", null)
+    .is("sent_at", null);
+  for (const key of ["claimed_by", "touched_by", "handled_by", "autopilot_at", "lead_id"] as const) {
+    if (before[key] == null) change.is(key, null);
+    else change.eq(key, before[key]);
+  }
+  const { data, error } = await change.select("id");
+  return !error && data?.length === 1;
 }
 
 async function skipAllowed(
   db: NonNullable<ReturnType<typeof serviceClient>>,
   id: string,
-  staff: Pick<Staff, "id" | "role">,
-): Promise<boolean> {
-  if (staff.role === "admin" || staff.role === "head") return true;
-  const [{ data: p, error: pErr }, { data: portion, error: portionErr }] = await Promise.all([
-    db.from("prospects").select("claimed_by, touched_by, handled_by").eq("id", id).maybeSingle(),
-    db
-      .from("touch_portions")
-      .select("staff_id")
-      .eq("day", todayInTashkent(new Date()))
-      .eq("prospect_id", id)
-      .maybeSingle(),
-  ]);
-  // База не ответила — не знаем, чья порция: не пускаем.
-  if (pErr || portionErr || !p) return false;
+  staff: SkipActor,
+) {
+  const { data: p, error } = await db.from("prospects")
+    .select("office, status, claimed_by, touched_by, handled_by, autopilot_at, lead_id")
+    .eq("id", id).in("status", ["new", "contacting", "manual"]).maybeSingle();
+  if (error || !p) return null;
+  if (p.status === "manual" && p.autopilot_at) {
+    return p.office === "uz_ge" && mayReview(staff, p.claimed_by) ? p : null;
+  }
+  if (staff.role === "admin" || staff.role === "head") return p;
+  const { data: portion, error: portionErr } = await db
+    .from("touch_portions")
+    .select("staff_id")
+    .eq("day", todayInTashkent(new Date()))
+    .eq("prospect_id", id)
+    .maybeSingle();
+  if (portionErr) return null;
   return maySkip(
-    {
-      claimed_by: (p.claimed_by as string | null) ?? null,
-      touched_by: (p.touched_by as string | null) ?? null,
-      handled_by: (p.handled_by as string | null) ?? null,
-    },
-    (portion?.staff_id as string | undefined) ?? null,
+    { claimed_by: p.claimed_by, touched_by: p.touched_by, handled_by: p.handled_by },
+    portion?.staff_id ?? null,
     staff,
-  );
+  ) ? p : null;
 }
 
 /**

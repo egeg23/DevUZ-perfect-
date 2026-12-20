@@ -180,12 +180,30 @@ export type PitchStage = "circle" | "letter";
 // читалось как «не интересно», и согласие ушло в отказ.
 const NE = "(?:^|[^а-яё])не";
 
+// «Нет, спасибо» бывает и в обратном порядке. Отрицание связываем с
+// действием или предметом: «не хочу терять клиентов» не означает отказ.
+const NO_THANKS = /(?:^|[^\p{L}])(?:спасибо[\s,!–—-]+нет|dzi[ęe]kuj[ęe]?[\s,!–—-]+nie|rahmat[\s,!–—-]+yo['ʻ‘’ʼ\x60]?q|раҳмат[\s,!–—-]+йўқ)(?:[\s.!)]*$|[,!—–-]\s*)/iu;
+const NO_TO_OFFER = /^(?:нет|nie|yo['ʻ‘’ʼ\x60]?q|йўқ|no)[\s!.)]*$/iu;
+const REFUSE_OFFER = [
+  /(?:^|[^\p{L}])не\s+(?:хочу|хотим|заказыва(?:л[аи]?|ем)|буд(?:ем|у)|планиру(?:ю|ем)|нужда(?:юсь|емся))(?:\s+(?:в|никак\p{L}*|бесплатн\p{L}*|ваш\p{L}*|эт\p{L}*|получать|видеть|заказывать|делать|смотреть|готовить|больше|нов\p{L}*)){0,4}\s+(?:макет|прототип|рассылк|сообщени|писем|предложени)/iu,
+  /(?:^|[^\p{L}])не\s+(?:высылайте|отсылайте|собирайте|разрабатывайте|связывайся|беспокоить|смейте\s+(?:мне\s+)?(?:писать|звонить))(?!\p{L})/iu,
+  /(?:макет|прототип)\p{L}*(?:\s+(?:мне|нам|больше|пожалуйста|точно)){0,3}\s+не\s+(?:делайте|делать|делай|интересен|интересны|интересует|готовьте|нужен|нужны|присылайте|отправляйте|высылайте|хочу|хотим|будем|требуется)(?!\p{L})/iu,
+  /(?:обойд[еуё](?:мся|сь)|можем\s+обойтись)\s+без\s+(?:ваш\p{L}*\s+)?(?:макета|прототипа)/iu,
+  /(?:не\s+тратьте\s+время\s+на|отказыва(?:юсь|емся)\s+от)\s+(?:ваш\p{L}*\s+)?(?:макет|прототип)/iu,
+  /(?:прекрат(?:и|ите)|останови(?:те)?|отмени(?:те)?|отключи(?:те)?)\s+(?:эту\s+|вашу\s+)?(?:рассылку|сообщения|звонки)/iu,
+  /(?:удалить|удали(?:те)?|убрать|убери(?:те)?|исключить|исключи(?:те)?)\s+(?:мои\s+(?:персональные\s+)?данные|мой\s+номер|меня\s+из|нас\s+из)/iu,
+  /(?:^|[^\p{L}])nie\s+(?:chc[ęe]|chcemy|potrzebuj[ęe]|potrzebujemy|[żz]ycz[ęe]\s+sobie)(?:\s+(?:ju[żz]|[żz]adn\p{L}*|wasz\p{L}*|darmow\p{L}*|wi[ęe]cej|otrzymywa[ćc]|dostawa[ćc]|dalsz\p{L}*)){0,4}\s+(?:kontakt|makiet|prototyp|ofert|wiadomo[śs]ci|telefon|mail|reklam)/iu,
+  /(?:prosz[ęe]\s+)?(?:zrezygnowa[ćc]\s+z|rezygnuj[ęe]\s+z|prosz[ęe]\s+o\s+usuni[ęe]cie|nie\s+wyra[żz]am\s+zgody\s+na)\s+(?:moich\s+)?(?:kontakt|makiet|prototyp|danych|wiadomo[śs]ci|ofert|newsletter)/iu,
+  /(?:meni|raqamimni|ma['ʻ‘’ʼ\x60]?lumotlarimni)(?:\s+(?:bazadan|ro['ʻ‘’ʼ\x60]?yxatdan|bazangizdan|iltimos)){0,2}\s+(?:olib\s+tashlang|o['ʻ‘’ʼ\x60]?chiring|chiqarib\s+tashlang)/iu,
+  /(?:maket|prototip)\p{L}*\s+(?:tayyorlamang|qilmang|yasamang|kerak\s*mas|shart\s*emas|xohlamayman|yubormang)|(?:хабар\s+)?юборманг|(?:мени|рақамимни)\s+(?:базадан\s+)?(?:олиб\s+ташланг|ўчиринг)/iu,
+];
+
 const STOP_WORDS = [
   // Проверяем до слов «макет», «пришлите» и просьбы позвонить.
   /(?:^|[^\p{L}])не\s+(?:делайте|готовьте|делать|готовить|создавайте|соглас(?:ен|на|ны)|будем\s+заказывать)\s+(?:на\s+)?(?:ваш\p{L}*\s+)?(?:макет|прототип)/iu,
   /(?:^|[^\p{L}])(?:давайте\s+без|откажусь\s+от)\s+(?:ваш\p{L}*\s+)?(?:макет|прототип)/iu,
   /(?:макет|прототип)\p{L}*\s+(?:мы\s+)?не\s+(?:хочу|хотим|заказывал|требуется|интересен|присылайте)/iu,
-  /(?:^|[^\p{L}])(?:стоп|stop)(?![\p{L}])/iu,
+  /(?:^|[.!?,]\s*)(?:пожалуйста[ ,]+|prosz[ęe][ ,]+|iltimos[ ,]+)?(?:стоп|stop)(?=$|[.!?,\s])/iu,
   /(?:^|[^\p{L}])не(?:интересно|интересу(?:ет|ют)|интересен|интересна)(?!\p{L})/iu,
   /(?:^|[^\p{L}])не\s+(?:заинтересован[аы]?|звоните|звони|звонить|перезванивайте|связывайтесь|беспокойте|беспокой|присылайте|отправляйте|предлагайте|обращайтесь|контактируйте)(?!\p{L})/iu,
   /(?:^|[^\p{L}])не\s+(?:хочу|хотим|желаю|желаем)(?:\s*(?:$|[.,!])|\s+(?:ваш\p{L}*\s+)?(?:никак\p{L}*\s+)?(?:макет|прототип|сайт|сотруднича|общаться|получать|созванива|продолжать|предложени|больше\s+писем))/iu,
@@ -212,10 +230,9 @@ const STOP_WORDS = [
   /(?:^|[^а-яё])не\s*актуальн/i,
   /отстань/i,
   /отвали/i,
-  /спам/i,
-  /жалоб/i,
-  /заблокир/i,
-  /отпиш/i,
+  /(?:^|[\s,.])(?:это\s+)?спам(?:ьте|ите|ишь)?(?:$|[\s,.!])/iu,
+  /(?:подам|напишу|отправлю)\s+жалоб|пожалуюсь|заблокирую(?:\s+вас)?/iu,
+  /(?:^|[^\p{L}])отпиш(?:и|ите)(?:\s+(?:меня|нас|от|из)|[.!\s]*$)/iu,
   /unsubscribe/i,
   /stop\s+writing/i,
   /not\s+interested/i,
@@ -242,8 +259,7 @@ const HUMAN_WORDS = [
   /(?:позовите|передайте|переключите|пригласите|дайте|хочу|нужен|соедините|переведите|можно)\s+(?:мне\s+)?(?:на\s+|с\s+)?(?:жив\p{L}*\s+)?(?:человек|менеджер|оператор|специалист)/iu,
   /(?:menejer|operator|mutaxassis|odam)(?:ga|ni)?\s+(?:ulang|chaqir|bering|bilan|kerak)|(?:менежер|менеджер|оператор)\s+билан/iu,
   /(?:zadzwo[ńn]|oddzwo[ńn]|poprosz[ęe]\s+(?:o\s+)?(?:kontakt|konsultanta|cz[łl]owieka|rozmow[ęe])|z\s+(?:cz[łl]owiekiem|konsultantem|mened[żz]erem|pracownikiem)|prosz[ęe]\s+o\s+(?:telefon|rozmow[ęe]|kontakt\s+telefoniczny))/iu,
-  /позвон/i,
-  /перезвон/i,
+  /(?:по|пере)звон(?:и|ите|ить|ишь|им|имте|ок)(?!\p{L})/iu,
   /созвон/i,
   /свяж[ие]те/i,
   /дайте\s+номер/i,
@@ -300,8 +316,9 @@ const PROTO_WORDS = [
   /prototip/i,
   /prototype/i,
   // Макет предлагает письмо с разбором — так его и называют в ответ.
-  /макет/i,
-  /maket/i,
+  /(?:^|[^\p{L}])макет(?:а|у|ом|е|ы|ов|ам|ами|ах)?(?!\p{L})/iu,
+  /(?:^|[^\p{L}])maket(?:ni|i|ini|ga|dan|ingiz|ingizni)?(?!\p{L})/iu,
+  /(?:^|[^\p{L}])(?:makiet[ęeay]|prototyp)(?!\p{L})/iu,
   /mock-?up/i,
   /собер(?:и|ите|ёте|ете)(?!\p{L})/iu,
   /yig['ʻ‘`]?ib\s*ber/i,
@@ -378,6 +395,7 @@ function afterCircle(body: string): InboundVerdict {
   const objection = objectionOf(body);
   if (objection === "what" || objection === "boss") return "breakdown";
   if (objection) return "talk";
+  if (/[?؟]/u.test(body) && PROTO_WORDS.some((re) => re.test(body))) return "talk";
   if (PROTO_WORDS.some((re) => re.test(body))) return "proto";
   if (EMAIL_WORDS.test(body)) return "send";
   if (PLUS.test(body) || YES_WORDS.test(body) || GO_ON.test(body) || SEND_WORDS.some((re) => re.test(body))) return "breakdown";
@@ -390,7 +408,8 @@ function afterCircle(body: string): InboundVerdict {
 
 export function readInbound(text: string, opts: { stage?: PitchStage | null } = {}): InboundVerdict {
   const body = text.trim();
-  if (STOP_WORDS.some((re) => re.test(body))) return "stop";
+  if (NO_THANKS.test(body) || (opts.stage === "letter" && NO_TO_OFFER.test(body))) return "stop";
+  if (STOP_WORDS.some((re) => re.test(body)) || REFUSE_OFFER.some((re) => re.test(body))) return "stop";
   if (HUMAN_WORDS.some((re) => re.test(body))) return "human";
   if (asksAboutAssistant(body)) return "talk";
   if (opts.stage === "circle") return afterCircle(body);
@@ -400,6 +419,8 @@ export function readInbound(text: string, opts: { stage?: PitchStage | null } = 
   // (разбор переписок 07–17.10.2026): раньше слово «прототип» в нём звало
   // всю команду «Нужен прототип» и слало «Принято, готовим макет».
   if (objectionOf(body) === "what") return "talk";
+  // Вопрос о цене, сроках или составе макета не запускает выдачу условий.
+  if (/[?؟]/u.test(body) && PROTO_WORDS.some((re) => re.test(body))) return "talk";
   if (PROTO_WORDS.some((re) => re.test(body))) return "proto";
   if (SEND_WORDS.some((re) => re.test(body))) return "send";
 
@@ -434,6 +455,7 @@ export function replyAllowed(p: Record<string, unknown>, author: unknown, lastIn
   const intent = lastInbound ? readInbound(lastInbound) : null;
   if (intent === "stop" || p.handover_reason === HANDOVER_TEXT.stop) return false;
   if (manual) return true;
+  if (lastInbound && NO_TO_OFFER.test(lastInbound.trim())) return false;
   if (intent === "human" || p.handover_reason === HANDOVER_TEXT.human) return false;
   if (p.ai_handling === true) return true;
   // Два штатных сообщения ставятся на границе передачи менеджеру:

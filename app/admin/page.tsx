@@ -1,3 +1,5 @@
+import { REVIEW_LINK } from "@/lib/admin/crm-review";
+import { reviewDict } from "@/content/admin-panel/crm-review";
 import Link from "next/link";
 
 import { leadSortDict } from "@/content/admin-panel/lead-sort";
@@ -215,6 +217,11 @@ export default async function AdminHome({
         <Link href="/admin/tasks" className="text-green hover:underline">
           {t.tasksMoved}
         </Link>
+        {everyone && (
+          <Link prefetch={false} href={REVIEW_LINK} className="ml-3 inline-flex min-h-10 items-center rounded-lg border border-gold/40 px-3 text-gold hover:underline">
+            {reviewDict.title[locale]} →
+          </Link>
+        )}
       </p>
 
       {/* «Добавить лид вручную» — наверху, свёрнуто (владелец, 25.11.2026:
