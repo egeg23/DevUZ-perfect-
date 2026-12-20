@@ -66,7 +66,7 @@ export class BoxDrive {
     const db = serviceClient();
     if (!db || !template) throw new Error("box niche");
     await this.folder(this.root, "", undefined, false);
-    const code = synthetic ? "test" : niche;
+    const code = synthetic ? `test-${niche}` : niche;
     const key = `ch-box-folder:${this.root}:${code}`;
     const lookup = () => db.from("stats_snapshots").select("payload").eq("key", key).maybeSingle();
     let result = await lookup();
@@ -76,7 +76,7 @@ export class BoxDrive {
     }
     const id = result.data?.payload?.id;
     if (!id) throw new Error("box directory");
-    await this.folder(id, synthetic ? "Тесты" : template.name, this.root);
+    await this.folder(id, synthetic ? `Тесты · ${template.name}` : template.name, this.root);
     return String(id);
   }
 
