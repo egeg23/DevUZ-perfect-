@@ -746,6 +746,24 @@ function chatUnreachable(description: string): boolean {
 }
 
 /**
+ * Очередь задач повторяет временные сбои. Зеркалируем один раз после
+ * доставки, либо сразу при отключённом боте / недоступном личном чате.
+ * null — повторить, "panel" — только панель и push, число — Telegram.
+ * В задачах только callback-кнопки, без login_url.
+ */
+export async function sendTaskNotice(chatId: number, text: string, rows: Button[][] = []): Promise<number | "panel" | null> {
+  if (!Number.isSafeInteger(chatId) || chatId <= 0 || !(await allowsTelegramChat(chatId))) return null;
+  const result = await callRaw("sendMessage", {
+    chat_id: chatId, text, parse_mode: "HTML",
+    link_preview_options: { is_disabled: true },
+    ...(rows.length ? { reply_markup: { inline_keyboard: forTelegram(rows) } } : {}),
+  });
+  if (!result.ok && process.env.TELEGRAM_BOT_TOKEN && !chatUnreachable(result.description ?? "")) return null;
+  mirrorToPush(chatId, text, rows);
+  return result.ok ? (result.messageId ?? 0) : "panel";
+}
+
+/**
  * Отправить сообщение с кнопками, переживая непривязанный домен.
  *
  * Повтор без кнопки делается только тогда, когда Telegram **ответил**

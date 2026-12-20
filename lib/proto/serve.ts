@@ -5,7 +5,7 @@ import { SESSION_COOKIE } from "@/lib/admin/return-to";
 import { looksLikeAccessToken } from "@/lib/store/access";
 import { fromPanel, isPreviewFetch, openedText } from "@/lib/proto/opened";
 import { forSearch, protoIndexable } from "@/lib/proto/indexing";
-import { isQuietProtoPath, protoContentType } from "@/lib/proto/pages";
+import { isQuietProtoPath, protoContentType, protoRoot } from "@/lib/proto/pages";
 import { absoluteUrl } from "@/lib/seo";
 import { logView, markOpened, protoPage } from "@/lib/proto/store";
 import { PIN_LIMIT, hasPinCookie, pinCookieHeader, pinMatches, pinPage, type PinState } from "@/lib/proto/lock";
@@ -51,14 +51,15 @@ export async function accessBy(
 export async function serveProto(request: Request, token: string, path = ""): Promise<Response> {
   if (!looksLikeAccessToken(token)) return new Response(null, { status: 404 });
 
-  const page = await protoPage(token, path);
+  const root = protoRoot(request);
+  const page = await protoPage(token, path, root);
   if (!page) return new Response(null, { status: 404 });
 
   // Кнопка открытого кейса на сайте студии (`?from=case`): пропуск кейса и
   // тот же адрес без хвоста. Пароль, выданный клиенту, такого посетителя не
   // останавливает (владелец, 24.10.2026).
-  if (isOpenCase(token) && wantsCasePass(new URL(request.url))) {
-    const self = `/proto/${token}${path ? `/${path}` : ""}`;
+  if (root === "proto" && isOpenCase(token) && wantsCasePass(new URL(request.url))) {
+    const self = `/${root}/${token}${path ? `/${path}` : ""}`;
     return new Response(null, {
       status: 303,
       headers: { Location: self, "Set-Cookie": caseCookieHeader(token), "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow, noarchive" },
@@ -101,7 +102,7 @@ export async function serveProto(request: Request, token: string, path = ""): Pr
   // Поисковику — только макет, который отдаётся без пароля (lib/proto/indexing):
   // страницу, открытую паролем или пропуском, видит один человек.
   const type = protoContentType(path);
-  const indexed = protoIndexable({ path, locked: Boolean(page.lock || page.closed), html: type.startsWith("text/html") && !isQuietProtoPath(path), search: page.search });
+  const indexed = root === "proto" && protoIndexable({ path, locked: Boolean(page.lock || page.closed), html: type.startsWith("text/html") && !isQuietProtoPath(path), search: page.search });
   const html = indexed ? forSearch(page.html, absoluteUrl(`proto/${token}${path ? `/${path}` : ""}`)) : page.html;
 
   return new Response(html, {
@@ -140,9 +141,10 @@ function pinResponse(state: PinState): Response {
  */
 export async function unlockProto(request: Request, token: string, path = ""): Promise<Response> {
   if (!looksLikeAccessToken(token)) return new Response(null, { status: 404 });
-  const page = await protoPage(token, path);
+  const root = protoRoot(request);
+  const page = await protoPage(token, path, root);
   if (!page) return new Response(null, { status: 404 });
-  const self = `/proto/${token}${path ? `/${path}` : ""}`;
+  const self = `/${root}/${token}${path ? `/${path}` : ""}`;
   if (!page.lock && !page.closed) return new Response(null, { status: 303, headers: { Location: self } });
 
   const ip = ipFromHeaders(request.headers);
@@ -163,7 +165,7 @@ export async function unlockProto(request: Request, token: string, path = ""): P
   if (page.lock && pinMatches(page.id, page.lock, pin)) {
     return new Response(null, {
       status: 303,
-      headers: { Location: self, "Set-Cookie": pinCookieHeader(page.id, page.lock, token), "Cache-Control": "no-store" },
+      headers: { Location: self, "Set-Cookie": pinCookieHeader(page.id, page.lock, token, root), "Cache-Control": "no-store" },
     });
   }
 
@@ -173,6 +175,6 @@ export async function unlockProto(request: Request, token: string, path = ""): P
     await noteProtoPinFailure(page.id);
     return pinResponse("wrong");
   }
-  const set = codeCookieHeader({ protoId: page.id, token, codeId: live.id, codeHash: live.codeHash, expiresAt: live.expiresAt });
+  const set = codeCookieHeader({ protoId: page.id, token, root, codeId: live.id, codeHash: live.codeHash, expiresAt: live.expiresAt });
   return new Response(null, { status: 303, headers: { Location: self, "Set-Cookie": set, "Cache-Control": "no-store" } });
 }

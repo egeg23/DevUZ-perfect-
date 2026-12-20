@@ -4,13 +4,18 @@ import { tenderStatusAction } from "./actions";
 import { AdminShell } from "@/components/admin/shell";
 import { HelpHint } from "@/components/admin/help-link";
 import { tenderStatusDict, tendersDict } from "@/content/admin-panel/tenders";
+import { leadStatusDict } from "@/content/admin-panel/lead-card";
+import { canSeeLead } from "@/lib/admin/ownership";
 import { requireSection } from "@/lib/admin/guard";
 import { isPolishTeam } from "@/lib/admin/roles";
 import { helpAnchor } from "@/lib/admin/help";
 import { pick } from "@/lib/admin/i18n";
 import { staffNames } from "@/lib/scout/extra-chats-store";
 import { SOURCE_LABEL } from "@/lib/scout/tender-sources";
-import { TENDER_STATUSES, isTenderStatus, listTenders, loadScan, priceText, tashkentShort, tenderCounts } from "@/lib/scout/tender-store";
+import {
+  TENDER_STATUSES, TENDER_LIST_LIMIT, isTenderStatus, listTenders, loadScan,
+  priceText, scanFailureCode, scanStale, tashkentShort, tenderCounts, tenderLeads,
+} from "@/lib/scout/tender-store";
 
 export const dynamic = "force-dynamic";
 
@@ -28,9 +33,14 @@ export default async function TendersPage({ searchParams }: { searchParams: Prom
   const t = pick(tendersDict, locale);
   const label = pick(tenderStatusDict, locale);
 
-  const [rows, counts, scan] = await Promise.all([listTenders(status), tenderCounts(), globalScout ? loadScan() : null]);
-  const names = await staffNames((rows ?? []).map((row) => row.taken_by).filter((id): id is string => Boolean(id))).catch(() => new Map<string, string>());
   const now = Date.now();
+  const at = new Date(now);
+  const [rows, counts, scan] = await Promise.all([listTenders(status, at), tenderCounts(at), globalScout ? loadScan() : null]);
+  const [names, leads] = await Promise.all([
+    staffNames((rows ?? []).map((row) => row.taken_by).filter((id): id is string => Boolean(id))).catch(() => new Map<string, string>()),
+    tenderLeads(rows ?? []),
+  ]);
+  const leadLabels: Record<string, string> = pick(leadStatusDict, locale);
   const back = `/admin/tenders?status=${status}`;
 
   return (
@@ -56,22 +66,32 @@ export default async function TendersPage({ searchParams }: { searchParams: Prom
             <div className="mt-4 rounded-xl border border-line bg-surface px-5 py-3 text-sm text-muted">
               <span className="text-faint">{t.lastScan}: </span>
               {scan ? tashkentShort(scan.at) : t.never}
+              {scan && scanStale(scan, now) ? <span role="alert" className="ml-2 text-gold">{t.stale}</span>
+                : scan?.running ? <span className="ml-2">{t.running}</span> : null}
               {scan?.sources.length ? (
                 <span className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-xs">
                   {scan.sources.map((item) => (
                     <span key={item.source} className={item.error ? "text-gold" : ""}>
-                      {SOURCE_LABEL[item.source]}: {item.error ? t.sourceError : `${item.seen} ${t.seen}, ${item.ours} ${t.ours}`}
+                      {SOURCE_LABEL[item.source]} · {item.seen} {t.seen}, {item.ours} {t.ours}
+                      {item.error ? (
+                        <span className="block">
+                          {t.sourceError} {scanFailureCode(item.error)} · {t.lastOk} {tashkentShort(item.lastOkAt ?? null) || "—"}
+                        </span>
+                      ) : null}
                     </span>
                   ))}
                 </span>
               ) : null}
+              {scan?.lastSentAt ? <p className="mt-2">{t.lastSent} {tashkentShort(scan.lastSentAt)}</p> : null}
+              {scan?.failedNotices ? <p className="text-gold">{t.pending} · {scan.failedNotices}</p> : null}
+              {scan?.processingErrors ? <p className="text-gold">{t.processingErrors} · {scan.processingErrors}</p> : null}
             </div>
           ) : null}
 
           <div className="mt-5 flex flex-wrap items-center gap-2">
             {TENDER_STATUSES.map((value) => (
               <Link key={value} href={`/admin/tenders?status=${value}`} className={`rounded-full border px-3 py-1 text-xs transition ${status === value ? "border-green/40 bg-green/10 text-green" : "border-line bg-surface text-muted hover:text-text"}`}>
-                {label[value]} · {counts?.[value] ?? 0}
+                {label[value]} · {counts?.[value] ?? "—"}
               </Link>
             ))}
             <Link href="/admin/tenders?status=all" className={`rounded-full border px-3 py-1 text-xs transition ${status === "all" ? "border-green/40 bg-green/10 text-green" : "border-line bg-surface text-muted hover:text-text"}`}>
@@ -79,9 +99,11 @@ export default async function TendersPage({ searchParams }: { searchParams: Prom
             </Link>
           </div>
 
+          {rows.length === TENDER_LIST_LIMIT ? <p className="mt-2 text-sm text-muted">{t.firstRows} {rows.length}</p> : null}
           {rows.length ? (
             <ul className="mt-5 space-y-3">
               {rows.map((row) => {
+                const lead = row.lead_id ? leads?.get(row.lead_id) : null;
                 const left = row.deadline ? daysLeft(row.deadline, now) : null;
                 return (
                   <li key={row.id} className="rounded-xl border border-line bg-surface px-5 py-4">
@@ -117,10 +139,15 @@ export default async function TendersPage({ searchParams }: { searchParams: Prom
                     ) : null}
                     <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line-soft pt-3">
                       <a href={row.url} target="_blank" rel="noreferrer" className="mr-2 text-xs text-blue-soft hover:underline">{t.open} ↗</a>
-                      {row.lead_id ? <Link href={`/admin/leads/${row.lead_id}`} className="mr-2 text-xs text-blue-soft hover:underline">{t.leadCard}</Link> : null}
+                      {row.lead_id && lead && canSeeLead(lead, staff) ? (
+                        <Link href={`/admin/leads/${row.lead_id}`} className="mr-2 text-xs text-blue-soft hover:underline">
+                          {t.leadCard} · {leadLabels[lead.status] ?? "—"}
+                        </Link>
+                      ) : row.lead_id ? <span className="text-xs text-muted">{t.leadUnavailable}</span> : null}
                       {TENDER_STATUSES.map((value) => (
                         <form key={value} action={tenderStatusAction}>
                           <input type="hidden" name="tender" value={row.id} />
+                          <input type="hidden" name="previous" value={row.status} />
                           <input type="hidden" name="status" value={value} />
                           <input type="hidden" name="back" value={back} />
                           <button type="submit" disabled={row.status === value} className={`rounded-lg border px-3 py-1.5 text-xs transition ${row.status === value ? "border-green/40 bg-green/10 text-green" : "border-line bg-surface-2 text-muted hover:text-text"}`}>

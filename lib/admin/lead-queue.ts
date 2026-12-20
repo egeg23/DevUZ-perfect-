@@ -1,4 +1,6 @@
-import { TASHKENT_OFFSET_MS, periodStart, tashkentMidnight } from "@/lib/admin/pulse";
+import type { Office } from "@/lib/admin/office-context";
+import { officeHour, officeWorkingHours } from "@/lib/admin/office-time";
+import { periodStart, tashkentMidnight } from "@/lib/admin/pulse";
 import type { Role } from "@/lib/admin/roles";
 
 /**
@@ -31,7 +33,7 @@ export function inQueue(role: Role): boolean {
 }
 
 /**
- * Рабочие часы по Ташкенту: с 08:00 до 18:00.
+ * Рабочие часы офиса: с 08:00 до 18:00.
  *
  * Владелец: «вне рабочих часов, с 18:00 до 08:00, правило получаса не
  * действует». Ночью предлагать лид по очереди некому: полчаса у каждого
@@ -42,10 +44,8 @@ export function inQueue(role: Role): boolean {
 export const WORK_FROM_HOUR = 8;
 export const WORK_TO_HOUR = 18;
 
-export function isWorkingHours(now: Date): boolean {
-  // Ташкент живёт по UTC+5 круглый год, без перевода часов, — сдвига
-  // достаточно, и часовой пояс из системы машины сюда не просачивается.
-  const hour = new Date(now.getTime() + TASHKENT_OFFSET_MS).getUTCHours();
+export function isWorkingHours(now: Date, office: Office = "uz_ge"): boolean {
+  const hour = officeHour(now, office);
   return hour >= WORK_FROM_HOUR && hour < WORK_TO_HOUR;
 }
 
@@ -80,10 +80,8 @@ export function shareBlocks(s: Share, waitingSince: string | null | undefined, n
  * суббота и воскресенье целиком. В это время полчаса «того, чья очередь» не
  * держат остальных: спит он или на выходном — лид берёт тот, кто на месте.
  */
-export function isOffHours(now: Date): boolean {
-  if (!isWorkingHours(now)) return true;
-  const day = new Date(now.getTime() + TASHKENT_OFFSET_MS).getUTCDay();
-  return day === 0 || day === 6;
+export function isOffHours(now: Date, office: Office = "uz_ge"): boolean {
+  return !officeWorkingHours(now, office);
 }
 
 /**
@@ -272,6 +270,7 @@ export type TakeVerdict =
  * первым нажмёт, значило бы вернуть ровно то, от чего очередь и строилась.
  */
 export function mayTake(input: {
+  office?: Office | null;
   role: Role;
   staffId: string;
   offers: readonly Offer[];
@@ -291,7 +290,7 @@ export function mayTake(input: {
   }
   if (!input.offers.length || input.openedAt) return { ok: true };
   // Нерабочее время (вечер, ночь, выходные): чужие полчаса не держат.
-  if (isOffHours(input.now)) return { ok: true };
+  if (isOffHours(input.now, input.office ?? "uz_ge")) return { ok: true };
 
   const open = input.offers.find((o) => o.outcome === null) ?? null;
   const live = open && Date.parse(open.expiresAt) > input.now.getTime();
@@ -311,10 +310,10 @@ function html(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
-/** Время по Ташкенту — «14:35». */
-export function clock(at: string | Date): string {
+/** Время офиса — «14:35». */
+export function clock(at: string | Date, office: Office = "uz_ge"): string {
   return new Intl.DateTimeFormat("ru-RU", {
-    timeZone: "Asia/Tashkent",
+    timeZone: office === "pl" ? "Europe/Warsaw" : "Asia/Tashkent",
     hour: "2-digit",
     minute: "2-digit",
   }).format(typeof at === "string" ? new Date(at) : at);
@@ -326,12 +325,12 @@ export function clock(at: string | Date): string {
  * Собраны здесь, а не в местах отправки: шлют их двое — приход лида и свип,
  * передающий его дальше, — и две формулировки одного события разошлись бы.
  */
-export function offerHeading(until: string): string {
-  return `⏳ <b>Лид ваш на ${OFFER_MINUTES} минут — до ${clock(until)}.</b> Не возьмёте — он уйдёт следующему по очереди.`;
+export function offerHeading(until: string, office: Office = "uz_ge"): string {
+  return `⏳ <b>Лид ваш на ${OFFER_MINUTES} минут — до ${clock(until, office)}.</b> Не возьмёте — он уйдёт следующему по очереди.`;
 }
 
-export function watchHeading(holder: string, until: string): string {
-  return `👁 В очереди у <b>${html(holder)}</b> до ${clock(until)}. Вы вне очереди — можете взять сами.`;
+export function watchHeading(holder: string, until: string, office: Office = "uz_ge"): string {
+  return `👁 В очереди у <b>${html(holder)}</b> до ${clock(until, office)}. Вы вне очереди — можете взять сами.`;
 }
 
 export const NIGHT_HEADING =
@@ -378,9 +377,9 @@ export function isLostCard(
 }
 
 /** Шапка досланной карточки: откуда она через столько часов. */
-export function lostHeading(createdAt: string): string {
+export function lostHeading(createdAt: string, office: Office = "uz_ge"): string {
   const when = new Intl.DateTimeFormat("ru-RU", {
-    timeZone: "Asia/Tashkent",
+    timeZone: office === "pl" ? "Europe/Warsaw" : "Asia/Tashkent",
     day: "2-digit",
     month: "2-digit",
     hour: "2-digit",
@@ -394,9 +393,9 @@ export function lostHeading(createdAt: string): string {
  * карточек не шлёт — владелец, 23.10.2026: «ночью уведомления не уходят!!!!
  * Только с 8 до 21:00 по ташкенту», — лид ждёт утра и приходит этой шапкой.
  */
-export function heldHeading(createdAt: string): string {
+export function heldHeading(createdAt: string, office: Office = "uz_ge"): string {
   const when = new Intl.DateTimeFormat("ru-RU", {
-    timeZone: "Asia/Tashkent",
+    timeZone: office === "pl" ? "Europe/Warsaw" : "Asia/Tashkent",
     day: "2-digit",
     month: "2-digit",
     hour: "2-digit",

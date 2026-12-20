@@ -18,6 +18,7 @@ import {
   formatDue,
   groupTasks,
   hasHistory,
+  isMixedTask,
   isOpen,
   isOverdue,
   localInputValue,
@@ -55,6 +56,7 @@ const FIELD = "w-full min-w-0 rounded-lg border border-line bg-ink px-3 py-2 tex
 
 /** Что нужно ряду задачи, чтобы нарисоваться и вернуть нажатие туда же. */
 type RowContext = {
+  office?: Staff["office"];
   t: T;
   me: string;
   names: Map<string, string>;
@@ -107,7 +109,7 @@ function Hidden({ ctx, task }: { ctx: RowContext; task: Task }) {
  */
 function TaskActions({ task, ctx }: { task: Task; ctx: RowContext }) {
   const { t, me, now } = ctx;
-  const open = isOpen(task.status);
+  const open = isOpen(task.status) && !isMixedTask(task);
   const assignee = task.assignee_id === me;
   const creator = task.creator_id === me;
   if (!open || !(assignee || creator)) return null;
@@ -152,6 +154,7 @@ function TaskActions({ task, ctx }: { task: Task; ctx: RowContext }) {
                 name="due_at"
                 defaultValue={localInputValue(
                   new Date(Math.max(task.due_at ? Date.parse(task.due_at) : 0, now.getTime()) + 3_600_000),
+                  ctx.office,
                 )}
                 className="rounded-lg border border-line bg-ink px-2 py-1 text-xs"
               />
@@ -186,7 +189,7 @@ export function TaskCardControls({
   notice,
   now,
 }: {
-  staff: Pick<Staff, "id">;
+  staff: Pick<Staff, "id" | "office">;
   locale: PanelLocale;
   task: Task;
   names: Map<string, string>;
@@ -199,6 +202,7 @@ export function TaskCardControls({
   const ctx: RowContext = {
     t: pick(tasksDict, locale),
     me: staff.id,
+    office: staff.office,
     names,
     projects,
     now,
@@ -207,7 +211,7 @@ export function TaskCardControls({
     people,
     projectOptions,
   };
-  const open = isOpen(task.status);
+  const open = isOpen(task.status) && !isMixedTask(task);
   return (
     <div className="mt-4">
       <Notice code={notice} locale={locale} />
@@ -235,7 +239,7 @@ function TaskRow({ task, ctx }: { task: Task; ctx: RowContext }) {
   const meta = [
     task.creator_id !== me ? t.from(names.get(task.creator_id) ?? "—") : null,
     task.assignee_id !== me ? t.to(names.get(task.assignee_id) ?? "—") : null,
-    task.due_at ? t.due(formatDue(task.due_at)) : t.noDue,
+    task.due_at ? t.due(formatDue(task.due_at, ctx.office)) : t.noDue,
     moves ? t.movedTimes(moves) : null,
   ].filter(Boolean);
 
@@ -263,13 +267,13 @@ function TaskRow({ task, ctx }: { task: Task; ctx: RowContext }) {
       </p>
       {task.mockup ? <OrderLine task={task} ctx={ctx} /> : null}
       <TaskActions task={task} ctx={ctx} />
-      {open && creator && ctx.people ? <EditForm task={task} ctx={ctx} /> : null}
+      {open && !isMixedTask(task) && creator && ctx.people ? <EditForm task={task} ctx={ctx} /> : null}
       {hasHistory(steps) ? (
         <details className="mt-2">
           <summary className="cursor-pointer list-none text-xs text-muted hover:text-text">
             {t.history(steps!.length)} ▾
           </summary>
-          <TaskStepList t={t} steps={steps!} names={names} projects={projects} />
+          <TaskStepList office={ctx.office} t={t} steps={steps!} names={names} projects={projects} />
         </details>
       ) : null}
     </li>
@@ -391,22 +395,24 @@ function EditForm({ task, ctx }: { task: Task; ctx: RowContext }) {
  * какой), изменил (что было → что стало), закрыл. Время — ташкентское.
  */
 export function TaskStepList({
+  office,
   t,
   steps,
   names,
   projects,
 }: {
   t: T;
+  office?: Staff["office"];
   steps: readonly TaskStep[];
   names: Map<string, string>;
   projects: Map<string, string>;
 }) {
   const who = (id: string | null) => (id ? (names.get(id) ?? "—") : "—");
-  const due = (at: string | null) => (at ? formatDue(at) : t.noDue);
+  const due = (at: string | null) => (at ? formatDue(at, office) : t.noDue);
   const project = (id: string | null) => (id ? (projects.get(id) ?? "—") : t.groupNoProject);
   const line = (step: TaskStep): string => {
     const actor = who(step.actor_id);
-    if (step.kind === "created") return t.stepCreated(actor, step.new_due ? t.due(formatDue(step.new_due)) : t.noDue);
+    if (step.kind === "created") return t.stepCreated(actor, step.new_due ? t.due(formatDue(step.new_due, office)) : t.noDue);
     if (step.kind === "taken") return t.stepTaken(actor);
     if (step.kind === "done") return t.stepDone(actor);
     if (step.kind === "failed") return t.stepFailed(actor);
@@ -425,7 +431,7 @@ export function TaskStepList({
     <ol className="mt-2 flex flex-col gap-1 border-l border-line pl-3 text-xs text-muted">
       {steps.map((step) => (
         <li key={step.id}>
-          <span className="font-mono text-faint">{formatDue(step.at)}</span> {line(step)}
+          <span className="font-mono text-faint">{formatDue(step.at, office)}</span> {line(step)}
         </li>
       ))}
     </ol>
@@ -471,7 +477,7 @@ function TaskList({
 
   const groups =
     group === "due"
-      ? groupTasks(tasks, (task) => dueBucket(task, ctx.now), DUE_BUCKETS)
+      ? groupTasks(tasks, (task) => dueBucket(task, ctx.now, ctx.office), DUE_BUCKETS)
       : group === "project"
         ? groupTasks(tasks, (task) => task.project_id ?? "")
         : groupTasks(tasks, personOf);
@@ -509,6 +515,7 @@ const OK_NOTICES: ReadonlySet<string> = new Set([
   "moved",
   "cancelled",
   "edited",
+  "recovered",
   "editedNew",
   "editedNewLater",
 ]);
@@ -540,7 +547,7 @@ export function TasksView({
   projectFilter = "",
   prefillProject = "",
 }: {
-  staff: Pick<Staff, "id"> & Partial<Pick<Staff, "role">>;
+  staff: Pick<Staff, "id" | "office"> & Partial<Pick<Staff, "role">>;
   locale: PanelLocale;
   board: TaskBoard;
   people: { id: string; display_name: string; role?: string }[];
@@ -564,6 +571,7 @@ export function TasksView({
   const ctx: RowContext = {
     t,
     me: staff.id,
+    office: staff.office,
     names: board.names,
     projects: labels,
     now,
@@ -687,12 +695,12 @@ export function TasksView({
                 <input
                   type="datetime-local"
                   name="due_at"
-                  defaultValue={localInputValue(new Date(now.getTime() + 24 * 3_600_000))}
+                  defaultValue={localInputValue(new Date(now.getTime() + 24 * 3_600_000), staff.office)}
                   className="rounded-lg border border-line bg-ink px-2 py-1 text-xs"
                 />
               </label>
             </div>
-            <span className="text-faint">{t.dueHint}</span>
+            <span className="text-faint">{staff.office === "pl" ? t.dueHintWarsaw : t.dueHint}</span>
           </fieldset>
           <PickedAssignees people={options} selfId={staff.id} locale={locale} />
           <div>
@@ -800,7 +808,7 @@ export function ProjectTasksView({
   people,
   projectOptions,
 }: {
-  staff: Pick<Staff, "id">;
+  staff: Pick<Staff, "id" | "office">;
   locale: PanelLocale;
   projectId: string;
   tasks: Task[];
@@ -817,6 +825,7 @@ export function ProjectTasksView({
   const ctx: RowContext = {
     t,
     me: staff.id,
+    office: staff.office,
     names,
     projects: projects ?? new Map(),
     now,

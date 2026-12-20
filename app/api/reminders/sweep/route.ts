@@ -1,7 +1,10 @@
-import { wants } from "@/lib/admin/notify-prefs";
+import { runLeadReminders } from "@/lib/admin/lead-reminder-sweep";
+import { sendPolandReports } from "@/lib/admin/poland-report-store";
+import { withOffice } from "@/lib/admin/office-context";
+import { officeMessageWindow } from "@/lib/admin/office-time";
+import { serviceClient } from "@/lib/supabase";
 import { after } from "next/server";
 
-import { record } from "@/lib/admin/audit";
 import { sendBroadcasts } from "@/lib/admin/broadcast-store";
 import { sendUserBroadcasts } from "@/lib/admin/bot-users-store";
 import { preparePortionsInBackground, runPortions } from "@/lib/admin/portion-store";
@@ -44,8 +47,7 @@ import { refreshUxSnapshot } from "@/lib/analytics/ux-snapshot";
 import { settleTurnoverDue } from "@/lib/partners/autopay";
 import { pingPriorityLeads } from "@/lib/partners/priority-lead";
 import { expireClients } from "@/lib/partners/store";
-import { advanceQueues, redeliverLostCards } from "@/lib/admin/lead-queue-store";
-import { DELIVERY_GIVE_UP } from "@/lib/admin/ownership";
+import { advanceAllOfficeQueues, redeliverLostCards } from "@/lib/admin/lead-queue-store";
 import { recordFailure, recordSuccess } from "@/lib/admin/sweep-health";
 import { runCoach } from "@/lib/admin/coach-store";
 import { sweepOrders } from "@/lib/admin/order-sweep-run";
@@ -64,8 +66,6 @@ import { promoteStrongSignals } from "@/lib/scout/promote";
 import { purgeExpiredSignals, resendUnnotifiedSignals } from "@/lib/scout/store";
 import { readAllSources } from "@/lib/scout/tender-sources";
 import { runTenderScan } from "@/lib/scout/tender-store";
-import { esc, sendWithButtons, telegramReachable } from "@/lib/qualify/telegram";
-import { serviceClient } from "@/lib/supabase";
 import { banSweep } from "@/lib/admin/account-ban-sweep";
 import { runAdsPass } from "@/lib/ads/run";
 import { runDailyReports as runAiStaffReports } from "@/lib/ai-staff/report";
@@ -87,31 +87,7 @@ export const dynamic = "force-dynamic";
  * всем подряд, включая таймер. Обратный порядок («нет секрета — пускаем
  * всех») выглядит удобнее ровно до того дня, когда переменная не доедет до
  * контейнера, и адрес окажется открыт наружу.
- *
- * За один проход отправляется не больше пачки: если база накопила тысячу
- * просроченных напоминаний, вывалить их разом в личку менеджеру — верный
- * способ добиться, чтобы он выключил уведомления от бота совсем.
  */
-const BATCH = 25;
-
-/**
- * Сколько раз пробовать доставить одно напоминание.
- *
- * Пометка «отправлено» ставится только после успеха — иначе первый же сбой
- * Telegram съедал бы напоминание навсегда. Обратная сторона: напоминание,
- * которое доставить нельзя в принципе (менеджер заблокировал бота), при
- * таймере в пять минут пересылалось бы вечно, каждый раз занимая место в
- * пачке из двадцати пяти и вытесняя те, что дошли бы.
- *
- * Пять попыток — это около получаса. Дальше свип перестаёт пробовать, а
- * панель показывает напоминание как недоставленное: молча уронить его в
- * тишину хуже, чем показать человеку, что до него не достучались.
- *
- * Значение живёт в lib/admin/ownership рядом с типом напоминания: карточка
- * должна рисовать «не доставлено» ровно тогда, когда свип сдался, и две
- * несвязанные константы разъехались бы при первой же правке.
- */
-const MAX_ATTEMPTS = DELIVERY_GIVE_UP;
 
 /**
  * Проход за раз — один.
@@ -152,141 +128,23 @@ async function sweep(): Promise<Response> {
     return Response.json({ ok: false, error: "no-db" }, { status: 503 });
   }
 
-  const now = new Date().toISOString();
-  const { data, error } = await db
-    .from("lead_reminders")
-    .select("id, lead_id, staff_id, due_at, note, kind, attempts")
-    .lte("due_at", now)
-    .is("sent_at", null)
-    .is("done_at", null)
-    .is("cancelled_at", null)
-    .lt("attempts", MAX_ATTEMPTS)
-    .order("due_at", { ascending: true })
-    .limit(BATCH);
-
-  if (error) {
-    console.error("reminders: не прочитал очередь", error.message);
-    await recordFailure(`чтение очереди: ${error.message}`);
-    return Response.json({ ok: false, error: "read" }, { status: 500 });
-  }
-
-  let sent = 0;
-  let skipped = 0;
-  let failed = 0;
-
-  for (const reminder of data ?? []) {
-    const [staff, lead] = await Promise.all([
-      db
-        .from("staff")
-        .select("telegram_user_id, is_active, notify_off")
-        .eq("id", reminder.staff_id as string)
-        .maybeSingle(),
-      db
-        .from("leads")
-        .select("request_no, company, contact_name, status")
-        .eq("id", reminder.lead_id as string)
-        .maybeSingle(),
-    ]);
-
-    // Сотрудник отключён — напоминание гасим, а не копим: слать в личку
-    // человеку, у которого уже нет доступа к панели, незачем.
-    if (!staff.data?.is_active) {
-      await db
-        .from("lead_reminders")
-        .update({ cancelled_at: now })
-        .eq("id", reminder.id as string);
-      skipped += 1;
-      continue;
-    }
-
-    // Галочка «Напоминания по лидам» снята: напоминание считаем отданным —
-    // оно видно в карточке лида, — но в личку не шлём. Не копим: иначе
-    // включённая обратно галочка обрушила бы на человека всё накопленное.
-    if (!wants(staff.data.notify_off as string[] | null, "reminders")) {
-      await db
-        .from("lead_reminders")
-        .update({ sent_at: new Date().toISOString() })
-        .eq("id", reminder.id as string);
-      skipped += 1;
-      continue;
-    }
-
-    const who =
-      (lead.data?.company as string | null) ||
-      (lead.data?.contact_name as string | null) ||
-      "без названия";
-    const number = (lead.data?.request_no as string | null) ?? String(reminder.lead_id).slice(0, 8);
-
-    // Кнопки прямо под напоминанием: разбирать его человек должен там, где
-    // он его читает. «Открой панель, найди лид, отметь готово» — три
-    // действия вместо одного, и после третьего раза их перестают делать.
-    const ok = await sendWithButtons(
-      staff.data.telegram_user_id as number,
-      [
-        "<b>Напоминание по лиду</b>",
-        "",
-        `<b>${esc(number)}</b> — ${esc(who)}`,
-        reminder.note ? esc(String(reminder.note)) : "",
-      ]
-        .filter(Boolean)
-        .join("\n"),
-      [
-        // «Открыть» — вход в карточку, а не просто ссылка: напоминание
-        // читают с телефона, а браузер внутри Telegram держит свои куки
-        // отдельно, и обычная ссылка каждый раз приводила на вход.
-        { text: "Открыть", panel: `/admin/leads/${reminder.lead_id}` },
-        { text: "+2 часа", callback_data: `rem:snooze:${reminder.id}` },
-        { text: "Готово", callback_data: `rem:done:${reminder.id}` },
-      ],
-    );
-
-    // Пометка «отправлено» ставится только после успеха. Иначе первый же
-    // сбой Telegram молча съедал бы напоминание навсегда.
-    if (!ok) {
-      // До Telegram нет дороги вообще — напоминание не виновато, и попытку
-      // ему не засчитываем: 26 сентября так были брошены два напоминания
-      // после пяти проходов, пока сервер сутки не видел Telegram. Остальным
-      // в этом проходе не дойти тем более.
-      if (!(await telegramReachable())) {
-        failed += 1;
-        break;
-      }
-      await db
-        .from("lead_reminders")
-        .update({
-          attempts: ((reminder.attempts as number | null) ?? 0) + 1,
-          last_attempt_at: new Date().toISOString(),
-        })
-        .eq("id", reminder.id as string);
-      failed += 1;
-      continue;
-    }
-
-    await db
-      .from("lead_reminders")
-      .update({ sent_at: new Date().toISOString() })
-      .eq("id", reminder.id as string);
-
-    await record("reminder.sent", {
-      actorStaffId: reminder.staff_id as string,
-      targetType: "lead",
-      targetId: reminder.lead_id as string,
-      meta: { kind: reminder.kind, due_at: reminder.due_at },
-    });
-
-    sent += 1;
-  }
+  const reminders = await runLeadReminders(db);
+  const { sent, skipped, failed, queued } = reminders;
+  if (reminders.errors.length) console.error("напоминания: ошибки БД", reminders.errors);
 
   // Очередь на тёплые лиды — раньше всего тяжёлого ниже. Полчаса на лид —
   // это обещание, и если проход застрянет на смене разборов, лид простоит у
   // того, чьё время вышло, лишние минуты.
-  const queue = await advanceQueues(new Date());
+  const queue = await advanceAllOfficeQueues(new Date());
   if (queue.errors.length) console.error("очередь лидов:", queue.errors.join("; "));
 
   // Карточки, которые не дошли ни до кого, — досылаются, когда Telegram
   // снова отвечает. 25 сентября горячий лид с формы сутки пролежал ничьим:
   // карточка ушла в сбой связи, а повторять её было некому.
-  const lost = await redeliverLostCards(new Date());
+  const lost = await withOffice("uz_ge", () => redeliverLostCards(new Date()));
+  const plLost = await withOffice("pl", () => redeliverLostCards(new Date()));
+  lost.resent.push(...plLost.resent);
+  lost.errors.push(...plLost.errors);
   if (lost.errors.length) console.error("досылка карточек:", lost.errors.join("; "));
 
   // Сильные сигналы скаута — в ту же очередь, сразу за ней: пост в чате
@@ -326,7 +184,10 @@ async function sweep(): Promise<Response> {
   // Вечерний отчёт по сотрудникам — владельцу и руководителям, после того
   // как порция дня закрыта (lib/admin/staff-report-store).
   after(async () => {
-    await sendStaffReport(new Date()).catch((error) => console.error("отчёт по сотрудникам:", error));
+    if (officeMessageWindow(new Date(), "uz_ge")) {
+      await withOffice("uz_ge", () => sendStaffReport(new Date())).catch((error) => console.error("отчёт по сотрудникам:", error));
+    }
+    await sendPolandReports(new Date()).catch((error) => console.error("отчёт PL:", error));
     // Кто сколько спросил помощника в боте — каждый день с 18:00
     // (lib/admin/helper-stats-store).
     await sendHelperStats(new Date()).catch((error) => console.error("помощник, сводка:", error));
@@ -423,7 +284,7 @@ async function sweep(): Promise<Response> {
   // Понедельник 10:00 — владельцу и руководителю недельный отчёт по
   // сотрудникам с рекомендациями (lib/admin/staff-week-store).
   after(async () => {
-    await sendStaffWeek(new Date()).catch((error) => console.error("сотрудники за неделю:", error));
+    await withOffice("uz_ge", () => sendStaffWeek(new Date())).catch((error) => console.error("сотрудники за неделю:", error));
   });
   // Раз в месяц — сайты клиентов, которым делали макет: нет ли там нашего
   // (lib/proto/trace-month-store). По три сайта за проход, отчёт —
@@ -635,17 +496,15 @@ async function sweep(): Promise<Response> {
   const silent = await warnAboutSilentShifts(new Date());
   const shifts = await sendShiftReports();
 
-  // Проход считается неудачным, только если не дошло вообще ничего из
-  // того, что пробовали. Одно недоставленное письмо при двадцати
-  // доставленных — это заблокировавший бота менеджер, а не авария, и
-  // будить владельца из-за него нельзя: разбуженный впустую перестаёт
-  // читать эти сообщения к третьему разу.
-  const attempted = sent + failed;
-  if (attempted > 0 && sent === 0) {
-    await recordFailure(`Telegram не принял ни одного из ${failed} напоминаний`);
-  } else {
-    await recordSuccess();
-  }
+  // Ошибка чтения очереди и полный сбой одного вида напоминаний должны
+  // быть заметны, даже когда соседняя очередь доставила сообщения.
+  const problems: string[] = [];
+  if (reminders.errors.length) problems.push("ошибка чтения или записи напоминаний");
+  if (tasks.errors.length && !tasks.nudges && !tasks.steps && !tasks.assigned) problems.push("сбой обработки задач");
+  if (failed && !sent) problems.push("Telegram не принял напоминания по лидам");
+  if (queue.errors.length || lost.errors.length) problems.push("ошибки в очереди лидов");
+  if (problems.length) await recordFailure(problems.join(", "));
+  else await recordSuccess();
 
   return Response.json({
     queue,
@@ -662,7 +521,8 @@ async function sweep(): Promise<Response> {
     partnerPayouts,
     partnerClientsExpired,
     partnerLeadPings,
-    ok: true,
+    ok: !problems.length,
+    problems,
     sent,
     skipped,
     failed,
@@ -670,6 +530,7 @@ async function sweep(): Promise<Response> {
     resent,
     digest,
     orders,
-    queued: (data ?? []).length,
-  });
+    queued,
+    reminderErrors: reminders.errors,
+  }, { status: reminders.errors.length ? 500 : 200 });
 }

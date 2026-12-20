@@ -88,6 +88,7 @@ export function codeCookieMatches(sig: string, codeHash: string): boolean {
 export function codeCookieHeader(input: {
   protoId: string;
   token: string;
+  root?: "proto" | "cases";
   codeId: string;
   codeHash: string;
   expiresAt: string;
@@ -96,7 +97,7 @@ export function codeCookieHeader(input: {
   const left = Math.max(0, Math.floor((Date.parse(input.expiresAt) - (input.now ?? Date.now())) / 1000));
   return [
     `${codeCookieName(input.protoId)}=${codeCookieValue(input.codeId, input.codeHash)}`,
-    `Path=/proto/${input.token}`,
+    `Path=/${input.root ?? "proto"}/${input.token}`,
     `Max-Age=${left}`,
     "HttpOnly",
     "Secure",
