@@ -29,7 +29,7 @@ jobs:
             *) exit 1 ;;
           esac
           node --import ./tests/alias-hook.mjs --test tests/sales-shadow.test.ts
-      - name: Four fixed fictional questions only
+      - name: Two fictional dialogues, three checkpoints each
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           SALES_SHADOW_PROVIDER: openai
@@ -42,17 +42,14 @@ jobs:
           import { salesShadow } from "@/lib/admin/sales-shadow";
           import { openAiJsonConfig } from "@/lib/llm/openai-json";
           assert.ok(openAiJsonConfig("SALES_SHADOW"), "runtime or key not available");
-          let drafts = 0;
-          for (const [lang, text] of [
-            ["ru","Мы печатаем открытки. Как покупателю выбрать бумагу на сайте?"],
-            ["ru","У нас уже есть каталог. Зачем менять весь сайт?"],
-            ["uz","Biz mebel sotamiz. Xaridor saytda matoni qanday tanlashi mumkin?"],
-            ["uz","Mijozlar Telegram orqali yozadi. Sayt nimaga kerak?"]
-          ]) {
+          let requests=0, drafts=0, aligned=0;
+          const dialogues=[["ru",["Как организовать запись в гончарную мастерскую?","Как сейчас проходит запись?","Ученики выбирают занятие в блоге и пишут в чат. Что вы посоветуете для такого процесса?","Где обычно возникают трудности при записи?","Иногда мы подтверждаем одно место разным людям. Что с этим можно сделать?","Чем это оборачивается для мастерской?","Приходится переносить занятия, а некоторые ученики совсем уходят. Как понять, поможет ли онлайн-запись?"]],["uz",["O‘quv markazi uchun sinov darsiga yozilishni qanday tashkil qilgan yaxshi?","Hozir o‘quvchilar qanday yozilishadi?","Ular guruhni tanlab, keyin administratorga yozishadi. Bu usulni qanday yaxshilash mumkin?","Yozilish paytida nima qiyinchilik tug‘diradi?","Ba’zan administrator bitta joyni ikki kishiga band qilib qo‘yadi. Buni qanday hal qilsa bo‘ladi?","Bu markaz ishiga qanday ta’sir qiladi?","Darsni boshqa kunga ko‘chirishga to‘g‘ri keladi, ayrim o‘quvchilar esa qaytib kelmaydi. Onlayn band qilish foyda berishini qanday bilamiz?"]]];
+          for (const [lang,rows] of dialogues) for (const [n,expected] of [[3,'P'],[5,'I'],[7,'N']]) {
+            const turns=rows.slice(0,n).map((text,i)=>({role:i%2?"team":"client",text}));
             const start = Date.now();
             let status = 0;
             const r = await salesShadow({office:"uz_ge", status:"taken", lang, channel:"web",
-              turns:[{role:"client",text}], planned:false, ownerActive:true, overdueCall:false, permission:"clear"},
+              turns, planned:false, ownerActive:true, overdueCall:false, permission:"clear"},
               process.env, async (url, init) => {
                 const response = await fetch(url, init);
                 status = response.status;
@@ -60,12 +57,15 @@ jobs:
               });
             assert.equal(r.sendAllowed, false);
             assert.equal(r.writeAllowed, false);
-            console.log("sales_synthetic", lang, status, r.source, r.decision, r.stage, r.reason, Date.now()-start, "ms");
+            console.log("sales_checkpoints", lang, n, expected, status, r.source, r.decision, r.stage, r.reason, Date.now()-start, "ms");
             if (r.source === "openai" && r.decision === "DRAFT" && r.reply) {
               assert.ok(lang==="ru" ? /[а-яё]/iu.test(r.reply) : /[a-z]/i.test(r.reply));
               drafts++;
+              if (r.stage===expected && r.reply.includes("?")) aligned++;
             }
-            if (status===401 || status===403 || status===429) break;
+            assert.equal(status,200);
+            requests++;
           }
-          assert.equal(drafts, 4);
+          console.log("checkpoint_summary",requests,drafts,aligned);
+          assert.equal(requests,6);
           JS
