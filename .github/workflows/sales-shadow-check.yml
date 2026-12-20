@@ -1,0 +1,68 @@
+name: Sales shadow synthetic check
+on:
+  push:
+    branches: [codex/sales-shadow-check-8b5a3d8]
+    paths: ['.github/workflows/sales-shadow-check.yml']
+permissions:
+  contents: read
+jobs:
+  check:
+    if: github.repository == 'egeg23/DevUZ-perfect-' && github.ref == 'refs/heads/codex/sales-shadow-check-8b5a3d8' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 8b5a3d8279b83fee02f93dbb97eb75fa95692b19
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Confirm runtime and run offline checks
+        shell: bash
+        run: |
+          set -eu
+          test -z "${HTTPS_PROXY:-}${https_proxy:-}${HTTP_PROXY:-}${http_proxy:-}${ALL_PROXY:-}${all_proxy:-}"
+          country=$(curl -fsS --max-time 10 https://ipinfo.io/country)
+          case "$country" in
+            US|DE|NL) printf 'runner_country=%s\n' "$country" ;;
+            *) exit 1 ;;
+          esac
+          node --import ./tests/alias-hook.mjs --test tests/sales-shadow.test.ts
+      - name: Four fixed fictional questions only
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          SALES_SHADOW_PROVIDER: openai
+          SALES_SHADOW_OPENAI_RUNTIME_APPROVED: '1'
+          SALES_SHADOW_OPENAI_DATA_APPROVED: '1'
+          SALES_SHADOW_OPENAI_MODEL: gpt-5.4-mini
+        run: |
+          node --import ./tests/alias-hook.mjs --input-type=module <<'JS'
+          import assert from "node:assert/strict";
+          import { salesShadow } from "@/lib/admin/sales-shadow";
+          import { openAiJsonConfig } from "@/lib/llm/openai-json";
+          assert.ok(openAiJsonConfig("SALES_SHADOW"), "runtime or key not available");
+          let drafts = 0;
+          for (const [lang, text] of [
+            ["ru","Мы печатаем открытки. Как покупателю выбрать бумагу на сайте?"],
+            ["ru","У нас уже есть каталог. Зачем менять весь сайт?"],
+            ["uz","Biz mebel sotamiz. Xaridor saytda matoni qanday tanlashi mumkin?"],
+            ["uz","Mijozlar Telegram orqali yozadi. Sayt nimaga kerak?"]
+          ]) {
+            const start = Date.now();
+            let status = 0;
+            const r = await salesShadow({office:"uz_ge", status:"taken", lang, channel:"web",
+              turns:[{role:"client",text}], planned:false, ownerActive:true, overdueCall:false, permission:"clear"},
+              process.env, async (url, init) => {
+                const response = await fetch(url, init);
+                status = response.status;
+                return response;
+              });
+            assert.equal(r.sendAllowed, false);
+            assert.equal(r.writeAllowed, false);
+            console.log("sales_synthetic", lang, status, r.source, r.decision, r.stage, Date.now()-start, "ms");
+            if (r.source === "openai" && r.decision === "DRAFT" && r.reply) drafts++;
+            if (status===401 || status===403 || status===429) break;
+          }
+          assert.equal(drafts, 4);
+          JS
