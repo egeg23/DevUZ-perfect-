@@ -113,3 +113,24 @@ test("sales shadow — служебные решения не содержат �
     check(result, decision);
   }
 });
+
+test("sales shadow — причина проверки без исходного текста", async () => {
+  const hidden = "Гарантируем результат за 10 дней";
+  const result = await salesShadow(base, approved, async () => answer({ ...draft, reply: hidden }));
+  check(result, "REVIEW");
+  assert.equal(result.reason, "promise");
+  assert.equal(JSON.stringify(result).includes(hidden), false);
+  assert.equal((await salesShadow(base, {})).reason, "configuration");
+  assert.equal((await salesShadow(base, approved, async () => new Response(null, {status: 503}))).reason, "provider");
+});
+
+test("sales shadow — нет вызова по другому офису или при неполном снимке", async () => {
+  let calls = 0;
+  for (const patch of [{ office: "pl" }, { planned: undefined }, { turns: Array(21).fill(client("Детали")) }]) {
+    check(await salesShadow({ ...base, ...patch } as Snapshot, approved, async () => {
+      calls++;
+      return answer(draft);
+    }), "REVIEW");
+  }
+  assert.equal(calls, 0);
+});
