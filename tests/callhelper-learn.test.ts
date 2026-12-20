@@ -74,10 +74,13 @@ test("обучение: таблица закрыта, тексты честны
   assert.match(sql, /learn_off boolean not null default false/);
   assert.doesNotMatch(sql, /client|клиента текст/i);
 
-  assert.equal(CALLHELPER_PRIVACY_DATE, "07.12.2026");
+  assert.equal(CALLHELPER_PRIVACY_DATE, "20.12.2026");
   const privacy = JSON.stringify(CALLHELPER_PRIVACY);
   assert.match(privacy, /что оператор ответил на возражение/);
   assert.match(privacy, /без слов клиента/);
+  assert.match(privacy, /согласий обоих собеседников/);
+  assert.match(privacy, /В программе не используются данные расширения Chrome/);
+  assert.match(privacy, /через 90 дней/);
   // Кабинет называет WOW только компании, которая уже на нём (имя тарифа и
   // «продлевается через поддержку»), а не предлагает его.
   const cabinet = { ...CALLHELPER_CABINET, access: { ...CALLHELPER_CABINET.access, plan: {} }, pay: { ...CALLHELPER_CABINET.pay, wow: "" } };
