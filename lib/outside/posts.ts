@@ -1,3 +1,4 @@
+import { articleDiagram } from "@/content/article-diagrams";
 import { callhelperProblems, isCallhelperTopic } from "@/lib/outside/callhelper-topics";
 import { PRODUCT_LINES, PRODUCT_TOPICS, productProblems, withProducts } from "@/lib/outside/product-topics";
 import { caseBySlug, type Case } from "@/content/cases";
@@ -119,7 +120,7 @@ export const PLATFORM: Record<Platform, PlatformSpec> = {
     links: 1,
     utm: "tenchat",
     style:
-      "Tenchat — деловая соцсеть, это пост, а не статья. Одна мысль из практики от лица студии: ситуация, вывод, что сделать. Без подзаголовков, три-шесть коротких абзацев, ссылка одна, в конце.",
+      "Tenchat — деловая соцсеть, это пост, а не статья. Одна мысль из практики от своего лица: ситуация, вывод, что сделать. Без подзаголовков, три-шесть коротких абзацев, ссылка одна, в конце.",
   },
   telegraph: {
     name: "Telegraph",
@@ -490,7 +491,7 @@ export function toPlain(body: string, platform: Platform, topicKey: string): str
 /* ── Как текст уходит на площадку сам ──────────────────────────────────── */
 
 /** Узел страницы Telegraph: строка или тег с детьми (api.telegra.ph, `Node`). */
-export type TelegraphNode = string | { tag: string; attrs?: { href: string }; children?: TelegraphNode[] };
+export type TelegraphNode = string | { tag: string; attrs?: { href: string } | { src: string; alt: string }; children?: TelegraphNode[] };
 
 /** Строка с разметкой → узлы Telegraph: текст, **жирный**, ссылки с метками. */
 function inlineNodes(text: string, platform: Platform, topicKey: string): TelegraphNode[] {
@@ -532,6 +533,14 @@ export function toTelegraphNodes(body: string, platform: Platform, topicKey: str
     out.push({ tag: block.kind === "h" ? "h3" : "p", children: inlineNodes(block.text, platform, topicKey) });
   }
   flush();
+  const slug = topicKey === "ai-chat-site" ? "chat-bot-dlya-sayta"
+    : topicKey === "ch:g:objections" ? "otvet-na-dorogo"
+    : linksIn(body).map((link) => link.url.split("/").pop()).find((part) => part && articleDiagram("ru", part));
+  const diagram = slug && articleDiagram("ru", slug);
+  if (diagram) out.splice(1, 0, { tag: "figure", children: [
+    { tag: "img", attrs: { src: siteUrl + diagram.src, alt: diagram.alt } },
+    { tag: "figcaption", children: [diagram.alt] },
+  ] });
   return out;
 }
 
@@ -667,8 +676,7 @@ export type Written = { platform: Platform; topic_key: string };
 
 /**
  * Темы недели: каждой площадке — первая тема по списку, которой у неё ещё
- * не было и которую не взяла соседняя площадка в эту же неделю. Площадка с
- * неопубликованным черновиком новую не получает: черновики не копятся.
+ * не было и которую не взяла соседняя площадка в эту же неделю. Ждём только подтверждения от сервиса отложенной публикации.
  */
 export function pickTopics(
   written: readonly Written[],
@@ -751,7 +759,7 @@ export function checkDue(row: { published_at: string | null; link_checked_at: st
 
 /* ── Карточка недели ───────────────────────────────────────────────────── */
 
-export type CardLine = { platform: Platform; title: string };
+export type CardLine = { platform: Platform; title: string; url?: string };
 
 /** Общий якорь для строки на главной и карточки черновика. */
 export function outsideDraftAnchor(id: string): string {
@@ -771,7 +779,11 @@ export function weekCardText(
   /** Ушли сами: Telegraph, ВКонтакте, Telegram-канал. */
   auto: readonly CardLine[] = [],
 ): string {
-  const line = (l: CardLine) => `• ${esc(PLATFORM[l.platform].name)}: «${esc(l.title)}»`;
+  const line = (l: CardLine) => {
+    const url = l.url && publishedUrl(l.platform, l.url);
+    const title = esc(l.title);
+    return `• ${esc(PLATFORM[l.platform].name)}: «${url ? `<a href="${esc(url)}">${title}</a>` : title}»`;
+  };
   const parts = ["📝 <b>Статьи на площадки</b>"];
   if (auto.length) parts.push("", "Ушли сами, делать ничего не нужно:", ...auto.map(line));
   if (made.length) parts.push("", "Готовы на эту неделю:", ...made.map(line));
@@ -779,7 +791,7 @@ export function weekCardText(
   if (made.length || waiting.length) {
     parts.push(
       "",
-      "В «Статьях на площадках»: «Скопировать», вставить в редактор площадки, опубликовать и вставить ссылку на статью. Новый черновик площадке — когда опубликован или пропущен прошлый.",
+      "В «Статьях на площадках»: «Скопировать», вставить в редактор площадки, опубликовать и вставить ссылку на статью. Неопубликованные черновики не задерживают новые темы.",
     );
   }
   return parts.join("\n");

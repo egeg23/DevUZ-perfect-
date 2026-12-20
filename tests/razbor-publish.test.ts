@@ -24,13 +24,11 @@ test("страница разбора не отказывает адресу, к
     !/^\s*export const dynamicParams = false/m.test(page),
     "dynamicParams = false вернулся — всё опубликованное из панели снова будет 404",
   );
-  assert.match(page, /export const revalidate = \d+/, "нет срока обновления — страница застынет на сборке");
-  assert.match(
-    page,
-    /export async function generateStaticParams/,
-    "список адресов должен строиться из базы, а значит асинхронно",
-  );
-  assert.match(page, /listRazbors/, "адреса снова берутся не из базы");
+  for (const path of ["razbor", "marketing/articles"]) {
+    const source = read(`app/[locale]/${path}/[slug]/page.tsx`);
+    assert.match(source, /export const dynamic = "force-dynamic"/, "запрос к базе с no-store на статической странице даёт 500");
+    assert.doesNotMatch(source, /generateStaticParams|export const revalidate/);
+  }
 });
 
 test("список раздела и карта сайта тоже обновляются без выкатки", () => {

@@ -115,7 +115,10 @@ test("задание модели: ирония и юмор, продукт ка
   assert.doesNotMatch(study, /без восклицательных знаков и канцелярита/);
   const ch = systemFor(callhelperTopics()[0]);
   assert.match(ch, /иронией и юмором/);
-  assert.match(ch, /От первого лица команды/);
+  for (const prompt of [ch, study]) {
+    assert.match(prompt, /От первого лица владельца/);
+    assert.match(prompt, /детской иронии/);
+  }
   assert.match(ch, /оператора и руководителя колл-центра/);
   assert.match(ch, /команды DevUz CallHelper/);
 

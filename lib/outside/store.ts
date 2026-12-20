@@ -320,3 +320,33 @@ export async function siteSources(limit = 500): Promise<{ articles: SiteArticle[
   });
   return { articles, razbors };
 }
+
+/** Только явно поставленные на отправку материалы. Обычный черновик не разрешает отправку. */
+export async function queuedPosts(): Promise<OutsidePost[]> {
+  const db = serviceClient();
+  if (!db) return [];
+  const { data, error } = await db.from("outside_posts").select(COLUMNS)
+    .eq("status", "ready").eq("via", "queued").is("sent_at", null)
+    .order("created_at").limit(20);
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((r) => asPost(r as Record<string, unknown>)).filter((p): p is OutsidePost => Boolean(p));
+}
+
+/** Один исполнитель на запрос. При неопределённом ответе площадки повтор — только явно. */
+export async function claimQueuedPost(post: OutsidePost, now: Date): Promise<boolean> {
+  const db = serviceClient();
+  if (!db) return false;
+  const { data, error } = await db.from("outside_posts")
+    .update({ via: null, sent_at: now.toISOString() })
+    .eq("id", post.id).eq("status", "ready").eq("via", "queued").is("sent_at", null)
+    .eq("title", post.title).select("id");
+  if (error) throw new Error(error.message);
+  return data?.length === 1;
+}
+
+export async function publishedUrlFor(id: string) {
+  const db = serviceClient();
+  if (!db) return undefined;
+  const { data } = await db.from("outside_posts").select("published_url").eq("id", id).maybeSingle();
+  return data?.published_url ?? undefined;
+}
