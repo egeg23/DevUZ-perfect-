@@ -34,9 +34,9 @@ export async function projectReview(staff: Staff) {
   const readLeads = opens(staff, "/admin");
   const readTasks = opens(staff, "/admin/tasks");
   const readPayments = staff.role === "admin";
-  const won = db.from("leads").select("id, request_no, office, projects()", { count: "exact" })
+  const won = db.from("leads").select("id, request_no, office, projects!projects_lead_id_fkey()", { count: "exact" })
     .eq("status", "won").is("projects", null).order("created_at", { ascending: false }).limit(30);
-  const tasks = db.from("projects").select("id, staff_tasks()", { count: "exact" })
+  const tasks = db.from("projects").select("id, staff_tasks!staff_tasks_project_id_fkey()", { count: "exact" })
     .not("stage", "in", "(paused,done,cancelled)").in("staff_tasks.status", ["new", "in_work"]).is("staff_tasks", null);
   if (office !== "all") {
     won.eq("office", office).eq("projects.office", office);
@@ -45,7 +45,7 @@ export async function projectReview(staff: Staff) {
   const [leads, missingTasks, missingPayments] = await Promise.all([
     readLeads ? won : null,
     readTasks ? tasks : null,
-    readPayments ? db.from("projects").select("id, project_payments()", { count: "exact" })
+    readPayments ? db.from("projects").select("id, project_payments!project_payments_project_id_fkey()", { count: "exact" })
       .not("stage", "in", "(paused,done,cancelled)").is("project_payments", null) : null,
   ]);
 

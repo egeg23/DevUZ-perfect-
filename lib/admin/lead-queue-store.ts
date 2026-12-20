@@ -702,9 +702,15 @@ export async function advanceQueues(now: Date = new Date()): Promise<AdvanceRepo
 }
 
 // Только для общего таймера и запроса владельца. Сами запросы всегда с office.
-export async function advanceAllOfficeQueues(now: Date): Promise<AdvanceReport> {
-  const uzGe = await withOffice("uz_ge", () => advanceOfficeQueue(now));
-  const pl = await withOffice("pl", () => advanceOfficeQueue(now));
+export async function advanceAllOfficeQueues(
+  now: Date,
+  onError?: (office: "uz_ge" | "pl") => void,
+): Promise<AdvanceReport> {
+  const failed = (error: unknown) => ({ expired: 0, offered: 0, opened: 0, errors: [String(error)] });
+  const uzGe = await withOffice("uz_ge", () => advanceOfficeQueue(now)).catch(failed);
+  const pl = await withOffice("pl", () => advanceOfficeQueue(now)).catch(failed);
+  if (uzGe.errors.length) onError?.("uz_ge");
+  if (pl.errors.length) onError?.("pl");
   return {
     expired: uzGe.expired + pl.expired,
     offered: uzGe.offered + pl.offered,

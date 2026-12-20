@@ -12,7 +12,11 @@ type Scope = Exclude<Office, "all">;
 // По пачке на офис, чтобы недоступные адресаты не вытесняли соседнюю очередь.
 const BATCH = 25;
 
-export async function runLeadReminders(db: Database, clock = () => new Date()) {
+export async function runLeadReminders(
+  db: Database,
+  clock = () => new Date(),
+  report?: (office: Scope, status: "ok" | "partial" | "offline" | "unreadable") => void,
+) {
   const result = { sent: 0, skipped: 0, failed: 0, queued: 0, errors: [] as string[] };
   for (const office of ["uz_ge", "pl"] as const) {
     if (!officeMessageWindow(clock(), office)) continue;
@@ -23,7 +27,9 @@ export async function runLeadReminders(db: Database, clock = () => new Date()) {
       result.failed += part.failed;
       result.queued += part.queued;
       if (part.errors) result.errors.push(office);
+      report?.(office, part.offline ? "offline" : part.errors || part.failed ? "partial" : "ok");
     } catch (error) {
+      report?.(office, "unreadable");
       console.error("reminders:", office, error);
       result.errors.push(office);
     }
@@ -50,6 +56,7 @@ async function deliver(db: Database, office: Scope, clock: () => Date) {
   let skipped = 0;
   let failed = 0;
   let errors = 0;
+  let offline = false;
 
   for (const reminder of data ?? []) {
     const mark = async (patch: Record<string, unknown>) => {
@@ -144,6 +151,7 @@ async function deliver(db: Database, office: Scope, clock: () => Date) {
       // после пяти проходов, пока сервер сутки не видел Telegram. Остальным
       // в этом проходе не дойти тем более.
       if (!(await telegramReachable())) {
+        offline = true;
         failed += 1;
         break;
       }
@@ -167,5 +175,5 @@ async function deliver(db: Database, office: Scope, clock: () => Date) {
     sent += 1;
   }
 
-  return { sent, skipped, failed, errors, queued: data?.length ?? 0 };
+  return { sent, skipped, failed, errors, offline, queued: data?.length ?? 0 };
 }

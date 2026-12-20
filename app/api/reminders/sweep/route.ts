@@ -48,7 +48,7 @@ import { settleTurnoverDue } from "@/lib/partners/autopay";
 import { pingPriorityLeads } from "@/lib/partners/priority-lead";
 import { expireClients } from "@/lib/partners/store";
 import { advanceAllOfficeQueues, redeliverLostCards } from "@/lib/admin/lead-queue-store";
-import { recordFailure, recordSuccess } from "@/lib/admin/sweep-health";
+import { recordFailure, recordSuccess, sweepIssues, visibleIssues } from "@/lib/admin/sweep-health";
 import { runCoach } from "@/lib/admin/coach-store";
 import { sweepOrders } from "@/lib/admin/order-sweep-run";
 import { runTalks } from "@/lib/admin/outreach-talk-run";
@@ -128,28 +128,33 @@ async function sweep(): Promise<Response> {
     return Response.json({ ok: false, error: "no-db" }, { status: 503 });
   }
 
-  const reminders = await runLeadReminders(db);
+  const { issues, flag, reminder, outage } = sweepIssues();
+  const reminders = await runLeadReminders(db, undefined, reminder);
   const { sent, skipped, failed, queued } = reminders;
   if (reminders.errors.length) console.error("напоминания: ошибки БД", reminders.errors);
 
   // Очередь на тёплые лиды — раньше всего тяжёлого ниже. Полчаса на лид —
   // это обещание, и если проход застрянет на смене разборов, лид простоит у
   // того, чьё время вышло, лишние минуты.
-  const queue = await advanceAllOfficeQueues(new Date());
+  const queue = await advanceAllOfficeQueues(new Date(), (office) => flag("leads", office));
   if (queue.errors.length) console.error("очередь лидов:", queue.errors.join("; "));
 
   // Карточки, которые не дошли ни до кого, — досылаются, когда Telegram
   // снова отвечает. 25 сентября горячий лид с формы сутки пролежал ничьим:
   // карточка ушла в сбой связи, а повторять её было некому.
-  const lost = await withOffice("uz_ge", () => redeliverLostCards(new Date()));
-  const plLost = await withOffice("pl", () => redeliverLostCards(new Date()));
+  const lostError = (error: unknown) => ({ resent: [] as string[], errors: [String(error)] });
+  const lost = await withOffice("uz_ge", () => redeliverLostCards(new Date())).catch(lostError);
+  const plLost = await withOffice("pl", () => redeliverLostCards(new Date())).catch(lostError);
+  if (lost.errors.length) flag("redelivery", "uz_ge");
+  if (plLost.errors.length) flag("redelivery", "pl");
   lost.resent.push(...plLost.resent);
   lost.errors.push(...plLost.errors);
   if (lost.errors.length) console.error("досылка карточек:", lost.errors.join("; "));
 
   // Сильные сигналы скаута — в ту же очередь, сразу за ней: пост в чате
   // живёт часы, и ждать ему дольше пяти минут незачем.
-  const scout = await promoteStrongSignals(new Date());
+  const scout = await promoteStrongSignals(new Date()).catch((error) => ({ promoted: 0, errors: [String(error)] }));
+  if (scout.errors.length) flag("scout");
   if (scout.errors.length) console.error("сигналы скаута:", scout.errors.join("; "));
 
   // Порция дня касаний: раздача в 07:00, в личку с 09:00, отчёт в 18:00.
@@ -162,9 +167,25 @@ async function sweep(): Promise<Response> {
   // проход ничего не делает — всё дождётся утра.
   const tasks = await runTaskSweep(new Date()).catch((error) => ({ assigned: 0, steps: 0, nudges: 0, errors: [String(error)] }));
   if (tasks.errors.length) console.error("задачи:", tasks.errors.join("; "));
+  // runTaskSweep помечает ошибки отдельных офисов. Сбой общего
+  // соединения до обхода офисов затрагивает только работающие очереди.
+  for (const error of tasks.errors) {
+    if (error.startsWith("pl: ")) flag("tasks", "pl");
+    else if (error.startsWith("uz_ge: ")) flag("tasks", "uz_ge");
+    else for (const office of ["uz_ge", "pl"] as const) {
+      if (officeMessageWindow(new Date(), office)) flag("tasks", office);
+    }
+  }
 
-  const maps = await runDailySearches(new Date());
-  const portions = await runPortions(new Date());
+  const maps = await runDailySearches(new Date()).catch(() => {
+    flag("touches");
+    return [];
+  });
+  if (maps.some((run) => run.error)) flag("touches");
+  const portions = await runPortions(new Date()).catch(() => {
+    flag("touches");
+    return { assigned: null, replaced: 0, delivered: 0, texted: 0, reported: 0 };
+  });
   // Акция 48 часов после макета: условия клиенту, напоминания в 13:00 и за
   // 2 часа, конец срока; в 13:00 — список макетов владельцу и руководителю
   // (lib/admin/mockup-offer-run, mockup-offer-bot). В 09:00 и 15:00 — скан
@@ -176,10 +197,10 @@ async function sweep(): Promise<Response> {
     await noteScanFinds(new Date()).catch((error) => console.error("скан макетов, итог:", error));
     await sendOfferDigest(new Date()).catch((error) => console.error("макеты клиентов, список:", error));
   });
-  // Макет открыт 24 часа, потом — по паролю (lib/proto/auto-close): правилом,
-  // без модели; тому, кто отправлял, — строка с кнопкой пароля.
+  // По сроку макет переходит на пароль. С facts.openHours = 48 срок
+  // идёт от публикации, у старых макетов остаётся правило 24 часов.
   after(async () => {
-    await runProtoAutoClose(new Date()).catch((error) => console.error("макеты, 24 часа:", error));
+    await runProtoAutoClose(new Date()).catch((error) => console.error("закрытие макетов:", error));
   });
   // Вечерний отчёт по сотрудникам — владельцу и руководителям, после того
   // как порция дня закрыта (lib/admin/staff-report-store).
@@ -370,16 +391,24 @@ async function sweep(): Promise<Response> {
   // таймером. Своего расписания ей не нужно — она дешёвая и работает по
   // частичному индексу, — а лишний юнит systemd это лишняя вещь, которую
   // однажды забудут включить на новом сервере.
-  const purged = await purgeExpiredSignals();
+  const purged = await purgeExpiredSignals().catch(() => {
+    flag("scout");
+    return 0;
+  });
 
   // Досылка сигналов, которые Telegram не принял с первого раза. Тоже
   // здесь: своего расписания ей не нужно, а окно в сутки и предел попыток
   // не дают ей превратиться в рассылку.
-  const resent = await resendUnnotifiedSignals();
+  const resent = await resendUnnotifiedSignals().catch(() => {
+    flag("scout");
+    return { sent: 0, failed: 0 };
+  });
+  if (resent.failed) flag("scout");
 
   // Утренняя сводка скаута — тоже здесь, по той же причине: ей не нужен
   // свой таймер, ей нужен кто-то, кто ходит регулярно и посмотрит на часы.
-  const digest = await sendScoutDigest();
+  const digest = await sendScoutDigest().catch(() => "failed" as const);
+  if (digest === "failed") flag("scout");
 
   // Заявки на покупку — по той же причине здесь. Заявка, забытая без
   // счёта, и оплаченный заказ, которому нечего отдать, — это деньги, и
@@ -411,12 +440,16 @@ async function sweep(): Promise<Response> {
   // Первичка по касаниям: клиент ответил на наше письмо — отвечает модель.
   // Здесь же, а не отдельным таймером: разговор не срочный, пять минут
   // задержки ему только на пользу, а лишний процесс на сервере — нет.
-  const talks = await runTalks();
+  const talks = await runTalks().catch((error) => ({ handled: 0, replied: 0, handed: 0, errors: [String(error)] }));
+  if (talks.errors.length) flag("touches");
   if (talks.errors.length) console.error("касания:", talks.errors.join("; "));
 
   // «Руководитель успел посмотреть?» — один раз, через 2 дня после «передам
   // руководству», в рабочее время (lib/admin/sales-after-reply-store.ts).
-  await runBossAsks().catch((error) => console.error("вопрос про руководителя:", error));
+  await runBossAsks().catch((error) => {
+    flag("touches");
+    console.error("вопрос про руководителя:", error);
+  });
 
   // Надзиратель: разбор переписок, которые успокоились час назад и дольше.
   // После ответов, а не до: разговор, которому свип только что написал,
@@ -496,15 +529,12 @@ async function sweep(): Promise<Response> {
   const silent = await warnAboutSilentShifts(new Date());
   const shifts = await sendShiftReports();
 
-  // Ошибка чтения очереди и полный сбой одного вида напоминаний должны
-  // быть заметны, даже когда соседняя очередь доставила сообщения.
-  const problems: string[] = [];
-  if (reminders.errors.length) problems.push("ошибка чтения или записи напоминаний");
-  if (tasks.errors.length && !tasks.nudges && !tasks.steps && !tasks.assigned) problems.push("сбой обработки задач");
-  if (failed && !sent) problems.push("Telegram не принял напоминания по лидам");
-  if (queue.errors.length || lost.errors.length) problems.push("ошибки в очереди лидов");
-  if (problems.length) await recordFailure(problems.join(", "));
-  else await recordSuccess();
+  // Один снимок на проход. По частичным сбоям повторный запуск всего
+  // обработчика не нужен: каждая очередь сама решает, что ещё не доставлено.
+  const problems = visibleIssues(issues, "all");
+  const failure = outage(sent);
+  if (failure) await recordFailure(failure, issues);
+  else await recordSuccess(issues);
 
   return Response.json({
     queue,
@@ -532,5 +562,5 @@ async function sweep(): Promise<Response> {
     orders,
     queued,
     reminderErrors: reminders.errors,
-  }, { status: reminders.errors.length ? 500 : 200 });
+  }, { status: failure && reminders.errors.length ? 500 : 200 });
 }
