@@ -1,23 +1,10 @@
 import { HelpHint } from "@/components/admin/help-link";
+import { stageNames, warning } from "@/content/admin-panel/sweep";
 import { homeDict } from "@/content/admin-panel/home";
 import { helpAnchor } from "@/lib/admin/help";
-import { pick, type PanelLocale, type Tr } from "@/lib/admin/i18n";
-import { readHealth, visibleIssues, type SweepStage } from "@/lib/admin/sweep-health";
+import { pick, type PanelLocale } from "@/lib/admin/i18n";
+import { readHealth, visibleIssues } from "@/lib/admin/sweep-health";
 import type { Office } from "@/lib/admin/office-context";
-
-const stageNames: Record<SweepStage, Tr> = {
-  tasks: { ru: "задачи", uz: "vazifalar", pl: "zadania" },
-  leads: { ru: "очередь лидов", uz: "lidlar navbati", pl: "kolejka leadów" },
-  redelivery: { ru: "повторная доставка карточек", uz: "kartalarni qayta yetkazish", pl: "ponowna wysyłka kart" },
-  reminders: { ru: "напоминания по лидам", uz: "lidlar bo‘yicha eslatmalar", pl: "przypomnienia o leadach" },
-  touches: { ru: "касания", uz: "aloqalar", pl: "kontakty" },
-  scout: { ru: "скаут", uz: "skaut", pl: "skaut" },
-};
-const warning: Tr = {
-  ru: "При последнем запуске возникли ошибки.",
-  uz: "Oxirgi ishga tushirishda xatoliklar yuz berdi.",
-  pl: "Podczas ostatniego uruchomienia wystąpiły błędy.",
-};
 
 /**
  * Плашка о том, что напоминания не доставляются.
