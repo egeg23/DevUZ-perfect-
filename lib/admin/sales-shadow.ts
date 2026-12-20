@@ -57,6 +57,7 @@ const system = [
   "узнай, по какому результату клиент оценит пользу изменения. Пропускай уже известное.",
   "Общая просьба что-то улучшить сама по себе не подтверждает проблему или последствия.",
   "Если вопрос лишний или клиент уже описал желаемый результат, ответь без вопроса, stage none.",
+  "Для S, P, I или N нужен ровно один вопрос со знаком вопроса. Для none вопросов быть не должно.",
   "Если существующего сайта достаточно, так и скажи. Не обещай действия, не предлагай скидки.",
   "Пиши один абзац до 250 символов. Без нумерации, цифр, эмодзи, ссылок, контактов, сумм и сроков.",
   "Опиши простую идею для клиента, а не инструкцию для менеджера. Не выдавай себя за человека.",
@@ -89,7 +90,8 @@ function fromModel(raw: unknown) {
   if (contact.test(text)) return blocked("contact");
   if (internal.test(text)) return blocked("internal");
   if (promise.test(text)) return blocked("promise");
-  if ((text.match(/[?？؟]/gu)?.length ?? 0) > 1) return blocked("questions");
+  const questions = text.match(/[?？؟]/gu)?.length ?? 0;
+  if (questions !== (stage === "none" ? 0 : 1)) return blocked("questions");
   if (replyProblems(text, "").length) return blocked("policy");
   return result("DRAFT", "Сверить черновик с договорённостями. Отправка отключена.", "openai", text, stage);
 }
