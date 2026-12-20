@@ -16,7 +16,7 @@ test("PostgreSQL проверяет полномочия и атомарност
   const bin = join(root, version, "bin");
   const dir = mkdtempSync(join(tmpdir(), "devuz-review-"));
   const data = join(dir, "cluster");
-  const env = { PATH: "/usr/bin:/bin", LC_ALL: "C" };
+  const env: NodeJS.ProcessEnv = { NODE_ENV: "test", PATH: "/usr/bin:/bin", LC_ALL: "C" };
   let running = false;
   try {
     execFileSync(join(bin,"initdb"), ["-D",data,"-U","fixture","--no-sync","--auth-local=trust","--auth-host=reject","-E","UTF8"], { env });
