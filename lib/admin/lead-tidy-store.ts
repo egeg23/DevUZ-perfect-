@@ -109,7 +109,7 @@ export async function loadIdle(ownerIds?: readonly string[]): Promise<IdleLead[]
         // Просмотры движением не считаются — и не читаются: их больше всего.
         .not("action", "in", `(${NOT_MOVES.join(",")})`)
         .limit(20000),
-      db.from("lead_reminders").select("lead_id, due_at").in("lead_id", part).is("done_at", null).is("cancelled_at", null).gt("due_at", nowIso).limit(20000),
+      db.from("lead_reminders").select("lead_id, due_at").in("lead_id", part).is("done_at", null).gt("due_at", nowIso).is("cancelled_at", null).limit(20000),
     ]);
     for (const r of steps ?? []) {
       const prev = planned.get(r.lead_id as string);

@@ -111,9 +111,9 @@ async function take(
     .update({ dispatch_by: account, dispatch_at: new Date(now).toISOString() })
     .eq("id", id)
     .eq("status", "sending")
+    .or(`dispatch_by.is.null,dispatch_at.lt."${stale}"`)
     .is("closed_reason", null)
     .eq("ai_handling", true)
-    .or(`dispatch_by.is.null,dispatch_at.lt."${stale}"`)
     .select("id");
   return Boolean(data?.length);
 }
