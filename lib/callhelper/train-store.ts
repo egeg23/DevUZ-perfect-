@@ -40,29 +40,39 @@ async function folderOf(drive: BoxDrive, niche: string | null): Promise<string> 
 
 export type TrainCall = { orgId: string; callId: string; niche: string | null; startedAt: string };
 
-/** Строка учёта: одна на звонок и вид файла; повтор (обрыв, второй запрос) — та же строка. */
-async function rowFor(call: TrainCall, kind: "audio" | "text", size: number | null, now: Date): Promise<{ id: string; uploaded: boolean } | null> {
+type Row = { id: string; uploaded: boolean; drive_id: string | null; deleted_at: string | null };
+
+/**
+ * Строка учёта: одна на звонок и вид файла; повтор (обрыв, второй запрос) — та же строка.
+ * Номер файла на Диске заводится до загрузки и пишется сразу: подтверждение потерялось —
+ * свип всё равно удалит файл по этому номеру. Записать номер не вышло — не загружаем.
+ */
+async function rowFor(drive: BoxDrive, call: TrainCall, kind: "audio" | "text", size: number | null): Promise<Row | null> {
   const db = serviceClient();
   if (!db) return null;
-  const { data: had } = await db.from("callhelper_train_files").select("id, uploaded").eq("call_id", call.callId).eq("kind", kind).maybeSingle();
-  if (had) return had as { id: string; uploaded: boolean };
+  const cols = "id, uploaded, drive_id, deleted_at";
+  const { data: had, error } = await db.from("callhelper_train_files").select(cols).eq("call_id", call.callId).eq("kind", kind).maybeSingle();
+  if (error) return null;
+  if (had) return (had as Row).deleted_at || (had as Row).drive_id ? (had as Row) : null;
+  const started = new Date(call.startedAt);
   const { data } = await db
     .from("callhelper_train_files")
-    .insert({ org_id: call.orgId, call_id: call.callId, kind, niche: call.niche, size, delete_after: trainDeleteAfter(now).toISOString() })
-    .select("id, uploaded")
+    .insert({ org_id: call.orgId, call_id: call.callId, kind, niche: call.niche, size, drive_id: await drive.nextId(), delete_after: trainDeleteAfter(Number.isFinite(started.getTime()) ? started : new Date()).toISOString() })
+    .select(cols)
     .single();
-  return (data as { id: string; uploaded: boolean } | null) ?? null;
+  return (data as Row | null) ?? null;
 }
 
 /** Ссылка загрузки звука для расширения. null — Диск не подключён или Google отказал; "done" — звук уже лежит. */
 export async function trainUpload(call: TrainCall, size: number, origin: string | null, now = new Date()): Promise<{ url: string; id: string } | "done" | null> {
   const drive = await boxDrive().catch(() => null);
   if (!drive) return null;
-  const row = await rowFor(call, "audio", size, now);
-  if (!row) return null;
+  void now;
+  const row = await rowFor(drive, call, "audio", size);
+  if (!row || row.deleted_at) return row?.deleted_at ? "done" : null;
   if (row.uploaded) return "done";
   const parent = await folderOf(drive, call.niche);
-  const url = await drive.session(parent, trainFileName(call.callId, "audio"), size, "audio/webm", origin);
+  const url = await drive.session(parent, trainFileName(call.callId, "audio"), size, "audio/webm", origin, row.drive_id ?? undefined);
   return { url, id: row.id };
 }
 
@@ -71,30 +81,44 @@ export async function trainUploaded(orgId: string, id: string, seconds: number |
   const db = serviceClient();
   const drive = await boxDrive().catch(() => null);
   if (!db || !drive) return false;
-  const { data } = await db.from("callhelper_train_files").select("call_id, niche, size").eq("org_id", orgId).eq("id", id).eq("kind", "audio").maybeSingle();
-  const row = data as { call_id: string; niche: string | null; size: number | null } | null;
-  if (!row) return false;
+  const { data } = await db.from("callhelper_train_files").select("call_id, niche, size, deleted_at").eq("org_id", orgId).eq("id", id).eq("kind", "audio").maybeSingle();
+  const row = data as { call_id: string; niche: string | null; size: number | null; deleted_at: string | null } | null;
+  // Свип уже удалил брошенную загрузку (и файл по номеру) — поздно подтверждать.
+  if (!row || row.deleted_at) return false;
   const parent = await folderOf(drive, row.niche);
   const file = await drive.byName(parent, trainFileName(row.call_id, "audio"));
   if (!file || (row.size && file.size && file.size !== row.size)) return false;
-  const { error } = await db.from("callhelper_train_files").update({ uploaded: true, drive_id: file.id, ...(seconds !== null ? { seconds } : {}) }).eq("id", id);
+  const { error } = await db.from("callhelper_train_files").update({ uploaded: true, drive_id: file.id, ...(seconds !== null ? { seconds } : {}) }).eq("id", id).is("deleted_at", null);
   return !error;
 }
 
-/** Текст разговора в архив: сервер пишет сам в конце звонка. Сбой звонок не трогает. */
-export async function trainText(call: TrainCall, lines: readonly CallLine[], summary: TrainSummary | null, now = new Date()): Promise<boolean> {
+/** Один заход: строка учёта с номером, файл на Диск, отметка. Повтор кладёт файл под тот же номер. */
+async function textOnce(drive: BoxDrive, call: TrainCall, text: Buffer, seconds: number | null): Promise<boolean> {
+  const row = await rowFor(drive, call, "text", text.length);
+  if (!row || row.deleted_at) return Boolean(row?.deleted_at);
+  if (row.uploaded) return true;
+  const parent = await folderOf(drive, call.niche);
+  const name = trainFileName(call.callId, "text");
+  // Прошлый заход положил файл, но не успел отметить — второй с тем же номером Диск не примет.
+  if (!(await drive.byName(parent, name))) await drive.put(row.drive_id!, parent, name, text);
+  const db = serviceClient();
+  const { error } = (await db?.from("callhelper_train_files").update({ uploaded: true, seconds }).eq("id", row.id)) ?? { error: true };
+  return !error;
+}
+
+/** Текст разговора в архив: сервер пишет сам в конце звонка, Диск не ответил — ещё раз через 20 с. Сбой звонок не трогает. */
+export async function trainText(call: TrainCall, lines: readonly CallLine[], summary: TrainSummary | null, now = new Date(), retryMs = 20_000): Promise<boolean> {
+  void now;
   if (!lines.length) return false;
   const drive = await boxDrive().catch(() => null);
   if (!drive) return false;
   const text = Buffer.from(trainTranscript({ callId: call.callId, niche: nicheByKey(call.niche)?.name ?? call.niche, startedAt: call.startedAt, summary, lines }), "utf8");
-  const row = await rowFor(call, "text", text.length, now);
-  if (!row || row.uploaded) return Boolean(row?.uploaded);
-  const parent = await folderOf(drive, call.niche);
-  const id = await drive.nextId();
-  await drive.put(id, parent, trainFileName(call.callId, "text"), text);
-  const db = serviceClient();
-  const { error } = (await db?.from("callhelper_train_files").update({ uploaded: true, drive_id: id, seconds: summary?.seconds !== undefined ? Math.round(summary.seconds) : null }).eq("id", row.id)) ?? { error: true };
-  return !error;
+  const seconds = summary?.seconds !== undefined ? Math.round(summary.seconds) : null;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    if (attempt) await new Promise((r) => setTimeout(r, retryMs));
+    if (await textOnce(drive, call, text, seconds).catch(() => false)) return true;
+  }
+  return false;
 }
 
 /** Свип: удалить файлы, у которых вышел срок, и забыть брошенные загрузки звука старше суток. До 25 за проход. */
@@ -131,12 +155,16 @@ export async function trainProgress(): Promise<{ calls: number; texts: number; h
   const db = serviceClient();
   if (!db) return null;
   const base = () => db.from("callhelper_train_files").select("id", { count: "exact", head: true }).eq("uploaded", true).is("deleted_at", null);
-  const [audio, text, secs] = await Promise.all([
-    base().eq("kind", "audio"),
-    base().eq("kind", "text"),
-    db.from("callhelper_train_files").select("seconds").eq("uploaded", true).eq("kind", "audio").is("deleted_at", null).limit(20_000),
-  ]);
+  const [audio, text] = await Promise.all([base().eq("kind", "audio"), base().eq("kind", "text")]);
   if (audio.error || text.error) return null;
-  const seconds = ((secs.data ?? []) as { seconds: number | null }[]).reduce((a, r) => a + (r.seconds ?? 0), 0);
+  // Часы — по всему архиву страницами: база отдаёт строками не больше тысячи за раз.
+  let seconds = 0;
+  for (let from = 0; ; from += 1000) {
+    const page = await db.from("callhelper_train_files").select("seconds").eq("uploaded", true).eq("kind", "audio").is("deleted_at", null).order("id").range(from, from + 999);
+    if (page.error) return null;
+    const rows = (page.data ?? []) as { seconds: number | null }[];
+    seconds += rows.reduce((a, r) => a + (r.seconds ?? 0), 0);
+    if (rows.length < 1000) break;
+  }
   return { calls: audio.count ?? 0, texts: text.count ?? 0, hours: Math.round((seconds / 3600) * 10) / 10 };
 }

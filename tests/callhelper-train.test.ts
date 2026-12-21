@@ -70,3 +70,14 @@ test("расширение пишет звонок для архива и шлё
   const manifest = JSON.parse(readFileSync("extension/callhelper/manifest.json", "utf8"));
   assert.deepEqual(manifest.permissions, ["sidePanel", "tabCapture", "activeTab", "storage"], "новых разрешений нет");
 });
+
+test("архив обучения: контакты вырезаны и из меток реплик, и из названий возражений", () => {
+  const text = trainTranscript({
+    callId: "c1",
+    niche: null,
+    startedAt: "2026-12-21T10:00:00Z",
+    summary: { objections: ["пишите на test@example.invalid"] },
+    lines: [{ who: "client", text: "дорого", tag: "звоните +7 999 123-45-67" }],
+  });
+  assert.doesNotMatch(text, /test@example\.invalid|999 123/);
+});

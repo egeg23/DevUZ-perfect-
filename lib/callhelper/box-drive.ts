@@ -101,7 +101,8 @@ export class BoxDrive {
    * кладёт браузер расширения сам, через наш сервер звук не идёт. `origin` —
    * адрес расширения, иначе Google не примет загрузку из браузера.
    */
-  async session(parent: string, name: string, size: number, mime: string, origin: string | null): Promise<string> {
+  /** `id` — номер, заведённый заранее (`nextId`): учёт знает файл до загрузки, свип удалит его и без подтверждения. */
+  async session(parent: string, name: string, size: number, mime: string, origin: string | null, id?: string): Promise<string> {
     const r = await this.request("?uploadType=resumable&fields=id", {
       method: "POST",
       headers: {
@@ -110,7 +111,7 @@ export class BoxDrive {
         "X-Upload-Content-Length": String(size),
         ...(origin ? { Origin: origin } : {}),
       },
-      body: JSON.stringify({ name, parents: [parent] }),
+      body: JSON.stringify({ ...(id ? { id } : {}), name, parents: [parent] }),
     }, true);
     const url = r.ok ? r.headers.get("location") : null;
     if (!url?.startsWith("https://www.googleapis.com/")) throw new Error("box session");

@@ -65,12 +65,13 @@ export function trainTranscript(input: { callId: string; niche: string | null; s
   const out = [`Звонок ${input.callId}`, `Ниша: ${input.niche ?? "без ниши"}`, `Начало: ${input.startedAt}`];
   if (s?.seconds !== undefined) out.push(`Длительность: ${Math.round(s.seconds)} с`);
   if (s?.stages?.length) out.push(`Этапы: ${s.stagesDone ?? s.stages.filter((x) => x.done).length} из ${s.stages.length}`);
-  if (s?.objections?.length) out.push(`Возражения: ${s.objections.join(", ")}`);
+  if (s?.objections?.length) out.push(`Возражения: ${s.objections.map((o) => maskPersonal(o)).join(", ")}`);
   if (s?.outcome) out.push(`Итог оператора: ${s.outcome}`);
   out.push("", "Разговор:");
   for (const l of input.lines) {
     const text = maskPersonal(l.text).replace(/\s+/g, " ").trim();
-    if (text) out.push(`${l.who === "operator" ? "Оператор" : "Клиент"}${l.tag ? ` [${l.tag}]` : ""}: ${text}`);
+    const tag = l.tag ? maskPersonal(l.tag).replace(/\s+/g, " ").trim() : "";
+    if (text) out.push(`${l.who === "operator" ? "Оператор" : "Клиент"}${tag ? ` [${tag}]` : ""}: ${text}`);
   }
   out.push("");
   return out.join("\n");

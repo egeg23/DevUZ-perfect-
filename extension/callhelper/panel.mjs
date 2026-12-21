@@ -252,6 +252,13 @@ function showRec() {
     }
     return;
   }
+  showRecLeader();
+  // Запись руководителя — его место, архив обучения DevUz — отдельно: оператор видит оба.
+  if (trainOn) $("rec-text").textContent += " Ещё копия звука и текста уходит в архив обучения DevUz.";
+}
+
+/** Запись, которую включил руководитель: куда ложатся файлы. */
+function showRecLeader() {
   if (!Takes.supported()) {
     $("rec-text").textContent = "Руководитель включил запись звонков, но этот браузер не умеет записывать звук. Обновите Chrome.";
     $("rec-pick").hidden = true;
@@ -263,7 +270,7 @@ function showRec() {
     return;
   }
   const where = recDir ? `в папку «${recDir.name}»` : folderSupported() ? "в «Загрузки», пока не выбрана папка" : "в «Загрузки»";
-  $("rec-text").textContent = `Запись звонков включена руководителем. Файлы сохраняются на этом компьютере ${where}, к нам не уходят.`;
+  $("rec-text").textContent = `Запись звонков включена руководителем. Файлы сохраняются на этом компьютере ${where}${trainOn ? "" : ", к нам не уходят"}.`;
   $("rec-pick").hidden = !folderSupported();
   $("rec-pick").textContent = recDir ? "Другая папка" : "Выбрать папку";
 }
@@ -315,12 +322,12 @@ async function cloudSave(name, blob, type, callId) {
 }
 
 /** Звук звонка в архив обучения: сервер даёт одноразовую ссылку Google, файл уходит прямо из браузера. */
-async function trainSave(take, mine, summary) {
+async function trainSave(take, mine, summary, endedAt) {
   try {
     const target = await api("POST", `/calls/${mine.id}/train`, { size: take.blob.size, origin: location.origin });
     if (target.done || !target.url) return;
     await putFile(target.url, take.blob, "audio/webm");
-    await api("POST", `/calls/${mine.id}/train-done`, { id: target.id, seconds: summary?.summary?.seconds ?? Math.round((Date.now() - mine.startedAt) / 1000) });
+    await api("POST", `/calls/${mine.id}/train-done`, { id: target.id, seconds: summary?.seconds ?? summary?.summary?.seconds ?? Math.round((endedAt - mine.startedAt) / 1000) });
   } catch (error) {
     report("record", "train_upload", error);
   }
@@ -968,6 +975,7 @@ async function endCall() {
   if (!mine) return;
   if (mine.ending) return mine.gone;
   mine.ending = true;
+  const endedAt = Date.now();
   clearInterval(mine.timer);
   $("stop").disabled = true;
   $("rec-dot").hidden = true;
@@ -987,7 +995,7 @@ async function endCall() {
   if (rig && !rig.closing && rig.shift) rig.takes?.startIdle();
   const take = takeDone ? await takeDone : null;
   // Архив обучения — сам по себе, не ждём: оператор видит итог сразу.
-  if (take && trainOn) void trainSave(take, mine, summary);
+  if (take && trainOn) void trainSave(take, mine, summary, endedAt);
   const saved = takeDone && recordOn ? await saveRecording(take, mine, summary) : undefined;
   if (rig && !rig.closing) {
     renderSummary(summary, $("last"), saved);
