@@ -90,6 +90,12 @@ jobs:
         id: tag
         run: echo "caddy=c-${{ hashFiles('scripts/protos/chechfarm/app/deploy/Caddyfile', 'scripts/protos/chechfarm/app/deploy/Caddy.Dockerfile') }}" | cut -c1-30 >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@v3
+        # Docker Hub ограничивает запросы с общих раннеров GitHub.
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io

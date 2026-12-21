@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { ClauderyReply } from "@/components/admin/claudery-reply";
 import { CopyMessage } from "@/components/admin/copy-message";
 import { LeadTimeline } from "@/components/admin/lead-timeline";
 import { PanelLocaleProvider } from "@/components/admin/panel-locale";
@@ -209,6 +210,7 @@ const lenta = (locale: PanelLocale, empty = false) =>
 
 function render(locale: PanelLocale): Record<string, string> {
   return {
+    claudery: withLocale(locale, createElement(ClauderyReply, { leadId: "l-1" })),
     thread: lenta(locale),
     emptyThread: lenta(locale, true),
     copy: withLocale(locale, createElement(CopyMessage, { text: "x" })),
@@ -239,6 +241,9 @@ test("обсуждение, смета и общие кнопки рисуютс
   assert.match(ru.emptyThread, /placeholder="Что известно по этому клиенту"/);
   assert.doesNotMatch(ru.emptyThread, /role="radiogroup"/);
   assert.match(ru.emptyThread, /Пока пусто: здесь появятся переписка, заметки и ступени\./);
+  assert.match(ru.claudery, /Написать через Claudery/);
+  assert.match(ru.claudery, /disabled=""[^>]*>Отправить клиенту/);
+  assert.doesNotMatch(ru.claudery, /tg:|chat_id/);
   assert.match(ru.copy, />Скопировать текст</);
   assert.match(ru.quote, /не ниже/);
 

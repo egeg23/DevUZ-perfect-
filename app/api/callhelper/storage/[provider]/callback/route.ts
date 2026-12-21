@@ -1,6 +1,7 @@
-import type { NextRequest } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 
 import { tokenKey } from "@/lib/ads/crypto";
+import { BOX_OAUTH, boxTicket } from "@/lib/callhelper/box-oauth";
 import { finishLink, verifyLinkState } from "@/lib/callhelper/rec-storage-store";
 import { siteUrl } from "@/lib/seo";
 
@@ -18,6 +19,16 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const url = new URL(request.url);
   const key = await tokenKey();
   const state = key ? verifyLinkState(url.searchParams.get("state") ?? "", key) : null;
+  if (state?.kind === "box") {
+    const ticket = provider === "google" && key && boxTicket(key, url.searchParams, request.cookies.get(BOX_OAUTH.state)?.value);
+    const response = NextResponse.redirect(siteUrl + (ticket ? BOX_OAUTH.finish : "/admin/callhelper?box=failed#box"), 303);
+    response.headers.set("Cache-Control", "no-store");
+    response.headers.set("Referrer-Policy", "no-referrer");
+    const flags = { httpOnly: true, secure: true, sameSite: "lax" as const };
+    response.cookies.set(BOX_OAUTH.state, "", { ...flags, path: BOX_OAUTH.callback, maxAge: 0 });
+    if (ticket) response.cookies.set(BOX_OAUTH.ticket, ticket, { ...flags, path: BOX_OAUTH.finish, maxAge: BOX_OAUTH.seconds });
+    return response;
+  }
   const back = state?.kind === "devuz" ? `${siteUrl}/admin/callhelper` : `${siteUrl}/ru/callhelper/cabinet`;
   const go = (result: string) => Response.redirect(`${back}?storage=${result}${state?.kind === "devuz" ? "#storage" : ""}`, 303);
   if (provider !== "google" && provider !== "yandex") return go("failed");

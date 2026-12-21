@@ -477,7 +477,7 @@ function InvoiceSection({ billing, chosen, account, reload }: { billing: Billing
           event.preventDefault();
           const data = new FormData(event.currentTarget);
           const buyer = Object.fromEntries(["company", "inn", "kpp", "address", "account", "bank", "bik", "email"].map((k) => [k, String(data.get(k) ?? "")]));
-          const order = what === "tariff" ? { plan: chosen.plan, operators: chosen.operators, months: chosen.months } : { kind: "pack", pack: what };
+          const order = what === "tariff" ? { ...chosen, expected_rub: tariff.rub * chosen.operators * chosen.months } : { kind: "pack", pack: what };
           // Вкладку открываем в самом нажатии: после ответа сервера браузер её заблокирует.
           const tab = window.open("", "_blank");
           setBusy(true);
@@ -607,7 +607,7 @@ function PaySection({
   setPick: (p: { plan: string; operators: number; months: number }) => void;
   pay: PayState | null;
   busy: boolean;
-  onPay: (choice: { plan: string; operators: number; months: number }) => void;
+  onPay: (choice: { plan: string; operators: number; months: number; expected_rub: number }) => void;
 }) {
   const chosen = pick ?? { plan: billing.plan === "work" ? "work" : "start", operators: Math.max(1, billing.operators), months: 1 };
   const tariff = billing.tariffs.find((t) => t.key === chosen.plan) ?? billing.tariffs[0];
@@ -616,6 +616,11 @@ function PaySection({
   return (
     <section className={card}>
       <h2 className={h2}>{T.pay.title}</h2>
+      {billing.box && billing.box !== "none" ? (
+        <p role="status" className={`mt-3 text-sm ${billing.box === "eligible" ? "text-green" : "text-gold"}`}>
+          {T.pay.box[billing.box]}
+        </p>
+      ) : null}
       {pay ? (
         <p role="status" className={`mt-3 text-[0.95rem] ${pay.status === "paid" ? "text-green" : pay.status === "failed" ? "text-[#ff9b8a]" : "text-white/75"}`}>
           {T.pay.status[pay.status]}
@@ -640,7 +645,7 @@ function PaySection({
           className="mt-4 grid gap-4"
           onSubmit={(event) => {
             event.preventDefault();
-            onPay(chosen);
+            onPay({ ...chosen, expected_rub: total });
           }}
         >
           <fieldset className="grid gap-3 md:grid-cols-2">

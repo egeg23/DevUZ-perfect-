@@ -172,7 +172,7 @@ test("очередь на всех входах, крупный заказ — �
 
 test("свип передаёт лиды раньше тяжёлых смен и без двойной передачи", () => {
   const sweep = read("app/api/reminders/sweep/route.ts");
-  const queue = sweep.indexOf("await advanceQueues(");
+  const queue = sweep.indexOf("await advanceAllOfficeQueues(");
   assert.ok(queue > 0, "свип не ведёт очередь");
   for (const heavy of ["await runRazborShift(", "await runTalks(", "await sweepOrders("]) {
     assert.ok(queue < sweep.indexOf(heavy), `очередь идёт после ${heavy}`);

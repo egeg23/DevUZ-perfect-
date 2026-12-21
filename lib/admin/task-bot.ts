@@ -84,11 +84,11 @@ export function moveRows(taskId: string): Button[][] {
 }
 
 /** Срок в сообщении: «05.10 15:00» или «без срока». */
-export function dueText(due: string | null): string {
-  return due ? formatDue(due) : "без срока";
+export function dueText(due: string | null, office?: Task["office"]): string {
+  return due ? formatDue(due, office) + (office === "pl" ? " (Варшава)" : "") : "без срока";
 }
 
-type Shown = Pick<Task, "title" | "body" | "due_at" | "mockup" | "mockup_site">;
+type Shown = Pick<Task, "office" | "title" | "body" | "due_at" | "mockup" | "mockup_site">;
 
 function taskLines(task: Shown, project?: string | null): string[] {
   return [
@@ -98,7 +98,7 @@ function taskLines(task: Shown, project?: string | null): string[] {
     ...(project ? [`Проект: ${esc(project)}`] : []),
     // Заказ макета (lib/admin/mockup-order.ts): сайт — сразу в сообщении.
     ...(task.mockup ? [`🎨 Заказ макета${task.mockup_site ? `: ${esc(task.mockup_site)}` : ""}`] : []),
-    `Срок: <b>${dueText(task.due_at)}</b>`,
+    `Срок: <b>${dueText(task.due_at, task.office)}</b>`,
   ];
 }
 
@@ -114,7 +114,7 @@ export function assignedText(task: Shown, creatorName: string, project?: string 
 export function stepText(
   kind: Exclude<TaskEvent, "created">,
   actorName: string,
-  task: Pick<Task, "title">,
+  task: Pick<Task, "title" | "office">,
   newDue?: string | null,
   changes?: TaskChanges | null,
 ): string {
@@ -125,7 +125,7 @@ export function stepText(
   if (kind === "done") return `✅ ${who}: задача ${what} — сделано`;
   if (kind === "failed") return `✖ ${who}: задача ${what} — не сделано`;
   if (kind === "cancelled") return `🚫 ${who} отменил(а) задачу ${what}`;
-  return `🕑 ${who} перенёс(ла) срок задачи ${what} на <b>${dueText(newDue ?? null)}</b>`;
+  return `🕑 ${who} перенёс(ла) срок задачи ${what} на <b>${dueText(newDue ?? null, task.office)}</b>`;
 }
 
 /** Как поле правки зовётся в сообщении бота. */
@@ -175,6 +175,10 @@ export function nudgeText(
 
 export const OWN_DATE_PROMPT =
   "Напишите новый срок одним сообщением — день, месяц и время по Ташкенту, например <code>05.10 15:00</code>.";
+
+export function datePrompt(office?: Task["office"]): string {
+  return office === "pl" ? OWN_DATE_PROMPT.replace("по Ташкенту", "по Варшаве") : OWN_DATE_PROMPT;
+}
 
 /** Похоже ли сообщение на срок — только тогда стоит искать задачу, которая его ждёт. */
 export function looksLikeDue(text: string | undefined): boolean {

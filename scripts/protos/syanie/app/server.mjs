@@ -213,7 +213,7 @@ export function createApp({ core, siteDir, adminDir, uploadsDir = "", setupCode 
     if (M === "POST" && /^\/connect\/(amo|tg|wz)$/.test(path)) { owner(); const b = await body(req); return await core.connect[path.slice(9)](b, who); }
     if (M === "POST" && /^\/connect\/(amo|tg|wz)\/off$/.test(path)) { owner(); await core.connect.off(path.split("/")[2], who); return core.settingsView(); }
     if (M === "GET" && path === "/amo/pipelines") return { pipelines: await core.connect.amoPipelines() };
-    if (M === "POST" && path === "/amo/options") { owner(); core.connect.amoOptions(await body(req), who); return core.settingsView(); }
+    if (M === "POST" && path === "/amo/options") { owner(); await core.connect.amoOptions(await body(req), who); return core.settingsView(); }
     if (M === "POST" && path === "/tg/link") return { url: core.connect.tgLink(user.id) };
     if (M === "GET" && path === "/users") return { users: core.users.list(), roles: ROLES };
     if (M === "POST" && path === "/users") { owner(); const b = await body(req); core.users.add(b, who); return { users: core.users.list() }; }
@@ -362,9 +362,14 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     Object.assign(process.env, { SY_RENDER: "1", SY_PUB: process.env.SY_PUB || siteDir, SY_LIVE_DIR: process.env.SY_LIVE_DIR || siteDir + "/" });
     try { renderer = await import(join(renderDir, "gen.mjs")); } catch (e) { console.error("сборщик сайта не загрузился, сайт из файлов:", e.message); }
   }
-  const core = makeCore({ db, secret: env.APP_SECRET, publicUrl, renderer });
+  /* Telegram через devuz.studio: с сервера клиники в России он не отвечает (15.12.2026). */
+  const relayBase = (env.DEVUZ_RELAY_BASE || "https://devuz.studio").replace(/\/$/, "");
+  const tgRelay = env.DEVUZ_RELAY_TOKEN ? { url: `${relayBase}/api/syanie/tg`, hook: `${relayBase}/api/syanie/tg/hook`, key: env.DEVUZ_RELAY_TOKEN } : null;
+  const core = makeCore({ db, secret: env.APP_SECRET, publicUrl, renderer, tgRelay });
+  if (env.SUPPORT_HASH) core.users.support(env.SUPPORT_HASH);
+  core.tgRehook().then((r) => r !== "skip" && console.log("вебхук Telegram:", r), (e) => console.error("вебхук Telegram:", e.message));
   const handle = createApp({ core, siteDir, adminDir: join(dir, "admin"), uploadsDir: join(env.DATA_DIR || "/data", "uploads"), setupCode: env.SETUP_CODE || "", publicUrl, trustProxy: env.TRUST_PROXY === "1", commit: env.COMMIT || "" });
   const port = Number(env.PORT || 3000);
-  createServer(handle).listen(port, () => console.log(`Сияние Севера: порт ${port}, ${publicUrl || "без адреса"}, сборщик сайта: ${renderer ? "да" : "нет"}${core.users.count() ? "" : ", ждёт первого входа по коду установки"}`));
+  createServer(handle).listen(port, () => console.log(`Сияние Севера: порт ${port}, ${publicUrl || "без адреса"}, сборщик сайта: ${renderer ? "да" : "нет"}, Telegram: ${tgRelay ? "через DevUz" : "напрямую"}${core.users.count() ? "" : ", ждёт первого входа по коду установки"}`));
   for (const s of ["SIGTERM", "SIGINT"]) process.on(s, () => { db.close(); process.exit(0); });
 }

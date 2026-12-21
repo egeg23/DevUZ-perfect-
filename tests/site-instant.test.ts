@@ -222,7 +222,7 @@ test("главная: окно перед «Работами», те же про
   assert.match(route, /HttpOnly/);
   const ui = readFileSync("components/home/instant-maker.tsx", "utf8");
   assert.match(ui, /className=\{g\.trap\}/, "ловушка для ботов в окне");
-  assert.match(ui, /\/proto\/\$\{done\.token\}/, "в окне — сам макет, а не схема");
+  assert.match(ui, /\/cases\/\$\{done\.token\}/, "в окне — сам макет, а не схема");
   const css = readFileSync("components/home/instant-maker.module.css", "utf8");
   assert.match(css, /prefers-reduced-motion: reduce/);
   for (const m of css.matchAll(/transition:\s*([^;]+);/g)) {

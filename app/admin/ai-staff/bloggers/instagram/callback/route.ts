@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-import { currentStaff } from "@/lib/admin/guard";
+import { currentStaff } from "@/lib/admin/global-guard";
 import { exchangeCode, igConfig, readState } from "@/lib/ai-staff/instagram";
 import { STUDIO_REDIRECT_PATH, STUDIO_STATE, saveStudioIg } from "@/lib/bloggers/direct";
 import { appSecret } from "@/lib/secrets";

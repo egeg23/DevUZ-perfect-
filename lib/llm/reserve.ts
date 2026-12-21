@@ -1,3 +1,4 @@
+import { websiteOpenAiMessage, websiteOpenAiRequest } from "@/lib/qualify/openai-website-contract";
 import { appSecret } from "@/lib/secrets";
 import { serviceClient } from "@/lib/supabase";
 
@@ -82,7 +83,8 @@ export function reserveRuntimeApproved(env: Readonly<Record<string, string | und
 }
 
 export function reserveSiteApproved(site: string, env: Readonly<Record<string, string | undefined>> = process.env): boolean {
-  return reserveRuntimeApproved(env) && Boolean(site) &&
+  // CallHelper checks each connection separately in apiStoreFor.
+  return site !== "callhelper" && reserveRuntimeApproved(env) && Boolean(site) &&
     (env.LLM_RESERVE_SITES ?? "").split(",").map(s => s.trim()).includes(site);
 }
 
@@ -151,7 +153,13 @@ export function openAiFetch(config: ReserveConfig, fetchImpl: FetchLike = (url, 
         body: JSON.stringify(request),
         signal: init.signal,
       });
-    let request = toReserveRequest(body, model);
+    // Квалификация на сайте, в боте и касаниях сохраняет строгую схему
+    // первой линии. Любые неполные аргументы отбрасываем до записи в CRM.
+    const tool = Array.isArray(body.tools) && body.tools.length === 1 ? body.tools[0] : null;
+    const qualification = tool?.name === "qualify_lead" && tool.strict === true;
+    let request: Json = qualification
+      ? { ...websiteOpenAiRequest(body, model), reasoning_effort: "none", store: false }
+      : toReserveRequest(body, model);
     let response = await send(request);
     // Модель, которая не знает «рассуждение выключено», — без него, один раз.
     if (response.status === 400) {
@@ -167,7 +175,8 @@ export function openAiFetch(config: ReserveConfig, fetchImpl: FetchLike = (url, 
       const detail = await response.text().catch(() => "");
       return json(anthropicError(response.status, detail), response.status);
     }
-    const message = fromOpenAiResponse((await response.json()) as Json, model);
+    const result = (await response.json()) as Json;
+    const message = qualification ? websiteOpenAiMessage(result, model) : fromOpenAiResponse(result, model);
     if (body.stream) {
       return new Response(sseFromMessage(message), { status: 200, headers: { "content-type": "text/event-stream" } });
     }
@@ -212,6 +221,7 @@ export type ReserveState = {
 type Fetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
 type Deps = {
+  initialMain?: Provider;
   now?: () => number;
   onSwitch?: (to: Provider, why: ReserveState["why"], main: Provider) => void | Promise<void>;
 };
@@ -226,7 +236,7 @@ export function createReserve(deps: Deps = {}) {
   let until = 0;
   let why: ReserveState["why"] = null;
   let answered: Provider | null = null;
-  let lastMain: Provider = "claude";
+  let lastMain: Provider = deps.initialMain ?? "claude";
 
   function arrive(provider: Provider, main: Provider) {
     const changed = answered !== null && answered !== provider;
@@ -246,6 +256,10 @@ export function createReserve(deps: Deps = {}) {
   }
 
   function fetcher(main: Provider, roads: Record<Provider, Fetch>): Fetch {
+    if (lastMain !== main) {
+      until = 0;
+      why = null;
+    }
     lastMain = main;
     return async (input, init = {}) => {
       const plan = order(main);
@@ -316,7 +330,7 @@ async function announceProvider(to: Provider, why: ReserveState["why"], main: Pr
     import("@/lib/qualify/telegram"),
     import("@/lib/qualify/brief"),
   ]);
-  const name = (p: Provider) => (p === "claude" ? "Claude" : "OpenAI");
+  const name = (p: Provider) => p === "openai" ? "OpenAI" : main === "openai" && process.env.LLM_MAIN === "openai" ? "Claude через ProxyAPI" : "Claude";
   const reason =
     why === "closed"
       ? "ключ не принят, кончились деньги или организация отключена"

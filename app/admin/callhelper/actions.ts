@@ -1,5 +1,6 @@
 "use server";
 
+import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -7,6 +8,8 @@ import { record } from "@/lib/admin/audit";
 import { requestIp, requireRole } from "@/lib/admin/guard";
 import { resetPassword } from "@/lib/callhelper/account-store";
 import { cancelBankInvoice, confirmBankInvoice } from "@/lib/callhelper/billing-store";
+import { BOX_OAUTH } from "@/lib/callhelper/box-oauth";
+import { setBoxEnrollment } from "@/lib/callhelper/box-store";
 import { createOrg, parseOrgPatch, reissueKey, updateOrg } from "@/lib/callhelper/orgs-admin";
 import { setSignupOpen } from "@/lib/callhelper/signup-store";
 import { STT_FOLDER, STT_KEY, checkStt, parseSttForm } from "@/lib/callhelper/stt-keys";
@@ -132,6 +135,19 @@ export async function resetOrgPasswordAction(_prev: OrgPassState, form: FormData
   return { ok: true, password, name: str(form, "name", 160) };
 }
 
+/** Отдельное подтверждение участия компании. Не меняет запись и доступ к аудио. */
+export async function boxEnrollmentAction(form: FormData): Promise<void> {
+  const staff = await requireRole("admin");
+  const id = str(form, "org", 40);
+  const value = form.get("enrolled");
+  if (!UUID.test(id) || (value !== "1" && value !== "0")) redirect(`${PAGE}?o=bad#orgs`);
+  const enrolled = value === "1";
+  const saved = await setBoxEnrollment(id, enrolled);
+  if (saved === "saved") await record("callhelper.box_enrollment", { actorStaffId: staff.id, ip: await requestIp(), meta: { org: id, enrolled } });
+  revalidatePath(PAGE);
+  redirect(`${PAGE}?o=${saved}#orgs`);
+}
+
 /** Тариф, места, «оплачено до» и «включён» у колл-центра. */
 export async function updateOrgAction(form: FormData): Promise<void> {
   const staff = await requireRole("admin");
@@ -199,4 +215,15 @@ export async function dropDevuzDisk(): Promise<void> {
   if (!(await saveAppSecret(DEVUZ_TOKEN, null))) redirect(`${PAGE}?d=failed#storage`);
   await record("callhelper.disk_dropped", { actorStaffId: staff.id, ip: await requestIp(), meta: {} });
   redirect(`${PAGE}?d=dropped#storage`);
+}
+
+export async function connectBoxDrive(): Promise<void> {
+  const staff = await requireRole("admin");
+  const url = await linkUrl("google", { kind: "box", staffId: staff.id });
+  if (!url) redirect(`${PAGE}?box=failed#box`);
+  (await cookies()).set(BOX_OAUTH.state, new URL(url).searchParams.get("state")!, {
+    httpOnly: true, secure: true, sameSite: "lax", maxAge: 1800, path: BOX_OAUTH.callback,
+  });
+  await record("callhelper.disk_keys_saved", { actorStaffId: staff.id, ip: await requestIp(), meta: { action: "box_google_start" } });
+  redirect(url);
 }

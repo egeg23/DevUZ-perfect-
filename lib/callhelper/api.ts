@@ -1,5 +1,6 @@
 import { normLogin, passwordProblem, sessionHash, sessionTokenOk } from "@/lib/callhelper/account";
 import { USERS_MAX, isCabinetRole, parseUserForm, roleAllows, type CabinetRole, type SessionUser, type StoredUser, type UserForm } from "@/lib/callhelper/users";
+import { boxSeatRub, type BoxStatus } from "@/lib/callhelper/box";
 import { PAY_MONTHS, invoiceRub, packAllowed, parseBankAsk, parseInvoiceAsk, parsePackAsk, type BankAsk, type InvoiceAsk, type PayStatus } from "@/lib/callhelper/billing";
 import { crmEvent, crmModeOf, crmTestEvent, crmUrlOf, type CrmEvent, type CrmLast, type CrmMode } from "@/lib/callhelper/crm";
 import type { CallLine } from "@/lib/callhelper/engine";
@@ -109,13 +110,13 @@ export type ApiStore = {
    * `scripts/site` нет. Ничего не сохраняет: факты сохраняет руководитель со
    * сценарием.
    */
-  siteFacts?(url: string): Promise<{ site: string; about: string[] } | { error: "site_unreachable" | "site_empty" }>;
+  siteFacts?(url: string): Promise<{ site: string; about: string[] } | { error: "site_unreachable" | "site_empty" | "ai_region" }>;
   /**
    * Сценарий из файла колл-центра (script-import-store.ts): текст файла и
    * модель. Нет — адреса `scripts/import` нет. Ничего не сохраняет: сценарий
    * встаёт в форму, руководитель проверяет и сохраняет.
    */
-  importScript?(bytes: Uint8Array, kind: FileKind, name: string): Promise<ImportResult | { error: "file_bad" | "file_empty" | "import_down" }>;
+  importScript?(bytes: Uint8Array, kind: FileKind, name: string): Promise<ImportResult | { error: "file_bad" | "file_empty" | "import_down" | "ai_region" }>;
   /**
    * Личный кабинет (account-store.ts): сессия по паролю, данные кабинета,
    * новый ключ, оплаты, звонки для статистики. Нет — кабинетных адресов нет.
@@ -194,12 +195,13 @@ export type ApiStore = {
   /** Оплата тарифа (billing-store.ts). Нет — оплаты нет, как при выключенной. */
   billing?: {
     on: boolean;
-    invoice(org: Org, ask: InvoiceAsk, now: Date): Promise<{ id: string; url: string; amountRub: number } | { error: "pay_off" | "pay_failed" }>;
+    box?(orgId: string, now: Date): Promise<BoxStatus>;
+    invoice(org: Org, ask: InvoiceAsk, now: Date): Promise<{ id: string; url: string; amountRub: number } | { error: "pay_off" | "pay_failed" | "box_invoiced" }>;
     /** Счёт на пакет минут. Нет — пакеты не продаются. */
     pack?(org: Org, pack: CallPack, now: Date): Promise<{ id: string; url: string; amountRub: number } | { error: "pay_off" | "pay_failed" | "need_tariff" }>;
     payment(orgId: string, id: string, now: Date): Promise<{ id: string; status: PayStatus; amountRub: number; paidUntil: string | null } | null>;
     /** Счёт юрлицу по реквизитам (оплата переводом, отмечает владелец). Нет — только СБП. */
-    bank?(org: Org, ask: BankAsk, now: Date): Promise<{ id: string; number: string; docUrl: string; amountRub: number } | { error: "pay_failed" | "need_tariff" }>;
+    bank?(org: Org, ask: BankAsk, now: Date): Promise<{ id: string; number: string; docUrl: string; amountRub: number } | { error: "pay_failed" | "need_tariff" | "box_invoiced" }>;
   };
 };
 
@@ -507,11 +509,20 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
   // Есть личные ключи — общий ключ звонков не начинает: его могли переслать кому угодно.
   const sharedBlocked = async () => via === "key" && Boolean(store.operators) && (await store.operators!.count(org!.id)) > 0;
 
-  const used = await store.usedSeconds(org, now);
-  const packs = org.plan === "trial" || !store.packMinutes ? 0 : await store.packMinutes(org.id, now);
-  const gate = orgGate(org, used, now.getTime(), packs);
+  // Только там, где нужен допуск или баланс. Счета и история доступны и без минут.
+  const balanceOf = async () => {
+    const [used, packs] = await Promise.all([
+      store.usedSeconds(org, now),
+      org.plan === "trial" || !store.packMinutes ? 0 : store.packMinutes(org.id, now),
+    ]);
+    return { used, packs, gate: orgGate(org, used, now.getTime(), packs) };
+  };
   const [head, id, action] = req.path;
   const route = `${req.method} ${head ?? ""}${id ? "/:id" : ""}${action ? `/${action}` : ""}`;
+  const boxOf = async (): Promise<BoxStatus> => {
+    if (!org!.active || org!.plan === "wow" || !store.billing?.box) return "none";
+    return store.billing.box(org!.id, now);
+  };
   // Сколько минут до тарифа WOW (владелец, 02.12.2026: «покажи сколько минут осталось до открытия тарифа»).
   const wowOf = async () => (store.totalSeconds ? wowProgress(await store.totalSeconds(org!.id, now)) : null);
 
@@ -519,6 +530,7 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
   if (via === "session" && !roleAllows(role, route)) return fail(403, "forbidden");
 
   if (route === "GET me") {
+    const [{ used, gate }, wow] = await Promise.all([balanceOf(), wowOf()]);
     return ok({
       org: { id: org.id, name: org.name, plan: org.plan, operators: seatsOf(org), paid_until: org.paidUntil },
       login: user ? user.email : (org.login ?? null),
@@ -534,7 +546,7 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
       record_local: Boolean(org.recordLocal),
       // Куда класть записи: компьютер оператора или облако (rec-storage.ts).
       record_target: org.recordLocal ? (org.recordTarget ?? "local") : "local",
-      wow: await wowOf(),
+      wow,
       // Версия расширения на сайте: старое расширение показывает оператору «вышла новая версия».
       ext_latest: CALLHELPER_EXT_VERSION,
       limits: { scripts: scriptsLimitOf(org), call_seconds: callSecondsLimit(org) },
@@ -562,6 +574,7 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
   // Смена в расширении: распознать кусок до начала звонка, чтобы гудки и тишина не заводили пустых звонков.
   // Минуты здесь не идут: счёт начинается со звонка.
   if (route === "POST stt") {
+    const { gate } = await balanceOf();
     if (!gate.ok) return fail(402, gate.reason);
     if (await sharedBlocked()) return fail(403, "use_operator_key");
     if (!store.limit(`probe:${org.id}`, 30 * seatsOf(org))) return fail(429, "rate");
@@ -726,10 +739,15 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
     const days = (STAT_DAYS as readonly number[]).includes(asked) ? asked : 30;
     const trial = org.plan === "trial";
     // Пробный короткий: берём звонки с самого начала, чтобы «первые пять» были первыми.
-    const raw = await store.account!.statCalls(org.id, trial ? new Date(0) : new Date(now.getTime() - 2 * days * 86400_000));
+    const tariffRub = planRub(org.plan);
+    const [raw, { used, packs, gate }, box, wow] = await Promise.all([
+      store.account!.statCalls(org.id, trial ? new Date(0) : new Date(now.getTime() - 2 * days * 86400_000)),
+      balanceOf(),
+      tariffRub ? boxOf() : ("none" as const),
+      wowOf(),
+    ]);
     const open = trial ? trialOpen(raw, TRIAL_LIMITS.summaries) : null;
     const stats = orgStats(open ? open.calls : raw, now, days);
-    const tariffRub = planRub(org.plan);
     const usedMin = Math.floor(used / 60);
     const base = org.plan === "trial" ? TRIAL.minutes : monthMinutes(org);
     const included = base + packs;
@@ -748,8 +766,8 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
         hours_left: gate.ok ? gate.hoursLeft : null,
         minutes_tariff: base,
         minutes_packs: packs,
-        price_rub: tariffRub !== null ? tariffRub * seatsOf(org) : null,
-        wow: await wowOf(),
+        price_rub: tariffRub !== null && box !== "unavailable" ? boxSeatRub(tariffRub, box === "used" ? "eligible" : box) * seatsOf(org) : null,
+        wow,
       },
     });
   }
@@ -1015,6 +1033,7 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
     if (!url) return fail(400, "bad_url");
     if (!store.limit(`site:${org.id}`, SITE_READS, SITE_READS_WINDOW_MS)) return fail(429, "rate");
     const read = await store.siteFacts(url);
+    if ("error" in read && read.error === "ai_region") return fail(403, "ai_region");
     if ("error" in read) return fail(read.error === "site_empty" ? 422 : 502, read.error);
     return ok({ site: read.site, about: read.about });
   }
@@ -1030,6 +1049,7 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
     if (kind === "file_old" || kind === "file_kind") return fail(415, kind);
     if (!store.limit(`import:${org.id}`, IMPORT_READS, IMPORT_READS_WINDOW_MS)) return fail(429, "rate");
     const read = await store.importScript(bytes, kind, name);
+    if ("error" in read && read.error === "ai_region") return fail(403, "ai_region");
     if ("error" in read) return fail(read.error === "import_down" ? 502 : 422, read.error);
     return ok({ form: read.form, found: read.found, dropped: read.dropped });
   }
@@ -1079,13 +1099,15 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
 
   // Оплата тарифа из кабинета. Работает и без доступа: оплатить нужно как раз тогда.
   if (route === "GET billing") {
+    const box = await boxOf();
     return ok({
       on: !!store.billing?.on,
+      box,
       plan: org.plan,
       operators: org.operators,
       paid_until: org.paidUntil,
-      tariffs: CALLHELPER_TARIFFS.map((t) => ({ key: t.key, name: t.name, rub: t.rub, minutes: t.minutes })),
-      months: PAY_MONTHS,
+      tariffs: CALLHELPER_TARIFFS.map((t) => ({ key: t.key, name: t.name, rub: boxSeatRub(t.rub, box), minutes: t.minutes })),
+      months: box === "eligible" ? [1] : PAY_MONTHS,
       packs: store.billing?.pack ? CALLHELPER_PACKS.map((p) => ({ key: p.key, minutes: p.minutes, rub: p.rub })) : [],
       packs_allowed: packAllowed(org, now.getTime()),
       invoice: !!store.billing?.bank,
@@ -1100,6 +1122,19 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
     } catch {
       return fail(400, "bad_json");
     }
+    // Обе формы передают показанную сумму только для сверки. Право на скидку
+    // определяет сервер заново, даже если запрос содержит собственное поле box.
+    async function checkPrice(ask: InvoiceAsk) {
+      const status = await boxOf();
+      if (status === "unavailable") return fail(503, "price_unavailable");
+      if (status === "eligible") {
+        if (ask.months !== 1) return fail(409, "box_monthly");
+        ask.box = true;
+      }
+      const expected = (body as Record<string, unknown>).expected_rub;
+      if (expected !== undefined && expected !== invoiceRub(ask)) return fail(409, "price_changed");
+      return null;
+    }
     // Счёт юрлицу: реквизиты и тариф или пакет. Счёт и акт — по ссылке с ключом.
     if ((body as Record<string, unknown> | null)?.method === "invoice") {
       if (!store.billing.bank) return fail(503, "pay_off");
@@ -1108,8 +1143,12 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
       if (!parsed.ok) return fail(400, parsed.error);
       if (parsed.ask.order.kind === "pack" && !packAllowed(org, now.getTime())) return fail(409, "need_tariff");
       if (!store.limit(`invoice:${org.id}`, 5)) return fail(429, "rate");
+      if (parsed.ask.order.kind === "tariff") {
+        const problem = await checkPrice(parsed.ask.order.ask);
+        if (problem) return problem;
+      }
       const made = await store.billing.bank(org, parsed.ask, now);
-      if ("error" in made) return fail(made.error === "need_tariff" ? 409 : 502, made.error);
+      if ("error" in made) return fail(made.error === "pay_failed" ? 502 : 409, made.error);
       return ok({ payment: { id: made.id, number: made.number, invoice_url: made.docUrl, amount_rub: made.amountRub } }, 201);
     }
     const pack = parsePackAsk(body);
@@ -1126,9 +1165,11 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
     // WOW продлевается через поддержку: оплата «Старта» или «Рабочего» сняла бы его.
     if (org.plan === "wow") return fail(409, "wow_support");
     if (!store.limit(`pay:${org.id}`, 10)) return fail(429, "rate");
+    const problem = await checkPrice(ask);
+    if (problem) return problem;
     const made = await store.billing.invoice(org, ask, now);
-    if ("error" in made) return fail(made.error === "pay_off" ? 503 : 502, made.error);
-    return ok({ payment: { id: made.id, url: made.url, amount_rub: invoiceRub(ask) } }, 201);
+    if ("error" in made) return fail(made.error === "pay_off" ? 503 : made.error === "box_invoiced" ? 409 : 502, made.error);
+    return ok({ payment: { id: made.id, url: made.url, amount_rub: made.amountRub } }, 201);
   }
 
   if (route === "GET billing/:id") {
@@ -1138,6 +1179,7 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
   }
 
   if (route === "POST calls") {
+    const { gate } = await balanceOf();
     if (!gate.ok) return fail(402, gate.reason);
     if (await sharedBlocked()) return fail(403, "use_operator_key");
     let body: Record<string, unknown> = {};
@@ -1174,6 +1216,7 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
     const live = req.method === "POST" && (action === "stt" || action === "hint" || action === "live");
     if (live) {
       if (call.endedAt) return fail(409, "ended");
+      const { gate } = await balanceOf();
       if (!gate.ok) return fail(402, gate.reason);
       if (now.getTime() - Date.parse(call.startedAt) > callSecondsLimit(org) * 1000) return fail(402, "call_limit", { seconds: callSecondsLimit(org) });
     }

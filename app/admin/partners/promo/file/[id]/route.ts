@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-import { currentStaff } from "@/lib/admin/guard";
+import { currentStaff } from "@/lib/admin/global-guard";
 import { promoById } from "@/lib/partners/promo";
 import { servePromo } from "@/lib/partners/promo-serve";
 

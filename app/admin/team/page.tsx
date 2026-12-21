@@ -13,7 +13,7 @@ import { teamDict } from "@/content/admin-panel/team";
 import { GRADES, GRADE_TR } from "@/lib/admin/finance";
 import { pick, type PanelLocale, type Picked } from "@/lib/admin/i18n";
 import { NOTICES, kindsFor, offSummary, wants } from "@/lib/admin/notify-prefs";
-import { ALWAYS_OPEN, ROLE_BADGE, ROLE_TITLE_TR, SECTIONS, disables, editsStaff, hiredRoles, managesStaff, opens, tunesNotices } from "@/lib/admin/roles";
+import { officeLabel, allowsOfficeSection, ALWAYS_OPEN, ROLE_BADGE, ROLE_TITLE_TR, SECTIONS, disables, editsStaff, hiredRoles, managesStaff, opens, tunesNotices } from "@/lib/admin/roles";
 import { listTeam, type TeamMember } from "@/lib/admin/team";
 import { offboardingSummary } from "@/lib/admin/offboarding";
 import { TOUCH_PLAN_MAX } from "@/lib/admin/touch-plan";
@@ -130,7 +130,9 @@ export default async function TeamPage({
 
   return (
     <AdminShell staff={viewer}>
-      <h1 className="text-lg font-semibold">{t.title}</h1>
+      <h1 className="text-lg font-semibold">
+        {t.title} <span className="ml-1 text-xs font-normal text-muted">{officeLabel(viewer, locale)}</span>
+      </h1>
       <p className="mt-1 text-sm text-muted">{t.intro}</p>
       {manages ? null : <p className="mt-2 text-sm text-muted">{t.headIntro}</p>}
 
@@ -220,6 +222,7 @@ export default async function TeamPage({
                   {member.id === viewer.id ? (
                     <span className="ml-2 text-xs text-faint">{t.itsYou}</span>
                   ) : null}
+                  <span className="block text-xs text-green">{officeLabel(member, locale)}</span>
                   {member.full_name ? <span className="block text-xs text-faint">{member.full_name}</span> : null}
                   {seesDevices ? (
                     <span
@@ -651,8 +654,8 @@ function ReportsBlock({ member, t }: { member: TeamMember; t: T }) {
 }
 
 function SectionsBlock({ member, t, locale }: { member: TeamMember; t: T; locale: PanelLocale }) {
-  const who = { role: member.role, section_access: member.section_access };
-  const list = SECTIONS.filter((s) => !ALWAYS_OPEN.includes(s.href));
+  const who = { role: member.role, office: member.office, section_access: member.section_access };
+  const list = SECTIONS.filter((s) => !ALWAYS_OPEN.includes(s.href) && allowsOfficeSection(who, s.href));
   const changed = list.filter((s) => opens(who, s.href) !== s.roles.includes(member.role));
   const extra = changed.filter((s) => opens(who, s.href)).length;
   const summary = changed.length ? t.sectionsDiff(extra, changed.length - extra) : t.sectionsAsRole;

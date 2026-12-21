@@ -732,3 +732,85 @@ export const panelButtonsDict = defineDict({
   copied: { ru: "Скопировано", uz: "Nusxalandi", pl: "Skopiowano" },
   saving: { ru: "Сохраняю…", uz: "Saqlanmoqda…", pl: "Zapisywanie…" },
 });
+
+export const clauderyReplyDict = defineDict({
+  noNick: { ru: "Без публичного @ника", uz: "Ochiq @nom yo‘q", pl: "Brak publicznej nazwy użytkownika" },
+  unchecked: { ru: "Не удалось проверить @ник", uz: "@Nomni tekshirib bo‘lmadi", pl: "Nie udało się sprawdzić nazwy użytkownika" },
+  noChat: { ru: "Активный чат этого заказа не найден.", uz: "Buyurtmaning faol suhbati topilmadi.", pl: "Nie znaleziono aktywnego czatu tego zamówienia." },
+  write: { ru: "Написать через Claudery", uz: "Claudery orqali yozish", pl: "Napisz przez Claudery" },
+  hint: {
+    ru: "Вы пишете в Telegram от имени бота Claudery. Текстовые ответы появятся в переписке этой заявки.",
+    uz: "Siz Telegram’da Claudery boti nomidan yozasiz. Matnli javoblar shu ariza yozishmasida ko‘rinadi.",
+    pl: "Piszesz w Telegramie w imieniu bota Claudery. Odpowiedzi tekstowe znajdziesz w korespondencji tego zgłoszenia.",
+  },
+  send: { ru: "Отправить клиенту", uz: "Mijozga yuborish", pl: "Wyślij do klienta" },
+  sent: { ru: "Сообщение отправлено через Claudery.", uz: "Xabar Claudery orqali yuborildi.", pl: "Wiadomość wysłana przez Claudery." },
+  sentUnlogged: {
+    ru: "Сообщение отправлено, но не попало в историю. Не отправляйте его повторно.",
+    uz: "Xabar yuborildi, ammo tarixga yozilmadi. Qayta yubormang.",
+    pl: "Wysłano, ale nie zapisano w historii. Nie wysyłaj ponownie.",
+  },
+  unavailable: {
+    ru: "Не удалось подтвердить чат заказа. Обновите карточку и проверьте контакт.",
+    uz: "Buyurtma suhbatini tasdiqlab bo‘lmadi. Sahifani yangilang va kontaktni tekshiring.",
+    pl: "Nie udało się potwierdzić czatu zamówienia. Odśwież kartę i sprawdź kontakt.",
+  },
+  beforeSend: {
+    ru: "Сбой в панели. Сообщение не передано в Telegram. Попробуйте позже.",
+    uz: "Panelda xatolik yuz berdi. Xabar Telegram’ga uzatilmadi. Keyinroq urinib ko‘ring.",
+    pl: "Błąd panelu. Wiadomość nie trafiła do Telegrama. Spróbuj później.",
+  },
+  botBlocked: {
+    ru: "Клиент заблокировал бота Claudery. Написать через бота можно только после разблокировки.",
+    uz: "Mijoz Claudery botini bloklagan. U blokni olib tashlagach, bot orqali yozish mumkin.",
+    pl: "Klient zablokował bota Claudery. Możesz napisać przez bota dopiero po odblokowaniu.",
+  },
+  accountInactive: {
+    ru: "Аккаунт клиента в Telegram деактивирован. Доставка невозможна.",
+    uz: "Mijozning Telegram akkaunti faol emas. Xabarni yetkazib bo‘lmaydi.",
+    pl: "Konto klienta w Telegramie jest nieaktywne. Dostarczenie wiadomości jest niemożliwe.",
+  },
+  startNeeded: {
+    ru: "Бот не может начать диалог. Сначала клиенту нужно написать боту Claudery.",
+    uz: "Bot suhbatni boshlay olmaydi. Avval mijoz Claudery botiga yozishi kerak.",
+    pl: "Bot nie może rozpocząć rozmowy. Najpierw klient musi napisać do bota Claudery.",
+  },
+  chatNotFound: {
+    ru: "Telegram не нашёл чат клиента. Проверьте, что открыли актуальный заказ.",
+    uz: "Telegram mijoz suhbatini topmadi. Joriy buyurtmani ochganingizni tekshiring.",
+    pl: "Telegram nie znalazł czatu klienta. Sprawdź, czy to aktualne zamówienie.",
+  },
+  telegramDenied: {
+    ru: "Telegram запретил боту отправить сообщение в этот чат.",
+    uz: "Telegram botga bu suhbatga xabar yuborishni taqiqladi.",
+    pl: "Telegram zabronił botowi wysłania wiadomości na ten czat.",
+  },
+  botSetup: {
+    ru: "Нужно проверить подключение бота Claudery. Обратитесь к администратору.",
+    uz: "Claudery botining ulanishini tekshirish kerak. Administratorga murojaat qiling.",
+    pl: "Trzeba sprawdzić połączenie z botem Claudery. Skontaktuj się z administratorem.",
+  },
+  rateLimited: {
+    ru: "Telegram временно ограничил отправку.",
+    uz: "Telegram xabar yuborishni vaqtincha chekladi.",
+    pl: "Telegram tymczasowo ograniczył wysyłanie wiadomości.",
+  },
+  waitSeconds: {
+    ru: (n: number) => `Подождите минимум ${n} с.`,
+    uz: (n: number) => `Kamida ${n} soniya kuting.`,
+    pl: (n: number) => `Poczekaj co najmniej ${n} s.`,
+  },
+  telegramRejected: {
+    ru: "Telegram отклонил сообщение. Обратитесь к администратору.",
+    uz: "Telegram xabarni rad etdi. Administratorga murojaat qiling.",
+    pl: "Telegram odrzucił wiadomość. Skontaktuj się z administratorem.",
+  },
+  invalid: { ru: "Введите от 1 до 3500 знаков.", uz: "1 dan 3500 tagacha belgi kiriting.", pl: "Wpisz od 1 do 3500 znaków." },
+  badLink: { ru: "Исправьте ссылку на проект DevUz.", uz: "DevUz loyihasi havolasini tuzating.", pl: "Popraw link do projektu DevUz." },
+  unconfirmed: {
+    ru: "Отправку подтвердить не удалось. Перед повтором проверьте переписку.",
+    uz: "Yuborish tasdiqlanmadi. Qaytarishdan oldin yozishmani tekshiring.",
+    pl: "Nie potwierdzono wysyłki. Przed ponowieniem sprawdź korespondencję.",
+  },
+  forbidden: { ru: "Нет доступа к контакту.", uz: "Kontaktga kirish yopiq.", pl: "Brak dostępu do danych kontaktowych." },
+});

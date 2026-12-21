@@ -8,8 +8,9 @@ import { helpAnchor } from "@/lib/admin/help";
 import { when } from "@/components/admin/lead-table";
 import { scoutDict, signalStatusDict } from "@/content/admin-panel/scout";
 import { requireSection } from "@/lib/admin/guard";
+import { isPolishTeam } from "@/lib/admin/roles";
 import { pick } from "@/lib/admin/i18n";
-import { SIGNAL_STATUSES, listSignals, scoutCounts } from "@/lib/admin/scout";
+import { SIGNAL_LIST_LIMIT, SIGNAL_STATUSES, listSignals, scoutCounts } from "@/lib/admin/scout";
 import { diagnose, readPulse, unreadChats } from "@/lib/scout/health";
 import { joinState, listScoutChats, loadJoinPause, staffNames } from "@/lib/scout/extra-chats-store";
 import { mainLimitUntil } from "@/lib/admin/account-ban-store";
@@ -37,6 +38,7 @@ export default async function ScoutPage({
   searchParams: Promise<{ status?: string; r?: string; g?: string }>;
 }) {
   const staff = await requireSection("/admin/scout");
+  const globalScout = !isPolishTeam(staff);
   const { status, r, g } = await searchParams;
   const locale = staff.panel_locale;
   const t = pick(scoutDict, locale);
@@ -45,10 +47,10 @@ export default async function ScoutPage({
   const [counts, signals, pulse, groups, joinPause, mainLimit] = await Promise.all([
     scoutCounts(),
     listSignals(status),
-    readPulse(),
-    listScoutChats().catch(() => null),
-    loadJoinPause().catch(() => null),
-    mainLimitUntil().catch(() => null),
+    globalScout ? readPulse() : null,
+    globalScout ? listScoutChats().catch(() => null) : null,
+    globalScout ? loadJoinPause().catch(() => null) : null,
+    globalScout ? mainLimitUntil().catch(() => null) : null,
   ]);
   // Ограниченный главный аккаунт не вступает (scout/runner.mjs, canJoin) —
   // и строка о следующем вступлении говорит то же.
@@ -61,7 +63,7 @@ export default async function ScoutPage({
   // Пустая лента одинаково выглядит при мёртвом скауте и при тишине в чатах.
   // Пока это не написано на странице, разбираться идут в systemd — и чаще
   // всего зря.
-  const health = diagnose(pulse, Date.now(), locale);
+  const health = globalScout ? diagnose(pulse, Date.now(), locale) : null;
   const unread = unreadChats(pulse);
   const back = status ? `/admin/scout?status=${status}` : "/admin/scout";
 
@@ -82,16 +84,18 @@ export default async function ScoutPage({
         </p>
       ) : null}
 
-      <p
-        className={`mt-4 rounded-xl border px-4 py-2.5 text-sm leading-relaxed ${
-          health.state === "ok" || health.state === "quiet"
-            ? "border-line bg-surface text-muted"
-            : "border-gold/30 bg-gold/10 text-gold"
-        }`}
-      >
-        {health.says}{" "}
-        <HelpHint topic={helpAnchor("/admin/scout", "health")} label={t.healthHelp} />
-      </p>
+      {health ? (
+        <p
+          className={`mt-4 rounded-xl border px-4 py-2.5 text-sm leading-relaxed ${
+            health.state === "ok" || health.state === "quiet"
+              ? "border-line bg-surface text-muted"
+              : "border-gold/30 bg-gold/10 text-gold"
+          }`}
+        >
+          {health.says}{" "}
+          <HelpHint topic={helpAnchor("/admin/scout", "health")} label={t.healthHelp} />
+        </p>
+      ) : null}
 
       {/*
         Недочитанные чаты — отдельной строкой и всегда, даже когда остальное
@@ -108,7 +112,7 @@ export default async function ScoutPage({
         </p>
       ) : null}
 
-      <ScoutGroups staff={staff} locale={locale} chats={groups} state={joins} names={names} result={g} back={back} />
+      {globalScout ? <ScoutGroups staff={staff} locale={locale} chats={groups} state={joins} names={names} result={g} back={back} /> : null}
 
       <p className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-faint">
         <span className="inline-flex items-center gap-1.5">
@@ -119,14 +123,10 @@ export default async function ScoutPage({
         </span>
       </p>
       <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Tile value={counts.total} label={t.tileSignals} />
-        <Tile value={counts.fresh} label={t.tileFresh} />
-        <Tile value={counts.converted} label={t.tileConverted} />
-        <Tile
-          value={counts.conversion === null ? "—" : `${counts.conversion}%`}
-          label={t.tileConversion}
-          hint={t.tileConversionHint}
-        />
+        <Tile value={counts?.total ?? "—"} label={t.tileSignals} />
+        <Tile value={counts?.fresh ?? "—"} label={t.tileFresh} />
+        <Tile value={counts?.linked ?? "—"} label={t.tileLinked} />
+        <Tile value={counts?.answered ?? "—"} label={t.tileAnswered} hint={t.tileAnsweredHint} />
       </div>
 
       <div className="mt-6 flex flex-wrap items-center gap-2">
@@ -155,7 +155,8 @@ export default async function ScoutPage({
         ))}
       </div>
 
-      {signals.length ? (
+      {signals?.length === SIGNAL_LIST_LIMIT ? <p className="mt-2 text-sm text-muted">{t.firstRows} {signals.length}</p> : null}
+      {signals?.length ? (
         <ul className="mt-6 space-y-3">
           {signals.map((signal) => (
             <li key={signal.id} className="rounded-xl border border-line bg-surface px-5 py-4">
@@ -228,7 +229,7 @@ export default async function ScoutPage({
                 ))}
                 {signal.status === "converted" ? (
                   <span className="rounded-lg border border-green/40 bg-green/10 px-3 py-1.5 text-xs text-green">
-                    {t.convertedChip}
+                    {signal.lead_id ? t.convertedChip : t.noLead}
                   </span>
                 ) : null}
               </div>
@@ -237,7 +238,7 @@ export default async function ScoutPage({
         </ul>
       ) : (
         <p className="mt-6 rounded-xl border border-line bg-surface px-5 py-8 text-center text-sm text-muted">
-          {t.empty}
+          {signals === null ? t.unavailable : t.empty}
         </p>
       )}
 

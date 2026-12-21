@@ -520,7 +520,7 @@ function Result({ locale, copy, done, has, prices, botUrl, niche, site, onRebuil
   /** Только сотруднику: у клиента кнопки «Собрать заново» нет. */
   onRebuild?: () => void;
 }) {
-  const src = `/proto/${done.token}`;
+  const src = `/cases/${done.token}`;
   const wrap = useRef<HTMLDivElement>(null);
   const desk = useRef<HTMLIFrameElement>(null);
   const phone = useRef<HTMLIFrameElement>(null);
@@ -665,7 +665,7 @@ function Result({ locale, copy, done, has, prices, botUrl, niche, site, onRebuil
           </button>
         ) : null}
       </div>
-      <p className={s.hint}>{copy.done.note}</p>
+      {!has ? <p className={s.hint}>{copy.done.note}</p> : null}
 
       {done.expires ? (
         <div className={s.offer}>

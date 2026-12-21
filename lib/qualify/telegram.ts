@@ -1,3 +1,5 @@
+import { allowsTelegramChat, leadTargets, salesChat } from "@/lib/admin/office-bot";
+import { currentOffice } from "@/lib/admin/office-context";
 import { channelLabel, contactLink } from "@/lib/contact";
 import { originLines, usernameOf, type LeadOrigin } from "@/lib/qualify/origin";
 import type { ScoredLead } from "@/lib/qualify/types";
@@ -204,6 +206,11 @@ type CallResult = {
 };
 
 async function callRaw(method: string, payload: unknown): Promise<CallResult> {
+  const { chat_id, from_chat_id } = payload as { chat_id?: string | number; from_chat_id?: string | number };
+  if ((chat_id !== undefined && !(await allowsTelegramChat(chat_id))) ||
+    (from_chat_id !== undefined && !(await allowsTelegramChat(from_chat_id)))) {
+    return { ok: false, description: null, messageId: null };
+  }
   const token = process.env.TELEGRAM_BOT_TOKEN;
   if (!token) return { ok: false, description: null, messageId: null };
 
@@ -267,10 +274,12 @@ export async function setMyCommands(
   commands: BotCommand[],
   options: { scope?: { type: "chat"; chat_id: number }; language_code?: string } = {},
 ): Promise<boolean> {
+  if ((await currentOffice()) === "pl") return false;
   return call("setMyCommands", { commands, ...options });
 }
 
 export async function deleteMyCommands(scope: { type: "chat"; chat_id: number }): Promise<boolean> {
+  if ((await currentOffice()) === "pl") return false;
   return call("deleteMyCommands", { scope });
 }
 
@@ -314,6 +323,7 @@ export async function botApiResult<T>(method: "getMe" | "getChat" | "getChatMemb
  * Номер поста или текст ошибки Telegram.
  */
 export async function postToChannel(channel: string, html: string, previewUrl: string | null): Promise<{ id: number } | { error: string }> {
+  if ((await currentOffice()) === "pl") return { error: "Общий канал недоступен для этого офиса" };
   const result = await callRaw("sendMessage", {
     chat_id: channel,
     text: html,
@@ -379,6 +389,7 @@ export async function sendDocument(
   filename: string,
   caption?: string,
 ): Promise<boolean> {
+  if (!(await allowsTelegramChat(chatId))) return false;
   const token = process.env.TELEGRAM_BOT_TOKEN;
   if (!token) return false;
   const form = new FormData();
@@ -412,6 +423,7 @@ export async function getMyProfileField(field: BotProfileField, languageCode?: s
 }
 
 export async function setMyProfileField(field: BotProfileField, value: string, languageCode?: string): Promise<boolean> {
+  if ((await currentOffice()) === "pl") return false;
   return call(`set${PROFILE_METHOD[field]}`, { [field]: value, ...(languageCode ? { language_code: languageCode } : {}) });
 }
 
@@ -421,6 +433,7 @@ export async function setMyProfileField(field: BotProfileField, value: string, l
  * версию картинки (lib/qualify/profile.ts).
  */
 export async function setMyProfilePhoto(jpeg: Uint8Array<ArrayBuffer>): Promise<boolean> {
+  if ((await currentOffice()) === "pl") return false;
   const token = process.env.TELEGRAM_BOT_TOKEN;
   if (!token) return false;
   const form = new FormData();
@@ -448,6 +461,7 @@ export async function setMyProfilePhoto(jpeg: Uint8Array<ArrayBuffer>): Promise<
  * ушёл. Картинку со своего сервера слать загрузкой — sendPhotoFile.
  */
 export async function sendPhoto(chatId: number | string, photoUrl: string, caption: string): Promise<boolean> {
+  if (!(await allowsTelegramChat(chatId))) return false;
   mirrorToPush(chatId, caption);
   return call("sendPhoto", { chat_id: chatId, photo: photoUrl, caption, parse_mode: "HTML" });
 }
@@ -463,6 +477,7 @@ export async function sendPhotoFile(
   filename: string,
   caption: string,
 ): Promise<boolean> {
+  if (!(await allowsTelegramChat(chatId))) return false;
   // Пушем — только подпись: картинку человек откроет в Telegram.
   mirrorToPush(chatId, caption);
   const token = process.env.TELEGRAM_BOT_TOKEN;
@@ -537,6 +552,7 @@ export async function uploadBroadcastMedia(
   kind: MediaKind,
   caption: string,
 ): Promise<string | null> {
+  if (!(await allowsTelegramChat(chatId))) return null;
   const token = process.env.TELEGRAM_BOT_TOKEN;
   if (!token) return null;
   const form = new FormData();
@@ -593,6 +609,7 @@ export async function sendMessage(
   text: string,
   options: { mirror?: boolean } = {},
 ): Promise<boolean> {
+  if (!(await allowsTelegramChat(chatId))) return false;
   if (options.mirror !== false) mirrorToPush(chatId, text);
   // Длиннее предела Telegram отклоняет сообщение целиком: 19.10.2026 так
   // молча не дошёл отчёт «Сотрудники за день» — 13 человек и новая строка
@@ -729,6 +746,24 @@ function chatUnreachable(description: string): boolean {
 }
 
 /**
+ * Очередь задач повторяет временные сбои. Зеркалируем один раз после
+ * доставки, либо сразу при отключённом боте / недоступном личном чате.
+ * null — повторить, "panel" — только панель и push, число — Telegram.
+ * В задачах только callback-кнопки, без login_url.
+ */
+export async function sendTaskNotice(chatId: number, text: string, rows: Button[][] = []): Promise<number | "panel" | null> {
+  if (!Number.isSafeInteger(chatId) || chatId <= 0 || !(await allowsTelegramChat(chatId))) return null;
+  const result = await callRaw("sendMessage", {
+    chat_id: chatId, text, parse_mode: "HTML",
+    link_preview_options: { is_disabled: true },
+    ...(rows.length ? { reply_markup: { inline_keyboard: forTelegram(rows) } } : {}),
+  });
+  if (!result.ok && process.env.TELEGRAM_BOT_TOKEN && !chatUnreachable(result.description ?? "")) return null;
+  mirrorToPush(chatId, text, rows);
+  return result.ok ? (result.messageId ?? 0) : "panel";
+}
+
+/**
  * Отправить сообщение с кнопками, переживая непривязанный домен.
  *
  * Повтор без кнопки делается только тогда, когда Telegram **ответил**
@@ -746,6 +781,7 @@ async function postRows(
   rows: Button[][],
   extra: Record<string, unknown> = {},
 ): Promise<number | null> {
+  if (!(await allowsTelegramChat(chatId))) return null;
   // Пушем — один раз на сообщение, до отправки и без ожидания: повтор без
   // кнопки входа ниже — это то же сообщение.
   mirrorToPush(chatId, text, rows, { silent: extra.disable_notification === true });
@@ -802,6 +838,7 @@ export async function sendRowsForId(
  * ответили (обращения в бота, lib/qualify/bot-inbox-store.ts). null — не дошло.
  */
 export async function sendForId(chatId: number | string, text: string): Promise<number | null> {
+  if (!(await allowsTelegramChat(chatId))) return null;
   mirrorToPush(chatId, text);
   const result = await callRaw("sendMessage", {
     chat_id: chatId,
@@ -898,9 +935,9 @@ export async function sendLead(
     origin?: LeadOrigin & { at?: string | number | Date };
   } = {},
 ): Promise<boolean> {
-  const targets = options.to?.length
-    ? options.to.map(String)
-    : [process.env.TELEGRAM_SALES_CHAT_ID].filter((value): value is string => Boolean(value));
+  // Явно пустой список — запрет отправки, в том числе в общий чат.
+  const requested = options.to === undefined ? [await salesChat()] : options.to.map(String);
+  const targets = await leadTargets(leadId, requested);
   if (!targets.length) return false;
 
   // "unsaved" приходит, когда лид не записался в базу: ссылка на карточку
@@ -982,6 +1019,7 @@ export async function sendWidget(
   chatId: number | string,
   input: { html: string; chatData: string; caption: string },
 ): Promise<number | null> {
+  if (!(await allowsTelegramChat(chatId))) return null;
   mirrorToPush(chatId, input.caption);
   const result = await callRaw("sendWidget", {
     chat_id: chatId,
@@ -1146,6 +1184,9 @@ export async function editLeadCards(
   /** Лид удалён — карточки больше нет, и кнопке в неё вести некуда. */
   card = true,
 ): Promise<void> {
+  const allowed = new Set(await leadTargets(leadId, notices.map((n) => n.chatId)));
+  notices = notices.filter((n) => allowed.has(n.chatId));
+  if (!notices.length) return;
   const done: Button[][] | null = status
     ? [[{ text: status, callback_data: "noop" }], ...(card ? [cardRow(leadId)] : [])]
     : null;
@@ -1265,6 +1306,7 @@ export async function sendContactRequest(chatId: number | string, text: string, 
  * «⏸ Не получать лиды».
  */
 export async function sendKeyboard(chatId: number | string, text: string, keys: string[][]): Promise<boolean> {
+  if (!(await allowsTelegramChat(chatId))) return false;
   mirrorToPush(chatId, text);
   return call("sendMessage", {
     chat_id: chatId,

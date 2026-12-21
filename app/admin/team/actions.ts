@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 
 import { requestIp, requireAdmin, requireRole } from "@/lib/admin/guard";
 import { isGrade, parsePercent } from "@/lib/admin/finance";
-import { accessFromForm, editsStaff, hiredRoles, isAssignable, tunesLeadKinds, tunesNotices } from "@/lib/admin/roles";
+import { isPolishTeam, accessFromForm, editsStaff, hiredRoles, isAssignable, tunesLeadKinds, tunesNotices } from "@/lib/admin/roles";
 import { offFromForm, setLeadKinds, setNotices } from "@/lib/admin/notify-prefs";
 import { leadOffFromForm } from "@/lib/admin/lead-kinds";
 import { syncBotMenu } from "@/lib/qualify/menu";
@@ -88,7 +88,7 @@ export async function addStaff(formData: FormData) {
   );
   // Новому сотруднику /login должен появиться в меню сразу, а не после
   // следующей выкатки. Меню — не повод ронять заведение.
-  if (result.ok) await syncBotMenu().catch(() => undefined);
+  if (result.ok && !isPolishTeam(actor)) await syncBotMenu().catch(() => undefined);
   back(result);
 }
 
@@ -100,7 +100,7 @@ export async function disable(formData: FormData) {
 
   const result = await disableStaff(id, actor, await requestIp());
   // Отключённому /login в меню больше не нужен.
-  if (result.ok) await syncBotMenu().catch(() => undefined);
+  if (result.ok && !isPolishTeam(actor)) await syncBotMenu().catch(() => undefined);
   revalidatePath("/admin/team");
   back(result);
 }

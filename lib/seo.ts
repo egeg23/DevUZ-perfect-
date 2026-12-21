@@ -84,6 +84,7 @@ export function buildMetadata({
   title,
   description,
   ogImage,
+  ogImageAlt,
   noIndex = false,
   alternates,
 }: {
@@ -92,6 +93,7 @@ export function buildMetadata({
   title: string;
   description: string;
   ogImage?: string;
+  ogImageAlt?: string;
   noIndex?: boolean;
   /** Языковые версии, если они не совпадают с общим правилом. */
   alternates?: AltPaths;
@@ -121,13 +123,13 @@ export function buildMetadata({
       // у ссылки есть версия на языке читателя.
       locale: ogLocale[locale],
       alternateLocale: locales.filter((l) => l !== locale && (!alternates || alternates[l] !== undefined)).map((l) => ogLocale[l]),
-      images: [{ url: image, width: 1200, height: 630, alt: title }],
+      images: [{ url: image, width: 1200, height: 630, alt: ogImageAlt ?? title }],
     },
     twitter: {
       card: "summary_large_image",
       title,
       description,
-      images: [image],
+      images: ogImageAlt ? [{ url: image, alt: ogImageAlt }] : [image],
     },
   };
 }

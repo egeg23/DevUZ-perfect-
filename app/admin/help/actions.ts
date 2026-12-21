@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 
 import { isHelpLocale, type HelpLocale } from "@/content/admin-help";
-import { requestIp, requireRole, requireStaff } from "@/lib/admin/guard";
+import { requestIp, requireStaff } from "@/lib/admin/guard";
+import { requireRole } from "@/lib/admin/global-guard";
 import { MODEL_LIMIT, QUESTION_MAX, searchHelp, type HelpSearchResult } from "@/lib/admin/help-search";
 import { helpVideoStart, removeHelpVideo, saveHelpVideo } from "@/lib/admin/help-videos";
 import { isRole, type Role } from "@/lib/admin/roles";

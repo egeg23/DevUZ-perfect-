@@ -202,6 +202,8 @@ function attentionText(a: Attention, t: T, now: Date): string {
       return t.attFirecrawl(a.remaining);
     case "outside":
       return t.attOutside(a.n, a.days);
+    case "outsideRejected":
+      return t.attOutsideRejected(a.n);
   }
 }
 

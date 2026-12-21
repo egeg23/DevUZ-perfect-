@@ -18,6 +18,7 @@ import {
   formatDue,
   groupTasks,
   hasHistory,
+  isMixedTask,
   isOpen,
   isOverdue,
   localInputValue,
@@ -55,6 +56,7 @@ const FIELD = "w-full min-w-0 rounded-lg border border-line bg-ink px-3 py-2 tex
 
 /** Что нужно ряду задачи, чтобы нарисоваться и вернуть нажатие туда же. */
 type RowContext = {
+  office?: Staff["office"];
   t: T;
   me: string;
   names: Map<string, string>;
@@ -107,7 +109,7 @@ function Hidden({ ctx, task }: { ctx: RowContext; task: Task }) {
  */
 function TaskActions({ task, ctx }: { task: Task; ctx: RowContext }) {
   const { t, me, now } = ctx;
-  const open = isOpen(task.status);
+  const open = isOpen(task.status) && !isMixedTask(task);
   const assignee = task.assignee_id === me;
   const creator = task.creator_id === me;
   if (!open || !(assignee || creator)) return null;
@@ -152,6 +154,7 @@ function TaskActions({ task, ctx }: { task: Task; ctx: RowContext }) {
                 name="due_at"
                 defaultValue={localInputValue(
                   new Date(Math.max(task.due_at ? Date.parse(task.due_at) : 0, now.getTime()) + 3_600_000),
+                  ctx.office,
                 )}
                 className="rounded-lg border border-line bg-ink px-2 py-1 text-xs"
               />
@@ -186,7 +189,7 @@ export function TaskCardControls({
   notice,
   now,
 }: {
-  staff: Pick<Staff, "id">;
+  staff: Pick<Staff, "id" | "office">;
   locale: PanelLocale;
   task: Task;
   names: Map<string, string>;
@@ -199,6 +202,7 @@ export function TaskCardControls({
   const ctx: RowContext = {
     t: pick(tasksDict, locale),
     me: staff.id,
+    office: staff.office,
     names,
     projects,
     now,
@@ -207,7 +211,7 @@ export function TaskCardControls({
     people,
     projectOptions,
   };
-  const open = isOpen(task.status);
+  const open = isOpen(task.status) && !isMixedTask(task);
   return (
     <div className="mt-4">
       <Notice code={notice} locale={locale} />
@@ -235,7 +239,7 @@ function TaskRow({ task, ctx }: { task: Task; ctx: RowContext }) {
   const meta = [
     task.creator_id !== me ? t.from(names.get(task.creator_id) ?? "—") : null,
     task.assignee_id !== me ? t.to(names.get(task.assignee_id) ?? "—") : null,
-    task.due_at ? t.due(formatDue(task.due_at)) : t.noDue,
+    task.due_at ? t.due(formatDue(task.due_at, ctx.office)) : t.noDue,
     moves ? t.movedTimes(moves) : null,
   ].filter(Boolean);
 
@@ -263,13 +267,13 @@ function TaskRow({ task, ctx }: { task: Task; ctx: RowContext }) {
       </p>
       {task.mockup ? <OrderLine task={task} ctx={ctx} /> : null}
       <TaskActions task={task} ctx={ctx} />
-      {open && creator && ctx.people ? <EditForm task={task} ctx={ctx} /> : null}
+      {open && !isMixedTask(task) && creator && ctx.people ? <EditForm task={task} ctx={ctx} /> : null}
       {hasHistory(steps) ? (
         <details className="mt-2">
           <summary className="cursor-pointer list-none text-xs text-muted hover:text-text">
             {t.history(steps!.length)} ▾
           </summary>
-          <TaskStepList t={t} steps={steps!} names={names} projects={projects} />
+          <TaskStepList office={ctx.office} t={t} steps={steps!} names={names} projects={projects} />
         </details>
       ) : null}
     </li>
@@ -391,22 +395,24 @@ function EditForm({ task, ctx }: { task: Task; ctx: RowContext }) {
  * какой), изменил (что было → что стало), закрыл. Время — ташкентское.
  */
 export function TaskStepList({
+  office,
   t,
   steps,
   names,
   projects,
 }: {
   t: T;
+  office?: Staff["office"];
   steps: readonly TaskStep[];
   names: Map<string, string>;
   projects: Map<string, string>;
 }) {
   const who = (id: string | null) => (id ? (names.get(id) ?? "—") : "—");
-  const due = (at: string | null) => (at ? formatDue(at) : t.noDue);
+  const due = (at: string | null) => (at ? formatDue(at, office) : t.noDue);
   const project = (id: string | null) => (id ? (projects.get(id) ?? "—") : t.groupNoProject);
   const line = (step: TaskStep): string => {
     const actor = who(step.actor_id);
-    if (step.kind === "created") return t.stepCreated(actor, step.new_due ? t.due(formatDue(step.new_due)) : t.noDue);
+    if (step.kind === "created") return t.stepCreated(actor, step.new_due ? t.due(formatDue(step.new_due, office)) : t.noDue);
     if (step.kind === "taken") return t.stepTaken(actor);
     if (step.kind === "done") return t.stepDone(actor);
     if (step.kind === "failed") return t.stepFailed(actor);
@@ -425,7 +431,7 @@ export function TaskStepList({
     <ol className="mt-2 flex flex-col gap-1 border-l border-line pl-3 text-xs text-muted">
       {steps.map((step) => (
         <li key={step.id}>
-          <span className="font-mono text-faint">{formatDue(step.at)}</span> {line(step)}
+          <span className="font-mono text-faint">{formatDue(step.at, office)}</span> {line(step)}
         </li>
       ))}
     </ol>
@@ -471,7 +477,7 @@ function TaskList({
 
   const groups =
     group === "due"
-      ? groupTasks(tasks, (task) => dueBucket(task, ctx.now), DUE_BUCKETS)
+      ? groupTasks(tasks, (task) => dueBucket(task, ctx.now, ctx.office), DUE_BUCKETS)
       : group === "project"
         ? groupTasks(tasks, (task) => task.project_id ?? "")
         : groupTasks(tasks, personOf);
@@ -509,6 +515,7 @@ const OK_NOTICES: ReadonlySet<string> = new Set([
   "moved",
   "cancelled",
   "edited",
+  "recovered",
   "editedNew",
   "editedNewLater",
 ]);
@@ -540,7 +547,7 @@ export function TasksView({
   projectFilter = "",
   prefillProject = "",
 }: {
-  staff: Pick<Staff, "id"> & Partial<Pick<Staff, "role">>;
+  staff: Pick<Staff, "id" | "office"> & Partial<Pick<Staff, "role">>;
   locale: PanelLocale;
   board: TaskBoard;
   people: { id: string; display_name: string; role?: string }[];
@@ -564,6 +571,7 @@ export function TasksView({
   const ctx: RowContext = {
     t,
     me: staff.id,
+    office: staff.office,
     names: board.names,
     projects: labels,
     now,
@@ -603,58 +611,24 @@ export function TasksView({
       <Notice code={notice} locale={locale} />
       {board.offline ? <p className="mt-3 text-sm text-gold">{t.offline}</p> : null}
 
-      {/* Фильтр — обычной формой в адрес: выбор переживает перезагрузку и
-          нажатия кнопок в задачах. */}
-      <form action="/admin/tasks" className="mt-3 flex flex-wrap items-end gap-2 text-xs text-muted">
-        <label className="grid min-w-0 gap-1">
-          {t.groupBy}
-          <select name="tg" defaultValue={group} className="rounded-lg border border-line bg-ink px-2 py-1.5 text-xs text-text">
-            <option value="none">{t.groupNone}</option>
-            <option value="due">{t.groupDue}</option>
-            <option value="project">{t.groupProject}</option>
-            <option value="person">{t.groupPerson}</option>
-          </select>
-        </label>
-        <label className="grid min-w-0 gap-1">
-          {t.filterProject}
-          <select
-            name="tf"
-            defaultValue={projectFilter}
-            className="w-full min-w-0 max-w-[16rem] rounded-lg border border-line bg-ink px-2 py-1.5 text-xs text-text"
-          >
-            <option value="">{t.allProjects}</option>
-            <option value="none">{t.groupNoProject}</option>
-            {filterOptions.map(([id, label]) => (
-              <option key={id} value={id}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button type="submit" className="rounded-lg border border-line px-3 py-1.5 text-xs text-text hover:border-green/50">
-          {t.apply}
-        </button>
-      </form>
-
-      <div className="mt-4 grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
-        <div className="min-w-0">
-          <h3 className="mb-2 text-xs uppercase tracking-wider text-muted">
-            {t.forMe}
-            {mine.length ? <span className="ml-1.5 font-mono text-gold">{mine.length}</span> : null}
-          </h3>
-          <TaskList tasks={mine} ctx={ctx} group={group} personOf={(task) => task.creator_id} empty={t.nothingMine} />
-        </div>
-        <div className="min-w-0">
-          <h3 className="mb-2 text-xs uppercase tracking-wider text-muted">{t.iGave}</h3>
-          <TaskList tasks={given} ctx={ctx} group={group} personOf={(task) => task.assignee_id} empty={t.nothingGiven} />
-        </div>
-      </div>
-
       <details
-        className="mt-5 border-t border-line pt-4"
+        className="group/task-create my-5"
         open={Boolean(prefillProject) || (!board.mine.length && !board.given.length)}
       >
-        <summary className="cursor-pointer text-sm text-green hover:underline">{t.newTask}</summary>
+        <summary className="relative flex min-h-11 w-full cursor-pointer list-none items-center justify-center gap-2 rounded-lg bg-green px-4 py-2 text-sm font-semibold text-[#05070b] outline-offset-4 hover:brightness-110 focus-visible:outline-2 focus-visible:outline-green sm:w-fit [&::-webkit-details-marker]:hidden">
+          <span aria-hidden="true" className="text-xl leading-none group-open/task-create:rotate-45">+</span>
+          {t.newTask}
+          <svg
+            aria-hidden="true"
+            focusable="false"
+            className="pointer-events-none absolute -left-[3px] -top-[3px] h-[calc(100%+6px)] w-[calc(100%+6px)] overflow-visible fill-none stroke-green group-open/task-create:hidden motion-reduce:hidden"
+          >
+            <rect width="100%" height="100%" rx="11" strokeOpacity="0.35" />
+            <rect width="100%" height="100%" rx="11" pathLength="100" strokeWidth="2" strokeLinecap="round" strokeDasharray="20 80">
+              <animate attributeName="stroke-dashoffset" from="0" to="-100" dur="3.2s" repeatCount="indefinite" />
+            </rect>
+          </svg>
+        </summary>
         <form action={createTaskAction} className="mt-3 grid grid-cols-1 gap-3 sm:max-w-xl">
           <input type="hidden" name="back" value="/admin/tasks" />
           {Object.entries(keep).map(([key, value]) => (
@@ -721,12 +695,12 @@ export function TasksView({
                 <input
                   type="datetime-local"
                   name="due_at"
-                  defaultValue={localInputValue(new Date(now.getTime() + 24 * 3_600_000))}
+                  defaultValue={localInputValue(new Date(now.getTime() + 24 * 3_600_000), staff.office)}
                   className="rounded-lg border border-line bg-ink px-2 py-1 text-xs"
                 />
               </label>
             </div>
-            <span className="text-faint">{t.dueHint}</span>
+            <span className="text-faint">{staff.office === "pl" ? t.dueHintWarsaw : t.dueHint}</span>
           </fieldset>
           <PickedAssignees people={options} selfId={staff.id} locale={locale} />
           <div>
@@ -736,6 +710,53 @@ export function TasksView({
           </div>
         </form>
       </details>
+
+      {/* Фильтр — обычной формой в адрес: выбор переживает перезагрузку и
+          нажатия кнопок в задачах. */}
+      <form action="/admin/tasks" className="mt-3 flex flex-wrap items-end gap-2 text-xs text-muted">
+        <label className="grid min-w-0 gap-1">
+          {t.groupBy}
+          <select name="tg" defaultValue={group} className="rounded-lg border border-line bg-ink px-2 py-1.5 text-xs text-text">
+            <option value="none">{t.groupNone}</option>
+            <option value="due">{t.groupDue}</option>
+            <option value="project">{t.groupProject}</option>
+            <option value="person">{t.groupPerson}</option>
+          </select>
+        </label>
+        <label className="grid min-w-0 gap-1">
+          {t.filterProject}
+          <select
+            name="tf"
+            defaultValue={projectFilter}
+            className="w-full min-w-0 max-w-[16rem] rounded-lg border border-line bg-ink px-2 py-1.5 text-xs text-text"
+          >
+            <option value="">{t.allProjects}</option>
+            <option value="none">{t.groupNoProject}</option>
+            {filterOptions.map(([id, label]) => (
+              <option key={id} value={id}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button type="submit" className="rounded-lg border border-line px-3 py-1.5 text-xs text-text hover:border-green/50">
+          {t.apply}
+        </button>
+      </form>
+
+      <div className="mt-4 grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
+        <div className="min-w-0">
+          <h3 className="mb-2 text-xs uppercase tracking-wider text-muted">
+            {t.forMe}
+            {mine.length ? <span className="ml-1.5 font-mono text-gold">{mine.length}</span> : null}
+          </h3>
+          <TaskList tasks={mine} ctx={ctx} group={group} personOf={(task) => task.creator_id} empty={t.nothingMine} />
+        </div>
+        <div className="min-w-0">
+          <h3 className="mb-2 text-xs uppercase tracking-wider text-muted">{t.iGave}</h3>
+          <TaskList tasks={given} ctx={ctx} group={group} personOf={(task) => task.assignee_id} empty={t.nothingGiven} />
+        </div>
+      </div>
     </section>
   );
 }
@@ -787,7 +808,7 @@ export function ProjectTasksView({
   people,
   projectOptions,
 }: {
-  staff: Pick<Staff, "id">;
+  staff: Pick<Staff, "id" | "office">;
   locale: PanelLocale;
   projectId: string;
   tasks: Task[];
@@ -804,6 +825,7 @@ export function ProjectTasksView({
   const ctx: RowContext = {
     t,
     me: staff.id,
+    office: staff.office,
     names,
     projects: projects ?? new Map(),
     now,

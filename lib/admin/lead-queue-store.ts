@@ -1,3 +1,5 @@
+import { salesChat } from "@/lib/admin/office-bot";
+import { currentOffice, withOffice } from "@/lib/admin/office-context";
 import {
   ACTIVE_MINUTES,
   NIGHT_HEADING,
@@ -14,10 +16,9 @@ import {
   activeNow,
   heldHeading,
   isLostCard,
-  isWorkingHours,
+  isWorkingHours as workingHours,
   lostHeading,
   missedNotice,
-  monthStartOf,
   offerHeading,
   pickNext,
   watchHeading,
@@ -35,9 +36,7 @@ import {
   withFallback,
   type LeadKind,
 } from "@/lib/admin/lead-kinds";
-import { dayStartUtc } from "@/lib/admin/portion";
-import { todayInTashkent } from "@/lib/admin/pulse";
-import { messageWindow } from "@/lib/admin/tasks";
+import { officeDay, officeMessageWindow, officeMidnight } from "@/lib/admin/office-time";
 import { salesRecipients } from "@/lib/qualify/brief";
 import { noticesOf } from "@/lib/qualify/notices";
 import type { LeadOrigin } from "@/lib/qualify/origin";
@@ -51,6 +50,15 @@ import { serviceClient } from "@/lib/supabase";
  * Правила живут в `lib/admin/lead-queue.ts`, здесь — только их исполнение:
  * кому предложить, кому что написать, что закрыть.
  */
+
+async function queueClock() {
+  const office = await currentOffice();
+  return {
+    office,
+    messageWindow: (date: Date) => officeMessageWindow(date, office),
+    isWorkingHours: (date: Date) => workingHours(date, office),
+  };
+}
 
 type Person = {
   id: string;
@@ -102,10 +110,10 @@ async function queueCandidates(now: Date, kind?: LeadKind | null): Promise<Queue
   if (!people.length) return { people, candidates: [], fallback: false };
 
   const ids = people.map((p) => p.id);
-  const since = monthStartOf(now).toISOString();
-
-  const day = todayInTashkent(now);
-  const dayFrom = dayStartUtc(day).toISOString();
+  const office = await currentOffice();
+  const day = officeDay(now, office);
+  const since = officeMidnight(day.slice(0, 7) + "-01", office).toISOString();
+  const dayFrom = officeMidnight(day, office).toISOString();
   const activeFrom = new Date(now.getTime() - ACTIVE_MINUTES * 60_000).toISOString();
 
   const [
@@ -118,9 +126,11 @@ async function queueCandidates(now: Date, kind?: LeadKind | null): Promise<Queue
     { data: acts },
     { data: seen },
   ] = await Promise.all([
-    // Взятые — из журнала, а не по полю лида: поле переписывается при
-    // передаче, а журнал помнит, кто нажал «Взять».
-    db
+    // В Польше чтение аудита закрыто: учитываем текущие назначения за
+    // месяц, включая ночные лиды без персонального предложения.
+    office === "pl"
+      ? db.from("leads").select("assigned_staff_id").in("assigned_staff_id", ids).gte("assigned_at", since).limit(5000)
+      : db
       .from("audit_events")
       .select("actor_staff_id")
       .eq("action", "lead.taken")
@@ -151,7 +161,7 @@ async function queueCandidates(now: Date, kind?: LeadKind | null): Promise<Queue
     // На месте ли: панель (минуты и просмотры), журнал, нажатия в боте.
     db.from("panel_presence").select("staff_id, last_at").eq("day", day).in("staff_id", ids),
     db.from("panel_usage").select("staff_id, last_at").eq("day", day).in("staff_id", ids),
-    db
+    office === "pl" ? { data: [] } : db
       .from("audit_events")
       .select("actor_staff_id, created_at")
       .in("actor_staff_id", ids)
@@ -168,7 +178,7 @@ async function queueCandidates(now: Date, kind?: LeadKind | null): Promise<Queue
     }
     return out;
   };
-  const takenBy = count(taken, "actor_staff_id");
+  const takenBy = count(taken, office === "pl" ? "assigned_staff_id" : "actor_staff_id");
   const missedBy = count(missed, "staff_id");
   const lastBy = new Map<string, string>();
   for (const row of (recent as { staff_id: string; offered_at: string }[] | null) ?? []) {
@@ -306,7 +316,7 @@ async function openNight(card: Card, now: Date): Promise<void> {
 async function watchers(): Promise<string[]> {
   const db = serviceClient();
   const out = new Set<string>();
-  const sales = (process.env.TELEGRAM_SALES_CHAT_ID ?? "").trim();
+  const sales = await salesChat();
   if (sales) out.add(sales);
   if (!db) return [...out];
   const { data } = await db
@@ -339,6 +349,7 @@ async function offerTo(
   const db = serviceClient();
   if (!db || !person.chat) return false;
 
+  const office = await currentOffice();
   const until = new Date(now.getTime() + OFFER_MINUTES * 60_000).toISOString();
   const { error } = await db
     .from("lead_offers")
@@ -354,7 +365,7 @@ async function offerTo(
   // заблокировал бота, сеть, — через полчаса лид сам уйдёт следующему.
   await sendLead(card.lead, card.leadId, card.requestNo, {
     to: [person.chat],
-    heading: withExtra(offerHeading(until), card.heading),
+    heading: withExtra(offerHeading(until, office), card.heading),
     origin: card.origin,
   });
 
@@ -363,7 +374,7 @@ async function offerTo(
     if (others.length) {
       await sendLead(card.lead, card.leadId, card.requestNo, {
         to: others,
-        heading: withExtra(watchHeading(person.name, until), card.heading),
+        heading: withExtra(watchHeading(person.name, until, office), card.heading),
         origin: card.origin,
       });
     }
@@ -386,6 +397,18 @@ type Card = {
   /** Вид лида (lib/admin/lead-kinds.ts). Нет — узнаётся по лиду в базе. */
   kind?: LeadKind;
 };
+
+// Владелец видит оба офиса, но очередь и сообщения руководителям
+// определяет офис самого лида. Для неизвестной записи рассылки нет.
+async function inLeadOffice(leadId: string, run: () => Promise<boolean>): Promise<boolean> {
+  if ((await currentOffice()) !== "all") return run();
+  if (!leadId || leadId === "unsaved") return withOffice("uz_ge", run);
+  const db = serviceClient();
+  if (!db) return false;
+  const { data, error } = await db.from("leads").select("office").eq("id", leadId).maybeSingle();
+  if (error || (data?.office !== "uz_ge" && data?.office !== "pl")) return false;
+  return withOffice(data.office, run);
+}
 
 /**
  * Вид лида. Партнёра привязывают после записи лида (attributeAndNotify), а
@@ -449,8 +472,13 @@ async function noteNobodyWants(card: Card, kind: LeadKind): Promise<void> {
  * лида, который никто не увидел.
  */
 export async function startQueue(card: Card, now: Date = new Date()): Promise<boolean> {
+  return inLeadOffice(card.leadId, () => startOfficeQueue(card, now));
+}
+
+async function startOfficeQueue(card: Card, now: Date): Promise<boolean> {
   if (!card.leadId || card.leadId === "unsaved") return false;
 
+  const { messageWindow, isWorkingHours } = await queueClock();
   // С 21:00 до 08:00 карточек нет никому: лид ждёт утра. Отметка
   // queue_opened_at — чтобы утром его дослал redeliverLostCards (карточек у
   // лида нет — значит «не дошла»), уже по дневной очереди и с шапкой
@@ -492,6 +520,10 @@ export async function startQueue(card: Card, now: Date = new Date()): Promise<bo
  * этого проверка взятия видела бы старое «открыт» и пускала бы любого.
  */
 export async function requeueLead(leadId: string, heading: string, now: Date = new Date()): Promise<boolean> {
+  return inLeadOffice(leadId, () => requeueInOffice(leadId, heading, now));
+}
+
+async function requeueInOffice(leadId: string, heading: string, now: Date): Promise<boolean> {
   const db = serviceClient();
   if (!db) return false;
 
@@ -530,6 +562,7 @@ export async function redeliverLostCards(
   now: Date = new Date(),
 ): Promise<{ resent: string[]; errors: string[] }> {
   const report = { resent: [] as string[], errors: [] as string[] };
+  const { office, messageWindow } = await queueClock();
   // Ночью не досылаем: ночной лид и потерянная карточка ждут 08:00.
   if (!messageWindow(now)) return report;
   const db = serviceClient();
@@ -552,13 +585,17 @@ export async function redeliverLostCards(
   }
   if (!leads?.length) return report;
 
-  const { data: notices } = await db
+  const { data: notices, error: noticeError } = await db
     .from("lead_notices")
     .select("lead_id")
     .in(
       "lead_id",
       leads.map((lead) => lead.id as string),
     );
+  if (noticeError) {
+    report.errors.push("не прочитал историю доставки карточек");
+    return report;
+  }
   const delivered = new Set(((notices as { lead_id: string }[] | null) ?? []).map((row) => row.lead_id));
 
   const lost = leads.filter((lead) =>
@@ -579,7 +616,7 @@ export async function redeliverLostCards(
     try {
       // Пустили в очередь ночью — карточку держали до утра, а не потеряли.
       const heldAtNight = !messageWindow(new Date(lead.queue_opened_at as string));
-      const heading = heldAtNight ? heldHeading(lead.created_at as string) : lostHeading(lead.created_at as string);
+      const heading = heldAtNight ? heldHeading(lead.created_at as string, office) : lostHeading(lead.created_at as string, office);
       if (await requeueLead(lead.id as string, heading, now)) {
         report.resent.push((lead.request_no as string | null) ?? (lead.id as string));
         console.log(`очередь: дослал карточку ${lead.request_no ?? lead.id} — она не дошла ни до кого`);
@@ -660,18 +697,46 @@ export type AdvanceReport = { expired: number; offered: number; opened: number; 
  * кончалось отказом. И только потом лид уходит следующему.
  */
 export async function advanceQueues(now: Date = new Date()): Promise<AdvanceReport> {
+  if ((await currentOffice()) !== "all") return advanceOfficeQueue(now);
+  return advanceAllOfficeQueues(now);
+}
+
+// Только для общего таймера и запроса владельца. Сами запросы всегда с office.
+export async function advanceAllOfficeQueues(
+  now: Date,
+  onError?: (office: "uz_ge" | "pl") => void,
+): Promise<AdvanceReport> {
+  const failed = (error: unknown) => ({ expired: 0, offered: 0, opened: 0, errors: [String(error)] });
+  const uzGe = await withOffice("uz_ge", () => advanceOfficeQueue(now)).catch(failed);
+  const pl = await withOffice("pl", () => advanceOfficeQueue(now)).catch(failed);
+  if (uzGe.errors.length) onError?.("uz_ge");
+  if (pl.errors.length) onError?.("pl");
+  return {
+    expired: uzGe.expired + pl.expired,
+    offered: uzGe.offered + pl.offered,
+    opened: uzGe.opened + pl.opened,
+    errors: [...uzGe.errors, ...pl.errors],
+  };
+}
+
+async function advanceOfficeQueue(now: Date): Promise<AdvanceReport> {
   const report: AdvanceReport = { expired: 0, offered: 0, opened: 0, errors: [] };
+  const { messageWindow, isWorkingHours } = await queueClock();
   // Ночью очередь стоит: «время вышло» и «лид открыт всем» — утром.
   if (!messageWindow(now)) return report;
   const db = serviceClient();
   if (!db) return report;
 
-  const { data: due } = await db
+  const { data: due, error } = await db
     .from("lead_offers")
     .select("id, lead_id, staff_id")
     .is("outcome", null)
     .lte("expires_at", now.toISOString())
     .limit(50);
+  if (error) {
+    report.errors.push("не прочитал очередь предложений");
+    return report;
+  }
 
   for (const offer of (due as { id: string; lead_id: string; staff_id: string }[] | null) ?? []) {
     try {
@@ -798,11 +863,13 @@ export async function openQueue(leadId: string): Promise<void> {
 export async function routeNewLead(
   card: Card & { fallback: readonly (string | number)[] },
 ): Promise<boolean> {
-  if (await startQueue(card)) return true;
-  return sendLead(card.lead, card.leadId, card.requestNo, {
-    to: await fallbackFor(card),
-    heading: card.heading,
-    origin: card.origin,
+  return inLeadOffice(card.leadId, async () => {
+    if (await startQueue(card)) return true;
+    return sendLead(card.lead, card.leadId, card.requestNo, {
+      to: await fallbackFor(card),
+      heading: card.heading,
+      origin: card.origin,
+    });
   });
 }
 
@@ -814,7 +881,7 @@ export async function routeNewLead(
 async function noteBenched(person: Person, now: Date): Promise<void> {
   const db = serviceClient();
   if (!db) return;
-  const key = `queue-bench:${todayInTashkent(now)}:${person.id}`;
+  const key = `queue-bench:${officeDay(now, await currentOffice())}:${person.id}`;
   const claim = async (staffId: string) => {
     const { data } = await db
       .from("team_news_sent")

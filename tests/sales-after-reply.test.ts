@@ -205,6 +205,18 @@ test("5. лесенка — одно место для цен, оплата ча
   for (const lang of ["ru", "uz"] as const) for (const line of ladderLines(lang)) clientTextOk(line, lang);
 });
 
+test("вопрос про ИИ не уходит в шаблон бесплатного макета или автоматический разбор", () => {
+  for (const text of ["Ты ИИ?", "Вы ИИ-ассистент?", "Вы — ИИ или человек?", "Вы случайно не робот?", "Это бот?", "Siz botmisiz?", "Are you an AI?"]) {
+    assert.equal(objectionOf(text), null, text);
+    for (const stage of ["circle", "letter"] as const) {
+      assert.equal(readInbound(text, { stage }), "talk", text);
+    }
+  }
+  assert.equal(objectionOf("Отличный ИИ 😂"), null);
+  assert.equal(readInbound("Ты ИИ? Не пишите мне", { stage: "circle" }), "stop");
+  assert.equal(readInbound("Вы бот? Свяжите меня с менеджером"), "human");
+});
+
 test("6. возражения ru и uz: распознавание и тексты", () => {
   const cases: [string, string][] = [
     ["Какой сайт?", "what"],
@@ -214,7 +226,6 @@ test("6. возражения ru и uz: распознавание и текст
     ["Bu nima?", "what"],
     ["Бесплатно? В чём подвох?", "free"],
     ["ты чё прикалываешься", "free"],
-    ["Отличный ИИ 😂", "free"],
     ["я не перехожу по ссылкам", "no_links"],
     ["Передам руководству", "boss"],
     ["напишите нашему менеджеру", "boss"],

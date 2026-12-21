@@ -2,6 +2,7 @@ import { offboardingDict } from "@/content/admin-panel/team";
 import { record } from "@/lib/admin/audit";
 import type { PanelLocale } from "@/lib/admin/i18n";
 import { advanceQueues, requeueLead } from "@/lib/admin/lead-queue-store";
+import { currentOffice, withOffice } from "@/lib/admin/office-context";
 import type { Staff } from "@/lib/admin/session";
 import { LIVE_TALK } from "@/lib/admin/talk-follows-lead";
 import { esc, sendMessage, withdrawCards } from "@/lib/qualify/telegram";
@@ -79,6 +80,18 @@ export async function detachTeam(headId: string): Promise<number> {
  * авторство задним числом не стирается.
  */
 export async function offboardStaff(staffId: string, actor: Staff, ip: string): Promise<Offboarding> {
+  // Общий администратор мог вести лиды обеих команд. Получатели, очередь
+  // и упоминания сотрудников остаются в пределах каждой из них.
+  if ((await currentOffice()) !== "all") return offboardInOffice(staffId, actor, ip);
+  const total = { ...NONE };
+  for (const office of ["uz_ge", "pl"] as const) {
+    const part = await withOffice(office, () => offboardInOffice(staffId, actor, ip));
+    for (const key of Object.keys(total) as (keyof Offboarding)[]) total[key] += part[key];
+  }
+  return total;
+}
+
+async function offboardInOffice(staffId: string, actor: Staff, ip: string): Promise<Offboarding> {
   const db = serviceClient();
   if (!db) return NONE;
 

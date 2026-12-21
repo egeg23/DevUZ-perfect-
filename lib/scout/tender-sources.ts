@@ -54,14 +54,49 @@ export const SOURCE_LABEL: Record<TenderSource, string> = {
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36";
 const TIMEOUT_MS = 25_000;
 
+/** Ошибка для журнала и панели без URL, заголовков и тела ответа. */
+function transportCode(error: unknown): string {
+  const err = error as { name?: string; cause?: { code?: string; errors?: { code?: string }[] } };
+  const code = err?.cause?.code ?? err?.cause?.errors?.[0]?.code;
+  if (code && /^[A-Z0-9_]{2,45}$/.test(code)) return code;
+  return err?.name === "TimeoutError" ? "ETIMEDOUT" : "NETWORK";
+}
+
+// Только публичное чтение. POST у UZEX запрашивает список, не подаёт заявку.
+// На обе попытки один бюджет. Ошибки доступа и невалидные данные не повторяем.
 async function getJson(url: string, init: RequestInit = {}): Promise<unknown> {
-  const response = await roadFetch(url, {
-    ...init,
-    headers: { "user-agent": UA, accept: "application/json", "language": "ru", ...(init.headers ?? {}) },
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
-  if (!response.ok) throw new Error(`ответ ${response.status}`);
-  return response.json();
+  const signal = AbortSignal.timeout(TIMEOUT_MS);
+  for (let attempt = 0; ; attempt++) {
+    let response: Response;
+    try {
+      response = await roadFetch(url, {
+        ...init,
+        headers: { "user-agent": UA, accept: "application/json", "language": "ru", ...(init.headers ?? {}) },
+        signal,
+      });
+    } catch (error) {
+      const code = transportCode(error);
+      if (attempt || signal.aborted || !/^(?:EAI_AGAIN|ECONNRESET|ECONNREFUSED|ETIMEDOUT|UND_ERR_CONNECT_TIMEOUT|UND_ERR_SOCKET|NETWORK)$/.test(code)) {
+        throw new Error(code);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 350));
+      continue;
+    }
+    if (response.ok) return response.json().catch(() => { throw new Error("INVALID_JSON"); });
+    if (response.status === 500 && url === XARID_AUCTION + "/GetMinimizedLotsList") {
+      const reason = await response.text();
+      if (/нет данных/i.test(reason)) return [];
+    } else {
+      await response.body?.cancel().catch(() => {});
+    }
+    if (attempt || ![408, 502, 503, 504].includes(response.status)) throw new Error("HTTP_" + response.status);
+    await new Promise((resolve) => setTimeout(resolve, 350));
+  }
+}
+
+function listResponse(value: unknown): unknown[] {
+  if (!Array.isArray(value)) throw new Error("INVALID_LIST");
+  return value;
 }
 
 /** Время площадки без зоны — это Ташкент (UTC+5). */
@@ -185,7 +220,7 @@ async function etenderPage(from: number, extra: Record<string, unknown> = {}): P
     method: "POST",
     headers: { "content-type": "application/json; charset=utf-8" },
     body: JSON.stringify({ From: from, To: from + ETENDER_PAGE - 1, System_Id: 0, ...extra }),
-  });
+  }).then(listResponse);
 }
 
 /** Контакт из карточки лота etender (GetTrade): телефон, ответственный, ИНН. */
@@ -350,7 +385,7 @@ export async function readHayot(sleep = (ms: number) => new Promise((done) => se
         body: JSON.stringify({ id: 1, jsonrpc: "2.0", method: "ref", params: { ref, op: "read", limit: HAYOT_LIMIT, offset: 0, filters: { status: ["open"] } } }),
       })) as { result?: unknown; error?: { message?: unknown } };
       if (answer.error) throw new Error(String(answer.error.message ?? "ошибка").slice(0, 80));
-      const rows = Array.isArray(answer.result) ? answer.result : [];
+      const rows = listResponse(answer.result);
       seen += rows.length;
       lots.push(...parseHayot(rows));
     } catch (error) {
@@ -445,7 +480,7 @@ export async function readXarid(now = new Date()): Promise<SourceResult> {
   const get = (url: string) => getJson(url, { headers: XARID_HEADERS }).then((data) => (data && typeof data === "object" ? (data as XaridRow) : null)).catch(() => null);
   try {
     const rows = (await post(`${XARID_PURCHASE}/GetCompetitions`, { from: 1, to: 60 })) as XaridRow[];
-    const open = (Array.isArray(rows) ? rows : []).filter((row) => {
+    const open = (listResponse(rows) as XaridRow[]).filter((row) => {
       const end = tashkentIso(row.end_date_submitting_offers);
       return end && new Date(end).getTime() >= now.getTime();
     });
@@ -461,16 +496,14 @@ export async function readXarid(now = new Date()): Promise<SourceResult> {
   for (const category of ETENDER_IT_CATEGORIES) {
     try {
       const rows = (await post(`${XARID_AUCTION}/GetMinimizedLotsList`, { from: 1, to: 20, category_id: category })) as XaridRow[];
-      const list = Array.isArray(rows) ? rows : [];
+      const list = listResponse(rows) as XaridRow[];
       seen += list.length;
       for (const row of list.slice(0, XARID_DETAILS_MAX)) {
         const lot = xaridAuction(row, await get(`${XARID_AUCTION}/GetLot/${encodeURIComponent(String(row.id))}`));
         if (lot) lots.push(lot);
       }
     } catch (error) {
-      // «Нет данных» площадка отдаёт ошибкой 500 — это пустая категория, не сбой.
-      const message = error instanceof Error ? error.message : String(error);
-      if (!/500/.test(message)) errors.push(`аукционы ${category}: ${message}`);
+      errors.push(`аукционы ${category}: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
   return { source: "xarid", lots, seen, error: errors.length ? `xarid: ${errors.join("; ")}` : null };
@@ -553,7 +586,7 @@ export async function readTenderAsia(now = new Date(), sleep = (ms: number) => n
     try {
       const query = new URLSearchParams({ limit: String(TENDERASIA_LIMIT), offset: "0", status: "open", ...params });
       const answer = (await getJson(`${TENDERASIA_API}?${query}`)) as { tenders?: { data?: unknown } };
-      const rows = Array.isArray(answer?.tenders?.data) ? (answer.tenders!.data as unknown[]) : [];
+      const rows = listResponse(answer?.tenders?.data);
       seen += rows.length;
       for (const lot of parseTenderAsia(rows, now)) found.set(`${lot.source}:${lot.externalId}`, lot);
     } catch (error) {

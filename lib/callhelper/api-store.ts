@@ -6,6 +6,7 @@ import { accountOf, checkPassword, orgBySession, paymentsOf, rotateKey, sessionO
 import { checkUserPassword, createUser, listUsers, resetUserPassword, setUserActive, setUserPassword, setUserRole } from "@/lib/callhelper/users-store";
 import { CALLHELPER_PAY_ON } from "@/lib/callhelper/billing";
 import { crmSettings, saveCrm, sendCrm } from "@/lib/callhelper/crm-store";
+import { boxStatus } from "@/lib/callhelper/box-store";
 import { createBankInvoice, createInvoice, createPackInvoice, packMinutesOf, paymentStatus } from "@/lib/callhelper/billing-store";
 import { activeOperators, createOperator, listOperators, operatorByKeyHash, rotateOperatorKey, setOperatorActive } from "@/lib/callhelper/operators-store";
 import { AUDIO_RATE, usageMonth, type CallSummary, type Org, type OrgPlan } from "@/lib/callhelper/orgs";
@@ -15,7 +16,11 @@ import { readCompanySite } from "@/lib/callhelper/site-facts-store";
 import { STT_FOLDER, STT_KEY } from "@/lib/callhelper/stt-keys";
 import { openStt } from "@/lib/callhelper/stt-stream";
 import { experienceFor } from "@/lib/callhelper/niche-experience-store";
-import { suggest, suggestStream } from "@/lib/callhelper/suggest";
+import { openAiRegion } from "@/lib/callhelper/openai-region";
+import { askOpenAi, collectOpenAi } from "@/lib/callhelper/openai";
+import { IMPORT_SYSTEM } from "@/lib/callhelper/script-import";
+import { SITE_SYSTEM } from "@/lib/callhelper/site-facts";
+import { PHRASE_TOKENS, quickSuggest, suggest, suggestStream, type AskLabel, type AskPhrase, type AskStream } from "@/lib/callhelper/suggest";
 import { sttFetch } from "@/lib/callhelper/stt-road";
 import { rateLimit } from "@/lib/qualify/limiter";
 import { appSecret } from "@/lib/secrets";
@@ -39,7 +44,7 @@ const TICK_MAX_S = 90;
 
 type Cached<T> = { at: number; value: T };
 const orgs = new Map<string, Cached<Org | null>>();
-const usage = new Map<string, Cached<number>>();
+const usage = new Map<string, Cached<number> & { period: string }>();
 const totals = new Map<string, Cached<number>>();
 const packCache = new Map<string, Cached<number>>();
 const scripts = new Map<string, Cached<StoredScript[]>>();
@@ -106,7 +111,7 @@ async function addUsage(orgId: string, seconds: number, now: Date): Promise<void
   const { error } = await db.rpc("callhelper_add_usage", { p_org: orgId, p_month: usageMonth(now), p_seconds: whole });
   if (error) console.error("callhelper: счёт минут", error.message);
   const hit = usage.get(orgId);
-  if (hit) hit.value += whole;
+  if (hit && (hit.period === "trial" || hit.period === usageMonth(now))) hit.value += whole;
 }
 
 /** Колл-центр по номеру (для личных ключей операторов): та же память, что у ключа. */
@@ -209,7 +214,7 @@ export const apiStore: ApiStore = {
   },
   crm: { get: (orgId) => crmSettings(orgId), save: (orgId, url) => saveCrm(orgId, url), send: (orgId, event) => sendCrm(orgId, event) },
   // Лямбды: billing-store сам берёт forgetOrg отсюда.
-  billing: { on: CALLHELPER_PAY_ON, invoice: (org, ask, now) => createInvoice(org, ask, now), pack: (org, pack, now) => createPackInvoice(org, pack, now), payment: (orgId, id, now) => paymentStatus(orgId, id, now), bank: (org, ask, now) => createBankInvoice(org, ask, now) },
+  billing: { on: CALLHELPER_PAY_ON, box: boxStatus, invoice: (org, ask, now) => createInvoice(org, ask, now), pack: (org, pack, now) => createPackInvoice(org, pack, now), payment: (orgId, id, now) => paymentStatus(orgId, id, now), bank: (org, ask, now) => createBankInvoice(org, ask, now) },
 
   async orgByKeyHash(hash) {
     const now = Date.now();
@@ -231,14 +236,15 @@ export const apiStore: ApiStore = {
 
   async usedSeconds(org, now) {
     const hit = usage.get(org.id);
-    if (fresh(hit, now.getTime())) return hit.value;
+    const period = org.plan === "trial" ? "trial" : usageMonth(now);
+    if (hit && hit.period === period && fresh(hit, now.getTime())) return hit.value;
     const db = serviceClient();
     if (!db) return 0;
     // Пробный считается целиком, платный — за текущий месяц.
     const query = db.from("callhelper_usage").select("seconds").eq("org_id", org.id);
-    const { data } = await (org.plan === "trial" ? query : query.eq("month", usageMonth(now)));
+    const { data } = await (org.plan === "trial" ? query : query.eq("month", period));
     const total = (data ?? []).reduce((sum, r) => sum + (Number(r.seconds) || 0), 0);
-    usage.set(org.id, { at: now.getTime(), value: total });
+    usage.set(org.id, { period, at: now.getTime(), value: total });
     return total;
   },
 
@@ -373,14 +379,17 @@ export const apiStore: ApiStore = {
     ticks.set(callId, at);
     const db = serviceClient();
     if (!db) return;
-    await db.from("callhelper_calls").update({ last_at: now.toISOString() }).eq("id", callId).eq("org_id", orgId);
-    await addUsage(orgId, Math.min((at - last) / 1000, TICK_MAX_S), now);
+    await Promise.all([
+      db.from("callhelper_calls").update({ last_at: now.toISOString() }).eq("id", callId).eq("org_id", orgId),
+      addUsage(orgId, Math.min((at - last) / 1000, TICK_MAX_S), now),
+    ]);
   },
 
   async setSummary(orgId, callId, summary) {
     const db = serviceClient();
-    if (!db) return;
-    await db.from("callhelper_calls").update({ summary }).eq("id", callId).eq("org_id", orgId);
+    if (!db) throw new Error("callhelper offline");
+    const { error } = await db.from("callhelper_calls").update({ summary }).eq("id", callId).eq("org_id", orgId).select("id").single();
+    if (error) throw new Error("callhelper outcome");
   },
 
   async endCall(orgId, callId, summary, now) {
@@ -472,3 +481,37 @@ export const apiStore: ApiStore = {
 
   limit: (key, max, windowMs = MINUTE) => rateLimit(`callhelper-api:${key}`, { limit: max, windowMs }).ok,
 };
+
+function makeOpenAiStore(reserve: boolean): ApiStore {
+  const phrase: AskPhrase = (s, p) => collectOpenAi(s, p, PHRASE_TOKENS, 3500, "phrase", reserve);
+  const stream: AskStream = (s, p) => askOpenAi(s, p, PHRASE_TOKENS, 3500, "phrase", reserve);
+  const label: AskLabel = (s, p) => collectOpenAi(s, p, 64, 1400, "label", reserve);
+  return {
+    ...apiStore,
+    suggest: (script, lines, org) => suggest(script, lines, phrase, label, experienceFor(org)),
+    suggestStream: (script, lines, org) => suggestStream(script, lines, stream, label, experienceFor(org)),
+    siteFacts: (url) => readCompanySite(url, (p) => collectOpenAi(SITE_SYSTEM, p, 4500, 60_000, "site", reserve)),
+    importScript: (bytes, kind, name) => importScriptFile(bytes, kind, name, (p) => collectOpenAi(IMPORT_SYSTEM, p, 8000, 60_000, "file", reserve)),
+  };
+}
+
+const openAiStore = makeOpenAiStore(false);
+const withReserve = makeOpenAiStore(true);
+// Только проверенные страны использования и сервер в Нидерландах.
+const reserveRegions = new Set(["KZ", "UZ", "GE", "AM", "NL"]);
+
+const scriptOnlyStore: ApiStore = {
+  ...apiStore,
+  suggest: async (script, lines) => quickSuggest(script, lines),
+  async *suggestStream(script, lines) { yield quickSuggest(script, lines); },
+  siteFacts: async () => ({ error: "ai_region" }),
+  importScript: async () => ({ error: "ai_region" }),
+};
+
+// Выбираем один раз до начала потока. Параллельные звонки не меняют провайдера друг другу.
+export function apiStoreFor(headers: Headers): ApiStore {
+  if (process.env.CALLHELPER_PROVIDER !== "openai") return apiStore;
+  const region = openAiRegion(headers);
+  if (!region) return scriptOnlyStore;
+  return process.env.CALLHELPER_RESERVE === "claude" && reserveRegions.has(region) ? withReserve : openAiStore;
+}

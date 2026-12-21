@@ -86,7 +86,7 @@ test("отдать лид другому может только руковод�
   const page = read("app/admin/page.tsx");
   assert.match(page, /const assignees = approves\(staff\.role\) \? people : \[\];/);
   assert.match(page, /everyone \|\| approves\(staff\.role\) \? activeStaff\(\) : Promise\.resolve\(\[\]\)/);
-  assert.match(page, /<LeadAdd locale=\{locale\} selfId=\{staff\.id\} assignees=\{assignees\} notice=\{params\.add\} \/>/);
+  assert.match(page, /<LeadAdd allowPromo=\{!isPolishTeam\(staff\)\} locale=\{locale\} selfId=\{staff\.id\} assignees=\{assignees\} notice=\{params\.add\} \/>/);
 });
 
 test("база принимает источник «manual» — и «partner», который она не знала", () => {

@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import type { ContractStage } from "@/content/contract";
-import { requestIp, requireAdmin, requireStaff } from "@/lib/admin/guard";
+import { requestIp, requireAdmin, requireStaff } from "@/lib/admin/global-guard";
 import {
   confirmInvoicePayment,
   issueAccessLink,

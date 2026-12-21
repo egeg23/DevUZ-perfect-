@@ -8,9 +8,9 @@ import { defineDict } from "@/lib/admin/i18n";
 export const tendersDict = defineDict({
   title: { ru: "Тендеры", uz: "Tenderlar", pl: "Przetargi" },
   lead: {
-    ru: "Скаут раз в 30 минут читает площадки закупок и оставляет только то, что делает студия: сайт, приложение, бот, ИИ, CRM, платформа, информационная система. Каждый новый лот приходит в бот лидом — его берут, как обычный лид.",
-    uz: "Skaut har 30 daqiqada xarid maydonchalarini o‘qiydi va faqat studiya qiladigan ishlarni qoldiradi: sayt, ilova, bot, sun’iy intellekt, CRM, platforma, axborot tizimi. Har bir yangi lot botga lid bo‘lib keladi — uni oddiy lid kabi olishadi.",
-    pl: "Skaut co 30 minut czyta platformy zamówień i zostawia tylko to, co robi studio: strona, aplikacja, bot, AI, CRM, platforma, system informacyjny. Każdy nowy lot trafia do bota jako lead — bierze się go jak zwykły lead.",
+    ru: "Скаут раз в 30 минут читает площадки закупок и оставляет только то, что делает студия: сайт, приложение, бот, ИИ, CRM, платформа, информационная система. Статус лота и этап лида в CRM ведутся отдельно.",
+    uz: "Skaut har 30 daqiqada xarid maydonchalarini o‘qiydi va faqat studiya qiladigan ishlarni qoldiradi: sayt, ilova, bot, sun’iy intellekt, CRM, platforma, axborot tizimi. Lot holati va CRMdagi lid bosqichi alohida yuritiladi.",
+    pl: "Skaut co 30 minut czyta platformy zamówień i zostawia tylko to, co robi studio: strona, aplikacja, bot, AI, CRM, platforma, system informacyjny. Status przetargu i etap leada w CRM są oddzielne.",
   },
   priceRule: {
     ru: "Перед подачей заявки — связаться с Егором или Александром и запросить цену. Без согласованной цены не подаём.",
@@ -22,17 +22,29 @@ export const tendersDict = defineDict({
   inn: { ru: "ИНН", uz: "STIR", pl: "NIP" },
   leadCard: { ru: "Карточка лида", uz: "Lid kartasi", pl: "Karta leada" },
   done: { ru: "Готово.", uz: "Tayyor.", pl: "Gotowe." },
-  failed: { ru: "Не получилось.", uz: "Bo‘lmadi.", pl: "Nie udało się." },
-  notReady: {
-    ru: "Раздел ещё не включён: таблица тендеров не создана. Как только её создадут, скаут начнёт складывать лоты сюда.",
-    uz: "Bo‘lim hali yoqilmagan: tenderlar jadvali yaratilmagan. U yaratilishi bilan skaut lotlarni shu yerga yig‘a boshlaydi.",
-    pl: "Sekcja nie jest jeszcze włączona: tabela przetargów nie istnieje. Gdy tylko powstanie, skaut zacznie zbierać tu loty.",
+  failed: {
+    ru: "Не удалось изменить решение. Обновите страницу и проверьте текущий статус.",
+    uz: "Qarorni o‘zgartirib bo‘lmadi. Sahifani yangilang va joriy holatni tekshiring.",
+    pl: "Nie udało się zmienić decyzji. Odśwież stronę i sprawdź obecny status.",
   },
+  notReady: {
+    ru: "Не удалось загрузить тендеры. Обновите страницу.",
+    uz: "Tenderlarni yuklab bo‘lmadi. Sahifani yangilang.",
+    pl: "Nie udało się wczytać przetargów. Odśwież stronę.",
+  },
+  running: { ru: "Идёт проверка. Ниже предыдущий результат.", uz: "Tekshiruv davom etmoqda. Quyida oldingi natija.", pl: "Trwa kontrola. Poniżej poprzedni wynik." },
+  stale: { ru: "Проверка задерживается. Данные могут устареть.", uz: "Tekshiruv kechikmoqda. Ma’lumotlar eskirgan bo‘lishi mumkin.", pl: "Kontrola jest opóźniona. Dane mogą być nieaktualne." },
+  lastOk: { ru: "Последнее успешное чтение", uz: "Oxirgi muvaffaqiyatli o‘qish", pl: "Ostatni udany odczyt" },
+  lastSent: { ru: "Последнее подтверждение доставки лота в канал", uz: "Lotning kanalga yetkazilgani oxirgi marta tasdiqlandi", pl: "Ostatnie potwierdzenie dostarczenia przetargu na kanał" },
+  pending: { ru: "Уведомления без подтверждения", uz: "Tasdiqlanmagan xabarlar", pl: "Powiadomienia bez potwierdzenia" },
+  processingErrors: { ru: "Ошибки обработки", uz: "Qayta ishlash xatolari", pl: "Błędy przetwarzania" },
+  firstRows: { ru: "Показаны первые", uz: "Birinchi yozuvlar", pl: "Pokazano pierwsze" },
+  leadUnavailable: { ru: "Статус лида недоступен", uz: "Lid holati mavjud emas", pl: "Status leada niedostępny" },
   lastScan: { ru: "Последний проход", uz: "Oxirgi o‘tish", pl: "Ostatnie przejście" },
   never: { ru: "ещё не было", uz: "hali bo‘lmagan", pl: "jeszcze nie było" },
   seen: { ru: "лотов на площадке", uz: "maydonchadagi lotlar", pl: "lotów na platformie" },
   ours: { ru: "наших", uz: "bizniki", pl: "naszych" },
-  sourceError: { ru: "не прочиталась", uz: "o‘qilmadi", pl: "nie wczytała się" },
+  sourceError: { ru: "ошибка чтения", uz: "o‘qish xatosi", pl: "błąd odczytu" },
   all: { ru: "Все", uz: "Hammasi", pl: "Wszystkie" },
   empty: {
     ru: "Здесь пока пусто. Новые наши лоты появятся после следующего прохода скаута.",

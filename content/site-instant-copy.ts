@@ -63,7 +63,7 @@ export const siteInstantCopy: Record<Locale, SiteInstantCopy> = {
     open_fail: "Не получилось открыть сайт. Проверьте адрес или нажмите «Сайта нет».",
     done: {
       title: "Готово! Макет сайта «{name}»",
-      note: "Ссылка открыта 24 часа, дальше по паролю: его даст менеджер.",
+      note: "Ссылка открыта 48 часов. Затем пароль можно получить у менеджера.",
       full: "Открыть на весь экран",
       kp: "Коммерческое предложение",
       admin: "Админка",
@@ -139,7 +139,7 @@ export const siteInstantCopy: Record<Locale, SiteInstantCopy> = {
     open_fail: "Saytni ochib bo‘lmadi. Manzilni tekshiring yoki «Sayt yo‘q» tugmasini bosing.",
     done: {
       title: "Tayyor! «{name}» sayti maketi",
-      note: "Havola 24 soat ochiq, keyin parol bilan: uni menejer beradi.",
+      note: "Havola 48 soat ochiq, keyin parol bilan: uni menejer beradi.",
       full: "To‘liq ekranda ochish",
       kp: "Tijorat taklifi",
       admin: "Admin panel",
@@ -215,7 +215,7 @@ export const siteInstantCopy: Record<Locale, SiteInstantCopy> = {
     open_fail: "We couldn't open the site. Check the address or press «No website».",
     done: {
       title: "Done! Mock-up of «{name}»",
-      note: "The link stays open for 24 hours, then by password: a manager will give it to you.",
+      note: "The link stays open for 48 hours, then by password: a manager will give it to you.",
       full: "Open full screen",
       kp: "Commercial offer",
       admin: "Admin panel",
@@ -291,7 +291,7 @@ export const siteInstantCopy: Record<Locale, SiteInstantCopy> = {
     open_fail: "无法打开该网站。请检查地址或点击「没有网站」。",
     done: {
       title: "完成！「{name}」网站样稿",
-      note: "链接开放 24 小时，之后需要密码：由经理提供。",
+      note: "链接开放 48 小时，之后需要密码：由经理提供。",
       full: "全屏打开",
       kp: "商业报价",
       admin: "管理后台",
@@ -367,7 +367,7 @@ export const siteInstantCopy: Record<Locale, SiteInstantCopy> = {
     open_fail: "Не вдалося відкрити сайт. Перевірте адресу або натисніть «Сайту немає».",
     done: {
       title: "Готово! Макет сайту «{name}»",
-      note: "Посилання відкрите 24 години, далі за паролем: його дасть менеджер.",
+      note: "Посилання відкрите 48 годин, далі за паролем: його дасть менеджер.",
       full: "Відкрити на весь екран",
       kp: "Комерційна пропозиція",
       admin: "Адмінка",
@@ -443,7 +443,7 @@ export const siteInstantCopy: Record<Locale, SiteInstantCopy> = {
     open_fail: "Nie udało się otworzyć strony. Sprawdź adres lub kliknij «Nie mam strony».",
     done: {
       title: "Gotowe! Makieta strony «{name}»",
-      note: "Link jest otwarty 24 godziny, potem na hasło: poda je menedżer.",
+      note: "Link jest otwarty 48 godzin, potem na hasło: poda je menedżer.",
       full: "Otwórz na pełnym ekranie",
       kp: "Oferta handlowa",
       admin: "Panel administracyjny",

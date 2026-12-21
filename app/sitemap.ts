@@ -1,3 +1,4 @@
+import { articleDiagram } from "@/content/article-diagrams";
 import type { MetadataRoute } from "next";
 
 import { cases } from "@/content/cases";
@@ -46,6 +47,11 @@ import { absoluteUrl } from "@/lib/seo";
  * изредка: нагрузки на сервер это не добавляет.
  */
 export const dynamic = "force-dynamic";
+
+function diagramImages(locale: string, slug: string) {
+  const diagram = articleDiagram(locale, slug);
+  return diagram ? [absoluteUrl(diagram.src)] : undefined;
+}
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // Разборы теперь живут в базе: ночная смена публикует их без выкатки, и
@@ -145,6 +151,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       lastModified: new Date(item.publishedAt),
       changeFrequency: "yearly" as const,
       priority: 0.8,
+      images: diagramImages(item.locale, item.slug),
       alternates: { languages: razborItemLanguages(item) },
     })),
   ];
@@ -159,6 +166,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     return ARTICLE_LOCALES.map((locale) => ({
       url: absoluteUrl(articleHref(locale, article.slug)),
       lastModified: new Date(article.publishedAt),
+      images: diagramImages(locale, article.slug),
       changeFrequency: "yearly" as const,
       priority: 0.6,
       alternates: { languages },

@@ -1,5 +1,7 @@
 /** OpenAI Responses API for short CallHelper hints. No retries on live calls. */
-export const OPENAI_CALLHELPER_MODEL = "gpt-5.4-mini";
+export const OPENAI_CALLHELPER_MODEL = "gpt-5.4";
+
+export class OpenAiUnavailable extends Error {}
 
 type Options = { key: string; model?: string; system: string; prompt: string; maxTokens: number; timeoutMs?: number; fetcher?: typeof fetch; onUsage?: (usage: Record<string, unknown>, model: string) => void };
 
@@ -14,7 +16,12 @@ export async function* openAiHint(options: Options): AsyncGenerator<string> {
       headers: {Authorization: "Bearer " + key, "Content-Type": "application/json"},
       body: JSON.stringify({model, instructions: system, input: prompt, max_output_tokens: maxTokens, stream: true, store: false}),
     });
-    if (!response.ok || !response.body) throw new Error("OpenAI HTTP " + response.status);
+    if (!response.ok || !response.body) {
+      void response.body?.cancel().catch(() => undefined);
+      const message = "OpenAI HTTP " + response.status;
+      if ([401, 408, 429].includes(response.status) || response.status >= 500) throw new OpenAiUnavailable(message);
+      throw new Error(message);
+    }
     reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "", completed = false;

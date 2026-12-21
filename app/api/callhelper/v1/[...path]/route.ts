@@ -1,7 +1,7 @@
 import { sessionFromCookie } from "@/lib/callhelper/account";
 import { handleApi } from "@/lib/callhelper/api";
 import { IMPORT_MAX_BYTES } from "@/lib/callhelper/script";
-import { apiStore } from "@/lib/callhelper/api-store";
+import { apiStoreFor } from "@/lib/callhelper/api-store";
 import { clientIp, rateLimit } from "@/lib/qualify/limiter";
 
 export const runtime = "nodejs";
@@ -70,7 +70,7 @@ async function run(request: Request, { params }: { params: Promise<{ path: strin
         return buf.byteLength > maxBody ? new Uint8Array(maxBody + 1) : buf;
       },
     },
-    apiStore,
+    apiStoreFor(request.headers),
   );
   // Выгрузка итогов файлом (CSV для Excel): имя файла — латиница и цифры, его собирает код.
   if (reply.file) {

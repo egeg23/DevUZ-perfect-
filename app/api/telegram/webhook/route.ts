@@ -1,4 +1,5 @@
 import { after } from "next/server";
+import { withOffice } from "@/lib/admin/office-context";
 
 import { botCopy } from "@/content/bot";
 import { buyerBot } from "@/content/buyer-bot";
@@ -116,7 +117,7 @@ import {
   saveCircleFromBot,
   takeCircle,
 } from "@/lib/admin/circle-bot";
-import { seesTrash, trashedLabel } from "@/lib/admin/lead-trash";
+import { seesTrash } from "@/lib/admin/lead-trash";
 import { trashLead } from "@/lib/admin/lead-trash-store";
 import { takeOverFromBot } from "@/lib/admin/outreach-talk-store";
 import { contactAsk, contactReply, seesContacts } from "@/lib/admin/contact-find";
@@ -132,7 +133,7 @@ import { problemText, receivedText, transcribesVoice, voiceFromMessage, voicePro
 import { queueVoice } from "@/lib/admin/voice-notes-store";
 import { answerStream, feedStream, setStream, streamState } from "@/lib/admin/stream-store";
 import { actOnTask, afterAct, awaitDate, showTask, taskAwaitingDate, taskById, type ActResult } from "@/lib/admin/task-store";
-import { OWN_DATE_PROMPT, TASK_CALLBACK, dueText, looksLikeDue, moveRows, taskRows } from "@/lib/admin/task-bot";
+import { TASK_CALLBACK, datePrompt, dueText, looksLikeDue, moveRows, taskRows } from "@/lib/admin/task-bot";
 import { isMove, movedDue, parseDueText, type TaskAction } from "@/lib/admin/tasks";
 import { handleAdsLogin } from "@/lib/ads/bot";
 import { sectionOn } from "@/lib/admin/section-switch";
@@ -282,15 +283,6 @@ export async function POST(request: Request) {
   }
 
   after(() => route(update));
-  // Кто сам пишет боту в личку — для рассылки «Пользователям бота» с «Главной».
-  after(() =>
-    noteBotUser(
-      update.message?.from ?? update.callback_query?.from,
-      // У кнопки тип чата не приходит: личка — это чат с id самого человека.
-      update.message?.chat.type ??
-        (update.callback_query?.message?.chat.id === update.callback_query?.from?.id ? "private" : undefined),
-    ).catch((error) => console.error("пользователи бота:", error)),
-  );
 
   return new Response("ok");
 }
@@ -305,6 +297,82 @@ export async function POST(request: Request) {
  * внутренняя кухня.
  */
 async function route(update: Update): Promise<void> {
+  const { message, callback_query: query } = update;
+  if (message && query) return;
+  const personal = message?.chat.type === "private";
+  const sender = message?.from?.id ?? query?.from?.id ?? (personal ? message?.chat.id : undefined);
+  if (!sender || (personal && sender !== message?.chat.id)) return;
+
+  // Контекст after() не связан с сессией в браузере. Определяем офис
+  // по автору, в том числе у старых кнопок из общих чатов.
+  const { staff, offline } = await findStaffByTelegram(sender);
+  if (offline || (staff && staff.role !== "admin" && !staff.office)) {
+    const unavailable = "Не смог проверить доступ. Попробуйте через минуту.";
+    if (query) await answerCallback(query.id, unavailable);
+    else if (personal) await sendMessage(sender, unavailable, { mirror: false });
+    return;
+  }
+  // У владельца могут быть задачи из обоих офисов. Расширяем контекст
+  // только на его личную кнопку/ответ, с проверкой исполнителя в обработчике.
+  if (staff?.role === "admin" && staff.office === "all") {
+    const [kind, action, id] = (query?.data ?? "").split(":");
+    if (query && query.message?.chat.id === sender && kind === TASK_CALLBACK) {
+      return withOffice("all", () => handleTaskButton(query, action ?? "", id ?? ""));
+    }
+    if (query && query.message?.chat.id === sender && kind === "rem" && (action === "done" || action === "snooze")) {
+      return withOffice("all", () => handleReminderButton(query, action, id ?? ""));
+    }
+    if (message && personal && looksLikeDue(message.text) && await withOffice("all", () => handleTaskDate(message))) return;
+  }
+  if (staff?.office === "pl") {
+    return withOffice("pl", () => routePoland(update, sender));
+  }
+
+  // У общего бота клиенты, группы и рассылки принадлежат УЗ/ГЕ.
+  // Владелец управляет всеми офисами из панели.
+  await withOffice("uz_ge", async () => {
+    await Promise.all([
+      routeSharedBot(update),
+      noteBotUser(
+        message?.from ?? query?.from,
+        message?.chat.type ?? (query?.message?.chat.id === sender ? "private" : undefined),
+      ).catch((error) => console.error("пользователи бота:", error)),
+    ]);
+  });
+}
+
+async function routePoland({ message, callback_query: query }: Update, sender: number): Promise<void> {
+  // Разрешения перечислены явно: новые команды общего бота, ответы на
+  // старые сообщения клиентов и старые кнопки продаж сюда не попадают.
+  if (query) {
+    const [kind, action, id] = (query.data ?? "").split(":");
+    if (query.message?.chat.id === sender && kind === TASK_CALLBACK) {
+      // handleTaskButton дополнительно проверяет задачу и исполнителя.
+      await handleTaskButton(query, action ?? "", id ?? "");
+    } else if (query.message?.chat.id === sender && kind === "rem" && (action === "done" || action === "snooze")) {
+      // Та же проверка владельца напоминания в UPDATE, плюс фильтр office=pl.
+      await handleReminderButton(query, action, id ?? "");
+    } else {
+      await answerCallback(query.id, "Откройте свою панель через /login");
+    }
+    return;
+  }
+  if (!message || message.chat.type !== "private") return;
+  const start = startPayloadOf(message.text);
+  if (loginCommand(message.text) || start === "login") {
+    await handleStaffLogin(message);
+    return;
+  }
+  if (start !== null && isAppStart(start)) {
+    await handleAppCode(message, start);
+    return;
+  }
+  if (appCodeCommand(message.text) && (await handleAppCodeButton(message))) return;
+  if (looksLikeDue(message.text) && (await handleTaskDate(message))) return;
+  await sendMessage(sender, "Откройте панель Польши командой /login.", { mirror: false });
+}
+
+async function routeSharedBot(update: Update): Promise<void> {
   try {
     if (update.message) {
       const chat = update.message.chat;
@@ -1926,7 +1994,7 @@ async function handleButton(query: NonNullable<Update["callback_query"]>) {
 
   // Напоминания: личка сотрудника, и только своя.
   if (parts[0] === "rem") {
-    if (chatId !== undefined && isSalesChat(chatId)) {
+    if (chatId === undefined || chatId !== query.from?.id || isSalesChat(chatId)) {
       // Напоминание в общем чате означало бы, что личное дело менеджера
       // читают все, — такого сообщения мы не отправляем, значит и нажатие
       // оттуда пришло не от нас.
@@ -2060,11 +2128,11 @@ async function handleButton(query: NonNullable<Update["callback_query"]>) {
             ? "Лид уже взял другой менеджер — удалить его могут он, руководитель или владелец"
             : "Не удалось удалить — откройте карточку",
       );
-      if (trashed.reason === "gone" && here) await markBriefHandled(here.chatId, here.messageId, "Лида уже нет");
+      if (trashed.reason === "gone" && here) await setButtons(here.chatId, here.messageId, []);
       return;
     }
     await answerCallback(query.id, "Удалён, из очереди убран");
-    if (here) await markBriefHandled(here.chatId, here.messageId, trashedLabel(staff));
+    if (here) await setButtons(here.chatId, here.messageId, []);
     return;
   }
 
@@ -2212,7 +2280,7 @@ async function handleReminderButton(
 
   try {
     if (action === "done") {
-      const ok = await completeReminder(reminderId, staff, ip);
+      const ok = await completeReminder(reminderId, staff, ip, "telegram");
       await answerCallback(query.id, ok ? "Закрыто" : "Уже закрыто или не ваше");
       if (ok && query.message) {
         await markBriefHandled(query.message.chat.id, query.message.message_id, "✅ Закрыто");
@@ -2221,7 +2289,7 @@ async function handleReminderButton(
     }
 
     if (action === "snooze") {
-      const ok = await snoozeReminder(reminderId, staff, SNOOZE_HOURS, ip);
+      const ok = await snoozeReminder(reminderId, staff, SNOOZE_HOURS, ip, "telegram");
       await answerCallback(
         query.id,
         ok ? `Напомню через ${SNOOZE_HOURS} часа` : "Уже закрыто или не ваше",
@@ -2605,7 +2673,7 @@ async function handleTaskButton(query: NonNullable<Update["callback_query"]>, ac
     if (action === "own") {
       const ok = await awaitDate(task.id, staff.id);
       await answerCallback(query.id, ok ? "Напишите новый срок сообщением" : TASK_REFUSAL.closed);
-      if (ok && here) await sendMessage(here.chat, OWN_DATE_PROMPT);
+      if (ok && here) await sendMessage(here.chat, datePrompt(task.office));
       return;
     }
 
@@ -2615,7 +2683,7 @@ async function handleTaskButton(query: NonNullable<Update["callback_query"]>, ac
       kind = action;
     } else if (isMove(action)) {
       kind = "move";
-      newDue = movedDue(action, task.due_at ? new Date(task.due_at) : null, new Date());
+      newDue = movedDue(action, task.due_at ? new Date(task.due_at) : null, new Date(), task.office);
     } else {
       await answerCallback(query.id, "Неизвестная команда");
       return;
@@ -2628,7 +2696,7 @@ async function handleTaskButton(query: NonNullable<Update["callback_query"]>, ac
     }
     await answerCallback(
       query.id,
-      kind === "move" ? `${TASK_DONE.move} на ${dueText(result.task.due_at)}` : TASK_DONE[kind],
+      kind === "move" ? `${TASK_DONE.move} на ${dueText(result.task.due_at, result.task.office)}` : TASK_DONE[kind],
     );
     // Карточка целиком, а не только кнопки: после переноса в ней новый срок.
     if (here) await showTask(result.task, here);
@@ -2650,9 +2718,9 @@ async function handleTaskDate(message: NonNullable<Update["message"]>): Promise<
   if (!task) return false;
 
   const now = new Date();
-  const due = parseDueText(message.text ?? "", now);
+  const due = parseDueText(message.text ?? "", now, task.office);
   if (!due) {
-    await sendMessage(message.chat.id, `Такой даты нет. ${OWN_DATE_PROMPT}`);
+    await sendMessage(message.chat.id, `Такой даты нет. ${datePrompt(task.office)}`);
     return true;
   }
   const result = await actOnTask(task.id, staff, "move", { ip: "", via: "telegram", newDue: due }, now);
@@ -2660,14 +2728,14 @@ async function handleTaskDate(message: NonNullable<Update["message"]>): Promise<
     await sendMessage(
       message.chat.id,
       result.reason === "past" || result.reason === "far"
-        ? `${TASK_REFUSAL[result.reason]}. ${OWN_DATE_PROMPT}`
+        ? `${TASK_REFUSAL[result.reason]}. ${datePrompt(task.office)}`
         : TASK_REFUSAL[result.reason],
     );
     return true;
   }
   await sendMessage(
     message.chat.id,
-    `🕑 Срок задачи «${esc(result.task.title)}» перенесён на <b>${dueText(result.task.due_at)}</b>.`,
+    `🕑 Срок задачи «${esc(result.task.title)}» перенесён на <b>${dueText(result.task.due_at, result.task.office)}</b>.`,
   );
   await afterAct(result.task, result.eventId, now);
   return true;

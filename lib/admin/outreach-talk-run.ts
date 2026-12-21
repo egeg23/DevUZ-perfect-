@@ -1,6 +1,7 @@
 import {
   MAX_AI_REPLIES,
   replyProblems,
+  cleanIdentityReply,
   talkNote,
   asTranscript,
 } from "@/lib/admin/outreach-talk";
@@ -195,6 +196,7 @@ async function answerOne(inbound: Inbound): Promise<Outcome> {
 
   // До макета ответ модели не выдаёт робота (sales-after-reply): «Отлично!»
   // в начале снимаем сами, список и длинный ответ — не отправляем.
+  text = cleanIdentityReply(inbound.body, text);
   if (inbound.untilMockup) text = withoutOpener(text);
   const problems = replyProblems(text, facts);
   if (inbound.untilMockup) problems.push(...aiStyleProblems(text));

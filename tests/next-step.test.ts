@@ -38,7 +38,7 @@ test("в списке: впереди, просрочен, «нет шага» �
 
 test("бот «Порядок в лидах»: шаг впереди — как «⏳», до срока не спрашивает", () => {
   const store = read("lib/admin/lead-tidy-store.ts");
-  assert.match(store, /from\("lead_reminders"\)\.select\("lead_id, due_at"\)\.in\("lead_id", part\)\.is\("done_at", null\)\.gt\("due_at", nowIso\)/);
+  assert.match(store, /from\("lead_reminders"\)\.select\("lead_id, due_at", opts\)\.in\("lead_id", part\)\.is\("done_at", null\)\.gt\("due_at", nowIso\)\.is\("cancelled_at", null\)/);
   assert.match(store, /snoozedUntil: laterOf\(\(l\.tidy_snoozed_until as string \| null\) \?\? null, planned\.get\(l\.id as string\) \?\? null\)/);
   // Сама проверка «без движения» — прежняя: отсрочка в будущем лид не трогает.
   const old = new Date(NOW - 10 * 86_400_000).toISOString();

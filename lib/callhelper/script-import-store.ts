@@ -1,8 +1,7 @@
 /**
  * DevUz CallHelper — сценарий из файла (логика — script-import.ts): текст из
  * файла и модель. PDF читает тот же pdf.js, что резюме (lib/hiring/pdf.ts),
- * без внешних ресурсов. Модель — Haiku через `anthropic("callhelper")`:
- * расход пишется в model_usage с меткой «callhelper», как чтение сайта.
+ * без внешних ресурсов. Тот же выбор поставщика модели, что у подсказок.
  */
 import { pdfText } from "@/lib/hiring/pdf";
 import { modelTroubleSays } from "@/lib/model-trouble";
@@ -26,7 +25,7 @@ export type ImportReply = ImportResult | { error: "file_bad" | "file_empty" | "i
 
 export type AskImport = (prompt: string) => Promise<string | null>;
 
-const askHaiku: AskImport = async (prompt) => {
+const askModel: AskImport = async (prompt) => {
   if (!process.env.ANTHROPIC_API_KEY) return null;
   try {
     const response = await anthropic("callhelper").messages.create({
@@ -57,7 +56,7 @@ export async function fileText(bytes: Uint8Array, kind: FileKind): Promise<strin
   }
 }
 
-export async function importScriptFile(bytes: Uint8Array, kind: FileKind, name: string, ask: AskImport = askHaiku): Promise<ImportReply> {
+export async function importScriptFile(bytes: Uint8Array, kind: FileKind, name: string, ask: AskImport = askModel): Promise<ImportReply> {
   let text: string;
   try {
     text = await fileText(bytes, kind);

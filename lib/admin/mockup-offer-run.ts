@@ -172,6 +172,7 @@ async function remind(o: Row, kind: ReminderKind, now: Date): Promise<boolean> {
           .from("mockup_offers")
           .update({ daily_on: tashkentDay(now.getTime()) })
           .eq("id", o.id)
+          .is("final_at", null)
           .or(`daily_on.is.null,daily_on.neq.${tashkentDay(now.getTime())}`);
   const { data: claimed } = await claim.select("id");
   if (!claimed?.length) return false;

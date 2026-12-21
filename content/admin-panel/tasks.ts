@@ -79,6 +79,11 @@ export const tasksDict = defineDict({
     uz: "Vaqt — Toshkent vaqti. «Ertaga» va «3 kundan keyin» — 18:00 gacha. Muddatsiz vazifa haqida bot muddat bo‘yicha eslatmaydi.",
     pl: "Czas taszkencki. „Jutro” i „za 3 dni” — do 18:00. Bez terminu bot nie przypomina o terminie.",
   },
+  dueHintWarsaw: {
+    ru: "Время — варшавское. «Завтра» и «через 3 дня» — до 18:00. Без срока бот не напоминает о сроке.",
+    uz: "Vaqt — Varshava vaqti. «Ertaga» va «3 kundan keyin» — 18:00 gacha. Muddatsiz vazifa haqida bot muddat bo‘yicha eslatmaydi.",
+    pl: "Czas warszawski. „Jutro” i „za 3 dni” — do 18:00. Bez terminu bot nie przypomina o terminie.",
+  },
   // Заказ макета (lib/admin/mockup-order.ts, components/admin/mockup-order-fields.tsx).
   mockupQ: { ru: "Заказ макета", uz: "Maket buyurtmasi", pl: "Zlecenie makiety" },
   mockupRequired: {
@@ -325,6 +330,11 @@ export const taskNoticeDict = defineDict({
   moved: { ru: "Срок перенесён.", uz: "Muddat ko‘chirildi.", pl: "Termin przesunięty." },
   cancelled: { ru: "Задача отменена.", uz: "Vazifa bekor qilindi.", pl: "Zadanie anulowane." },
   edited: { ru: "Задача изменена.", uz: "Vazifa o‘zgartirildi.", pl: "Zadanie zmienione." },
+  recovered: {
+    ru: "Исполнитель изменён. Задача в его списке.",
+    uz: "Ijrochi o‘zgartirildi. Vazifa uning ro‘yxatida.",
+    pl: "Wykonawca został zmieniony. Zadanie jest na jego liście.",
+  },
   editedNew: {
     ru: "Задача передана — новому исполнителю бот напишет сам.",
     uz: "Vazifa topshirildi — yangi ijrochiga bot o‘zi yozadi.",

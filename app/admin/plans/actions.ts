@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { requestIp, requireAdmin, requireStaff } from "@/lib/admin/guard";
+import { requestIp, requireAdmin, requireStaff } from "@/lib/admin/global-guard";
 import { runCoach } from "@/lib/admin/coach-store";
 import { periodStart, type Period } from "@/lib/admin/pulse";
 import { removePlan, setPlan } from "@/lib/admin/pulse-store";

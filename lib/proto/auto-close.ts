@@ -1,5 +1,6 @@
 /**
- * Макет открыт 24 часа, потом — только по паролю.
+ * Новый макет с facts.openHours = 48 закрывается через 48 часов с публикации.
+ * Дата сама по себе не меняет режим доступа. Старые макеты сохраняют правило ниже.
  *
  * Владелец, 14.10.2026: «Убедись, что все макеты, которые мы делаем,
  * доступны 24 часа, после автоматически переходят на пароль. Не завязывай
@@ -48,6 +49,8 @@ export type AutoCloseInput = {
   createdAt: string;
   /** facts.open — открыт без пароля по слову владельца. */
   open?: boolean;
+  /** Только для новых клиентских макетов. Не выводить из даты или адреса. */
+  openHours?: number;
 };
 
 const time = (iso: string | null | undefined): number | null => {
@@ -56,8 +59,9 @@ const time = (iso: string | null | undefined): number | null => {
   return Number.isFinite(t) ? t : null;
 };
 
-/** С какой минуты идут 24 часа и почему. */
-export function openFrom(i: Pick<AutoCloseInput, "sentAt" | "openedAt" | "createdAt">): { at: number; by: OpenFrom } {
+/** С какой минуты идёт срок и почему. */
+export function openFrom(i: Pick<AutoCloseInput, "sentAt" | "openedAt" | "createdAt" | "openHours">): { at: number; by: OpenFrom } {
+  if (i.openHours === 48) return { at: time(i.createdAt) ?? 0, by: "published" };
   const sent = time(i.sentAt);
   if (sent !== null) return { at: sent, by: "sent" };
   const opened = time(i.openedAt);
@@ -72,7 +76,19 @@ export function openFrom(i: Pick<AutoCloseInput, "sentAt" | "openedAt" | "create
  */
 export function autoCloseAt(i: AutoCloseInput): number | null {
   if (i.auto === true || i.closedAt || i.lock || i.open) return null;
-  return openFrom(i).at + OPEN_MS;
+  return openFrom(i).at + (i.openHours === 48 ? 48 * 3600_000 : OPEN_MS);
+}
+
+/** И HTML, и ролик закрываются в срок, даже если свип ещё не записал closed_at. */
+export function publicationExpired(row: { facts?: unknown; auto?: unknown; created_at?: unknown }, now = Date.now()): boolean {
+  const facts = row.facts as { openHours?: unknown; open?: unknown; lock?: unknown } | null;
+  if (facts?.openHours !== 48) return false;
+  const at = autoCloseAt({
+    openHours: 48, auto: row.auto === true, open: facts.open === true || facts.open === "true",
+    lock: typeof facts.lock === "string" ? facts.lock : null, lockAt: null, closedAt: null,
+    sentAt: null, openedAt: null, createdAt: String(row.created_at ?? ""),
+  });
+  return at !== null && now >= at;
 }
 
 /** Пора закрывать. */
@@ -101,8 +117,8 @@ export function hoursLeft(at: number, now: Date): number {
 }
 
 /** Строка в бот тому, кто отправлял макет. */
-export function closedText(name: string): string {
-  return `🔒 Макет «${name}» закрылся паролем: прошло 24 часа. Нужен клиенту — нажмите «Сгенерировать пароль».`;
+export function closedText(name: string, hours = OPEN_HOURS): string {
+  return `🔒 Макет «${name}» закрылся паролем: прошло ${hours === 48 ? "48 часов" : "24 часа"}. Нужен клиенту — нажмите «Сгенерировать пароль».`;
 }
 
 /** Сводка старых: макеты, которые закрылись разом при первом проходе правила. */
@@ -111,7 +127,7 @@ export function closedDigest(names: readonly string[]): string | null {
   const list = names.slice(0, 20).map((n) => `• ${n}`);
   const more = names.length > 20 ? [`…и ещё ${names.length - 20}`] : [];
   return [
-    `🔒 Макеты открыты 24 часа, потом — по паролю. Закрылись паролем: ${names.length}`,
+    `🔒 Закрылись паролем: ${names.length}`,
     ...list,
     ...more,
     "Нужен клиенту — «Сгенерировать пароль» в разделе «Макеты» или «🔒 Закрыть паролем» в «Макетах клиентов».",

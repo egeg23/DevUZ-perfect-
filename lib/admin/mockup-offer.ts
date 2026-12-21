@@ -148,7 +148,7 @@ export type OfferLang = "ru" | "uz";
 export type MockupLink = { kind: "proto"; token: string } | { kind: "showcase"; path: string };
 
 /**
- * Ссылки на макеты в тексте: прототипы на devuz.studio/proto/<token> и
+ * Ссылки на макеты в тексте: прототипы на devuz.studio/cases/<token> (раньше /proto/) и
  * проекты витрины cases.devuz.studio/<проект>. С https и без, с www и без,
  * с хвостом пути (?key=…, /about) и со знаком препинания сразу за ссылкой.
  * Чужой адрес, который только кончается на «devuz.studio» (mydevuz.studio),
@@ -157,9 +157,11 @@ export type MockupLink = { kind: "proto"; token: string } | { kind: "showcase"; 
 export function mockupLinks(text: string): MockupLink[] {
   const out: MockupLink[] = [];
   const seen = new Set<string>();
-  for (const m of text.matchAll(/(?<![A-Za-z0-9-])devuz\.studio\/proto\/([A-Za-z0-9_-]{6,80})/gi)) {
-    const key = `p:${m[1]}`;
-    if (!seen.has(key)) out.push({ kind: "proto", token: m[1] });
+  for (const m of text.matchAll(/(?<![A-Za-z0-9.-])(?:www\.)?devuz\.studio\/(proto|cases)\/([A-Za-z0-9_-]{6,80})/gi)) {
+    const token = m[2];
+    if (m[1].toLowerCase() === "cases" && token.length !== 43) continue;
+    const key = `p:${token}`;
+    if (!seen.has(key)) out.push({ kind: "proto", token });
     seen.add(key);
   }
   for (const m of text.matchAll(/(?<![A-Za-z0-9-])cases\.devuz\.studio\/([A-Za-z0-9._\/-]{2,120})/gi)) {
@@ -322,8 +324,8 @@ export function dailyDue(o: OfferState, now: Date): boolean {
   if (h < DAILY_HOUR || h >= DAILY_LATEST_HOUR) return false;
   if (o.daily_on === tashkentDay(t)) return false;
   if (t < Date.parse(o.announced_at) + DAILY_NOT_BEFORE_MS) return false;
-  // Последнее напоминание скоро — оно и скажет.
-  if (!o.final_at && finalAt(o.expires_at) - t < DAILY_FINAL_GAP_MS) return false;
+  // Если последнее напоминание уже назначено или скоро наступит, дневное не нужно.
+  if (o.final_at || finalAt(o.expires_at) - t < DAILY_FINAL_GAP_MS) return false;
   return t < Date.parse(o.expires_at);
 }
 

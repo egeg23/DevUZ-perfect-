@@ -74,10 +74,10 @@ export function hasPinCookie(cookieHeader: string | null, protoId: string, lock:
   return false;
 }
 
-export function pinCookieHeader(protoId: string, lock: string, token: string): string {
+export function pinCookieHeader(protoId: string, lock: string, token: string, root: "proto" | "cases" = "proto"): string {
   return [
     `${pinCookieName(protoId)}=${pinCookieValue(lock)}`,
-    `Path=/proto/${token}`,
+    `Path=/${root}/${token}`,
     `Max-Age=${PIN_COOKIE_DAYS * 24 * 60 * 60}`,
     "HttpOnly",
     "Secure",

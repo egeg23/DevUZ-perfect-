@@ -141,9 +141,11 @@ export const scriptsLimitOf = (org: Org) => (org.plan === "trial" ? TRIAL_LIMITS
 /** На пробном звонок не длиннее стольких секунд, у платного предела нет (4 часа — защита от забытого звонка). */
 export const callSecondsLimit = (org: Org) => (org.plan === "trial" ? TRIAL_LIMITS.callMinutes * 60 : 4 * 3600);
 
+const monthFormat = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Moscow", year: "numeric", month: "2-digit" });
+
 /** Месяц счёта минут, `2026-11`, по Москве: клиенты в России. */
 export function usageMonth(now: Date): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Moscow", year: "numeric", month: "2-digit" }).format(now).slice(0, 7);
+  return monthFormat.format(now).slice(0, 7);
 }
 
 /** Кусок звука для распознавания: 16 кГц, 16 бит, моно. До 20 секунд. */

@@ -15,6 +15,7 @@
  * сравнение «0 против 34» ничего не говорит.
  */
 
+import { outsideDraftAnchor } from "@/lib/outside/posts";
 import { CIRCLES } from "@/lib/admin/hello-first";
 import { activeNow, latest } from "@/lib/admin/lead-queue";
 import { tallyPortion, type PortionOutcome } from "@/lib/admin/portion";
@@ -562,6 +563,7 @@ export type Attention = Base &
     | { kind: "ending"; n: number }
     | { kind: "firecrawl"; remaining: number }
     | { kind: "outside"; n: number; days: number }
+    | { kind: "outsideRejected"; n: number }
   );
 
 export type AttentionKind = Attention["kind"];
@@ -592,7 +594,7 @@ export const hrefTo = {
   mockup: (ref: string) => `/admin/mockups#mockup-${ref.replace(/[^a-z0-9-]/gi, "-")}`,
   contract: (id: string) => `/admin/contracts/${id}`,
   prospect: (id: string) => `/admin/prospect?open=${id}#p-${id}`,
-  outside: () => "/admin/outside",
+  outside: (id: string) => `/admin/outside?draft=${encodeURIComponent(id)}#${outsideDraftAnchor(id)}`,
 };
 
 /**
@@ -646,7 +648,7 @@ export type AttentionInput = {
   ending: readonly Named[];
   firecrawlRemaining: number | null;
   /** Ручные черновики статей на площадках, которые ждут публикации: label — площадка и заголовок, at — когда готов. */
-  outsideWaiting?: readonly (Named & { at: string })[];
+  outsideWaiting?: readonly (Named & { at: string; rejected?: boolean })[];
 };
 
 const linksOf = (items: readonly Named[], to: (id: string) => string): AttentionLink[] =>
@@ -718,10 +720,15 @@ export function attentionOf(input: AttentionInput): Attention[] {
     out.push({ kind: "contracts", level: "gold", n: input.contracts.length, links: linksOf(input.contracts, hrefTo.contract) });
   }
   if (input.role === "admin" || input.role === "head") {
-    const old = (input.outsideWaiting ?? []).filter((p) => now - Date.parse(p.at) > OUTSIDE_STALE_DAYS * 86_400_000);
+    const waiting = input.outsideWaiting ?? [];
+    const rejected = waiting.filter((p) => p.rejected);
+    if (rejected.length) {
+      out.push({ kind: "outsideRejected", level: "red", n: rejected.length, links: linksOf(rejected, hrefTo.outside) });
+    }
+    const old = waiting.filter((p) => !p.rejected && now - Date.parse(p.at) > OUTSIDE_STALE_DAYS * 86_400_000);
     if (old.length) {
       const days = Math.max(...old.map((p) => Math.floor((now - Date.parse(p.at)) / 86_400_000)));
-      out.push({ kind: "outside", level: "gold", n: old.length, days, links: old.slice(0, ATTENTION_LIST_MAX).map((p) => ({ label: p.label, href: hrefTo.outside() })) });
+      out.push({ kind: "outside", level: "gold", n: old.length, days, links: linksOf(old, hrefTo.outside) });
     }
   }
   if (input.firecrawlRemaining !== null && input.firecrawlRemaining < FIRECRAWL_LOW) {

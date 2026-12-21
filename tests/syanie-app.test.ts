@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer, type Server } from "node:http";
 import { test } from "node:test";
+import { runInNewContext } from "node:vm";
 
 /**
  * Рабочий сайт «Сияния Севера» на сервере клиники (владелец, 30.10.2026):
@@ -18,23 +19,34 @@ const read = (path: string) => readFileSync(new URL(path, APP), "utf8");
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const load = async (f: string): Promise<any> => import(new URL(f, APP).href);
 
-type Call = { url: string; body: any; method: string };
+type Call = { url: string; body: any; method: string; via?: string; auth?: string };
+const RELAY = { url: "https://devuz.test/api/syanie/tg", hook: "https://devuz.test/api/syanie/tg/hook", key: "relay-key-0123456789" };
 
 /* Подменённая сеть: Telegram, amoCRM и Wazzup отвечают как настоящие. */
 function fakeNet() {
   const calls: Call[] = [];
   const ok = (j: unknown, status = 200) => new Response(JSON.stringify(j), { status, headers: { "Content-Type": "application/json" } });
   let msg = 100;
-  const fetchImpl = async (url: string, init: any = {}) => {
-    const body = init.body ? JSON.parse(init.body) : null;
-    calls.push({ url, body, method: init.method || "GET" });
+  const fetchImpl = async (u: string, init: any = {}) => {
+    let url = u, body = init.body ? JSON.parse(init.body) : null, via: string | undefined;
+    /* Пересылка Telegram через devuz.studio: внутри — тот же запрос Bot API. */
+    if (u === RELAY.url) { via = "relay"; url = `https://api.telegram.org/bot${body.token}/${body.method}`; body = body.body; }
+    calls.push({ url, body, method: init.method || "GET", via, auth: init.headers?.Authorization });
     if (url.includes("api.telegram.org")) {
       if (url.endsWith("/getMe")) return ok({ ok: true, result: { username: "syanie_bot" } });
       if (url.endsWith("/sendMessage")) return ok({ ok: true, result: { message_id: ++msg } });
+      if (url.endsWith("/getWebhookInfo")) return ok({ ok: true, result: { url: "https://syanie.test/api/tg/hook" } });
       return ok({ ok: true, result: true });
     }
     if (url.includes("amocrm.ru")) {
       if (url.endsWith("/api/v4/account")) return ok({ name: "Сияние Севера" });
+      if (url.endsWith("/api/v4/leads/pipelines") && ["Bearer stage-drift", "Bearer pipeline-drift"].includes(init.headers.Authorization)) {
+        const id = init.headers.Authorization === "Bearer stage-drift" ? 7 : 9;
+        return ok({ _embedded: { pipelines: [{ id, name: "Изменённая", is_main: true, _embedded: { statuses: [{ id: 3, name: "Новый этап" }] } }] } });
+      }
+      if (url.endsWith("/api/v4/leads/pipelines") && init.headers.Authorization === "Bearer fake-refused") return ok({ ignored: "private diagnostic" }, 403);
+      if (url.endsWith("/api/v4/leads/pipelines") && url.includes("empty.amocrm.ru")) return ok({ _embedded: { pipelines: [] } });
+      if (url.endsWith("/api/v4/leads/pipelines") && url.includes("next.amocrm.ru")) return ok({ _embedded: { pipelines: [{ id: 8, name: "Другая", is_main: true, _embedded: { statuses: [{ id: 20, name: "Новая", type: 0 }] } }] } });
       if (url.endsWith("/api/v4/leads/pipelines")) return ok({ _embedded: { pipelines: [{ id: 7, name: "Воронка", is_main: true, _embedded: { statuses: [{ id: 1, name: "Неразобранное", type: 1 }, { id: 2, name: "Первичный контакт", type: 0 }, { id: 142, name: "Успешно", type: 0 }] } }] } });
       if (url.endsWith("/api/v4/leads/complex")) return ok([{ id: 5551 }]);
       return ok({});
@@ -50,7 +62,7 @@ function fakeNet() {
   return { calls, fetchImpl };
 }
 
-async function boot(publicUrl = "https://syanie.test", opts: { live?: boolean; trustProxy?: boolean } = {}) {
+async function boot(publicUrl = "https://syanie.test", opts: { live?: boolean; trustProxy?: boolean; relay?: boolean } = {}) {
   const { openDb } = await load("lib/db.mjs");
   const { makeCore } = await load("lib/core.mjs");
   const { createApp } = await load("server.mjs");
@@ -59,7 +71,7 @@ async function boot(publicUrl = "https://syanie.test", opts: { live?: boolean; t
   /* live: сайт собирает gen.mjs макета с правками из админки, как на сервере клиники. */
   const renderer = opts.live ? await import(new URL("../gen.mjs", APP).href) : null;
   const uploadsDir = opts.live ? mkdtempSync(join(tmpdir(), "sy-up-")) : "";
-  const core = makeCore({ db, secret: "test-secret-0123456789", publicUrl, fetchImpl: net.fetchImpl, renderer });
+  const core = makeCore({ db, secret: "test-secret-0123456789", publicUrl, fetchImpl: net.fetchImpl, renderer, tgRelay: opts.relay ? RELAY : null });
   const handle = createApp({ core, siteDir: new URL("site/", APP).pathname, adminDir: new URL("admin/", APP).pathname, uploadsDir, setupCode: "setup-42", publicUrl, commit: "abc", trustProxy: !!opts.trustProxy });
   const server: Server = createServer(handle);
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
@@ -159,6 +171,9 @@ test("сияние на сервере клиники: заявка с сайт�
     const set = (await a.call("/api/admin/settings")).json;
     assert.equal(set.amo.status, "2");
     assert.equal(set.amo.base, "https://siyanie.amocrm.ru");
+    assert.equal(set.amo.auto, false);
+    assert.equal((await a.adminPost("/amo/options", { pipeline: 7, status: 2, auto: true })).status, 200);
+
     assert.ok(!JSON.stringify(set).includes("amo-long-token"), "токен amoCRM виден в админке");
     assert.ok(!a.db.get("select v from settings where k = 'amo.token'").v.includes("amo-long-token"), "токен в базе открытым текстом");
     /* Telegram: вебхук с секретом, сотрудник привязывает себя ссылкой. */
@@ -618,7 +633,8 @@ test("сияние на сервере клиники: многостранич�
     assert.doesNotMatch(sv, /Реутов/);
     /* 152-ФЗ: отдельный документ согласия, политика с целями, сроками, правами и трансграничной передачей. */
     const sog = (await a.call("/soglasie")).text, pol = (await a.call("/privacy")).text;
-    assert.match(sog, /Редакция от 16\.11\.2026/);
+    assert.match(sog, /Редакция от 15\.12\.2026/);
+    assert.match(sog, /сервер разработчика сайта в Нидерландах/);
     for (const t of ["Какие данные", "Для чего", "Как отозвать", "за пределами Российской Федерации", "ИНН 7000026555"]) assert.ok(sog.includes(t), "согласие: " + t);
     for (const t of ["152-ФЗ", "п. 4 ч. 2 ст. 10", "ч. 5 ст. 18", "10 рабочих дней", "трансграничная передача", 'id="cookies"', "Счётчиков посещаемости"]) assert.ok(pol.includes(t), "политика: " + t);
     /* Метрика — только по согласию: на странице нет её кода, окно о cookie знает номер. */
@@ -944,4 +960,141 @@ test("сияние на сервере клиники: вход — считаю
     assert.equal((await login("длинный-пароль", "9.9.9.9, 1.1.1.1")).status, 429, "адрес взят из начала X-Forwarded-For");
     assert.equal((await login("длинный-пароль", "2.2.2.2")).status, 200, "подбор с чужого адреса запер главного врача");
   } finally { await a.close(); }
+});
+
+test("сияние на сервере клиники: Telegram через devuz.studio — запросы и вебхук через нас, заявка доходит сотруднику", async () => {
+  /* 15.12.2026: с сервера клиники в России api.telegram.org не отвечает, бот не подключался вовсе. */
+  const a = await boot("https://syanie.test", { relay: true });
+  try {
+    await a.adminPost("/setup", { code: "setup-42", login: "glavvrach", name: "Евгений", pass: "длинный-пароль" });
+    assert.equal((await a.adminPost("/connect/tg", { token: "123456:" + "A".repeat(35) })).status, 200);
+    const tgCalls = a.net.calls.filter((c) => c.url.includes("api.telegram.org"));
+    assert.ok(tgCalls.length && tgCalls.every((c) => c.via === "relay" && c.auth === "Bearer " + RELAY.key), "Telegram напрямую, мимо пересылки");
+    const hook = tgCalls.find((c) => c.url.endsWith("/setWebhook"))!;
+    assert.equal(hook.body.url, RELAY.hook, "вебхук не на наш адрес");
+    const link = (await a.adminPost("/tg/link", {})).json.url as string;
+    const code = /start=(staff-\w+)/.exec(link)![1];
+    await a.call("/api/tg/hook", { message: { message_id: 1, date: 1, chat: { id: 901, type: "private" }, from: { first_name: "Евгений" }, text: "/start " + code } }, { "X-Telegram-Bot-Api-Secret-Token": hook.body.secret_token });
+    await a.call("/api/lead", { src: "booking", name: "Анна", phone: "8 900 123-45-67", consent: true, pdv: "2026-11-16" });
+    await new Promise((res) => setTimeout(res, 50));
+    const note = a.net.calls.find((c) => c.via === "relay" && c.url.endsWith("/sendMessage") && c.body.chat_id === "901" && /Новая заявка/.test(c.body.text));
+    assert.ok(note, "заявка не ушла сотруднику через пересылку");
+    /* Запуск: вебхук смотрел на сайт клиники — переставляется на наш адрес с прежним секретом. */
+    a.net.calls.length = 0;
+    assert.equal(await a.core.tgRehook(), "moved");
+    const moved = a.net.calls.find((c) => c.url.endsWith("/setWebhook"))!;
+    assert.equal(moved.body.url, RELAY.hook);
+    assert.equal(moved.body.secret_token, hook.body.secret_token);
+  } finally { await a.close(); }
+});
+
+test("сияние на сервере клиники: вход техподдержки DevUz — из отпечатка, код установки остаётся у клиники", async () => {
+  const { hashPass } = await load("lib/crypt.mjs");
+  const { SUPPORT_LOGIN } = await load("lib/core.mjs");
+  const a = await boot();
+  try {
+    assert.equal(a.core.users.support("не отпечаток"), false);
+    const h = hashPass("пароль-техподдержки");
+    assert.equal(a.core.users.support(h), true);
+    assert.equal(a.core.users.support(h), true, "повтор завёл второй вход");
+    assert.equal(a.db.get("select count(*) n from users where login = ?", SUPPORT_LOGIN).n, 1);
+    assert.equal((await a.call("/api/admin/state", undefined, { "X-SY": "1" })).json.setup, true, "вход техподдержки закрыл клинике код установки");
+    assert.equal((await a.adminPost("/login", { login: SUPPORT_LOGIN, pass: "пароль-техподдержки" })).status, 200);
+    assert.equal((await a.call("/api/admin/leads")).status, 200, "техподдержка не видит заявки");
+    /* Новый пароль из хранилища — прежние сессии закрыты. */
+    a.core.users.support(hashPass("новый-пароль-тп"));
+    assert.equal((await a.call("/api/admin/leads")).status, 401);
+    assert.match(read("deploy/remote.sh"), /DEVUZ_RELAY_TOKEN/);
+    assert.match(read("deploy/remote.sh"), /SUPPORT_HASH/);
+    assert.match(read("server.mjs"), /core\.users\.support\(env\.SUPPORT_HASH\)/);
+  } finally { await a.close(); }
+});
+
+test("сияние на сервере клиники: логин — почта тоже (врач вводит e-mail)", async () => {
+  const a = await boot();
+  try {
+    a.core.users.add({ login: " Doctor.Name09@Mail.ru ", name: "Врач", role: "owner", pass: "пароль-врача-1" }, "тест");
+    assert.equal((await a.adminPost("/login", { login: "doctor.name09@mail.ru", pass: "пароль-врача-1" })).status, 200);
+    assert.throws(() => a.core.users.add({ login: "врач", name: "В", role: "owner", pass: "пароль-врача-1" }, "тест"), /Логин/);
+  } finally { await a.close(); }
+});
+
+test("amoCRM: безопасное переподключение, проверка этапов и понятные ошибки", async () => {
+  const a = await boot();
+  try {
+    assert.equal((await a.adminPost("/setup", { code: "setup-42", login: "test-owner", name: "Тест", pass: "synthetic-password" })).status, 200);
+    const get = async () => (await a.call("/api/admin/settings")).json.amo;
+    const link = (domain: string, token: string) => a.adminPost("/connect/amo", { domain, token });
+    const refused = await link("siyanie", "fake-refused");
+    assert.equal(refused.status, 400);
+    assert.match(refused.json.error, /403, воронки/);
+    assert.doesNotMatch(refused.json.error, /private diagnostic/);
+    assert.equal((await get()).on, false);
+    assert.equal((await link("siyanie", "mock-works")).status, 200);
+    assert.equal((await get()).auto, false);
+    assert.equal((await a.adminPost("/amo/options", { pipeline: "7", status: "2", auto: true })).status, 200);
+    assert.equal((await link("siyanie.amocrm.ru", "")).status, 200);
+    const previous = await get();
+    assert.equal(previous.auto, true);
+    assert.equal((await a.adminPost("/amo/options", { pipeline: "7", status: "142", auto: false })).status, 400);
+    assert.deepEqual(await get(), previous);
+    const n = a.net.calls.length;
+    assert.equal((await link("next", "")).status, 400);
+    assert.equal(a.net.calls.length, n);
+    assert.equal((await link("empty", "another-fake")).status, 400);
+    assert.deepEqual(await get(), previous);
+    assert.equal((await link("next", "another-fake")).status, 200);
+    const next = await get();
+    assert.deepEqual([next.pipeline, next.status, next.auto], ["8", "20", false]);
+  } finally { await a.close(); }
+});
+
+test("amoCRM: ошибки сети и формата ответа не маскируют причину", async () => {
+  const { amoClient } = await load("lib/amo.mjs");
+  const config = { domain: "siyanie", token: "fixture" };
+  await assert.rejects(amoClient(config, async () => { throw new DOMException("synthetic internal details", "TimeoutError"); }).pipelines(), /15 секунд \(воронки\)/);
+  await assert.rejects(amoClient(config, async () => new Response("<html/>")).account(), /неожиданный ответ \(аккаунт\)/);
+});
+
+test("amoCRM: состояние ожидания и ошибка видны рядом с кнопкой", async () => {
+  const script = read("admin/app.js");
+  const start = script.indexOf("function amoSave("), end = script.indexOf("function busy(", start);
+  const scope = {};
+  runInNewContext(script.slice(start, end), scope);
+  const { amoSave } = scope as { amoSave: (btn: {disabled: boolean; textContent: string}, msg: {className: string; textContent: string}, wait: string, ok: string, run: () => Promise<unknown>) => Promise<void> | undefined };
+  const button = { disabled: false, textContent: "Сохранить" }, message = { className: "", textContent: "" };
+  let fail: (error: Error) => void = () => {};
+  const wait = new Promise((_, reject) => { fail = reject; });
+  const result = amoSave(button, message, "Проверяем…", "Готово", () => wait);
+  assert.equal(button.disabled, true);
+  assert.equal(message.textContent, "Проверяем…");
+  assert.equal(amoSave(button, message, "Проверяем…", "Готово", async () => assert.fail("повторная отправка")), undefined);
+  fail(new Error("Отказ amoCRM"));
+  await result;
+  assert.equal(button.disabled, false);
+  assert.equal(message.textContent, "Отказ amoCRM");
+  assert.equal(message.className, "err");
+  await amoSave(button, message, "Проверяем…", "Готово", async () => {});
+  assert.equal(message.textContent, "Готово");
+  assert.equal(button.textContent, "Сохранить");
+});
+
+test("amoCRM: исчезнувшая воронка или стадия выключает автоотправку до подтверждения", async () => {
+  for (const [token, expectedPipeline] of [["stage-drift", "7"], ["pipeline-drift", "9"]]) {
+    const a = await boot();
+    try {
+      assert.equal((await a.adminPost("/setup", { code: "setup-42", login: "test-owner", name: "Тест", pass: "synthetic-password" })).status, 200);
+      const link = (domain: string, token: string) => a.adminPost("/connect/amo", { domain, token });
+      assert.equal((await link("siyanie", "mock-works")).status, 200);
+      assert.equal((await a.adminPost("/amo/options", { pipeline: 7, status: 2, auto: true })).status, 200);
+      assert.equal((await link("siyanie", token)).status, 200);
+      const state = (await a.call("/api/admin/settings")).json.amo;
+      assert.deepEqual([state.pipeline, state.status, state.auto], [expectedPipeline, "3", false]);
+      const lead = await a.call("/api/lead", { src: "booking", name: "Синтетический тест", phone: "+79990000000", consent: true });
+      assert.equal(lead.status, 200);
+      assert.ok(!a.net.calls.some((c) => c.url.endsWith("/leads/complex")), "нельзя автоматически отправить в неподтверждённый этап");
+      assert.equal((await a.adminPost("/amo/options", { pipeline: expectedPipeline, status: 3, auto: true })).status, 200);
+      assert.equal((await a.call("/api/admin/settings")).json.amo.auto, true);
+    } finally { await a.close(); }
+  }
 });

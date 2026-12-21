@@ -9,9 +9,10 @@ import { appSecret } from "@/lib/secrets";
 import { serviceClient } from "@/lib/supabase";
 
 /**
- * Дорога к модели: прокси или ProxyAPI.
+ * Для студии на NL основной путь — OpenAI напрямую, резерв — ProxyAPI.
+ * Ниже описан старый маршрут для контуров вне локального допуска.
  *
- * Сервер стоит в России, и Anthropic отвечает ему 403 — поэтому к модели
+ * Раньше сервер стоял в России, Anthropic отвечал ему 403, поэтому к модели
  * ходим через прокси (HTTPS_PROXY, proxy6). 25–26 сентября у proxy6 лёг
  * зарубежный дата-центр: прокси был оплачен ещё на 24 дня, но не отвечал
  * ни из России, ни из США. Сутки молчали ассистент на сайте, разбор чатов
@@ -345,10 +346,15 @@ async function announceGateway(event: GatewayEvent): Promise<void> {
 const shared = createModelFetch();
 
 /** По какой дороге сейчас ходит модель — для /api/health. */
-export const currentModelRoad = shared.state;
+export function currentModelRoad() {
+  if (!directMain("health")) return shared.state();
+  const { first, until } = currentProvider();
+  return { road: first === "openai" ? "openai" : "proxyapi", retryAt: until };
+}
 
 /** fetch с дорогами — для пробы модели в /api/health, которая ходит без SDK. */
-export const modelFetch = shared.modelFetch;
+export const modelFetch: Fetch = (input, init) =>
+  directMain("health") ? meteredFetch("health")(input, init) : shared.modelFetch(input, init);
 
 /* ── Учёт расхода ──────────────────────────────────────────────────────── */
 
@@ -489,16 +495,17 @@ export function softToolChoice(fetcher: Fetch): Fetch {
 }
 
 /** Две модели про запас (lib/llm/reserve.ts): один на процесс, как дорога. */
-const reserve = createReserve();
+function directMain(site: string): boolean {
+  return process.env.LLM_MAIN === "openai" && reserveSiteApproved(site);
+}
+
+const reserve = createReserve({ initialMain: directMain("health") ? "openai" : "claude" });
 
 /** Кто сейчас отвечает первым — Claude или запасная OpenAI, для /api/health. */
 export const currentProvider = reserve.state;
 
 function meteredFetch(site: string) {
   return async (input: string | URL | Request, init: RequestInit = {}): Promise<Response> => {
-    // Место переведено на Qwen (lib/llm/route.ts) — запрос туда, дорога
-    // в model_usage — «qwen». Нет настройки — Claude, как всегда.
-    const qwen = await qwenFor(site).catch(() => null);
     const metered = (go: Fetch, road?: string): Fetch => async (target, options = {}) => {
       const response = await go(target, options);
       if (response.ok) {
@@ -507,6 +514,16 @@ function meteredFetch(site: string) {
       }
       return response;
     };
+    // Для одобренных узлов NL приоритет выше прежних настроек Qwen/SEO.
+    // Резерв обращается только к шлюзу, без старого прокси и его оповещений.
+    if (directMain(site)) {
+      const config = await currentReserveConfig();
+      const gateway = softToolChoice(metered(proxyApiFetch(() => appSecret("PROXYAPI_KEY")), "proxyapi"));
+      // Недоступное хранилище тоже должно отражаться в health и оповещениях.
+      const openai: Fetch = config ? metered(openAiFetch(config), "openai") : async () => new Response(null, { status: 503 });
+      return reserve.fetcher("openai", { openai, claude: gateway })(input, init);
+    }
+    const qwen = await qwenFor(site).catch(() => null);
     // Qwen принуждение понимает сам (lib/llm/openai-compat.ts).
     if (qwen) return metered(qwenFetch(qwen), "qwen")(input, init);
     // Статьи под запросы — Anthropic → OpenAI → ProxyAPI (lib/llm/seo-chain.ts).
@@ -549,14 +566,19 @@ async function seoSteps(metered: (go: Fetch, road?: string) => Fetch): Promise<F
     steps.openai = metered(openAiFetch(openai, (url, init) => direct(url, init)), "openai");
   }
   if (gatewayKey) {
-    const gateway: Fetch = (input, init = {}) => {
-      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-      const request = toProxyApi(url, init, gatewayKey, directDispatcher());
-      return fetch(request.url, request.init as RequestInit);
-    };
-    steps.proxyapi = softToolChoice(metered(gateway, "proxyapi"));
+    steps.proxyapi = softToolChoice(metered(proxyApiFetch(async () => gatewayKey), "proxyapi"));
   }
   return seoChain.fetcher(steps);
+}
+
+function proxyApiFetch(key: () => Promise<string | null>): Fetch {
+  return async (input, init = {}) => {
+    const gatewayKey = await key();
+    if (!gatewayKey) return new Response(null, { status: 503 });
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    const request = toProxyApi(url, init, gatewayKey, directDispatcher());
+    return fetch(request.url, { ...request.init, redirect: "error" });
+  };
 }
 
 /**

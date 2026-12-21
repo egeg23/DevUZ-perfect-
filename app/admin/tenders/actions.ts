@@ -15,7 +15,7 @@ function backOf(formData: FormData): string {
 /** «Беру», «Подали», «Не наше», «Вернуть в новые» — любой, кому открыт раздел. */
 export async function tenderStatusAction(formData: FormData) {
   const staff = await requireSection("/admin/tenders");
-  const ok = await setTenderStatus(staff, String(formData.get("tender") ?? ""), String(formData.get("status") ?? ""), await requestIp());
+  const ok = await setTenderStatus(staff, String(formData.get("tender") ?? ""), String(formData.get("status") ?? ""), await requestIp(), String(formData.get("previous") ?? ""));
   revalidatePath("/admin/tenders");
   const back = backOf(formData);
   redirect(`${back}${back.includes("?") ? "&" : "?"}r=${ok ? "ok" : "failed"}`);

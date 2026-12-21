@@ -1,3 +1,6 @@
+import { dailyReviewCounts } from "@/lib/admin/crm-review-store";
+import { REVIEW_LINK } from "@/lib/admin/crm-review";
+import { siteUrl } from "@/lib/seo";
 import { QUEUE_ROLES } from "@/lib/admin/lead-queue";
 import { wants } from "@/lib/admin/notify-prefs";
 import { REPORT_HOUR, dayStartUtc, isWorkday, tallyPortion, tashkentHour, type PortionOutcome } from "@/lib/admin/portion";
@@ -55,7 +58,14 @@ export async function sendStaffReport(now: Date = new Date()): Promise<number> {
 
   const people = await loadStaffDay(day);
   if (!people.length) return 0;
-  const text = staffReportText(day, people);
+  const report = staffReportText(day, people);
+  const review = await dailyReviewCounts(now).catch(() => null);
+  const detail = review
+    ? `Без ответственного от 72 ч — ${review.free}. На ручную проверку за 7 дней — ${review.manual}. Просрочено задач — ${review.overdue}.`
+    : "Не удалось получить сводку по очередям.";
+  const link = `<a href="${siteUrl}${REVIEW_LINK}">Разобрать лиды и касания</a>`;
+  const full = `${report}\n\n${detail}\n${link}`;
+  const text = full.length <= 4000 ? full : report;
 
   let sent = 0;
   for (const reader of due) {

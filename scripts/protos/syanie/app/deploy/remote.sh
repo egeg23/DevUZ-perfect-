@@ -10,7 +10,8 @@
 # Окружение (передаёт задача): SY_APP, SY_CADDY — образы с хешем коммита;
 # SY_DOMAIN; SY_PORT — порт сайта на 127.0.0.1 (3000, если не занят);
 # SY_COMMIT; SY_SETUP — код установки (может быть пустым);
-# GH_TOKEN, GH_ACTOR — вход в ghcr.io на время задачи; SY_FRONT — auto|caddy|nginx|none.
+# GH_TOKEN, GH_ACTOR — вход в ghcr.io на время задачи; SY_FRONT — auto|caddy|nginx|none;
+# SY_RELAY — пропуск к Telegram через devuz.studio; SY_SUP — отпечаток входа техподдержки.
 #
 # Репозиторий открытый, журнал задачи видят все: ключи и код установки сюда
 # не печатаются, только «задан / создан».
@@ -64,6 +65,22 @@ else
   # Код установки нужен только до первого входа; новый из секрета заменяет старый.
   if [ -n "${SY_SETUP:-}" ]; then $SUDO sed -i "s/^SETUP_CODE=.*/SETUP_CODE=$SY_SETUP/" "$D/.env"; fi
 fi
+
+# Telegram через devuz.studio: с сервера клиники в России он не отвечает
+# (15.12.2026). Пропуск выдаёт наш сайт задаче выкатки; нет — прежний остаётся.
+case "${SY_RELAY:-}" in
+  "") ;;
+  *[!A-Za-z0-9_-]*) say "· пропуск к Telegram через DevUz с лишними знаками: не пишу" ;;
+  *) $SUDO sed -i '/^DEVUZ_RELAY_TOKEN=/d' "$D/.env"; printf 'DEVUZ_RELAY_TOKEN=%s\n' "$SY_RELAY" | $SUDO tee -a "$D/.env" >/dev/null; say "✓ Telegram — через сервер DevUz" ;;
+esac
+# Вход техподдержки DevUz: отпечаток пароля (scrypt) из хранилища devuz.studio, пароля здесь нет.
+case "${SY_SUP:-}" in
+  "") ;;
+  s1:*) if printf '%s' "$SY_SUP" | grep -Eq '^s1:[A-Za-z0-9+/=]{8,}:[A-Za-z0-9+/=]{8,}$'; then
+         $SUDO sed -i '/^SUPPORT_HASH=/d' "$D/.env"; printf 'SUPPORT_HASH=%s\n' "$SY_SUP" | $SUDO tee -a "$D/.env" >/dev/null; say "✓ вход техподдержки DevUz"
+       else say "· отпечаток техподдержки не того вида: не пишу"; fi ;;
+  *) say "· отпечаток техподдержки не того вида: не пишу" ;;
+esac
 
 say "════ Образы ════"
 if [ -n "${GH_TOKEN:-}" ]; then printf '%s' "$GH_TOKEN" | $DK login ghcr.io -u "${GH_ACTOR:-x}" --password-stdin >/dev/null; fi

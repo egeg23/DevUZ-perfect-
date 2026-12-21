@@ -3,9 +3,7 @@
  * site-facts.ts). Сеть — только дорогой аудита (lib/audit/fetch.ts: probe и
  * safeBytes, каждый адрес и редирект проверяются, внутренние сети закрыты):
  * адрес вписывает колл-центр, и он может вести куда угодно. Страницы — по
- * одной, с общим сроком: это чужой сайт. Модель — Haiku через
- * `anthropic("callhelper")`: расход пишется в model_usage с меткой
- * «callhelper», как подсказки.
+ * одной, с общим сроком: это чужой сайт. Тот же выбор поставщика модели, что у подсказок.
  */
 import { probe, safeBytes } from "@/lib/audit/fetch";
 import { modelTroubleSays } from "@/lib/model-trouble";
@@ -21,7 +19,7 @@ export type SiteFactsResult = { site: string; about: string[] } | { error: "site
 
 export type AskSite = (prompt: string) => Promise<string | null>;
 
-const askHaiku: AskSite = async (prompt) => {
+const askModel: AskSite = async (prompt) => {
   if (!process.env.ANTHROPIC_API_KEY) return null;
   try {
     const response = await anthropic("callhelper").messages.create({
@@ -39,7 +37,7 @@ const askHaiku: AskSite = async (prompt) => {
   }
 };
 
-export async function readCompanySite(url: string, ask: AskSite = askHaiku): Promise<SiteFactsResult> {
+export async function readCompanySite(url: string, ask: AskSite = askModel): Promise<SiteFactsResult> {
   const deadline = Date.now() + READ_BUDGET_MS;
   let home;
   try {

@@ -2,7 +2,7 @@
 
 import { useActionState, useState } from "react";
 
-import { createOrgAction, reissueOrgKeyAction, resetOrgPasswordAction, updateOrgAction, type OrgKeyState, type OrgPassState } from "@/app/admin/callhelper/actions";
+import { boxEnrollmentAction, createOrgAction, reissueOrgKeyAction, resetOrgPasswordAction, updateOrgAction, type OrgKeyState, type OrgPassState } from "@/app/admin/callhelper/actions";
 import { usePanelDict } from "@/components/admin/panel-locale";
 import { callhelperDict } from "@/content/admin-panel/callhelper";
 import type { OrgRowView } from "@/lib/callhelper/orgs-admin";
@@ -190,6 +190,15 @@ export function CallHelperOrgs({ rows, result, docsHref, extHref }: { rows: OrgR
                         {t.orgSave}
                       </button>
                     </form>
+                    {r.boxEnrolled !== null && (r.boxEnrolled || (r.active && r.plan !== "wow")) ? (
+                      <form action={boxEnrollmentAction} className="mt-2" onSubmit={(event) => {
+                        if (!window.confirm(r.boxEnrolled ? t.boxLeave + "?" : t.boxTerms)) event.preventDefault();
+                      }}>
+                        <input type="hidden" name="org" value={r.id} />
+                        <input type="hidden" name="enrolled" value={r.boxEnrolled ? "0" : "1"} />
+                        <button type="submit" className={QUIET}>{r.boxEnrolled ? t.boxLeave : t.boxJoin}</button>
+                      </form>
+                    ) : null}
                   </td>
                 </tr>
               ))}

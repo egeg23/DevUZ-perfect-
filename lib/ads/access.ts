@@ -1,4 +1,4 @@
-import { currentStaff } from "@/lib/admin/guard";
+import { currentStaff } from "@/lib/admin/global-guard";
 import { accountById, type Account } from "@/lib/ads/store";
 import { currentAdsViewer } from "@/lib/ads/session";
 

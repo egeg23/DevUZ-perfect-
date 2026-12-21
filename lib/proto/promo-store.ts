@@ -1,6 +1,8 @@
 import { appSecret } from "@/lib/secrets";
 import { serviceClient } from "@/lib/supabase";
 import { looksLikeAccessToken } from "@/lib/store/access";
+import { publicationExpired } from "@/lib/proto/auto-close";
+import { protoRoot } from "@/lib/proto/pages";
 import { activeLock } from "@/lib/proto/lock";
 import { accessBy } from "@/lib/proto/serve";
 import { PROMOS, SCENES, keyOk, keySigned, playlist, sceneKeyOk, signKey, type Promo } from "@/lib/proto/promo";
@@ -20,14 +22,14 @@ async function bundleFor(request: Request, token: string): Promise<string | null
   if (!looksLikeAccessToken(token)) return null;
   const db = serviceClient();
   if (!db) return null;
-  const { data } = await db.from("protos").select("id, status, facts, closed_at").eq("token", token).maybeSingle();
+  const { data } = await db.from("protos").select("id, status, facts, closed_at, created_at, auto").eq("token", token).maybeSingle();
   if (!data || data.status === "draft") return null;
   const facts = data.facts as { bundle?: unknown; scene?: unknown; lock?: unknown; lockAt?: unknown } | null;
   // «Макет в боте» (lib/proto/instant): своей сборки нет, пролёт — ниши.
   const name = typeof facts?.bundle === "string" ? facts.bundle : typeof facts?.scene === "string" ? facts.scene : null;
   if (!name) return null;
   const lock = activeLock(facts);
-  const closed = Boolean(data.closed_at);
+  const closed = Boolean(data.closed_at) || publicationExpired(data);
   if ((lock || closed) && !(await accessBy(request.headers.get("cookie"), { id: String(data.id), lock, closed }, token))) return null;
   return name;
 }
@@ -68,7 +70,7 @@ export async function servePromo(request: Request, token: string, file: string):
   if (!found) return none;
   const { promo, key } = found;
   if (file === "index.m3u8") {
-    return new Response(playlist(promo, `/proto/${token}`, signKey(key, token)), {
+    return new Response(playlist(promo, `/${protoRoot(request)}/${token}`, signKey(key, token)), {
       headers: { ...HEADERS, "Content-Type": "application/vnd.apple.mpegurl" },
     });
   }

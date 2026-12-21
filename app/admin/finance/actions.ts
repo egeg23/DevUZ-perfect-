@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { isDealKind, isPurpose, parsePercent, parseUsd } from "@/lib/admin/finance";
-import { requestIp, requireStaff } from "@/lib/admin/guard";
+import { requestIp, requireStaff } from "@/lib/admin/global-guard";
 import {
   addExpense,
   addPayment,

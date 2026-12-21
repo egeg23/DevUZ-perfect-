@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 
 import { signOut } from "@/app/admin/actions";
-import { ROLE_BADGE, homeOf, navOf, opens } from "@/lib/admin/roles";
+import { officeLabel, ROLE_BADGE, homeOf, navOf, opens } from "@/lib/admin/roles";
 import { findable, parentsOf, railOf, tabsOf } from "@/lib/admin/nav";
 import { initials } from "@/lib/admin/hq";
 import type { Staff } from "@/lib/admin/session";
@@ -43,6 +43,7 @@ export function AdminShell({
 }) {
   const locale = staff.panel_locale;
   const t = pick(shellDict, locale);
+  const office = staff.role === "manager" ? "" : ` · ${officeLabel(staff, locale)}`;
   // Разделы приходят из матрицы ролей с галочками владельца (menuOf → navOf),
   // уже разложенные по группам. Общие пункты ярче, административные тише.
   const groupName = pick(navGroupDict, locale);
@@ -74,7 +75,7 @@ export function AdminShell({
                 {/* На телефоне роль не влезала рядом с именем руководителя
                     («рук. проектов») и сдвигала шапку вбок — с планшета она есть. */}
                 <span className="hidden rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] text-faint sm:inline">
-                  {ROLE_BADGE[staff.role][locale]}
+                  {ROLE_BADGE[staff.role][locale]}{office}
                 </span>
               </span>
               {/* Колокольчик (lib/admin/bell.ts): что бот писал мне, с «✓ Сделано». */}
@@ -194,7 +195,7 @@ export function AdminShell({
                   </summary>
                   <div className="os-me-menu os-glass">
                     <div className="truncate font-semibold text-text">{staff.display_name}</div>
-                    <div className="mt-0.5 font-mono text-[11px] text-faint">{ROLE_BADGE[staff.role][locale]}</div>
+                    <div className="mt-0.5 font-mono text-[11px] text-faint">{ROLE_BADGE[staff.role][locale]}{office}</div>
                     <div className="mt-3">
                       <LocaleSwitch />
                     </div>
