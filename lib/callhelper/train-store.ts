@@ -8,7 +8,7 @@
 import { boxDrive, driveLink, type BoxDrive } from "@/lib/callhelper/box-drive";
 import type { CallLine } from "@/lib/callhelper/engine";
 import { nicheByKey } from "@/lib/callhelper/niches";
-import { trainDeleteAfter, trainFileName, trainFolderKey, trainFolderName, trainTranscript, type TrainSummary } from "@/lib/callhelper/train";
+import { TRAIN_UPLOAD_HOURS, trainDeleteAfter, trainFileName, trainFolderKey, trainFolderName, trainTranscript, type TrainSummary } from "@/lib/callhelper/train";
 import { serviceClient } from "@/lib/supabase";
 
 /** Диск подключён: помним 5 минут, чтобы `GET /me` не ходил в хранилище каждый раз. */
@@ -40,7 +40,7 @@ async function folderOf(drive: BoxDrive, niche: string | null): Promise<string> 
 
 export type TrainCall = { orgId: string; callId: string; niche: string | null; startedAt: string };
 
-type Row = { id: string; uploaded: boolean; drive_id: string | null; deleted_at: string | null };
+type Row = { id: string; uploaded: boolean; drive_id: string | null; deleted_at: string | null; created_at: string };
 
 /**
  * Строка учёта: одна на звонок и вид файла; повтор (обрыв, второй запрос) — та же строка.
@@ -50,7 +50,7 @@ type Row = { id: string; uploaded: boolean; drive_id: string | null; deleted_at:
 async function rowFor(drive: BoxDrive, call: TrainCall, kind: "audio" | "text", size: number | null): Promise<Row | null> {
   const db = serviceClient();
   if (!db) return null;
-  const cols = "id, uploaded, drive_id, deleted_at";
+  const cols = "id, uploaded, drive_id, deleted_at, created_at";
   const { data: had, error } = await db.from("callhelper_train_files").select(cols).eq("call_id", call.callId).eq("kind", kind).maybeSingle();
   if (error) return null;
   if (had) return (had as Row).deleted_at || (had as Row).drive_id ? (had as Row) : null;
@@ -67,10 +67,11 @@ async function rowFor(drive: BoxDrive, call: TrainCall, kind: "audio" | "text", 
 export async function trainUpload(call: TrainCall, size: number, origin: string | null, now = new Date()): Promise<{ url: string; id: string } | "done" | null> {
   const drive = await boxDrive().catch(() => null);
   if (!drive) return null;
-  void now;
   const row = await rowFor(drive, call, "audio", size);
   if (!row || row.deleted_at) return row?.deleted_at ? "done" : null;
   if (row.uploaded) return "done";
+  // Ссылки на звук — только первые сутки от строки: последняя живёт до 8 дней, свип ждёт 9 (`ABANDONED_MS`).
+  if (now.getTime() - Date.parse(row.created_at) > TRAIN_UPLOAD_HOURS * 3600_000) return "done";
   const parent = await folderOf(drive, call.niche);
   const url = await drive.session(parent, trainFileName(call.callId, "audio"), size, "audio/webm", origin, row.drive_id ?? undefined);
   return { url, id: row.id };
@@ -123,8 +124,8 @@ export async function trainText(call: TrainCall, lines: readonly CallLine[], sum
 
 /**
  * Ссылка Google на загрузку живёт неделю, а новую дают до суток после конца звонка
- * (`TRAIN_UPLOAD_HOURS`): брошенную загрузку убираем через 9 дней от строки,
- * когда последняя выданная ссылка точно мертва и файл после удаления не появится.
+ * от строки учёта (`trainUpload`, `TRAIN_UPLOAD_HOURS`): брошенную загрузку убираем
+ * через 9 дней от строки, когда последняя выданная ссылка точно мертва.
  */
 const ABANDONED_MS = 9 * 86_400_000;
 
