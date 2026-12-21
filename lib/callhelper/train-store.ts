@@ -129,7 +129,7 @@ export async function trainText(call: TrainCall, lines: readonly CallLine[], sum
  */
 const ABANDONED_MS = 9 * 86_400_000;
 
-/** Свип: удалить загруженные файлы, у которых вышел срок, и неподтверждённые — только через 9 дней от строки (ссылка могла ещё жить). До 25 за проход. */
+/** Свип: удалить файлы, у которых вышел срок, и неподтверждённые — и то и другое не раньше 9 дней от строки, когда любая выданная ссылка мертва. До 25 за проход. */
 export async function sweepTrain(now = new Date()): Promise<number> {
   const db = serviceClient();
   if (!db) return 0;
@@ -137,7 +137,8 @@ export async function sweepTrain(now = new Date()): Promise<number> {
     .from("callhelper_train_files")
     .select("id, drive_id, uploaded")
     .is("deleted_at", null)
-    .or(`and(uploaded.eq.true,delete_after.lt.${now.toISOString()}),and(uploaded.eq.false,created_at.lt.${new Date(now.getTime() - ABANDONED_MS).toISOString()})`)
+    .or(`delete_after.lt.${now.toISOString()},uploaded.eq.false`)
+    .lt("created_at", new Date(now.getTime() - ABANDONED_MS).toISOString())
     .limit(25);
   const rows = (data ?? []) as { id: string; drive_id: string | null; uploaded: boolean }[];
   if (!rows.length) return 0;
