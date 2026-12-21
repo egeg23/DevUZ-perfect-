@@ -2,13 +2,44 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { acceptsReply, matchesOrder, orderNotes, telegramNick } from "@/lib/claudery/dialog";
+import { acceptsReply, matchesOrder, orderNotes, telegramNick, telegramRefusal } from "@/lib/claudery/dialog";
+import { clauderyReplyDict } from "@/content/admin-panel/lead-card";
+import { PANEL_LOCALES, pick } from "@/lib/admin/i18n";
 import { contactLink } from "@/lib/contact";
 
 const read = (file: string) => readFileSync(file, "utf8");
 const lead = { id: "L1", request_no: "D1", source: "claudery" };
 const flow = { step: "pay", leadId: "L1", requestNo: "D1" };
 const order = { leadId: "L1", requestNo: "D1", chatId: 7 };
+
+test("отказ Telegram — один код 403 не доказывает блокировку, текст ответа остаётся на сервере", () => {
+  for (const [code, description, outcome] of [
+    [403, "Forbidden: bot was blocked by the user", "botBlocked"],
+    [403, "Forbidden: user is deactivated", "accountInactive"],
+    [403, "Forbidden: bot can't initiate conversation with a user", "startNeeded"],
+    [403, "Forbidden: other reason", "telegramDenied"],
+    [403, "", "telegramDenied"],
+    [400, "Bad Request: chat not found", "chatNotFound"],
+    [400, "unknown detail with private text", "telegramRejected"],
+    [401, "Unauthorized", "botSetup"],
+    [502, "Bad Gateway", "unconfirmed"],
+  ] as const) {
+    const result = telegramRefusal({ error_code: code, description }, 200);
+    assert.deepEqual(result, { outcome, code });
+    for (const locale of PANEL_LOCALES) assert.ok(pick(clauderyReplyDict, locale)[result.outcome].trim());
+  }
+  assert.deepEqual(telegramRefusal({ error_code: "403", description: null }, 403), { outcome: "telegramDenied", code: 403 });
+  assert.deepEqual(telegramRefusal({ error_code: 90000 }, 200), { outcome: "telegramRejected", code: null });
+});
+
+test("лимит Telegram — только положительное целое время ожидания, подсказка на трёх языках", () => {
+  assert.deepEqual(telegramRefusal({ parameters: { retry_after: 42 } }, 429),
+    { outcome: "rateLimited", code: 429, retryAfter: 42 });
+  for (const locale of PANEL_LOCALES) assert.match(pick(clauderyReplyDict, locale).waitSeconds(42), /42/);
+  for (const value of [0, -1, 0.1, "private text", undefined, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.deepEqual(telegramRefusal({ parameters: { retry_after: value } }, 429), { outcome: "rateLimited", code: 429 });
+  }
+});
 
 test("Telegram — только корректный @ник, без цифровых псевдонимов и ссылок из поля имени", () => {
   assert.equal(telegramNick(" @sample_user "), "@sample_user");
