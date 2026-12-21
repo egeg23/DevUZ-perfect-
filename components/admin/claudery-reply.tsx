@@ -12,22 +12,26 @@ export function ClauderyReply({ leadId }: { leadId: string }) {
   const card = usePanelDict(leadCardDict);
   const [text, setText] = useState("");
   const [pending, setPending] = useState(false);
-  const [status, setStatus] = useState<ReplyStatus | null>(null);
+  const [reply, setReply] = useState<ReplyStatus | null>(null);
+  const refusal = typeof reply === "object" ? reply : null;
+  const status = typeof reply === "string" ? reply : refusal?.outcome;
+  const paused = status === "unconfirmed" || status === "botBlocked" || status === "accountInactive" ||
+    status === "startNeeded" || status === "chatNotFound";
   const sending = useRef(false);
   const draft = useRef("");
   async function send() {
-    if (sending.current || !text.trim() || status === "unconfirmed") return;
+    if (sending.current || !text.trim() || paused) return;
     sending.current = true;
     setPending(true);
-    setStatus(null);
+    setReply(null);
     try {
       draft.current ||= crypto.randomUUID();
       const result = await writeClauderyAction(leadId, text, draft.current);
       if (result === "sent" || result === "sentUnlogged") setText("");
-      if (result !== "unconfirmed") draft.current = "";
-      setStatus(result);
+      if ((typeof result === "string" ? result : result.outcome) !== "unconfirmed") draft.current = "";
+      setReply(result);
     } catch {
-      setStatus("unconfirmed");
+      setReply("unconfirmed");
     } finally {
       sending.current = false;
       setPending(false);
@@ -44,11 +48,11 @@ export function ClauderyReply({ leadId }: { leadId: string }) {
         <textarea
           className="mt-2 block w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-base text-text focus:border-green"
           value={text} rows={3} maxLength={3500} disabled={pending} placeholder={card.replyPlaceholder}
-          onChange={(e) => { setText(e.target.value); setStatus(null); draft.current = ""; }}
+          onChange={(e) => { setText(e.target.value); setReply(null); draft.current = ""; }}
         />
       </label>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <button type="button" disabled={pending || !text.trim() || status === "unconfirmed"} onClick={send}
+        <button type="button" disabled={pending || !text.trim() || paused} onClick={send}
           className="min-h-11 rounded-lg bg-green px-4 py-2 text-sm font-semibold text-ink disabled:opacity-50">
           {pending ? card.replySending : t.send}
         </button>
@@ -60,7 +64,12 @@ export function ClauderyReply({ leadId }: { leadId: string }) {
           </button>
         </form>
       </div>
-      {status && <p role="status" className={`mt-2 text-sm ${status === "sent" ? "text-green" : "text-gold"}`}>{t[status]}</p>}
+      {status && <p role="status" className={`mt-2 text-sm ${status === "sent" ? "text-green" : "text-gold"}`}>
+        {t[status]}
+        {refusal?.retryAfter && <> {t.waitSeconds(refusal.retryAfter)}</>}
+        {refusal?.code && (status === "telegramRejected" || status === "telegramDenied" || status === "unconfirmed") &&
+          <> (Telegram {refusal.code})</>}
+      </p>}
     </details>
   );
 }
