@@ -320,13 +320,25 @@ const askLabel: AskLabel = async (system, prompt) => {
 /** Сколько ждём ответ о возражении: дольше — фраза идёт без него. */
 const LABEL_WAIT_MS = 1_500;
 
+/**
+ * Модели — только последняя реплика клиента и вопрос оператора перед ней.
+ * С шестью репликами (синтетика 21.12.2026) прошлое возражение «залипало»:
+ * «Давайте в субботу» и «спасибо, до свидания» шли как «Посоветуюсь с мужем».
+ */
+export function labelLines(lines: readonly CallLine[]): CallLine[] {
+  const at = lines.findLastIndex((l) => l.who === "client");
+  if (at < 0) return [];
+  const asked = lines.slice(0, at).findLastIndex((l) => l.who === "operator");
+  return asked < 0 ? [lines[at]] : [lines[asked], lines[at]];
+}
+
 export function labelPrompt(resolved: Resolved, lines: readonly CallLine[]): string {
   return [
     "<objections>",
     ...objectionList(resolved).map((o) => `- ${o.name} (например: ${o.words.slice(0, 5).join(", ")})`),
     "</objections>",
     "<call>",
-    ...lines.slice(-6).map((l) => `${l.who === "client" ? "Клиент" : "Оператор"}: ${maskPersonal(l.text)}`),
+    ...labelLines(lines).map((l) => `${l.who === "client" ? "Клиент" : "Оператор"}: ${maskPersonal(l.text)}`),
     "</call>",
     "Какое возражение в последней реплике клиента? Ответь названием из списка или «нет».",
   ].join("\n");

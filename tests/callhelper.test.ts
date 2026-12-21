@@ -9,7 +9,7 @@ import { NICHES } from "@/lib/callhelper/niches";
 import { callSummary } from "@/lib/callhelper/orgs";
 import { LIVE_PARAPHRASES, PARAPHRASES } from "@/tests/fixtures/callhelper-paraphrases";
 import { EXAMPLE_SCRIPT, cleanScript, formFromScript, scriptFromForm, scriptProblems } from "@/lib/callhelper/script";
-import { PHRASE_MAX, cleanLines, fitPhrase, maskPersonal, objectionList, phraseProblems, pickedObjection, quickSuggest, splitReply, suggest, suggestStream, type HintEvent, type Suggestion } from "@/lib/callhelper/suggest";
+import { PHRASE_MAX, cleanLines, labelLines, fitPhrase, maskPersonal, objectionList, phraseProblems, pickedObjection, quickSuggest, splitReply, suggest, suggestStream, type HintEvent, type Suggestion } from "@/lib/callhelper/suggest";
 import { SECTIONS } from "@/lib/admin/roles";
 
 /**
@@ -572,4 +572,16 @@ test("явная просьба не звонить завершает подс�
   for (const text of ["Почему вы мне не звоните?", "Не звоните сейчас, перезвоните завтра", "Неинтересно", "Не удаляйте мой номер", "Можно мне перезвонить?"]) {
     assert.equal(quickSuggest(EXAMPLE_SCRIPT, [{who:"client", text}]).hint.stopCalls, undefined, text);
   }
+});
+
+test("возражение узнаётся по последней реплике клиента и вопросу перед ней, прошлое не залипает", () => {
+  const lines = [
+    { who: "client" as const, text: "Мне надо посоветоваться с мужем" },
+    { who: "operator" as const, text: "Конечно, давайте я запишу вас, а с мужем придёте вместе" },
+    { who: "operator" as const, text: "Вам удобнее в пятницу или в субботу?" },
+    { who: "client" as const, text: "Давайте в субботу ближе к обеду" },
+  ];
+  assert.deepEqual(labelLines(lines).map((l) => l.text), ["Вам удобнее в пятницу или в субботу?", "Давайте в субботу ближе к обеду"]);
+  assert.deepEqual(labelLines([{ who: "client", text: "Алло" }]).map((l) => l.text), ["Алло"]);
+  assert.deepEqual(labelLines([{ who: "operator", text: "Здравствуйте" }]), []);
 });

@@ -1,4 +1,6 @@
 import http2 from "node:http2";
+import net from "node:net";
+import tls from "node:tls";
 
 import { AUDIO_RATE } from "@/lib/callhelper/orgs";
 
@@ -14,8 +16,8 @@ import { AUDIO_RATE } from "@/lib/callhelper/orgs";
  *
  * Пакетов нет: gRPC — это HTTP/2 и кадры «флаг, длина, сообщение», а нужные
  * сообщения protobuf собираются руками (описание — yandex-cloud/cloudapi,
- * yandex/cloud/ai/stt/v3/stt.proto). Соединение идёт напрямую: `http2`
- * прокси из окружения не берёт, и голос не делает крюк через зарубежный узел.
+ * yandex/cloud/ai/stt/v3/stt.proto). Соединение — напрямую, а не соединилось —
+ * тоннелем через прокси из окружения (`connect` ниже): `http2` сам прокси не берёт.
  */
 
 export const STT_STREAM_HOST = "https://stt.api.cloud.yandex.net:443";
@@ -170,12 +172,123 @@ export type LiveStt = {
 type Session = http2.ClientHttp2Session;
 let shared: Session | null = null;
 let sharedHost = "";
+let connecting: { host: string; session: Promise<Session> } | null = null;
 
-/** Одно соединение на процесс: новая реплика — новый поток в нём, без рукопожатия. */
-function sessionTo(host: string): Session {
-  if (shared && sharedHost === host && !shared.closed && !shared.destroyed) return shared;
-  const session = http2.connect(host);
-  session.on("error", () => {
+/**
+ * Дорога потока — как у обычного распознавания (`stt-road.ts`): напрямую, а не
+ * соединилось — через прокси из окружения. 15.12.2026, после переезда на
+ * сервер в Нидерландах: обычное распознавание работало (его fetch уходил
+ * запасной дорогой), а поток умел только напрямую и рвался на каждой реплике
+ * («The pending stream has been canceled»), расширение каждый раз ждало отказа
+ * и шло кусками. Прокси — тоннель CONNECT, внутри TLS до самого Яндекса.
+ */
+const DIRECT_MS = 2_500;
+const CONNECT_MS = 10_000;
+const PROXY_MS = 6_000;
+/** Прямая дорога не соединилась: столько идём через прокси, потом пробуем снова. */
+const PROXY_HOLD_MS = 30 * 60_000;
+type Env = Record<string, string | undefined>;
+let proxyUntil = 0;
+/** Причина обрыва — у своего соединения: поздняя ошибка старого не попадёт в чужую реплику. */
+const sessionErrors = new WeakMap<Session, string>();
+/** Только для тестов: своё окружение (прокси), сертификат поддельного Яндекса, короткое ожидание. */
+let testRoad: { env?: Env; ca?: string; directMs?: number } | null = null;
+export function setSttTestRoad(road: typeof testRoad): void {
+  testRoad = road;
+}
+
+/** Текст из заголовка, где «%» может оказаться не кодом: не бросаем. */
+function safeDecode(text: string): string {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+}
+
+/** Причина словом: у AggregateError (не прошёл ни один адрес) сообщение пустое. */
+export function errText(error: unknown): string {
+  if (!error || typeof error !== "object") return String(error ?? "error");
+  const e = error as { code?: string; message?: string; errors?: unknown[] };
+  if (Array.isArray(e.errors) && e.errors.length) return [...new Set(e.errors.map(errText))].join(", ").slice(0, 200);
+  return [e.code, e.message].filter(Boolean).join(" ").slice(0, 200) || "error";
+}
+
+/** Прокси из окружения: только http(s)://. Логин и пароль в текст ошибок не идут. */
+export function sttProxy(env: Env = process.env): URL | null {
+  const raw = env.HTTPS_PROXY || env.https_proxy || env.HTTP_PROXY || env.http_proxy;
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    return url.protocol === "http:" || url.protocol === "https:" ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+function waitConnect(session: Session, ms: number): Promise<string | null> {
+  return new Promise((resolve) => {
+    const done = (why: string | null) => {
+      clearTimeout(timer);
+      session.off("connect", ok);
+      session.off("error", bad);
+      resolve(why);
+    };
+    const ok = () => done(null);
+    const bad = (error: unknown) => done(errText(error));
+    const timer = setTimeout(() => done("timeout"), ms);
+    session.once("connect", ok);
+    session.once("error", bad);
+  });
+}
+
+/** Тоннель через HTTP-прокси: CONNECT host:port, дальше голый сокет до Яндекса. */
+function tunnel(proxy: URL, host: string, port: number): Promise<net.Socket> {
+  return new Promise((resolve, reject) => {
+    // Логин и пароль — до сокета: кривое «%» в адресе прокси не должно уронить процесс в обработчике.
+    let auth = "";
+    try {
+      if (proxy.username) auth = `Proxy-Authorization: Basic ${Buffer.from(`${decodeURIComponent(proxy.username)}:${decodeURIComponent(proxy.password)}`).toString("base64")}\r\n`;
+    } catch {
+      return reject(new Error("прокси: неверный логин или пароль в адресе"));
+    }
+    const proxyPort = Number(proxy.port) || (proxy.protocol === "https:" ? 443 : 80);
+    const socket: net.Socket =
+      proxy.protocol === "https:" ? tls.connect({ host: proxy.hostname, port: proxyPort, servername: proxy.hostname }) : net.connect({ host: proxy.hostname, port: proxyPort });
+    const fail = (why: string) => {
+      clearTimeout(timer);
+      socket.destroy();
+      reject(new Error(`прокси: ${why}`));
+    };
+    const timer = setTimeout(() => fail("timeout"), PROXY_MS);
+    socket.once("error", (error) => fail(errText(error)));
+    socket.once(proxy.protocol === "https:" ? "secureConnect" : "connect", () => {
+      socket.write(`CONNECT ${host}:${port} HTTP/1.1\r\nHost: ${host}:${port}\r\n${auth}\r\n`);
+    });
+    let head = "";
+    const onData = (chunk: Buffer) => {
+      head += chunk.toString("latin1");
+      const endAt = head.indexOf("\r\n\r\n");
+      if (endAt < 0) {
+        if (head.length > 8192) fail("bad answer");
+        return;
+      }
+      socket.off("data", onData);
+      const status = /^HTTP\/1\.[01] (\d{3})/.exec(head)?.[1];
+      if (status !== "200") return fail(`http ${status ?? "?"}`);
+      clearTimeout(timer);
+      socket.removeAllListeners("error");
+      const extra = Buffer.from(head.slice(endAt + 4), "latin1");
+      if (extra.length) socket.unshift(extra);
+      resolve(socket);
+    };
+    socket.on("data", onData);
+  });
+}
+
+function adopt(session: Session, host: string): Session {
+  session.on("error", (error) => {
+    sessionErrors.set(session, errText(error));
     if (shared === session) shared = null;
   });
   session.on("goaway", () => {
@@ -189,6 +302,44 @@ function sessionTo(host: string): Session {
   session.unref?.();
   shared = session;
   sharedHost = host;
+  return session;
+}
+
+async function connect(host: string): Promise<Session> {
+  const url = new URL(host);
+  const proxy = url.protocol === "https:" ? sttProxy(testRoad?.env) : null;
+  let direct = "";
+  if (!proxy || Date.now() >= proxyUntil) {
+    const session = http2.connect(host, testRoad?.ca ? { ca: testRoad.ca } : {});
+    const why = await waitConnect(session, proxy ? (testRoad?.directMs ?? DIRECT_MS) : CONNECT_MS);
+    if (!why) return adopt(session, host);
+    session.destroy();
+    direct = `напрямую: ${why}`;
+    if (!proxy) throw new Error(direct);
+    proxyUntil = Date.now() + PROXY_HOLD_MS;
+    console.error(`callhelper: поток распознавания напрямую не соединился (${why}), идёт через прокси`);
+  }
+  const raw = await tunnel(proxy, url.hostname, Number(url.port) || 443).catch((error: unknown) => {
+    throw new Error([direct, errText(error)].filter(Boolean).join(" · "));
+  });
+  const secure = tls.connect({ socket: raw, servername: url.hostname, ALPNProtocols: ["h2"], ...(testRoad?.ca ? { ca: testRoad.ca } : {}) });
+  const session = http2.connect(host, { createConnection: () => secure });
+  const why = await waitConnect(session, PROXY_MS);
+  if (why) {
+    session.destroy();
+    throw new Error([direct, `через прокси: ${why}`].filter(Boolean).join(" · "));
+  }
+  return adopt(session, host);
+}
+
+/** Одно соединение на процесс: новая реплика — новый поток в нём, без рукопожатия. */
+function sessionTo(host: string): Promise<Session> {
+  if (shared && sharedHost === host && !shared.closed && !shared.destroyed) return Promise.resolve(shared);
+  if (connecting?.host === host) return connecting.session;
+  const session = connect(host).finally(() => {
+    if (connecting?.session === session) connecting = null;
+  });
+  connecting = { host, session };
   return session;
 }
 
@@ -217,76 +368,104 @@ export function openStt(key: string, folder: string, opts: { host?: string; onPa
     waiting?.(result);
   };
 
-  let stream: http2.ClientHttp2Stream;
-  try {
-    stream = sessionTo(opts.host ?? STT_STREAM_HOST).request({
-      ":method": "POST",
-      ":path": PATH,
-      "content-type": "application/grpc",
-      te: "trailers",
-      authorization: `Api-Key ${key}`,
-      "x-folder-id": folder,
-    });
-  } catch (error) {
-    const detail = error instanceof Error ? error.message : "connect";
-    return { write() {}, abort() {}, end: async () => ({ error: "stt_down", detail }) };
-  }
+  // Пока соединение поднимается (через прокси — до нескольких секунд), звук копится здесь.
+  let stream: http2.ClientHttp2Stream | null = null;
+  const queue: Uint8Array[] = [frame(sessionOptions())];
+  let ending = false;
+  let aborted = false;
+  let finish: (() => void) | null = null;
 
   const grpcFail = (headers: http2.IncomingHttpHeaders) => {
     const status = headers["grpc-status"];
     if (status === undefined || status === "0") return false;
     // Сообщение Яндекса — не секрет: «UNAUTHENTICATED», «folder not found».
-    settle({ error: "stt_down", detail: `grpc ${String(status)}: ${decodeURIComponent(String(headers["grpc-message"] ?? "")).slice(0, 200)}` });
+    settle({ error: "stt_down", detail: `grpc ${String(status)}: ${safeDecode(String(headers["grpc-message"] ?? "")).slice(0, 200)}` });
     return true;
   };
-  stream.on("response", (headers) => {
-    if (headers[":status"] !== 200) settle({ error: "stt_down", detail: `http ${String(headers[":status"])}` });
-    else grpcFail(headers);
-  });
-  stream.on("trailers", (headers) => {
-    if (!grpcFail(headers)) settle({ text: joinFinals(finals, refined) });
-  });
-  stream.on(
-    "data",
-    frameReader((message) => {
-      const event = readResponse(message);
-      if (event.kind === "final") {
-        finals.push(event.text);
-        opts.onPartial?.(finals.join(" "));
-      } else if (event.kind === "refined") refined.set(event.index, event.text);
-      // Слова на лету: всё, что уже дописано в этой реплике, и текущая гипотеза.
-      else if (event.kind === "partial" && event.text) opts.onPartial?.([...finals, event.text].join(" "));
-    }),
-  );
-  stream.on("error", (error) => settle({ error: "stt_down", detail: error.message.slice(0, 200) }));
-  stream.on("close", () => settle(finals.length ? { text: joinFinals(finals, refined) } : { error: "stt_down", detail: "closed" }));
 
-  stream.write(frame(sessionOptions()));
+  const attach = (session: Session) => {
+    if (settled || aborted) return;
+    let s: http2.ClientHttp2Stream;
+    try {
+      s = session.request({
+        ":method": "POST",
+        ":path": PATH,
+        "content-type": "application/grpc",
+        te: "trailers",
+        authorization: `Api-Key ${key}`,
+        "x-folder-id": folder,
+      });
+    } catch (error) {
+      settle({ error: "stt_down", detail: errText(error) });
+      return;
+    }
+    stream = s;
+    s.on("response", (headers) => {
+      if (headers[":status"] !== 200) settle({ error: "stt_down", detail: `http ${String(headers[":status"])}` });
+      else grpcFail(headers);
+    });
+    s.on("trailers", (headers) => {
+      if (!grpcFail(headers)) settle({ text: joinFinals(finals, refined) });
+    });
+    s.on(
+      "data",
+      frameReader((message) => {
+        const event = readResponse(message);
+        if (event.kind === "final") {
+          finals.push(event.text);
+          opts.onPartial?.(finals.join(" "));
+        } else if (event.kind === "refined") refined.set(event.index, event.text);
+        // Слова на лету: всё, что уже дописано в этой реплике, и текущая гипотеза.
+        else if (event.kind === "partial" && event.text) opts.onPartial?.([...finals, event.text].join(" "));
+      }),
+    );
+    s.on("error", (error) => settle({ error: "stt_down", detail: [error.message, sessionErrors.get(session)].filter(Boolean).join(" · ").slice(0, 200) }));
+    s.on("close", () => settle(finals.length ? { text: joinFinals(finals, refined) } : { error: "stt_down", detail: "closed" }));
+    for (const part of queue.splice(0)) s.write(part);
+    if (ending) {
+      s.end();
+      finish?.();
+    }
+  };
+
+  sessionTo(opts.host ?? STT_STREAM_HOST).then(attach, (error: unknown) => settle({ error: "stt_down", detail: errText(error) }));
 
   return {
     write(pcm) {
-      if (settled || stream.closed || stream.destroyed) return;
-      for (let at = 0; at < pcm.length; at += CHUNK_BYTES) stream.write(frame(audioChunk(pcm.subarray(at, at + CHUNK_BYTES))));
+      if (settled || ending) return;
+      const parts: Uint8Array[] = [];
+      for (let at = 0; at < pcm.length; at += CHUNK_BYTES) parts.push(frame(audioChunk(pcm.subarray(at, at + CHUNK_BYTES))));
+      if (!stream) queue.push(...parts);
+      else if (!stream.closed && !stream.destroyed) for (const part of parts) stream.write(part);
     },
     end() {
       if (settled) return Promise.resolve(settled);
-      if (!stream.closed && !stream.destroyed) stream.end();
+      ending = true;
+      if (stream && !stream.closed && !stream.destroyed) stream.end();
       return new Promise<SttResult>((resolve) => {
-        const timer = setTimeout(() => {
-          // Яндекс молчит: отдаём, что успел, и закрываем поток.
-          settle(finals.length ? { text: joinFinals(finals, refined) } : { error: "stt_down", detail: "timeout" });
-          stream.close(http2.constants.NGHTTP2_CANCEL);
-        }, opts.finishMs ?? FINISH_MS);
+        let timer: ReturnType<typeof setTimeout> | null = null;
+        // Итог ждём от конца звука в потоке: пока соединения нет, его границы держит само соединение.
+        const arm = () => {
+          if (timer || settled) return;
+          timer = setTimeout(() => {
+            // Яндекс молчит: отдаём, что успел, и закрываем поток.
+            settle(finals.length ? { text: joinFinals(finals, refined) } : { error: "stt_down", detail: "timeout" });
+            stream?.close(http2.constants.NGHTTP2_CANCEL);
+          }, opts.finishMs ?? FINISH_MS);
+        };
         waiting = (result) => {
-          clearTimeout(timer);
+          if (timer) clearTimeout(timer);
           resolve(result);
         };
         if (settled) waiting(settled);
+        else if (stream) arm();
+        else finish = arm;
       });
     },
     abort() {
+      aborted = true;
       settle({ error: "stt_down", detail: "aborted" });
-      if (!stream.closed && !stream.destroyed) stream.close(http2.constants.NGHTTP2_CANCEL);
+      if (stream && !stream.closed && !stream.destroyed) stream.close(http2.constants.NGHTTP2_CANCEL);
     },
   };
 }
@@ -295,4 +474,6 @@ export function openStt(key: string, folder: string, opts: { host?: string; onPa
 export function resetSttSession(): void {
   shared?.destroy();
   shared = null;
+  connecting = null;
+  proxyUntil = 0;
 }
