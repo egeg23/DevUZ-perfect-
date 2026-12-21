@@ -78,6 +78,7 @@ export const ACTION_LABEL: Record<AuditAction, Tr> = {
   "claudery.scenario_saved": { ru: "сохранил сценарий бота Claudery", uz: "Claudery boti ssenariysini saqladi", pl: "zapisał scenariusz bota Claudery" },
   "claudery.key_saved": { ru: "вставил ключи бота Claudery", uz: "Claudery boti kalitlarini kiritdi", pl: "wkleił klucze bota Claudery" },
   "claudery.paid": { ru: "клиент Claudery оплатил", uz: "Claudery mijozi to‘ladi", pl: "klient Claudery zapłacił" },
+  "claudery.replied": { ru: "отправка сообщения через Claudery", uz: "Claudery orqali xabar yuborish", pl: "wysyłka wiadomości przez Claudery" },
   "callhelper.stt_key_saved": { ru: "вставил ключ распознавания речи для CallHelper", uz: "CallHelper uchun nutqni tanish kalitini kiritdi", pl: "wkleił klucz rozpoznawania mowy dla CallHelper" },
   "callhelper.billing_key_saved": { ru: "вставил ключ баланса Яндекс Облака для CallHelper", uz: "CallHelper uchun Yandex Cloud balansi kalitini kiritdi", pl: "wkleił klucz salda Yandex Cloud dla CallHelper" },
   "callhelper.disk_keys_saved": { ru: "вставил ключи приложения Яндекс для хранилища записей CallHelper", uz: "CallHelper yozuvlar ombori uchun Yandex ilovasi kalitlarini kiritdi", pl: "wkleił klucze aplikacji Yandex dla magazynu nagrań CallHelper" },

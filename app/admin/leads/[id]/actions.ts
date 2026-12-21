@@ -26,6 +26,8 @@ import { handledLabel, markLeadCards } from "@/lib/qualify/telegram";
 import { assignAndNotify, attributeClientAndNotify } from "@/lib/partners/attribute";
 import { setLeadInn } from "@/lib/partners/store";
 import { writeToClient } from "@/lib/qualify/bot-inbox-store";
+import { sendClaudery } from "@/lib/claudery/conversation";
+import type { ReplyStatus } from "@/lib/claudery/dialog";
 import type { BadLink } from "@/lib/admin/our-links";
 import { trashLead } from "@/lib/admin/lead-trash-store";
 
@@ -128,14 +130,25 @@ export async function changeStatus(formData: FormData) {
 export async function revealContactAction(formData: FormData) {
   await requireStaff();
   const leadId = leadIdFrom(formData);
-  redirect(`/admin/leads/${leadId}?contact=1`);
+  redirect(`/admin/leads/${leadId}?contact=1#client-contact`);
 }
 
 /** Переписка открывается тем же POST-ом и по той же причине, что и контакт. */
 export async function revealTranscriptAction(formData: FormData) {
   await requireStaff();
   const leadId = leadIdFrom(formData);
+  if (formData.get("contact") === "1") redirect(`/admin/leads/${leadId}?contact=1&transcript=1#transcript`);
   redirect(`/admin/leads/${leadId}?transcript=1#transcript`);
+}
+
+export async function writeClauderyAction(leadId: string, text: string, nonce: string): Promise<ReplyStatus> {
+  const staff = await requireStaff();
+  if (isPolishTeam(staff) || typeof leadId !== "string" || typeof text !== "string" || typeof nonce !== "string") return "forbidden";
+  const lead = await leadById(leadId);
+  if (!lead || lead.source !== "claudery" || !canSeeLead(lead, staff) || !canReveal(lead, staff)) return "forbidden";
+  const result = await sendClaudery(lead, staff, text, nonce, await requestIp());
+  if (result === "sent") revalidatePath(`/admin/leads/${lead.id}`);
+  return result;
 }
 
 /**
@@ -217,6 +230,7 @@ export async function sendFromCardAction(
   const lead = await leadById(leadId);
   if (!lead) return { ok: false, reason: "forbidden" };
   if (channel === "bot") {
+    if (lead.source === "claudery") return { ok: false, reason: "forbidden" };
     if (isPolishTeam(staff)) return { ok: false, reason: "forbidden" };
     if (!canReveal(lead, staff)) return { ok: false, reason: "forbidden" };
     const result = await writeToClient({ tgUsername: lead.tg_username, staff, text: String(body ?? "") });
@@ -375,4 +389,3 @@ export async function saveInnAction(formData: FormData) {
   revalidatePath(`/admin/leads/${leadId}`);
   redirect(`/admin/leads/${leadId}?inn=${claimed ? "client" : "saved"}#inn`);
 }
-

@@ -26,6 +26,7 @@
 import { randomBytes } from "node:crypto";
 
 import { record } from "@/lib/admin/audit";
+import { receiveClaudery } from "@/lib/claudery/conversation";
 import { routeNewLead } from "@/lib/admin/lead-queue-store";
 import { wants } from "@/lib/admin/notify-prefs";
 import { messageWindow } from "@/lib/admin/tasks";
@@ -350,8 +351,8 @@ export function clauderyLeadInput(who: Who, flow: Flow, amount: number): Qualify
     need: "N2",
     timing: "T1",
     intent: "needs_human",
-    summary: { client: who.name || contact, request, niche: "подписка на нейросеть", expertise: unknown, budget: unknown, authority: unknown, need: unknown, timing: unknown },
-    notes: `${request} Написать клиенту в Telegram: ${contact}.`,
+    summary: { client: who.name || "Claudery", request, niche: "подписка на нейросеть", expertise: unknown, budget: unknown, authority: unknown, need: unknown, timing: unknown },
+    notes: request,
     opening_line: "Здравствуйте! Это Claudery, вижу ваш заказ. Подскажите, какая нейросеть нужна и для каких задач?",
     already_told: [],
     avoid_asking: [],
@@ -515,7 +516,7 @@ async function paidBefore(who: Who): Promise<boolean> {
 type TgUser = { id: number; username?: string; first_name?: string; last_name?: string; language_code?: string; is_bot?: boolean };
 export type ClauderyUpdate = {
   update_id: number;
-  message?: { chat: { id: number; type: string }; from?: TgUser; text?: string; caption?: string; photo?: { file_id: string }[]; document?: { file_id: string; mime_type?: string } };
+  message?: { chat: { id: number; type: string }; message_id?: number; reply_to_message?: { message_id: number }; from?: TgUser; text?: string; caption?: string; photo?: { file_id: string }[]; document?: { file_id: string; mime_type?: string } };
   callback_query?: { id: string; from: TgUser; data?: string; message?: { chat: { id: number; type: string } } };
 };
 
@@ -531,6 +532,9 @@ export async function handleClauderyUpdate(update: ClauderyUpdate): Promise<void
   };
   let input: Incoming | null = null;
   const m = update.message;
+  // Текст после ручного сообщения относится к этой заявке. Не повторяем клиенту карточку заказа.
+  if (m?.text && m.message_id && from.id === chat.id &&
+    await receiveClaudery(chat.id, m.message_id, m.text, m.reply_to_message?.message_id)) return;
   if (update.callback_query?.data) input = { type: "button", data: update.callback_query.data.slice(0, 64), callbackId: update.callback_query.id };
   else if (m?.photo?.length) input = { type: "photo", fileId: m.photo[m.photo.length - 1].file_id, caption: m.caption ?? "" };
   else if (m?.document?.mime_type?.startsWith("image/")) input = { type: "photo", fileId: m.document.file_id, caption: m.caption ?? "" };
@@ -622,4 +626,3 @@ export async function clauderyWeek(now: Date = new Date()): Promise<{ leads: num
   ]);
   return { leads: count ?? 0, paid: (data ?? []).filter((r) => (r.payload as Pay).status === "paid").length };
 }
-
