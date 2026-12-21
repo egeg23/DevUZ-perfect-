@@ -189,11 +189,21 @@ const PROXY_MS = 6_000;
 const PROXY_HOLD_MS = 30 * 60_000;
 type Env = Record<string, string | undefined>;
 let proxyUntil = 0;
-let sessionError = "";
+/** Причина обрыва — у своего соединения: поздняя ошибка старого не попадёт в чужую реплику. */
+const sessionErrors = new WeakMap<Session, string>();
 /** Только для тестов: своё окружение (прокси), сертификат поддельного Яндекса, короткое ожидание. */
 let testRoad: { env?: Env; ca?: string; directMs?: number } | null = null;
 export function setSttTestRoad(road: typeof testRoad): void {
   testRoad = road;
+}
+
+/** Текст из заголовка, где «%» может оказаться не кодом: не бросаем. */
+function safeDecode(text: string): string {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
 }
 
 /** Причина словом: у AggregateError (не прошёл ни один адрес) сообщение пустое. */
@@ -235,6 +245,13 @@ function waitConnect(session: Session, ms: number): Promise<string | null> {
 /** Тоннель через HTTP-прокси: CONNECT host:port, дальше голый сокет до Яндекса. */
 function tunnel(proxy: URL, host: string, port: number): Promise<net.Socket> {
   return new Promise((resolve, reject) => {
+    // Логин и пароль — до сокета: кривое «%» в адресе прокси не должно уронить процесс в обработчике.
+    let auth = "";
+    try {
+      if (proxy.username) auth = `Proxy-Authorization: Basic ${Buffer.from(`${decodeURIComponent(proxy.username)}:${decodeURIComponent(proxy.password)}`).toString("base64")}\r\n`;
+    } catch {
+      return reject(new Error("прокси: неверный логин или пароль в адресе"));
+    }
     const proxyPort = Number(proxy.port) || (proxy.protocol === "https:" ? 443 : 80);
     const socket: net.Socket =
       proxy.protocol === "https:" ? tls.connect({ host: proxy.hostname, port: proxyPort, servername: proxy.hostname }) : net.connect({ host: proxy.hostname, port: proxyPort });
@@ -246,7 +263,6 @@ function tunnel(proxy: URL, host: string, port: number): Promise<net.Socket> {
     const timer = setTimeout(() => fail("timeout"), PROXY_MS);
     socket.once("error", (error) => fail(errText(error)));
     socket.once(proxy.protocol === "https:" ? "secureConnect" : "connect", () => {
-      const auth = proxy.username ? `Proxy-Authorization: Basic ${Buffer.from(`${decodeURIComponent(proxy.username)}:${decodeURIComponent(proxy.password)}`).toString("base64")}\r\n` : "";
       socket.write(`CONNECT ${host}:${port} HTTP/1.1\r\nHost: ${host}:${port}\r\n${auth}\r\n`);
     });
     let head = "";
@@ -272,7 +288,7 @@ function tunnel(proxy: URL, host: string, port: number): Promise<net.Socket> {
 
 function adopt(session: Session, host: string): Session {
   session.on("error", (error) => {
-    sessionError = errText(error);
+    sessionErrors.set(session, errText(error));
     if (shared === session) shared = null;
   });
   session.on("goaway", () => {
@@ -363,7 +379,7 @@ export function openStt(key: string, folder: string, opts: { host?: string; onPa
     const status = headers["grpc-status"];
     if (status === undefined || status === "0") return false;
     // Сообщение Яндекса — не секрет: «UNAUTHENTICATED», «folder not found».
-    settle({ error: "stt_down", detail: `grpc ${String(status)}: ${decodeURIComponent(String(headers["grpc-message"] ?? "")).slice(0, 200)}` });
+    settle({ error: "stt_down", detail: `grpc ${String(status)}: ${safeDecode(String(headers["grpc-message"] ?? "")).slice(0, 200)}` });
     return true;
   };
 
@@ -403,7 +419,7 @@ export function openStt(key: string, folder: string, opts: { host?: string; onPa
         else if (event.kind === "partial" && event.text) opts.onPartial?.([...finals, event.text].join(" "));
       }),
     );
-    s.on("error", (error) => settle({ error: "stt_down", detail: [error.message, sessionError].filter(Boolean).join(" · ").slice(0, 200) }));
+    s.on("error", (error) => settle({ error: "stt_down", detail: [error.message, sessionErrors.get(session)].filter(Boolean).join(" · ").slice(0, 200) }));
     s.on("close", () => settle(finals.length ? { text: joinFinals(finals, refined) } : { error: "stt_down", detail: "closed" }));
     for (const part of queue.splice(0)) s.write(part);
     if (ending) {
@@ -460,5 +476,4 @@ export function resetSttSession(): void {
   shared = null;
   connecting = null;
   proxyUntil = 0;
-  sessionError = "";
 }

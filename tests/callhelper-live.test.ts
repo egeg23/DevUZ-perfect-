@@ -140,9 +140,12 @@ test("поток распознавания: прямая дорога закр�
   if (!pem) return t.skip("нет openssl");
   // Поддельный Яндекс по TLS: прямо до него не достучаться (адрес — закрытый порт), только тоннелем.
   const server = http2.createSecureServer({ key: pem.key, cert: pem.cert });
+  const got: number[] = [];
   server.on("stream", (stream) => {
-    stream.on("data", () => {});
+    let bytes = 0;
+    stream.on("data", (chunk: Buffer) => (bytes += chunk.length));
     stream.on("end", () => {
+      got.push(bytes);
       stream.respond({ ":status": 200, "content-type": "application/grpc" }, { waitForTrailers: true });
       stream.on("wantTrailers", () => stream.sendTrailers({ "grpc-status": "0" }));
       stream.write(frame(final("сумма кусается")));
@@ -174,13 +177,20 @@ test("поток распознавания: прямая дорога закр�
   try {
     const live = openStt("ключ", "каталог", { host: "https://localhost:1" });
     live.write(new Uint8Array(20_000));
-    assert.deepEqual(await live.end(), { text: "сумма кусается" }, "звук, пришедший до соединения, не потерялся");
+    assert.deepEqual(await live.end(), { text: "сумма кусается" });
+    assert.ok(got[0] >= 20_000, `звук, пришедший до соединения, не потерялся: ${got[0]}`);
     assert.equal(target, "localhost:1", "тоннель — до адреса Яндекса");
     assert.equal(Buffer.from(auth, "base64").toString(), "us@er:p:ss", "логин и пароль прокси — раскодированными");
     // Вторая реплика — тем же соединением, без новой попытки напрямую.
     const again = openStt("ключ", "каталог", { host: "https://localhost:1" });
     again.write(new Uint8Array(20_000));
     assert.deepEqual(await again.end(), { text: "сумма кусается" });
+    assert.ok(got[1] >= 20_000, `вторая реплика дошла целиком: ${got[1]}`);
+    // Кривое «%» в пароле прокси — отказ словом, без падения процесса и без пароля в причине.
+    resetSttSession();
+    setSttTestRoad({ env: { HTTPS_PROXY: `http://user:pa%ss@127.0.0.1:${proxyPort}` }, ca: pem.cert, directMs: 300 });
+    const bad = await openStt("ключ", "каталог", { host: "https://localhost:1", finishMs: 300 }).end();
+    assert.ok("error" in bad && /неверный логин/.test(bad.detail) && !bad.detail.includes("pa%ss"), JSON.stringify(bad));
   } finally {
     setSttTestRoad(null);
     resetSttSession();

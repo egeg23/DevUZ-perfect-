@@ -11,7 +11,7 @@
    — только в переменной, в git и журнал не идёт.
 2. Сценарий: `GET /templates/implants`, `mode: "ours"`, `PUT /scripts`.
 3. Голос: `python3 tts.py <голос> "<текст>" NN.mp3` (edge-tts; за прокси
-   сессии — сертификат прокси подставляет сам скрипт), затем
+   сессии разработки — с `TTS_CA_BUNDLE=/root/.ccr/ca-bundle.crt`), затем
    `ffmpeg -i NN.mp3 -ac 1 -ar 16000 -f s16le NN.pcm`. Голоса —
    `ru-RU-DmitryNeural` (оператор), `ru-RU-SvetlanaNeural` (клиент).
 4. `CH_KEY=chk_… CH_AUDIO_DIR=<папка с NN.pcm> node run.mjs <id сценария> [both|live|stt]`.
