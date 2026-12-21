@@ -247,17 +247,18 @@ export function entryUrl(data: Record<string, unknown>, id: number): string {
  * `draftId` (черновик прошлой попытки уже лежит на vc.ru) — только публикация
  * его же: второй черновик той же статьи в аккаунте не заводим.
  */
-export async function vcruPublish(title: string, body: string, platform: Platform, topicKey: string, draftId: number | null = null): Promise<{ url: string } | { error: string }> {
+export async function vcruPublish(title: string, body: string, platform: Platform, topicKey: string, draftId: number | null = null, revise = false): Promise<{ url: string } | { error: string }> {
   const access = await vcruAccess();
   if (typeof access !== "string") return access;
   let entry: Record<string, unknown> = {};
   let id = draftId ?? 0;
-  if (!draftId) {
+  if (!draftId || revise) {
     const me = await vcruMe(access);
     if ("error" in me) return me;
-    const saved = await call("editor", { entry: JSON.stringify(vcruEntry(me.id, title, body, platform, topicKey)) }, access);
-    if ("error" in saved) return saved;
+    const saved = await call("editor", { entry: JSON.stringify({ ...vcruEntry(me.id, title, body, platform, topicKey), id }) }, access);
+    if ("error" in saved) return draftId ? { error: `черновик ${draftId} создан, правки не приняты: ${saved.error}` } : saved;
     entry = (saved.data.entry ?? saved.data) as Record<string, unknown>;
+    if (draftId && Number(entry.id) !== draftId) return { error: `черновик ${draftId} создан, vc.ru не подтвердил его номер после правки` };
     id = Number(entry.id);
     if (!Number.isInteger(id) || id <= 0) return { error: "vc.ru не вернул номер черновика" };
   }

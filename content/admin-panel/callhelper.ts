@@ -6,6 +6,20 @@ import { defineDict } from "@/lib/admin/i18n";
  * по-русски (решение владельца, 25.11.2026), переводится только панель.
  */
 export const callhelperDict = defineDict({
+  boxArchive: { ru: "DevUz Box · Архив программы", uz: "DevUz Box · Dastur arxivi", pl: "DevUz Box · Archiwum programu" },
+  boxHelp: {
+    ru: "Учитываем длительность проверенных записей из АТС участников. Тестовые и отозванные записи исключены. Для загрузки нужно отдельное соглашение и согласие обоих собеседников.",
+    uz: "Faqat ishtirokchilar ATSidan olingan tekshirilgan yozuvlar hisoblanadi. Sinov va bekor qilingan yozuvlar kirmaydi. Alohida shartnoma va ikkala tomonning roziligi kerak.",
+    pl: "Liczymy czas zweryfikowanych nagrań z central uczestników. Pomijamy testy i wycofane nagrania. Potrzebna jest oddzielna umowa i zgoda obu rozmówców.",
+  },
+  boxHour: { ru: "ч", uz: "soat", pl: "godz." },
+  boxFiles: { ru: "В архиве", uz: "Arxivda", pl: "W archiwum" },
+  boxPending: { ru: "В очереди", uz: "Navbatda", pl: "Oczekujące" },
+  boxDeleting: { ru: "К удалению", uz: "O‘chiriladi", pl: "Do usunięcia" },
+  boxConnect: { ru: "Подключить Google Диск", uz: "Google Drive ulash", pl: "Połącz Dysk Google" },
+  boxRenew: { ru: "Обновить доступ", uz: "Ruxsatni yangilash", pl: "Odnów dostęp" },
+  boxOpen: { ru: "Открыть архив", uz: "Arxivni ochish", pl: "Otwórz archiwum" },
+  boxFailure: { ru: "Проверьте доступ к Диску и настройки архива", uz: "Disk ruxsati va arxiv sozlamalarini tekshiring", pl: "Sprawdź dostęp do dysku i ustawienia archiwum" },
   title: { ru: "DevUz CallHelper", uz: "DevUz CallHelper", pl: "DevUz CallHelper" },
   lead: {
     ru: "Суфлёр для звонков: вы вводите, что сказал клиент и что ответил оператор, а суфлёр сразу показывает, что сказать дальше, узнаёт возражения и следит за запрещёнными словами. Пока реплики вводятся руками, распознавание голоса подключим следующим шагом.",
@@ -410,6 +424,13 @@ export const callhelperDict = defineDict({
   orgKey: { ru: "Ключ", uz: "Kalit", pl: "Klucz" },
   orgUsed: { ru: "Минут", uz: "Daqiqa", pl: "Minut" },
   orgPaidUntil: { ru: "Оплачено до", uz: "Shu kungacha to‘langan", pl: "Opłacone do" },
+  boxJoin: { ru: "Подтвердить участие в DevUz Box", uz: "DevUz Box ishtirokini tasdiqlash", pl: "Potwierdź udział w DevUz Box" },
+  boxLeave: { ru: "Отключить участие в DevUz Box", uz: "DevUz Box ishtirokini bekor qilish", pl: "Wyłącz udział w DevUz Box" },
+  boxTerms: {
+    ru: "Компания подтвердила участие в программе DevUz Box? Для скидки 35% минимум 11 операторов должны набрать по 2 000 минут разговоров за прошлый календарный месяц по Москве. Запись звонков не включается.",
+    uz: "Kompaniya DevUz Box dasturida ishtirokini tasdiqladimi? O‘tgan kalendar oyida Moskva vaqti bilan kamida 11 operatorning har biri 2 000 daqiqa gaplashgan bo‘lsa, 35% chegirma beriladi. Yozuv yoqilmaydi.",
+    pl: "Firma potwierdziła udział w DevUz Box? Rabat 35% przysługuje, gdy co najmniej 11 operatorów osiągnęło po 2 000 minut rozmów w poprzednim miesiącu kalendarzowym według czasu moskiewskiego. Nagrywanie nie zostanie włączone.",
+  },
   orgActive: { ru: "Включён", uz: "Yoqilgan", pl: "Włączone" },
   orgCreate: { ru: "Выдать ключ", uz: "Kalit berish", pl: "Wydaj klucz" },
   orgCreating: { ru: "Выдаю…", uz: "Beryapman…", pl: "Wydaję…" },
@@ -462,9 +483,9 @@ export const callhelperDict = defineDict({
       ({ name: "Wpisz nazwę call center.", plan: "Sprawdź taryfę i liczbę operatorów.", failed: "Nie udało się, spróbuj ponownie." } as Record<string, string>)[code] ?? "Nie udało się.",
   },
   orgResult: {
-    ru: (code: string = "saved") => ({ saved: "Сохранено.", bad: "Проверьте поля.", failed: "Не сохранилось, попробуйте ещё раз.", wow_locked: "Тариф WOW открывается после 5 000 минут у компании: пока рано." } as Record<string, string>)[code] ?? "Готово.",
-    uz: (code: string = "saved") => ({ saved: "Saqlandi.", bad: "Maydonlarni tekshiring.", failed: "Saqlanmadi, yana urinib ko‘ring.", wow_locked: "WOW tarifi kompaniyada 5 000 daqiqadan keyin ochiladi: hali erta." } as Record<string, string>)[code] ?? "Tayyor.",
-    pl: (code: string = "saved") => ({ saved: "Zapisano.", bad: "Sprawdź pola.", failed: "Nie zapisano, spróbuj ponownie.", wow_locked: "Taryfa WOW otwiera się po 5 000 minut w firmie: jeszcze za wcześnie." } as Record<string, string>)[code] ?? "Gotowe.",
+    ru: (code: string = "saved") => ({ saved: "Сохранено.", bad: "Проверьте поля.", failed: "Не сохранилось, попробуйте ещё раз.", box_locked: "За прошлый календарный месяц по Москве меньше 11 операторов набрали по 2 000 минут разговоров.", wow_locked: "Тариф WOW открывается после 5 000 минут у компании: пока рано." } as Record<string, string>)[code] ?? "Готово.",
+    uz: (code: string = "saved") => ({ saved: "Saqlandi.", bad: "Maydonlarni tekshiring.", failed: "Saqlanmadi, yana urinib ko‘ring.", box_locked: "O‘tgan oyda kamida 11 operatorning har biri 2 000 daqiqa gaplashgan bo‘lishi kerak.", wow_locked: "WOW tarifi kompaniyada 5 000 daqiqadan keyin ochiladi: hali erta." } as Record<string, string>)[code] ?? "Tayyor.",
+    pl: (code: string = "saved") => ({ saved: "Zapisano.", bad: "Sprawdź pola.", failed: "Nie zapisano, spróbuj ponownie.", box_locked: "W poprzednim miesiącu co najmniej 11 operatorów musi mieć po 2 000 minut rozmów.", wow_locked: "Taryfa WOW otwiera się po 5 000 minut w firmie: jeszcze za wcześnie." } as Record<string, string>)[code] ?? "Gotowe.",
   },
   orgWowLocked: {
     ru: (left: number = 0) => `WOW: ещё ${left.toLocaleString("ru-RU")} мин`,

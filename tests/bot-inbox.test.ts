@@ -111,7 +111,9 @@ test("«Написать клиенту в бот»: первым, от бота
   assert.match(action, /if \(!canReveal\(lead, staff\)\) return \{ ok: false, reason: "forbidden" \}/, "свободный лид — только владельцу, чужой — не менеджеру");
   assert.match(action, /await writeToClient\(\{ tgUsername: lead\.tg_username, staff, text: String\(body \?\? ""\) \}\)/);
   const page = read("app/admin/leads/[id]/page.tsx");
-  assert.match(page, /const botChat = reveals && lead\.tg_username \? await botChatOf\(lead\.tg_username\)/);
+  assert.match(page, /const sharedServices = !isPolishTeam\(staff\)/);
+  assert.match(action, /if \(isPolishTeam\(staff\)\) return \{ ok: false, reason: "forbidden" \}/);
+  assert.match(page, /const botChat = !isClaudery && sharedServices && reveals && lead\.tg_username \? await botChatOf\(lead\.tg_username\)/);
   assert.match(page, /bot: Boolean\(botChat\)/);
   assert.match(page, /<span id="botwrite"/, "старые ссылки #botwrite ведут в ленту");
 });

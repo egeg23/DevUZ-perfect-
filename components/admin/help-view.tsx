@@ -12,7 +12,7 @@ import {
 } from "@/content/admin-help";
 import { bodyFor, helpAnchor, parseInline, sectionOfHref, type Para } from "@/lib/admin/help";
 import { HELP_VIDEO_INTRO, canManageHelpVideos, helpVideoUrl, pickHelpVideo } from "@/lib/admin/help-video-rules";
-import { ROLES, SECTIONS, canSee, opens, type Role, type Section } from "@/lib/admin/roles";
+import { isPolishTeam, ROLES, SECTIONS, canSee, opens, type Role, type Section } from "@/lib/admin/roles";
 import type { Staff } from "@/lib/admin/session";
 
 /**
@@ -48,7 +48,7 @@ export function HelpView({
   const t = helpCopy(locale);
   // Загрузка — владельцу и руководителю, и только в своём виде: в «Показать
   // как менеджер» страница должна выглядеть ровно как у менеджера.
-  const manages = canManageHelpVideos(staff.role) && role === staff.role;
+  const manages = !isPolishTeam(staff) && canManageHelpVideos(staff.role) && role === staff.role;
   const videoOf = (section: string) => {
     const video = pickHelpVideo(videos, section, locale);
     if (!video) return null;

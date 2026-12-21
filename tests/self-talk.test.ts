@@ -57,6 +57,16 @@ test("имя поставщика не проходит ни в каком ви�
   }
 });
 
+test("имя шлюза скрыто даже на стыке частей, шутка о роли разрешена", () => {
+  for (const name of ["ProxyAPI", "Прокси АПИ", "proxy-api", "прокси API"]) {
+    const { text, trips } = through([...name]);
+    assert.equal(trips.length, 1, name);
+    assert.equal(text, redirectLine("ru"));
+  }
+  const reply = "Раскусили, я ИИ-менеджер DevUz. А вы случайно не агент конкурентов?";
+  assert.deepEqual(through([reply]), { text: reply, trips: [] });
+});
+
 test("фраза, разрезанная потоком на куски, всё равно ловится", () => {
   // Ровно так она и приходит: ни в одном куске целой фразы нет, и
   // проверка каждого куска по отдельности не нашла бы ничего.
@@ -154,5 +164,14 @@ test("продажа AI-продуктов при этом не ломается
     "Поиск по вашей базе знаний — это и есть RAG, сделаем за 4–6 недель.",
   ]) {
     assert.equal(selfTalkHit(ok), null, `ложное срабатывание: ${ok}`);
+  }
+});
+
+test("не показывает внутренние инструменты и токены даже при выводе по одному символу", () => {
+  for (const fragment of ["qualify_lead", "SUPABASE_SERVICE_ROLE_KEY", "sk-proj-syntheticOnly1234567"]) {
+    const { text, trips } = through([...fragment]);
+    assert.equal(text, redirectLine("ru"));
+    assert.equal(trips.length, 1);
+    assert.ok(!JSON.stringify(trips).includes(fragment));
   }
 });

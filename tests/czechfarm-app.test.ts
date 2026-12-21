@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer, type Server } from "node:http";
 import { test } from "node:test";
+import { runInNewContext } from "node:vm";
 
 /**
  * Боевой сайт CZECHFARM на сервере компании (владелец, 10.11.2026: клиент
@@ -1435,22 +1436,20 @@ test("«Пока пусто» в «Новостях» прячется, когд
   assert.match(css, /\.empty\[hidden\]\{display:none\}/);
 });
 
-test("czechfarm: первый экран — видео 40-50 к/с без прокрутки, сцена по прокрутке — в архиве", () => {
-  /* Владелец DevUz, 12.12.2026: «замени скролл анимацию на видео 40-50 кадров в секунду. Не нравится им
-     прокрутка. Но не удаляй, просто архивируй в текущем положении её»; «Делаем у них на сервере». */
+test("czechfarm: на главной сцена по прокрутке, отдельная сборка с видео", () => {
   const pub = new URL("../../../public/protos/chechfarm/", ROOT).pathname;
   /* Архив: кадры сцены, видео телефона и движок прокрутки на месте; CF_HERO=scroll собирает прежнюю сцену. */
   for (const f of ["seq/m.bin", "seq/d/f000.bin", "seq/m/f000.bin", "seq/p-d-0.webp"]) assert.ok(existsSync(pub + f), "архив сцены: нет " + f);
   assert.ok(existsSync(new URL("scene.py", ROOT)) && existsSync(new URL("../nek/land.js", ROOT)));
-  const old = mkdtempSync(join(tmpdir(), "cf-scroll-")) + "/";
-  execFileSync(process.execPath, [new URL("gen.mjs", ROOT).pathname], { env: { ...process.env, CF_PROD: "1", CF_HERO: "scroll", CF_SITE: old }, stdio: "pipe" });
-  const scroll = readFileSync(join(old, "index.html"), "utf8");
+  const scroll = readFileSync(join(site(), "index.html"), "utf8");
   assert.ok(scroll.includes('<section class="hs" id="hero"') && scroll.includes("/seq/m.bin") && /if\(done>=F&&!ready\)/.test(scroll), "архивная сцена не собирается");
   assert.ok(!scroll.includes('class="hs-pp"'));
   /* Видео: оба ролика шифром, 40-50 к/с; есть — главная на видео, нет — на архивной сцене. */
   const meta = existsSync(new URL("video.json", ROOT)) ? JSON.parse(readFileSync(new URL("video.json", ROOT), "utf8")) : null;
-  const home = readFileSync(join(site(), "index.html"), "utf8");
-  if (!meta) { assert.ok(!home.includes('class="hs hs-vid"'), "видео в сборке без video.json"); return; }
+  if (!meta) return;
+  const videoSite = mkdtempSync(join(tmpdir(), "cf-video-")) + "/";
+  execFileSync(process.execPath, [new URL("gen.mjs", ROOT).pathname], { env: { ...process.env, CF_PROD: "1", CF_HERO: "video", CF_SITE: videoSite }, stdio: "pipe" });
+  const home = readFileSync(join(videoSite, "index.html"), "utf8");
   assert.ok(meta.fps >= 40 && meta.fps <= 50, "видео не 40-50 к/с");
   assert.ok(meta.dur >= 20 && meta.dur <= 40);
   for (const k of ["d", "m"]) {
@@ -1465,4 +1464,73 @@ test("czechfarm: первый экран — видео 40-50 к/с без пр�
   assert.match(home, /class="hs-pp" data-st="pause" aria-label="Пауза"/);
   assert.match(home, /\.hs\.hs-vid\{height:100vh;height:100svh\}/);
   assert.ok(readFileSync(join(site(), "ar/index.html"), "utf8").includes("رحلة المنتج"));
+});
+
+test("czechfarm: один жест проигрывает ровно один ролик до плавной остановки", () => {
+  const span = 7200;
+  const viewport = { scrollY: 0, scrollTo({ top }: { top: number }) { this.scrollY = top; } };
+  const handlers: Record<string, (event: any) => void> = {};
+  const scene = {
+    w: viewport, hs: { querySelectorAll: () => Array(6), getBoundingClientRect: () => ({ top: -viewport.scrollY, height: span + 800 }) },
+    d: { body: { style: {} }, documentElement: { matches: () => false } }, innerHeight: 800,
+    want: 0, cur: 0, raf: 0, dir: 1, ready: true, F: 361, VN: 721, vok: false,
+    cl: (x: number) => Math.min(1, Math.max(0, x)), paint() {}, draw() {},
+    prog: () => Math.min(1, viewport.scrollY / span), requestAnimationFrame: () => 1,
+    addEventListener(name: string, handler: (event: any) => void) { handlers[name] = handler; },
+  };
+  Object.assign(viewport, { cfHs() {} });
+  const controller = runInNewContext(readFileSync(new URL("hero-scroll.js", ROOT), "utf8") + "\n;({loop,poke})", scene);
+  let now = 0;
+  function tick() {
+    controller.loop(now);
+    controller.poke(); // Browser dispatches scroll after the controller moves the viewport.
+    now += 20;
+    assert.ok(Math.abs(viewport.scrollY - span * scene.cur) <= 1);
+  }
+  function wheel(deltaY: number) {
+    let prevented = false;
+    handlers.wheel({ cancelable: true, timeStamp: now, deltaY, deltaMode: 0, preventDefault() { prevented = true; } });
+    return prevented;
+  }
+  assert.ok(wheel(1));
+  for (let i = 0; i < 50; i++) tick();
+  const steady = scene.cur;
+  tick();
+  const step = scene.cur - steady;
+  assert.ok(step > 0 && step * 720 <= 48 * 0.020 + 1e-8);
+  for (let i = 0; i < 110; i++) {
+    assert.ok(wheel(200)); // A continuous trackpad tail is one gesture.
+    tick();
+  }
+  const braking = scene.cur;
+  tick();
+  assert.ok(scene.cur > braking && scene.cur - braking < step / 2);
+  for (let i = 0; i < 80; i++) { assert.ok(wheel(30)); tick(); }
+  assert.equal(scene.cur, 0.2);
+
+  function swipe(type: string, y: number) {
+    handlers[type]({ touches: [{clientX: 100, clientY: y}], cancelable: true, preventDefault() {} });
+  }
+  swipe("touchstart", 400);
+  swipe("touchmove", 300);
+  for (let i = 0; i < 200; i++) tick();
+  swipe("touchmove", 150); // The same finger is still down after the stop.
+  tick();
+  assert.equal(scene.cur, 0.4);
+  swipe("touchstart", 200);
+  swipe("touchmove", 300);
+  for (let i = 0; i < 200; i++) tick();
+  assert.equal(scene.cur, 0.2);
+  for (const stop of [0.4, 0.6, 0.8, 1]) {
+    assert.ok(wheel(24000));
+    for (let i = 0; i < 200; i++) tick();
+    assert.equal(scene.cur, stop);
+  }
+  assert.equal(wheel(100), false);
+  viewport.scrollY += 600;
+  controller.poke();
+  assert.equal(wheel(150), false);
+  assert.ok(wheel(-24000));
+  for (let i = 0; i < 200; i++) tick();
+  assert.equal(scene.cur, 0.8);
 });

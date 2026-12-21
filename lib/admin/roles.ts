@@ -375,10 +375,37 @@ export const SWITCHED_SECTIONS: readonly string[] = ["/admin/learn"];
  * `sections_off` (тесты, бот, чужая запись в «Команде») выключатель не
  * учитывается — его читает только сессия панели.
  */
-export type Viewer = { role: Role; section_access?: SectionAccess | null; sections_off?: readonly string[] | null };
+export type Viewer = { role: Role; office?: "pl" | "uz_ge" | "all" | null; section_access?: SectionAccess | null; sections_off?: readonly string[] | null };
+
+/** Локаль интерфейса не меняет ни направление, ни доступ. */
+export function isPolishTeam(who: Viewer): boolean {
+  return who.role !== "admin" && who.office === "pl";
+}
+
+const OFFICES = {
+  all: { ru: "Все направления", uz: "Barcha yo‘nalishlar", pl: "Wszystkie oddziały" },
+  pl: { ru: "Польша", uz: "Polsha", pl: "Polska" },
+  uz_ge: { ru: "Узбекистан и Грузия", uz: "O‘zbekiston va Gruziya", pl: "Uzbekistan i Gruzja" },
+};
+
+export function officeLabel(who: Viewer, locale: PanelLocale): string {
+  return OFFICES[who.role === "admin" ? "all" : isPolishTeam(who) ? "pl" : "uz_ge"][locale];
+}
+
+// У Польши только свои данные и общие справочники. Новые разделы
+// открываем после разделения их данных, даже если стояла галочка.
+const PL_SECTIONS = new Set([
+  "/admin", "/admin/tasks", "/admin/team", "/admin/projects", "/admin/scout",
+  "/admin/tenders", "/admin/help", "/admin/settings", "/admin/markets",
+]);
+
+export function allowsOfficeSection(who: Viewer, href: string): boolean {
+  return !isPolishTeam(who) || PL_SECTIONS.has(href);
+}
 
 /** Открыт ли раздел этому человеку: владельцу — всё, остальным — выключатель, роль и галочки. */
 export function opens(who: Viewer, href: string): boolean {
+  if (!allowsOfficeSection(who, href)) return false;
   if (who.role === "admin" || ALWAYS_OPEN.includes(href)) return true;
   const section = SECTIONS.find((s) => s.href === href);
   if (!section) return false;

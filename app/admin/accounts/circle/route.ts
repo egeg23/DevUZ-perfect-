@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { circleFile, isCircleLang } from "@/lib/admin/circle-store";
-import { currentStaff } from "@/lib/admin/guard";
+import { currentStaff } from "@/lib/admin/global-guard";
 import { isCircleNiche } from "@/lib/admin/sales-after-reply";
 import { servePromo } from "@/lib/partners/promo-serve";
 

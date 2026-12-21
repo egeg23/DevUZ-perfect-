@@ -1,3 +1,4 @@
+import { officeDay, officeHour } from "@/lib/admin/office-time";
 import { isWorkday, tashkentHour } from "@/lib/admin/portion";
 import { TASHKENT_OFFSET_MS } from "@/lib/admin/pulse";
 import type { Role } from "@/lib/admin/roles";
@@ -11,7 +12,7 @@ import type { Role } from "@/lib/admin/roles";
  * задачу и там же нажать — сделано / не сделано / перенос срока)».
  *
  * Здесь — то, что легко сломать незаметно: переходы статусов, сроки по
- * Ташкенту, когда напоминать и что считать новым для браузера. Чистые
+ * офису, когда напоминать и что считать новым для браузера. Чистые
  * функции: «сейчас» приходит аргументом, и тест не зависит от часов машины.
  * База — lib/admin/task-store.ts, сообщения бота — lib/admin/task-bot.ts.
  */
@@ -27,6 +28,8 @@ export const BODY_MAX = 2000;
 
 export type Task = {
   id: string;
+  /** Старые межофисные задачи доступны только владельцу и не дают уведомлений. */
+  office?: "uz_ge" | "pl" | "private";
   title: string;
   body: string;
   creator_id: string;
@@ -48,6 +51,7 @@ export type Task = {
   take_nudged_at: string | null;
   soon_nudged_at: string | null;
   overdue_sent_at: string | null;
+  overdue_creator_pending?: boolean;
   awaiting_date_at: string | null;
   /**
    * Заказ макета (lib/admin/mockup-order.ts): null — не спрашивали, false —
@@ -63,6 +67,11 @@ export type Task = {
 
 export function isOpen(status: TaskStatus): boolean {
   return status === "new" || status === "in_work";
+}
+
+/** Исторические межофисные задачи доступны владельцу только для чтения. */
+export function isMixedTask(task: Pick<Task, "office" | "creator_id" | "assignee_id">): boolean {
+  return task.office === "private" && task.creator_id !== task.assignee_id;
 }
 
 export function isOverdue(task: Pick<Task, "status" | "due_at">, now: Date): boolean {
@@ -84,38 +93,48 @@ export function byDue(
   return Date.parse(b.created_at) - Date.parse(a.created_at);
 }
 
-/* ── Время по Ташкенту ─────────────────────────────────────────────────── */
+/* ── Время офиса ─────────────────────────────────────────────────── */
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
-/** Момент времени по часам Ташкента: год, месяц, день, часы, минуты → Date. */
-function tashkentAt(year: number, month: number, day: number, hour: number, minute: number): Date {
-  return new Date(Date.UTC(year, month - 1, day, hour, minute) - TASHKENT_OFFSET_MS);
+type TaskOffice = Task["office"] | "all" | null;
+
+// Для владельца и старых вызовов оставляем привычный календарь Ташкента.
+// Варшавские часы берём из IANA, включая переходы на летнее и зимнее время.
+function shifted(now: Date, office?: TaskOffice): Date {
+  if (office !== "pl") return new Date(now.getTime() + TASHKENT_OFFSET_MS);
+  const local = new Date(officeDay(now, "pl"));
+  local.setUTCHours(officeHour(now, "pl"), now.getUTCMinutes(), now.getUTCSeconds(), now.getUTCMilliseconds());
+  return local;
 }
 
-function shifted(now: Date): Date {
-  return new Date(now.getTime() + TASHKENT_OFFSET_MS);
+function localAt(year: number, month: number, day: number, hour: number, minute: number, office?: TaskOffice): Date {
+  const wall = Date.UTC(year, month - 1, day, hour, minute);
+  if (office !== "pl") return new Date(wall - TASHKENT_OFFSET_MS);
+  // При повторе часа выбираем первый. Пропущенный час отвергнет проверка ввода.
+  const summer = new Date(wall - 2 * HOUR);
+  return shifted(summer, office).getTime() === wall ? summer : new Date(wall - HOUR);
 }
 
 /** «05.10 15:00» — так срок пишется в боте и в истории. */
-export function formatDue(at: Date | string): string {
-  const t = shifted(typeof at === "string" ? new Date(at) : at);
+export function formatDue(at: Date | string, office?: TaskOffice): string {
+  const t = shifted(typeof at === "string" ? new Date(at) : at, office);
   return `${pad(t.getUTCDate())}.${pad(t.getUTCMonth() + 1)} ${pad(t.getUTCHours())}:${pad(t.getUTCMinutes())}`;
 }
 
-/** Значение для `<input type="datetime-local">` — по Ташкенту. */
-export function localInputValue(at: Date): string {
-  const t = shifted(at);
+/** Значение для `<input type="datetime-local">` — по времени офиса. */
+export function localInputValue(at: Date, office?: TaskOffice): string {
+  const t = shifted(at, office);
   return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}-${pad(t.getUTCDate())}T${pad(t.getUTCHours())}:${pad(t.getUTCMinutes())}`;
 }
 
-/** Ташкентские часы в начале дня `daysAhead` дней спустя — например, «завтра 18:00». */
-function dayAt(now: Date, daysAhead: number, hour: number): Date {
-  const t = shifted(new Date(now.getTime() + daysAhead * DAY));
-  return tashkentAt(t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate(), hour, 0);
+/** Часы офиса в начале дня `daysAhead` дней спустя — например, «завтра 18:00». */
+function dayAt(now: Date, daysAhead: number, hour: number, office?: TaskOffice): Date {
+  const t = new Date(shifted(now, office).getTime() + daysAhead * DAY);
+  return localAt(t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate(), hour, 0, office);
 }
 
 /** Конец рабочего дня — к нему привязаны быстрые сроки. */
@@ -130,10 +149,10 @@ export const DAY_END_HOUR = 18;
 export const QUICK_DUES = ["today", "tomorrow", "3days"] as const;
 export type QuickDue = (typeof QUICK_DUES)[number];
 
-export function quickDue(kind: QuickDue, now: Date): Date {
-  if (kind === "today") return dayAt(now, 0, DAY_END_HOUR);
-  if (kind === "tomorrow") return dayAt(now, 1, DAY_END_HOUR);
-  return dayAt(now, 3, DAY_END_HOUR);
+export function quickDue(kind: QuickDue, now: Date, office?: TaskOffice): Date {
+  if (kind === "today") return dayAt(now, 0, DAY_END_HOUR, office);
+  if (kind === "tomorrow") return dayAt(now, 1, DAY_END_HOUR, office);
+  return dayAt(now, 3, DAY_END_HOUR, office);
 }
 
 /**
@@ -150,13 +169,17 @@ export function isMove(value: string): value is Move {
   return (MOVES as readonly string[]).includes(value);
 }
 
-export function movedDue(kind: Move, due: Date | null, now: Date): Date {
+export function movedDue(kind: Move, due: Date | null, now: Date, office?: TaskOffice): Date {
   // Задача без срока: варианты считаются от «сейчас».
   const base = new Date(Math.max(due?.getTime() ?? 0, now.getTime()));
   if (kind === "1h") return new Date(base.getTime() + HOUR);
-  if (kind === "tomorrow") return dayAt(now, 1, DAY_END_HOUR);
-  if (kind === "3d") return new Date(base.getTime() + 3 * DAY);
-  return new Date(base.getTime() + 7 * DAY);
+  if (kind === "tomorrow") return dayAt(now, 1, DAY_END_HOUR, office);
+  const days = kind === "3d" ? 3 : 7;
+  if (office !== "pl") return new Date(base.getTime() + days * DAY);
+  const t = new Date(shifted(base, office).getTime() + days * DAY);
+  const date = localAt(t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate(), t.getUTCHours(), t.getUTCMinutes(), office);
+  date.setUTCSeconds(t.getUTCSeconds(), t.getUTCMilliseconds());
+  return date;
 }
 
 /**
@@ -167,32 +190,32 @@ export function movedDue(kind: Move, due: Date | null, now: Date): Date {
  * это январь следующего года, а не прошлого. Невозможная дата («31.02»)
  * — null, а не первое марта.
  */
-export function parseDueText(text: string, now: Date): Date | null {
+export function parseDueText(text: string, now: Date, office?: TaskOffice): Date | null {
   const m = /^\s*(\d{1,2})\.(\d{1,2})(?:\.(\d{2}|\d{4}))?\s+(\d{1,2})[:.](\d{2})\s*$/.exec(text);
   if (!m) return null;
   const [day, month, hour, minute] = [m[1], m[2], m[4], m[5]].map(Number);
   if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59) return null;
-  const thisYear = shifted(now).getUTCFullYear();
+  const thisYear = shifted(now, office).getUTCFullYear();
   let year = m[3] ? Number(m[3].length === 2 ? `20${m[3]}` : m[3]) : thisYear;
-  let at = tashkentAt(year, month, day, hour, minute);
+  let at = localAt(year, month, day, hour, minute, office);
   if (!m[3] && at.getTime() < now.getTime() - DAY) {
     year += 1;
-    at = tashkentAt(year, month, day, hour, minute);
+    at = localAt(year, month, day, hour, minute, office);
   }
   // Date.UTC переносит «31.02» на март — такую дату не принимаем.
-  const check = shifted(at);
-  if (check.getUTCDate() !== day || check.getUTCMonth() + 1 !== month) return null;
+  const check = shifted(at, office);
+  if (check.getUTCDate() !== day || check.getUTCMonth() + 1 !== month || check.getUTCHours() !== hour || check.getUTCMinutes() !== minute) return null;
   return at;
 }
 
-/** Значение `<input type="datetime-local">` — это время по Ташкенту. */
-export function parseLocalInput(value: string): Date | null {
+/** Значение `<input type="datetime-local">` — местное время офиса. */
+export function parseLocalInput(value: string, office?: TaskOffice): Date | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value.trim());
   if (!m) return null;
   const [year, month, day, hour, minute] = m.slice(1).map(Number);
-  const at = tashkentAt(year, month, day, hour, minute);
-  const check = shifted(at);
-  if (check.getUTCDate() !== day || check.getUTCMonth() + 1 !== month) return null;
+  const at = localAt(year, month, day, hour, minute, office);
+  const check = shifted(at, office);
+  if (check.getUTCDate() !== day || check.getUTCMonth() + 1 !== month || check.getUTCHours() !== hour || check.getUTCMinutes() !== minute) return null;
   return at;
 }
 
@@ -226,10 +249,11 @@ export type ActRefusal = "not_yours" | "closed" | "taken";
  * исполнитель не может просто стереть — для этого есть «Не сделано».
  */
 export function canAct(
-  task: Pick<Task, "assignee_id" | "creator_id" | "status">,
+  task: Pick<Task, "assignee_id" | "creator_id" | "status" | "office">,
   staffId: string,
   action: TaskAction,
 ): ActRefusal | null {
+  if (isMixedTask(task)) return "not_yours";
   const mine =
     action === "move"
       ? task.assignee_id === staffId || task.creator_id === staffId
@@ -314,7 +338,7 @@ export function initialStatus(creatorId: string, assigneeId: string): TaskStatus
  * Сообщения о действиях людей — новая задача, взял, сделано, перенёс,
  * отменил — уходят сразу, в любой день. Владелец: «когда задача ставится —
  * человеку, на которого её поставили, бот пишет в Telegram». Молчит бот
- * только ночью, с 21:00 до 08:00 по Ташкенту: поставленное ночью придёт в
+ * только ночью, с 21:00 до 08:00 по времени офиса: поставленное ночью придёт в
  * 08:00.
  *
  * Окно одно на весь бот: задачи, рассылки, ограничения аккаунтов, «нужен
@@ -325,22 +349,25 @@ export function initialStatus(creatorId: string, assigneeId: string): TaskStatus
 export const QUIET_FROM_HOUR = 21;
 export const QUIET_TO_HOUR = 8;
 
-export function messageWindow(now: Date): boolean {
-  const hour = tashkentHour(now);
+export function messageWindow(now: Date, office?: TaskOffice): boolean {
+  const hour = office === "pl" ? officeHour(now, office) : tashkentHour(now);
   return hour >= QUIET_TO_HOUR && hour < QUIET_FROM_HOUR;
 }
 
 /**
  * Напоминания свипа — «не взяли», «через час срок», «просрочено» — в
- * рабочее время, как порция: по будням с 09:00 до 19:00 по Ташкенту.
+ * рабочее время, как порция: по будням с 09:00 до 19:00 по времени офиса.
  * Просрочилась ночью или в выходной — напоминание придёт утром рабочего дня.
  */
 export const TASK_FROM_HOUR = 9;
 export const TASK_TO_HOUR = 19;
 
-export function taskWindow(now: Date): boolean {
-  const hour = tashkentHour(now);
-  return isWorkday(now) && hour >= TASK_FROM_HOUR && hour < TASK_TO_HOUR;
+export function taskWindow(now: Date, office?: TaskOffice): boolean {
+  const local = shifted(now, office);
+  const hour = local.getUTCHours();
+  const weekday = local.getUTCDay();
+  const working = office === "pl" ? weekday >= 1 && weekday <= 5 : isWorkday(now);
+  return working && hour >= TASK_FROM_HOUR && hour < TASK_TO_HOUR;
 }
 
 /** Не взяли за столько минут после того, как бот написал, — напомнить. */
@@ -454,12 +481,12 @@ export function taskGroup(value: unknown): TaskGroup {
 export const DUE_BUCKETS = ["overdue", "today", "tomorrow", "week", "later", "none"] as const;
 export type DueBucket = (typeof DUE_BUCKETS)[number];
 
-/** Корзина срока по календарю Ташкента: просрочено, сегодня, завтра, 7 дней, позже, без срока. */
-export function dueBucket(task: Pick<Task, "status" | "due_at">, now: Date): DueBucket {
+/** Корзина срока по календарю офиса: просрочено, сегодня, завтра, 7 дней, позже, без срока. */
+export function dueBucket(task: Pick<Task, "status" | "due_at">, now: Date, office?: TaskOffice): DueBucket {
   if (!task.due_at) return "none";
   if (isOverdue(task, now)) return "overdue";
   const due = new Date(task.due_at);
-  const days = Math.round((dayAt(due, 0, 0).getTime() - dayAt(now, 0, 0).getTime()) / DAY);
+  const days = Math.round((dayAt(due, 0, 0, office).getTime() - dayAt(now, 0, 0, office).getTime()) / DAY);
   if (days <= 0) return "today";
   if (days === 1) return "tomorrow";
   if (days <= 7) return "week";

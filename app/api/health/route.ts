@@ -44,17 +44,13 @@ export async function GET(request: Request) {
   // идут напрямую: бот работает, но прокси пора чинить — через него ходит
   // модель.
   body.roads = currentRoads();
-  // Дорога к модели: «proxy» — как задумано, «proxyapi» — прокси не
-  // отвечал, и модель идёт через ProxyAPI до следующей пробы прокси.
+  // Глубокая проверка может изменить выбранную дорогу. Снимаем состояние после неё.
+  if (deep) body.reachable = await probeModel();
   body.model = currentModelRoad().road;
-  // Кто отвечает первым: «claude» как всегда, «openai» — Claude отказал,
-  // и до `until` отвечает запасная (lib/llm/reserve.ts).
   body.provider = currentProvider();
   // Статьи: кто ответил последним в цепочке Anthropic → OpenAI → ProxyAPI
   // и кто до какого времени пропускается (lib/llm/seo-chain.ts).
   body.seo = currentSeoChain();
-
-  if (deep) body.reachable = await probeModel();
 
   return Response.json(body, { headers: { "Cache-Control": "no-store" } });
 }
@@ -106,7 +102,11 @@ async function probeModel(): Promise<Record<string, unknown>> {
       signal: AbortSignal.timeout(15_000),
     });
 
-    if (response.ok) return { status: "ok", endpoint: base, egress: describeEgress(), road: currentModelRoad().road };
+    if (response.ok) {
+      const road = currentModelRoad().road;
+      const endpoint = road === "openai" ? "https://api.openai.com" : road === "proxyapi" ? "https://api.proxyapi.ru" : base;
+      return { status: "ok", endpoint, egress: road === "proxy" ? describeEgress() : "напрямую", road };
+    }
 
     const text = await response.text();
 

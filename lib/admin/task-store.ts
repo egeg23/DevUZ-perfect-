@@ -2,6 +2,7 @@ import { record, type AuditAction } from "@/lib/admin/audit";
 import { orderClients } from "@/lib/admin/mockup-order-clients";
 import { NO_ORDER, makesMockups, orderColumns, orderProblem, type MockupOrderInput, type OrderProblem } from "@/lib/admin/mockup-order";
 import { wants } from "@/lib/admin/notify-prefs";
+import { currentOffice, withOffice } from "@/lib/admin/office-context";
 import type { Staff } from "@/lib/admin/session";
 import {
   OWN_DATE_WAIT_MINUTES,
@@ -23,6 +24,7 @@ import {
   dueProblem,
   feedFor,
   initialStatus,
+  isMixedTask,
   messageWindow,
   notifyOf,
   nudgesDue,
@@ -45,7 +47,7 @@ import {
   type TaskStep,
 } from "@/lib/admin/tasks";
 import type { Role } from "@/lib/admin/roles";
-import { editMessage, sendMessage, sendRowsForId, sendWithRows, setButtons, telegramReachable } from "@/lib/qualify/telegram";
+import { editMessage, sendMessage, sendTaskNotice, setButtons, telegramReachable } from "@/lib/qualify/telegram";
 import { serviceClient } from "@/lib/supabase";
 
 /**
@@ -63,7 +65,7 @@ import { serviceClient } from "@/lib/supabase";
  */
 
 const COLUMNS =
-  "id, title, body, creator_id, assignee_id, due_at, project_id, status, created_at, taken_at, closed_at, updated_at, last_event, last_actor_id, tg_chat, tg_message_id, notified_at, take_nudged_at, soon_nudged_at, overdue_sent_at, awaiting_date_at, mockup, mockup_lead_id, mockup_prospect_id, mockup_site, mockup_ref";
+  "id, office, title, body, creator_id, assignee_id, due_at, project_id, status, created_at, taken_at, closed_at, updated_at, last_event, last_actor_id, tg_chat, tg_message_id, notified_at, take_nudged_at, soon_nudged_at, overdue_sent_at, awaiting_date_at, mockup, mockup_lead_id, mockup_prospect_id, mockup_site, mockup_ref";
 
 type Person = {
   id: string;
@@ -74,15 +76,16 @@ type Person = {
   is_active: boolean;
 };
 
-async function peopleById(ids: readonly string[]): Promise<Map<string, Person>> {
+async function peopleById(ids: readonly string[], forDelivery = false): Promise<Map<string, Person>> {
   const db = serviceClient();
   const out = new Map<string, Person>();
   const unique = [...new Set(ids.filter(Boolean))];
   if (!db || !unique.length) return out;
-  const { data } = await db
+  const { data, error } = await db
     .from("staff")
     .select("id, display_name, role, telegram_user_id, notify_off, is_active")
     .in("id", unique);
+  if (error && forDelivery) throw new Error("Не удалось проверить получателей задачи");
   for (const row of (data as Person[] | null) ?? []) out.set(row.id, row);
   return out;
 }
@@ -97,6 +100,28 @@ export async function taskPeople(): Promise<{ id: string; display_name: string; 
     .eq("is_active", true)
     .order("display_name", { ascending: true });
   return (data as { id: string; display_name: string; role?: string }[] | null) ?? [];
+}
+
+type RecoveryPerson = { id: string; display_name: string; office: string; is_active: boolean };
+
+/** Полный список доступен только владельцу. Личные задачи владельца не межофисные. */
+export async function taskRecovery(staff: Staff): Promise<{ tasks: Task[]; people: RecoveryPerson[] } | null> {
+  if (staff.role !== "admin" || staff.office !== "all" || (await currentOffice()) !== "all") return null;
+  const db = serviceClient();
+  if (!db) return null;
+  const roster = await db.from("staff").select("id, display_name, office, is_active").order("display_name");
+  if (roster.error || !roster.data) return null;
+  const people = roster.data as RecoveryPerson[];
+  const disabled = new Set(people.filter((person) => !person.is_active).map((person) => person.id));
+  const open = db.from("staff_tasks").select(COLUMNS).in("status", ["new", "in_work"]);
+  const { data, error } = disabled.size
+    ? await open.or("office.eq.private,assignee_id.in.(" + [...disabled].join(",") + ")")
+    : await open.eq("office", "private");
+  if (error || !data) return null;
+  const tasks = (data as Task[]).filter((task) => task.office === "private"
+    ? isMixedTask(task)
+    : disabled.has(task.assignee_id));
+  return { tasks, people };
 }
 
 /** Проекты, к которым можно отнести задачу: все, что не закрыты. */
@@ -476,6 +501,7 @@ export async function actOnTask(
       due_at: options.newDue.toISOString(),
       soon_nudged_at: null,
       overdue_sent_at: null,
+      overdue_creator_pending: false,
       awaiting_date_at: null,
     });
   } else {
@@ -535,6 +561,7 @@ export async function actOnTask(
  * текст — хотя бы кнопки.
  */
 export async function showTask(task: Task, where: { chat: number | string; messageId: number }): Promise<void> {
+  if (task.office === "private") return;
   const people = await peopleById([task.creator_id]);
   const project = task.project_id ? (await projectLabels([task.project_id])).get(task.project_id) : null;
   const text = assignedText(task, people.get(task.creator_id)?.display_name ?? "—", project);
@@ -554,6 +581,7 @@ export async function afterAct(
   now: Date = new Date(),
   except?: { chat: number; messageId: number },
 ): Promise<void> {
+  if (task.office === "private") return;
   if (
     task.tg_chat &&
     task.tg_message_id &&
@@ -561,7 +589,7 @@ export async function afterAct(
   ) {
     await showTask(task, { chat: task.tg_chat, messageId: Number(task.tg_message_id) });
   }
-  if (eventId !== null && messageWindow(now)) await deliverEvent(eventId);
+  if (eventId !== null && messageWindow(now, task.office)) await deliverEvent(eventId);
 }
 
 /* ── Изменить ──────────────────────────────────────────────────────────── */
@@ -595,6 +623,7 @@ export async function editTask(
   if (!db) return { ok: false, reason: "offline" };
   const task = await taskById(taskId);
   if (!task) return { ok: false, reason: "gone" };
+  if (isMixedTask(task)) return { ok: false, reason: "not_yours" };
   const refusal = canEdit(task, actor.id);
   if (refusal) return { ok: false, reason: refusal };
 
@@ -635,6 +664,7 @@ export async function editTask(
       take_nudged_at: null,
       soon_nudged_at: null,
       overdue_sent_at: null,
+      overdue_creator_pending: false,
       awaiting_date_at: null,
     });
   }
@@ -670,7 +700,7 @@ export async function editTask(
 }
 
 /**
- * После правки — Telegram. Ночью (23:00–07:00) молчим: новому исполнителю
+ * После правки — Telegram. Ночью (21:00–08:00) молчим: новому исполнителю
  * задачу дошлёт утренний свип, строка о правке тоже уйдёт им.
  *
  * Сменили исполнителя: карточка у прежнего переписывается без кнопок —
@@ -679,6 +709,7 @@ export async function editTask(
  */
 export async function afterEdit(result: Extract<EditResult, { ok: true }>, now: Date = new Date()): Promise<void> {
   const { task, before, changes, eventId } = result;
+  if (task.office === "private" || before.office === "private") return;
   if (!changes.assignee) {
     await afterAct(task, eventId, now);
     return;
@@ -688,7 +719,7 @@ export async function afterEdit(result: Extract<EditResult, { ok: true }>, now: 
   if (before.tg_chat && before.tg_message_id) {
     await editMessage(before.tg_chat, Number(before.tg_message_id), handedOverCard(task, toName), []);
   }
-  if (!messageWindow(now)) return;
+  if (!messageWindow(now, task.office)) return;
   const old = people.get(before.assignee_id);
   const oldChat = chatOf(old);
   if (oldChat && before.assignee_id !== task.creator_id && wants(old?.notify_off, "tasks")) {
@@ -819,6 +850,7 @@ export async function awaitDate(taskId: string, staffId: string, now: Date = new
     .update({ awaiting_date_at: now.toISOString() })
     .eq("id", taskId)
     .eq("assignee_id", staffId)
+    .neq("office", "private")
     .in("status", ["new", "in_work"])
     .select("id");
   return Boolean(data?.length);
@@ -834,6 +866,7 @@ export async function taskAwaitingDate(staffId: string, now: Date = new Date()):
     .select(COLUMNS)
     .eq("assignee_id", staffId)
     .in("status", ["new", "in_work"])
+    .neq("office", "private")
     .gte("awaiting_date_at", since)
     .order("awaiting_date_at", { ascending: false })
     .limit(1);
@@ -853,64 +886,74 @@ export async function deliverAssignment(taskId: string): Promise<boolean> {
   const db = serviceClient();
   if (!db) return false;
   const at = new Date().toISOString();
-  const { data } = await db
+  const { data, error } = await db
     .from("staff_tasks")
     .update({ notified_at: at })
     .eq("id", taskId)
+    .neq("office", "private")
     .is("notified_at", null)
     .in("status", ["new", "in_work"])
     .select(COLUMNS)
     .maybeSingle();
+  if (error) return false;
   const task = data as Task | null;
   if (!task) return true;
-
-  const people = await peopleById([task.creator_id, task.assignee_id]);
-  const assignee = people.get(task.assignee_id);
-  const chat = chatOf(assignee);
-  // Выключил «Задачи» или боту не писал — задача ждёт его на главной панели.
-  if (!chat || !wants(assignee?.notify_off, "tasks")) return true;
-
-  const project = task.project_id ? (await projectLabels([task.project_id])).get(task.project_id) : null;
-  const text = assignedText(task, people.get(task.creator_id)?.display_name ?? "—", project);
-  const messageId = await sendRowsForId(chat, text, taskRows(task));
-  if (messageId === null) {
-    if (await telegramReachable()) return true;
-    await db.from("staff_tasks").update({ notified_at: null }).eq("id", task.id);
-    return false;
+  try {
+    const people = await peopleById([task.creator_id, task.assignee_id], true);
+    const assignee = people.get(task.assignee_id);
+    const chat = chatOf(assignee);
+    if (!chat || !wants(assignee?.notify_off, "tasks")) return true;
+    const project = task.project_id ? (await projectLabels([task.project_id])).get(task.project_id) : null;
+    const text = assignedText(task, people.get(task.creator_id)?.display_name ?? "—", project);
+    const messageId = await sendTaskNotice(chat, text, taskRows(task));
+    if (messageId === "panel") return true;
+    if (messageId !== null) {
+      await db.from("staff_tasks").update({ tg_chat: chat, tg_message_id: messageId || null })
+        .eq("id", task.id).eq("notified_at", at).eq("assignee_id", task.assignee_id);
+      return true;
+    }
+  } catch {
+    // Ошибка проверки адресата не должна навсегда закрыть очередь.
   }
-  await db.from("staff_tasks").update({ tg_chat: chat, tg_message_id: messageId || null }).eq("id", task.id);
-  return true;
+  await db.from("staff_tasks").update({ notified_at: null }).eq("id", task.id).eq("notified_at", at);
+  return false;
 }
 
 /** Постановщику — шаг по его задаче. */
 export async function deliverEvent(eventId: number): Promise<boolean> {
   const db = serviceClient();
   if (!db) return false;
-  const { data } = await db
+  const at = new Date().toISOString();
+  const { data, error } = await db
     .from("staff_task_events")
-    .update({ notified_at: new Date().toISOString() })
+    .update({ notified_at: at })
     .eq("id", eventId)
+    .neq("office", "private")
     .is("notified_at", null)
     .select("id, task_id, actor_id, kind, new_due, changes, notify_staff_id")
     .maybeSingle();
+  if (error) return false;
   if (!data?.notify_staff_id) return true;
-
-  const task = await taskById(data.task_id as string);
-  const people = await peopleById([data.notify_staff_id as string, (data.actor_id as string | null) ?? ""]);
-  const reader = people.get(data.notify_staff_id as string);
-  const chat = chatOf(reader);
-  if (!task || !chat || !wants(reader?.notify_off, "tasks")) return true;
-
-  const text = stepText(
-    data.kind as Exclude<TaskEvent, "created">,
-    people.get(data.actor_id as string)?.display_name ?? "—",
-    task,
-    data.new_due as string | null,
-    data.changes as TaskChanges | null,
-  );
-  if (await sendMessage(chat, text)) return true;
-  if (await telegramReachable()) return true;
-  await db.from("staff_task_events").update({ notified_at: null }).eq("id", eventId);
+  try {
+    const task = await taskById(data.task_id as string);
+    if (!task) throw new Error("Задача недоступна");
+    if (task.office === "private") return true;
+    const people = await peopleById([data.notify_staff_id as string, (data.actor_id as string | null) ?? ""], true);
+    const reader = people.get(data.notify_staff_id as string);
+    const chat = chatOf(reader);
+    if (!chat || !wants(reader?.notify_off, "tasks")) return true;
+    const text = stepText(
+      data.kind as Exclude<TaskEvent, "created">,
+      people.get(data.actor_id as string)?.display_name ?? "—",
+      task,
+      data.new_due as string | null,
+      data.changes as TaskChanges | null,
+    );
+    if (await sendTaskNotice(chat, text) !== null) return true;
+  } catch {
+    // Освобождаем только свою попытку.
+  }
+  await db.from("staff_task_events").update({ notified_at: null }).eq("id", eventId).eq("notified_at", at);
   return false;
 }
 
@@ -921,16 +964,18 @@ const NUDGE_COLUMN: Record<Nudge, "take_nudged_at" | "soon_nudged_at" | "overdue
 };
 
 /** Занять напоминание: true — оно наше, и до нас его никто не слал. */
-async function claimNudge(taskId: string, nudge: Nudge, at: string): Promise<boolean> {
+async function claimNudge(task: Task, nudge: Nudge, at: string): Promise<boolean> {
   const db = serviceClient();
   if (!db) return false;
   const column = NUDGE_COLUMN[nudge];
-  const { data } = await db
+  const { data, error } = await db
     .from("staff_tasks")
     .update({ [column]: at })
-    .eq("id", taskId)
+    .eq("id", task.id)
+    .eq("updated_at", task.updated_at)
     .is(column, null)
     .select("id");
+  if (error) throw new Error("Не удалось занять напоминание по задаче");
   return Boolean(data?.length);
 }
 
@@ -942,50 +987,73 @@ const SWEEP_BATCH = 25;
 /**
  * Проход свипа: досылает то, что ночью ждало утра, и напоминает о сроках.
  *
- * Вне рабочего времени не делает ничего — всё дождётся утра. Telegram
- * недоступен — тоже ничего: отметки «напомнили» ставятся до отправки, и
- * без этой проверки напоминания сгорели бы, не дойдя.
+ * Часы и очередь отдельны у каждого офиса. Если даже getMe не прошёл,
+ * не тратим попытки на всю очередь. Сбой отправки освобождает отметку.
  */
 export async function runTaskSweep(now: Date = new Date()): Promise<TaskSweep> {
   const out: TaskSweep = { assigned: 0, steps: 0, nudges: 0, errors: [] };
-  if (!messageWindow(now)) return out;
-  const db = serviceClient();
-  if (!db) return out;
-  if (!(await telegramReachable())) {
+  const offices = (["uz_ge", "pl"] as const).filter((office) => messageWindow(now, office));
+  if (!offices.length || !serviceClient()) return out;
+  if (process.env.TELEGRAM_BOT_TOKEN && !(await telegramReachable())) {
     out.errors.push("Telegram недоступен");
     return out;
   }
 
+  // Отдельная очередь и лимит для каждого офиса. Старые межофисные
+  // задачи (private) не попадают ни в один проход.
+  for (const office of offices) {
+    try {
+      const part = await withOffice(office, () => sweepOfficeTasks(now, office));
+      out.assigned += part.assigned;
+      out.steps += part.steps;
+      out.nudges += part.nudges;
+      out.errors.push(...part.errors.map((error) => `${office}: ${error}`));
+    } catch (error) {
+      out.errors.push(`${office}: ${String(error)}`);
+    }
+  }
+  return out;
+}
+
+async function sweepOfficeTasks(now: Date, office: "uz_ge" | "pl"): Promise<TaskSweep> {
+  const out: TaskSweep = { assigned: 0, steps: 0, nudges: 0, errors: [] };
+  const db = serviceClient();
+  if (!db) return out;
+
   // 1. Новые задачи, о которых бот ещё не написал (поставили ночью или
   //    Telegram не отвечал).
-  const { data: unsent } = await db
+  const { data: unsent, error: unsentError } = await db
     .from("staff_tasks")
     .select("id")
     .is("notified_at", null)
     .in("status", ["new", "in_work"])
     .order("created_at", { ascending: true })
     .limit(SWEEP_BATCH);
+  if (unsentError) out.errors.push(unsentError.message);
   for (const row of unsent ?? []) {
     if (await deliverAssignment(row.id as string)) out.assigned += 1;
+    else out.errors.push("Назначение осталось в очереди");
   }
 
   // 2. Шаги по задачам, о которых другая сторона ещё не знает.
-  const { data: events } = await db
+  const { data: events, error: eventsError } = await db
     .from("staff_task_events")
     .select("id")
     .not("notify_staff_id", "is", null)
     .is("notified_at", null)
     .order("at", { ascending: true })
     .limit(SWEEP_BATCH);
+  if (eventsError) out.errors.push(eventsError.message);
   for (const row of events ?? []) {
     if (await deliverEvent(row.id as number)) out.steps += 1;
+    else out.errors.push("Изменение осталось в очереди");
   }
 
   // 3. Напоминания: не взяли, скоро срок, просрочено — только в рабочее время.
-  if (!taskWindow(now)) return out;
+  if (!taskWindow(now, office)) return out;
   const { data: open, error } = await db
     .from("staff_tasks")
-    .select(COLUMNS)
+    .select(`${COLUMNS}, overdue_creator_pending` as const)
     .in("status", ["new", "in_work"])
     .order("due_at", { ascending: true })
     .limit(500);
@@ -995,26 +1063,48 @@ export async function runTaskSweep(now: Date = new Date()): Promise<TaskSweep> {
   }
   const due = ((open as Task[] | null) ?? [])
     .map((task) => ({ task, nudges: nudgesDue(task, now) }))
-    .filter((t) => t.nudges.length);
-  const people = await peopleById(due.flatMap((t) => [t.task.creator_id, t.task.assignee_id]));
+    .filter((t) => t.nudges.length || (t.task.overdue_creator_pending && t.task.overdue_sent_at));
+  const people = await peopleById(due.flatMap((t) => [t.task.creator_id, t.task.assignee_id]), true);
   const at = now.toISOString();
 
   for (const { task, nudges } of due) {
+    const assignee = people.get(task.assignee_id);
+    const chat = chatOf(assignee);
+    let creatorAt = task.overdue_creator_pending ? task.overdue_sent_at : null;
     for (const nudge of nudges) {
       if (out.nudges >= SWEEP_BATCH) return out;
-      if (!(await claimNudge(task.id, nudge, at))) continue;
-      const assignee = people.get(task.assignee_id);
-      const chat = chatOf(assignee);
+      if (!(await claimNudge(task, nudge, at))) continue;
       if (chat && wants(assignee?.notify_off, "tasks")) {
-        if (await sendWithRows(chat, nudgeText(nudge, task, "assignee"), taskRows(task))) out.nudges += 1;
-      }
-      // Просрочено — один раз и поставившему, если это не он сам.
-      if (nudge === "overdue" && task.creator_id !== task.assignee_id) {
-        const creator = people.get(task.creator_id);
-        const creatorChat = chatOf(creator);
-        if (creatorChat && wants(creator?.notify_off, "tasks")) {
-          await sendMessage(creatorChat, nudgeText("overdue", task, "creator", assignee?.display_name ?? "—"));
+        const sent = await sendTaskNotice(chat, nudgeText(nudge, task, "assignee"), taskRows(task)).catch(() => null);
+        if (sent === null) {
+          const column = NUDGE_COLUMN[nudge];
+          await db.from("staff_tasks")
+            .update({ [column]: null })
+            .eq("id", task.id).eq(column, at);
+          out.errors.push("Напоминание исполнителю осталось в очереди");
+          continue;
         }
+        if (sent !== "panel") out.nudges += 1;
+      }
+      if (nudge === "overdue" && task.creator_id !== task.assignee_id) creatorAt = at;
+    }
+    // Своя отметка: если не дошло постановщику, исполнителю не повторяем.
+    if (!creatorAt || task.creator_id === task.assignee_id) continue;
+    if (task.overdue_creator_pending) {
+      const { data: claimed, error: claimError } = await db.from("staff_tasks")
+        .update({ overdue_creator_pending: false }).eq("id", task.id).eq("overdue_sent_at", creatorAt)
+        .eq("updated_at", task.updated_at).eq("overdue_creator_pending", true).select("id");
+      if (claimError) out.errors.push("Не удалось занять напоминание постановщику");
+      if (!claimed?.length) continue;
+    }
+    const creator = people.get(task.creator_id);
+    const creatorChat = chatOf(creator);
+    if (creatorChat && wants(creator?.notify_off, "tasks")) {
+      const text = nudgeText("overdue", task, "creator", assignee?.display_name ?? "—");
+      if (await sendTaskNotice(creatorChat, text).catch(() => null) === null) {
+        await db.from("staff_tasks").update({ overdue_creator_pending: true })
+          .eq("id", task.id).eq("overdue_sent_at", creatorAt);
+        out.errors.push("Напоминание постановщику осталось в очереди");
       }
     }
   }

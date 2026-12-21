@@ -59,7 +59,7 @@ test("каждая галочка проверяется там, где бот �
     queue: [["lib/admin/lead-queue-store.ts", /\.filter\(\(p\) => p\.chat && p\.queue\)/]],
     watch: [["lib/admin/lead-queue-store.ts", /wants\(row\.notify_off, "watch"\)/]],
     open: [["lib/qualify/brief.ts", /wants\(row\.notify_off, "open"\)/]],
-    reminders: [["app/api/reminders/sweep/route.ts", /"reminders"\)\)/]],
+    reminders: [["lib/admin/lead-reminder-sweep.ts", /"reminders"\)\)/]],
     messages: [["lib/admin/messages.ts", /"messages"\)\) return;/]],
     transfers: [["lib/admin/transfers.ts", /allowsChat\("transfers", telegramId\)/]],
     talks: [["lib/admin/outreach-talk-store.ts", /"talks"\)\) return false;/]],

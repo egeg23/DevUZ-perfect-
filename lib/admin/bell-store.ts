@@ -1,4 +1,5 @@
 import { BELL_DAYS, BELL_KEEP_DAYS, BELL_LIST, bellRow, skipsBell } from "@/lib/admin/bell";
+import { currentOffice, withOffice, type Office } from "@/lib/admin/office-context";
 import { privateChatId, type PushButton } from "@/lib/admin/push";
 import { siteUrl } from "@/lib/seo";
 import { serviceClient } from "@/lib/supabase";
@@ -14,7 +15,7 @@ import { serviceClient } from "@/lib/supabase";
 export type BellItem = { id: number; title: string; body: string; href: string; at: string; done: boolean };
 
 const STAFF_TTL_MS = 5 * 60_000;
-let staffChats: { at: number; map: Map<number, string> } | null = null;
+const staffChats = new Map<Office, { at: number; map: Map<number, string> }>();
 /** Таблицы нет — не стучимся десять минут. */
 let missingUntil = 0;
 
@@ -29,17 +30,19 @@ function missing(error: { code?: string; message?: string } | null): boolean {
 
 /** Чат Telegram → сотрудник: колокольчик только у активных сотрудников. */
 async function staffByChat(now = Date.now()): Promise<Map<number, string>> {
-  if (staffChats && now - staffChats.at < STAFF_TTL_MS) return staffChats.map;
+  const office = await currentOffice();
+  const cached = staffChats.get(office);
+  if (cached && now - cached.at < STAFF_TTL_MS) return cached.map;
   const db = serviceClient();
   const map = new Map<number, string>();
   if (!db) return map;
   const { data, error } = await db.from("staff").select("id, telegram_user_id").eq("is_active", true).not("telegram_user_id", "is", null);
   if (error) {
     console.error("колокольчик: сотрудники не прочитались —", error.message);
-    return staffChats?.map ?? map;
+    return map;
   }
   for (const row of data ?? []) map.set(Number(row.telegram_user_id), String(row.id));
-  staffChats = { at: now, map };
+  staffChats.set(office, { at: now, map });
   return map;
 }
 
@@ -129,12 +132,15 @@ const PRUNE_EVERY_MS = 60 * 60_000;
 
 /** Старше BELL_KEEP_DAYS — из базы. Свип зовёт каждый проход, чистится не чаще раза в час. */
 export async function pruneBell(now = new Date()): Promise<void> {
-  const db = serviceClient();
-  if (!db || now.getTime() < missingUntil || now.getTime() - prunedAt < PRUNE_EVERY_MS) return;
+  if (now.getTime() < missingUntil || now.getTime() - prunedAt < PRUNE_EVERY_MS) return;
   prunedAt = now.getTime();
-  const { error } = await db
-    .from("staff_bell")
-    .delete()
-    .lt("created_at", new Date(now.getTime() - BELL_KEEP_DAYS * 86_400_000).toISOString());
-  if (error && !missing(error)) console.error("колокольчик: не почистил —", error.message);
+  const cutoff = new Date(now.getTime() - BELL_KEEP_DAYS * 86_400_000).toISOString();
+  for (const office of ["uz_ge", "pl"] as const) {
+    await withOffice(office, async () => {
+      const db = serviceClient();
+      if (!db) return;
+      const { error } = await db.from("staff_bell").delete().lt("created_at", cutoff);
+      if (error && !missing(error)) console.error("колокольчик: не почистил —", office, error.message);
+    });
+  }
 }

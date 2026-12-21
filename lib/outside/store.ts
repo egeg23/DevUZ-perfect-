@@ -152,11 +152,14 @@ export async function sentPosts(limit = 20): Promise<OutsidePost[]> {
   return (data ?? []).map((r) => asPost(r as Record<string, unknown>)).filter((p): p is OutsidePost => Boolean(p));
 }
 
-export async function readyPost(id: string): Promise<OutsidePost | null> {
+export async function readyPost(id: string, legacyFallback = false): Promise<OutsidePost | null> {
   const db = serviceClient();
   if (!db || !/^[0-9a-f-]{36}$/i.test(id)) return null;
-  const { data } = await db.from("outside_posts").select(COLUMNS).eq("id", id).maybeSingle();
-  const post = data ? asPost(data as Record<string, unknown>) : null;
+  const query = (columns: string) => db.from("outside_posts").select(columns).eq("id", id).maybeSingle();
+  let { data, error } = await query(COLUMNS);
+  if (legacyFallback && error?.code === "42703") ({ data, error } = await query(COLUMNS_0181));
+  if (error) return null;
+  const post = data ? asPost(data as unknown as Record<string, unknown>) : null;
   return post?.status === "ready" ? post : null;
 }
 
@@ -316,4 +319,34 @@ export async function siteSources(limit = 500): Promise<{ articles: SiteArticle[
     }];
   });
   return { articles, razbors };
+}
+
+/** Только явно поставленные на отправку материалы. Обычный черновик не разрешает отправку. */
+export async function queuedPosts(): Promise<OutsidePost[]> {
+  const db = serviceClient();
+  if (!db) return [];
+  const { data, error } = await db.from("outside_posts").select(COLUMNS)
+    .eq("status", "ready").eq("via", "queued").is("sent_at", null)
+    .order("created_at").limit(20);
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((r) => asPost(r as Record<string, unknown>)).filter((p): p is OutsidePost => Boolean(p));
+}
+
+/** Один исполнитель на запрос. При неопределённом ответе площадки повтор — только явно. */
+export async function claimQueuedPost(post: OutsidePost, now: Date): Promise<boolean> {
+  const db = serviceClient();
+  if (!db) return false;
+  const { data, error } = await db.from("outside_posts")
+    .update({ via: null, sent_at: now.toISOString() })
+    .eq("id", post.id).eq("status", "ready").eq("via", "queued").is("sent_at", null)
+    .eq("title", post.title).select("id");
+  if (error) throw new Error(error.message);
+  return data?.length === 1;
+}
+
+export async function publishedUrlFor(id: string) {
+  const db = serviceClient();
+  if (!db) return undefined;
+  const { data } = await db.from("outside_posts").select("published_url").eq("id", id).maybeSingle();
+  return data?.published_url ?? undefined;
 }

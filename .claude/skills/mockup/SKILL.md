@@ -100,7 +100,7 @@ SEM Travel, FinTax, CargoPro, Optimal Prime, Agora, Samist). Он сам наз�
 3. **Визуальная система**: цвет и шрифт — от клиента. `design-md` (записать
    систему одним файлом, 84 бренда для примера), `ui-ux-pro-max` (стили,
    палитры, пары шрифтов), `od-color-expert`, `refactoring-ui` (шкалы,
-   иерархия), `taste-skill` (не шаблонный вид), `proto-master` §2б.
+   иерархия), Taste Skill через [DevUz Design Review](../../../.agents/skills/devuz-design-review/SKILL.md), `proto-master` §2б.
 4. **Первый экран и сцены**: `scroll-world` (пролёт по миру бренда), сцена
    кадрами — `premium.md`, разлёт товара — `proto-master/exploded-view.md`,
    `od-frame-liquid-bg-hero`, `od-shader-dev`, `od-threejs`, `hallmark`
@@ -117,7 +117,7 @@ SEM Travel, FinTax, CargoPro, Optimal Prime, Agora, Samist). Он сам наз�
 8. **Защита и обязательное** (`proto-master`): условия макета, отпечаток,
    ловушки `[[t:N]]` и `/*~*/`, видео DevUz первым, шапка прячется на 3 с,
    noindex, кадры и ролики — шифром.
-9. **Вылизать**: `impeccable` (critique → audit → polish),
+9. **Вылизать**: Impeccable через [DevUz Design Review](../../../.agents/skills/devuz-design-review/SKILL.md) (critique → audit → polish),
    `emil-review-animations`, `emil-break-ui` (худшие данные),
    `od-design-review`, `od-web-design-guidelines`, `hallmark` sloplint.
 10. **Проверка**: `node scripts/protos/<имя>/gen.mjs`, `proto-plain <имя>` —

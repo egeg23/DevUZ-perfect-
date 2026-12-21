@@ -1,3 +1,4 @@
+import { articleDiagram } from "@/content/article-diagrams";
 import type { RazborItem } from "@/content/razbor/items";
 import type { MarketingArticle } from "@/lib/marketing/articles-store";
 import { absoluteUrl } from "@/lib/seo";
@@ -14,7 +15,7 @@ import { absoluteUrl } from "@/lib/seo";
  *
  * Разметка — по их требованиям (https://dzen.ru/help/ru/website/rss-modify.html):
  * внутри content:encoded только p, a, b, h2, ul/li, figure/img; картинки —
- * JPEG, PNG или GIF шириной от 700 (обложка — og-ru.png 1200×630, снимки
+ * JPEG, PNG или GIF шириной от 700 (схема статьи 1200×630, снимки
  * разборов — PNG); адрес без меток; `guid` — адрес страницы, повтор Дзен не
  * берёт. При первом подключении в ленте нужно не меньше 10 материалов,
  * поэтому отдаём последние FEED_SIZE, а не только свежие.
@@ -64,7 +65,8 @@ export function rfc822(iso: string): string {
 }
 
 const para = (text: string) => `<p>${esc(text)}</p>`;
-const figure = (src: string, caption: string) => `<figure><img src="${esc(src)}"><figcaption>${esc(caption)}</figcaption></figure>`;
+const figure = (src: string, caption: string, alt = caption) =>
+  `<figure><img src="${esc(src)}" alt="${esc(alt)}"><figcaption>${esc(caption)}</figcaption></figure>`;
 const readOn = (url: string) => `<p>Статья на сайте студии: <a href="${esc(url)}">DevUz</a></p>`;
 
 /** Картинку Дзен берёт, только если она JPEG, PNG или GIF по полному адресу. */
@@ -76,6 +78,10 @@ export function dzenImage(src: string): string | null {
 /** Статья о маркетинге (русская версия). */
 export function articleItem(article: MarketingArticle): FeedItem {
   const link = absoluteUrl(`/ru/marketing/articles/${article.slug}`);
+  const diagram = articleDiagram("ru", article.slug);
+  const cover = absoluteUrl(diagram?.src ?? FEED_COVER);
+  const parts = article.text.paragraphs.map(para);
+  if (diagram) parts.splice(1, 0, figure(cover, diagram.title, diagram.alt));
   const tips = article.text.tips.length
     ? `<h2>Что сделать</h2><ul>${article.text.tips.map((tip) => `<li>${esc(tip)}</li>`).join("")}</ul>`
     : "";
@@ -84,8 +90,8 @@ export function articleItem(article: MarketingArticle): FeedItem {
     link,
     description: article.text.description,
     date: article.publishedAt,
-    cover: absoluteUrl(FEED_COVER),
-    html: article.text.paragraphs.map(para).join("") + tips + readOn(link),
+    cover,
+    html: parts.join("") + tips + readOn(link),
   };
 }
 
@@ -95,6 +101,8 @@ export function razborItem(item: RazborItem): FeedItem {
   const before = dzenImage(item.shots.beforeDesktop);
   const after = dzenImage(item.shots.afterDesktop);
   const parts: string[] = item.intro.map(para);
+  const diagram = articleDiagram("ru", item.slug);
+  if (diagram) parts.push(figure(absoluteUrl(diagram.src), diagram.title, diagram.alt));
   if (before) parts.push(figure(before, "Как сайт выглядит сейчас"));
   for (const finding of item.findings) {
     parts.push(`<h2>${esc(finding.title)}</h2>`);
@@ -113,7 +121,7 @@ export function razborItem(item: RazborItem): FeedItem {
     link,
     description: item.description,
     date: item.publishedAt,
-    cover: after ?? before ?? absoluteUrl(FEED_COVER),
+    cover: after ?? before ?? absoluteUrl(diagram?.src ?? FEED_COVER),
     html: parts.join(""),
   };
 }

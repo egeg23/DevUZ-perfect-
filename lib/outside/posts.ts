@@ -1,3 +1,4 @@
+import { articleDiagram } from "@/content/article-diagrams";
 import { callhelperProblems, isCallhelperTopic } from "@/lib/outside/callhelper-topics";
 import { PRODUCT_LINES, PRODUCT_TOPICS, productProblems, withProducts } from "@/lib/outside/product-topics";
 import { caseBySlug, type Case } from "@/content/cases";
@@ -119,7 +120,7 @@ export const PLATFORM: Record<Platform, PlatformSpec> = {
     links: 1,
     utm: "tenchat",
     style:
-      "Tenchat — деловая соцсеть, это пост, а не статья. Одна мысль из практики от лица студии: ситуация, вывод, что сделать. Без подзаголовков, три-шесть коротких абзацев, ссылка одна, в конце.",
+      "Tenchat — деловая соцсеть, это пост, а не статья. Одна мысль из практики от своего лица: ситуация, вывод, что сделать. Без подзаголовков, три-шесть коротких абзацев, ссылка одна, в конце.",
   },
   telegraph: {
     name: "Telegraph",
@@ -490,7 +491,7 @@ export function toPlain(body: string, platform: Platform, topicKey: string): str
 /* ── Как текст уходит на площадку сам ──────────────────────────────────── */
 
 /** Узел страницы Telegraph: строка или тег с детьми (api.telegra.ph, `Node`). */
-export type TelegraphNode = string | { tag: string; attrs?: { href: string }; children?: TelegraphNode[] };
+export type TelegraphNode = string | { tag: string; attrs?: { href: string } | { src: string; alt: string }; children?: TelegraphNode[] };
 
 /** Строка с разметкой → узлы Telegraph: текст, **жирный**, ссылки с метками. */
 function inlineNodes(text: string, platform: Platform, topicKey: string): TelegraphNode[] {
@@ -532,6 +533,14 @@ export function toTelegraphNodes(body: string, platform: Platform, topicKey: str
     out.push({ tag: block.kind === "h" ? "h3" : "p", children: inlineNodes(block.text, platform, topicKey) });
   }
   flush();
+  const slug = topicKey === "ai-chat-site" ? "chat-bot-dlya-sayta"
+    : topicKey === "ch:g:objections" ? "otvet-na-dorogo"
+    : linksIn(body).map((link) => link.url.split("/").pop()).find((part) => part && articleDiagram("ru", part));
+  const diagram = slug && articleDiagram("ru", slug);
+  if (diagram) out.splice(1, 0, { tag: "figure", children: [
+    { tag: "img", attrs: { src: siteUrl + diagram.src, alt: diagram.alt } },
+    { tag: "figcaption", children: [diagram.alt] },
+  ] });
   return out;
 }
 
@@ -667,8 +676,7 @@ export type Written = { platform: Platform; topic_key: string };
 
 /**
  * Темы недели: каждой площадке — первая тема по списку, которой у неё ещё
- * не было и которую не взяла соседняя площадка в эту же неделю. Площадка с
- * неопубликованным черновиком новую не получает: черновики не копятся.
+ * не было и которую не взяла соседняя площадка в эту же неделю. Ждём только подтверждения от сервиса отложенной публикации.
  */
 export function pickTopics(
   written: readonly Written[],
@@ -711,29 +719,33 @@ export function publishedUrl(platform: Platform, raw: string): string | null {
 export const LINK_STATES = ["follow", "nofollow", "missing", "unreachable"] as const;
 export type LinkState = (typeof LINK_STATES)[number];
 
-/**
- * Есть ли на странице статьи ссылка на нас и передаёт ли она вес. Ссылку
- * площадка может завернуть в свой переход (`/redirect?url=…`) — поэтому
- * адрес раскодируется. `nofollow`, `ugc` и `sponsored` поисковики считают
- * просьбой не передавать вес.
- */
-export function ourLinkOn(html: string): { state: "follow" | "nofollow" | "missing"; rel: string | null } {
+/** Путь на сайте без меток. Учитываем и переходы площадок через ?to=… и ?url=… */
+function devuzPath(href: string): string | null {
+  try {
+    const url = new URL(href.replace(/&amp;/g, "&"), "https://platform.invalid");
+    if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+    const target = url.searchParams.get("to") || url.searchParams.get("url");
+    const link = target && url.hostname !== "devuz.studio" ? new URL(target) : url;
+    if (!["http:", "https:"].includes(link.protocol) || link.hostname !== "devuz.studio") return null;
+    return link.pathname.replace(/\/+$/, "") || "/";
+  } catch {
+    return null;
+  }
+}
+
+/** Проверяем ссылку из статьи. На Telegraph у автора есть своя ссылка с другим rel. */
+export function ourLinkOn(html: string, body?: string): { state: "follow" | "nofollow" | "missing"; rel: string | null } {
+  const paths = new Set(linksIn(body ?? "").map(({ url }) => devuzPath(url)).filter(Boolean));
   let rel: string | null = null;
-  let found = false;
-  for (const m of html.matchAll(/<a\b[^>]*>/gi)) {
-    const tag = m[0];
-    const href = /\bhref\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1] ?? "";
-    let decoded = href;
-    try {
-      decoded = decodeURIComponent(href.replace(/&amp;/g, "&"));
-    } catch {}
-    if (!/devuz\.studio/i.test(decoded)) continue;
-    found = true;
-    const r = /\brel\s*=\s*["']([^"']*)["']/i.exec(tag)?.[1]?.toLowerCase() ?? "";
-    if (!/nofollow|ugc|sponsored/.test(r)) return { state: "follow", rel: r || null };
+  for (const [tag] of html.matchAll(/<a\b[^>]*>/gi)) {
+    const href = /\shref\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1];
+    const path = href && devuzPath(href);
+    if (!path || (paths.size && !paths.has(path))) continue;
+    const r = /\srel\s*=\s*["']([^"']*)["']/i.exec(tag)?.[1]?.toLowerCase() ?? "";
+    if (!/\b(nofollow|ugc|sponsored)\b/.test(r)) return { state: "follow", rel: r || null };
     rel = r;
   }
-  return found ? { state: "nofollow", rel } : { state: "missing", rel: null };
+  return rel ? { state: "nofollow", rel } : { state: "missing", rel: null };
 }
 
 /** Повторная проверка опубликованной статьи — раз в неделю. */
@@ -751,7 +763,17 @@ export function checkDue(row: { published_at: string | null; link_checked_at: st
 
 /* ── Карточка недели ───────────────────────────────────────────────────── */
 
-export type CardLine = { platform: Platform; title: string };
+export type CardLine = { platform: Platform; title: string; url?: string };
+
+/** Общий якорь для строки на главной и карточки черновика. */
+export function outsideDraftAnchor(id: string): string {
+  return `outside-draft-${id.replace(/[^a-z0-9-]/gi, "-")}`;
+}
+
+/** Свежие публикации не должны вытолкнуть старый черновик, на который ведёт оповещение. */
+export function withFocusedOutsideDraft<T extends { id: string }>(recent: T[] | null, draft: T | null): T[] | null {
+  return draft && !recent?.some((post) => post.id === draft.id) ? [draft, ...(recent ?? [])] : recent;
+}
 
 /** Текст карточки в бот (HTML Telegram): что готово, что ждёт с прошлых недель. */
 export function weekCardText(
@@ -761,7 +783,11 @@ export function weekCardText(
   /** Ушли сами: Telegraph, ВКонтакте, Telegram-канал. */
   auto: readonly CardLine[] = [],
 ): string {
-  const line = (l: CardLine) => `• ${esc(PLATFORM[l.platform].name)}: «${esc(l.title)}»`;
+  const line = (l: CardLine) => {
+    const url = l.url && publishedUrl(l.platform, l.url);
+    const title = esc(l.title);
+    return `• ${esc(PLATFORM[l.platform].name)}: «${url ? `<a href="${esc(url)}">${title}</a>` : title}»`;
+  };
   const parts = ["📝 <b>Статьи на площадки</b>"];
   if (auto.length) parts.push("", "Ушли сами, делать ничего не нужно:", ...auto.map(line));
   if (made.length) parts.push("", "Готовы на эту неделю:", ...made.map(line));
@@ -769,7 +795,7 @@ export function weekCardText(
   if (made.length || waiting.length) {
     parts.push(
       "",
-      "В «Статьях на площадках»: «Скопировать», вставить в редактор площадки, опубликовать и вставить ссылку на статью. Новый черновик площадке — когда опубликован или пропущен прошлый.",
+      "В «Статьях на площадках»: «Скопировать», вставить в редактор площадки, опубликовать и вставить ссылку на статью. Неопубликованные черновики не задерживают новые темы.",
     );
   }
   return parts.join("\n");

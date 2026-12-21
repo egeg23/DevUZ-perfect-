@@ -146,5 +146,5 @@ test("без модели, счёт касаний — без строк, тол
   // Заголовки недельных рекомендаций модели не берём: 23.10.2026 они писали
   // «полный ноль» людям со 150 касаниями.
   assert.doesNotMatch(store, /latestReviews|reviews/);
-  assert.match(read("app/api/reminders/sweep/route.ts"), /await sendStaffWeek\(new Date\(\)\)/);
+  assert.match(read("app/api/reminders/sweep/route.ts"), /await withOffice\("uz_ge", \(\) => sendStaffWeek\(new Date\(\)\)\)/);
 });

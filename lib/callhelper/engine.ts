@@ -117,12 +117,28 @@ export function hasWord(text: string, word: string): boolean {
 
 export type FoundObjection = { name: string; answer: string; from: "script" | "base" };
 
+const STOP_CALLS: FoundObjection = {
+  name: "Просьба не звонить",
+  from: "base",
+  answer: "Извините за беспокойство. Завершаю звонок. Хорошего дня.",
+};
+
+/** Явный отказ от звонков важнее отработки возражений, в том числе в ручном сценарии. */
+export function asksToStopCalls(text: string): boolean {
+  const t = plain(text);
+  if (/(?:^| )(?:удалите|уберите|исключите|вычеркните) (?:пожалуйста )?(?:(?:мой |этот )?номер|меня из (?:вашей )?(?:базы|списка))(?: |$)/u.test(t)) return true;
+  if (/(?:^| )(?:больше (?:мне )?не (?:звоните|звонить|перезванивайте|беспокойте)|не (?:звоните|беспокойте) (?:мне |меня )?больше|(?:хватит|прекратите) (?:мне )?(?:звонить|названивать))(?: |$)/u.test(t)) return true;
+  // «Почему вы мне не звоните?» и «не звоните сейчас, перезвоните завтра» не означают отказ.
+  return /^(?:(?:пожалуйста|прошу|вас|мне|сюда) )*не (?:звоните|звонить|перезванивайте|беспокойте)(?: (?:мне|меня|сюда|пожалуйста|никогда|спасибо))*$/u.test(t);
+}
+
 /**
  * Возражение в словах клиента: сначала свои возражения колл-центра (в
  * «Автоматическом» за ними — возражения ниши), потом общие. В «Ручном» общих
  * нет (`base = false`): только то, что написал колл-центр.
  */
 export function objectionIn(text: string, script: CallScript, base = true): FoundObjection | null {
+  if (asksToStopCalls(text)) return STOP_CALLS;
   for (const o of script.objections) {
     if (o.words.some((w) => hasWord(text, w))) return { name: o.name, answer: o.answer, from: "script" };
   }
@@ -184,6 +200,8 @@ export function saidMust(operator: string, must: string): boolean {
 }
 
 export type CallHint = {
+  /** На просьбу не звонить — только завершение разговора, без предложения продажи. */
+  stopCalls?: true;
   /** Возражение в последней реплике клиента, если она последняя в разговоре. */
   objection: FoundObjection | null;
   /** Запрещённые слова, которые оператор сказал за звонок. */
@@ -211,7 +229,9 @@ export function analyzeResolved(resolved: Resolved, lines: readonly CallLine[]):
   const said = lines.filter((l) => l.who === "operator").map((l) => l.text);
   const operator = said.join("\n");
   const last = lines[lines.length - 1];
-  const objection = last && last.who === "client" ? objectionOfLine(last, script, base) : null;
+  const client = lines.findLast((l) => l.who === "client");
+  const objection = last?.who === "client" ? objectionOfLine(last, script, base)
+    : client && asksToStopCalls(client.text) ? STOP_CALLS : null;
 
   const stages = script.stages.map((s) => ({ name: s.name, done: s.words.some((w) => hasWord(operator, w)), ...(s.optional ? { optional: true as const } : {}) }));
   const firstOpen = stages.findIndex((s) => !s.done && !s.optional);
@@ -225,5 +245,6 @@ export function analyzeResolved(resolved: Resolved, lines: readonly CallLine[]):
   const noRecordNotice = recordRequired && said.length > 0 && !saidRecordNotice(operator);
 
   const next = objection?.answer ?? (current !== null ? script.stages[current].say : "") ?? "";
-  return { objection, banned, stages, current, missingMust, noRecordNotice, recordRequired, next };
+  const hint = { objection, banned, stages, current, missingMust, noRecordNotice, recordRequired, next };
+  return objection === STOP_CALLS ? { ...hint, stopCalls: true } : hint;
 }

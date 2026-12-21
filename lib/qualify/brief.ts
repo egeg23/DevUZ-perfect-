@@ -1,3 +1,5 @@
+import { salesChat } from "@/lib/admin/office-bot";
+import { currentOffice } from "@/lib/admin/office-context";
 import { wants } from "@/lib/admin/notify-prefs";
 import { withFallback, type LeadKind } from "@/lib/admin/lead-kinds";
 import { serviceClient } from "@/lib/supabase";
@@ -91,7 +93,7 @@ export async function briefRecipients(totalUsd: number): Promise<{
   /** Правило «только владельцу» не выполнено: владелец не настроен. */
   fallback: boolean;
 }> {
-  const sales = (process.env.TELEGRAM_SALES_CHAT_ID ?? "").trim();
+  const sales = await salesChat();
   const toSales = sales ? [sales] : [];
 
   if (!ownerOnly(totalUsd)) {
@@ -101,7 +103,7 @@ export async function briefRecipients(totalUsd: number): Promise<{
   const owners = await ownerChatIds();
   if (owners.length) return { chatIds: owners, ownerOnly: true, fallback: false };
 
-  console.error("brief: заказ дороже порога, а чат владельца не настроен — ушёл в чат продаж");
+  console.error("brief: не найден адресат владельца", sales ? "— отправка в чат продаж" : "— нет общего чата");
   return { chatIds: toSales, ownerOnly: true, fallback: true };
 }
 
@@ -124,7 +126,7 @@ export async function briefRecipients(totalUsd: number): Promise<{
  * первым, и обойти это нечем. Остальным доставка от этого не ломается.
  */
 export async function salesRecipients(kind?: LeadKind | null): Promise<string[]> {
-  const sales = (process.env.TELEGRAM_SALES_CHAT_ID ?? "").trim();
+  const sales = await salesChat();
   const out = new Set<string>(sales ? [sales] : []);
 
   const db = serviceClient();
@@ -158,7 +160,7 @@ export async function ownerChatIds(): Promise<string[]> {
     .split(",")
     .map((value) => value.trim())
     .filter((value) => /^-?\d+$/.test(value));
-  if (fromEnv.length) return fromEnv;
+  if (fromEnv.length && (await currentOffice()) !== "pl") return fromEnv;
 
   const db = serviceClient();
   if (!db) return [];

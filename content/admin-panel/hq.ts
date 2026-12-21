@@ -193,6 +193,11 @@ export const hqDict = defineDict({
     uz: (n: number) => `${n} ta 48 soatlik aksiyaning tugashiga 6 soatdan kam qoldi`,
     pl: (n: number) => `Kończy się ${pl(n, "promocja", "promocje", "promocji")} 48 h: zostało mniej niż 6 godzin`,
   },
+  attOutsideRejected: {
+    ru: (n: number) => `Сбой автопубликации (${n}): откройте черновик и проверьте причину`,
+    uz: (n: number) => `Avtomatik e’lon qilishda xato (${n}): qoralamani oching va sababini tekshiring`,
+    pl: (n: number) => `Nieudana autopublikacja (${n}): otwórz szkic i sprawdź przyczynę`,
+  },
   attOutside: {
     ru: (n: number, days: number) => `${n === 1 ? "Статья для площадки ждёт" : `Статей для площадок ждут: ${n},`} публикации ${days} дн.: опубликуйте или пропустите`,
     uz: (n: number, days: number) => `Platformalar uchun ${n} ta maqola ${days} kundan beri e’lon qilinishini kutmoqda: e’lon qiling yoki o‘tkazib yuboring`,

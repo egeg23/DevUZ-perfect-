@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { requestIp, requireRole } from "@/lib/admin/guard";
+import { requestIp, requireRole } from "@/lib/admin/global-guard";
 import { addExpense, payerFromForm, removeExpense, setExpensePayer } from "@/lib/admin/ledger";
 
 /**

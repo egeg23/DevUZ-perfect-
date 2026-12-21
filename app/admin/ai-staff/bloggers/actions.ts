@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { record } from "@/lib/admin/audit";
-import { requestIp, requireAdmin, requireRole, requireSection } from "@/lib/admin/guard";
+import { requestIp, requireAdmin, requireRole, requireSection } from "@/lib/admin/global-guard";
 import { opens, sectionAccess, withSection } from "@/lib/admin/roles";
 import { listTeam, setSections } from "@/lib/admin/team";
 import { keysToSave } from "@/lib/bloggers/keys";

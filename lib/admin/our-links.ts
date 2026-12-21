@@ -11,7 +11,7 @@
  * Сверка — по тем же спискам, что у «Макетов» и страницы кейса, без запроса
  * в сеть: адрес витрины начинается с проекта витрины (url в content/cases.ts)
  * или с языка её главной; адрес кейса — slug из content/cases.ts. Прототипы
- * (devuz.studio/proto/…) копируют из «Макетов» целиком, их здесь не трогаем.
+ * (devuz.studio/cases/<токен>, ранее /proto/…) копируют из «Макетов» целиком, их здесь не трогаем.
  */
 import { cases, type Case } from "@/content/cases";
 import { SHOWCASE_HOST, showcaseCases } from "@/lib/admin/mockups";
@@ -74,7 +74,8 @@ export function badOurLinks(text: string): BadLink[] {
   }
 
   const slugs = new Set(cases.map((c) => c.slug));
-  for (const m of text.matchAll(/(?<![A-Za-z0-9.-])(?:www\.)?devuz\.studio\/(?:([a-z]{2})\/)?cases\/([A-Za-z0-9-]+)/gi)) {
+  for (const m of text.matchAll(/(?<![A-Za-z0-9.-])(?:www\.)?devuz\.studio\/(?:([a-z]{2})\/)?cases\/([A-Za-z0-9_-]+)/gi)) {
+    if (!m[1] && m[2].length === 43) continue;
     const slug = tidy(m[2]);
     if (!slug || slugs.has(slug.toLowerCase())) continue;
     add(`devuz.studio/${m[1] ? `${m[1]}/` : ""}cases/${slug}`, caseByWord(slug));

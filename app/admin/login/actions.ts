@@ -3,6 +3,7 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 
+import { withOffice } from "@/lib/admin/office-context";
 import { record } from "@/lib/admin/audit";
 import {
   SESSION_MAX_AGE_SECONDS,
@@ -170,7 +171,8 @@ export async function signInWithCode(_prev: AppLoginState, formData: FormData): 
     return { error: result.check };
   }
 
-  const staff = await staffById(result.staffId);
+  const staffId = result.staffId;
+  const staff = await withOffice("all", () => staffById(staffId));
   if (!staff) return { error: "none" };
   jar.delete({ name: APP_LOGIN_COOKIE, path: "/admin" });
   return openSession(staff, ip, { via: "app_code" });

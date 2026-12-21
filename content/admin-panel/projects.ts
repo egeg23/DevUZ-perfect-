@@ -57,6 +57,24 @@ const common = {
 
 /** Список проектов (/admin/projects). */
 export const projectsListDict = defineDict({
+  wonWithoutProject: { ru: "Выигранные лиды без проекта", uz: "Loyihasiz yutilgan lidlar", pl: "Wygrane leady bez projektu" },
+  checkFirst: {
+    ru: "Откройте лид и проверьте, не завели ли проект отдельно. Если проекта ещё нет, его можно создать из карточки лида.",
+    uz: "Lidni oching va loyiha alohida yaratilmaganini tekshiring. Loyiha hali yo‘q bo‘lsa, uni lid kartasidan yaratishingiz mumkin.",
+    pl: "Otwórz lead i sprawdź, czy projekt powstał osobno. Jeśli jeszcze go nie ma, możesz go utworzyć z karty leada.",
+  },
+  latest: { ru: "Показаны 30 последних лидов", uz: "Oxirgi 30 ta lid ko‘rsatilgan", pl: "Pokazano 30 ostatnich leadów" },
+  partial: {
+    ru: "Не все связи удалось проверить. Обновите страницу.",
+    uz: "Barcha bog‘lanishlarni tekshirib bo‘lmadi. Sahifani yangilang.",
+    pl: "Nie udało się sprawdzić wszystkich powiązań. Odśwież stronę.",
+  },
+  noLead: { ru: "Нет связи с лидом", uz: "Lidga bog‘lanmagan", pl: "Brak powiązania z leadem" },
+  inactiveOwner: { ru: "Нет активного ведущего", uz: "Faol mas’ul yo‘q", pl: "Brak aktywnego opiekuna" },
+  noTasks: { ru: "Нет открытых задач", uz: "Ochiq vazifalar yo‘q", pl: "Brak otwartych zadań" },
+  noPayments: { ru: "Платежи не записаны", uz: "To‘lovlar qayd etilmagan", pl: "Brak zapisanych płatności" },
+  stalled: { ru: "Стадия не менялась 30+ дней", uz: "Bosqich 30 kundan beri o‘zgarmagan", pl: "Etap bez zmian od co najmniej 30 dni" },
+  noDeadline: { ru: "Срок не указан", uz: "Muddat belgilanmagan", pl: "Brak terminu" },
   title: { ru: "Проекты", uz: "Loyihalar", pl: "Projekty" },
   onlyActive: { ru: "только активные", uz: "faqat faollari", pl: "tylko aktywne" },
   showClosed: { ru: "показать закрытые", uz: "yopilganlarini ko‘rsatish", pl: "pokaż zamknięte" },

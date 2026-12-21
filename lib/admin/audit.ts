@@ -60,6 +60,7 @@ export const AUDIT_ACTIONS = [
   "claudery.scenario_saved",
   "claudery.key_saved",
   "claudery.paid",
+  "claudery.replied",
   // Ключ распознавания речи DevUz CallHelper (только имена, без значений).
   "callhelper.stt_key_saved",
   // Ключ баланса Яндекс Облака (только имена, без значений).
@@ -74,6 +75,7 @@ export const AUDIT_ACTIONS = [
   "callhelper.invoice_cancelled",
   "callhelper.password_self_reset",
   "callhelper.org_updated",
+  "callhelper.box_enrollment",
   "callhelper.signup_switched",
   // Входы в кабинет колл-центра (lib/callhelper/users-store.ts): завёл, поменял роль, выключил, сбросил пароль.
   "callhelper.user_added",

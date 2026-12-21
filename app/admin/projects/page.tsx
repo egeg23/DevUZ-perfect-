@@ -8,6 +8,10 @@ import { requireSection } from "@/lib/admin/guard";
 import { PANEL_INTL, pick, type PanelLocale } from "@/lib/admin/i18n";
 import { loadPeople } from "@/lib/admin/ledger";
 import { leadById } from "@/lib/admin/leads";
+import { canReveal } from "@/lib/admin/ownership";
+import { projectFlags, projectReview } from "@/lib/admin/project-review";
+import { todayInTashkent } from "@/lib/admin/pulse";
+import { opens } from "@/lib/admin/roles";
 import { daysOnStage, listProjects, stageProgress } from "@/lib/admin/projects";
 
 export const dynamic = "force-dynamic";
@@ -31,19 +35,21 @@ export default async function ProjectsPage({
   const { all, r, lead: leadParam } = await searchParams;
   // «🏆 Выиграли» → «Завести проект»: форма заполнена из лида, ведущий —
   // тот, у кого лид (lib/admin/projects.ts, createProject).
-  const fromLead = leadParam && /^[0-9a-f-]{36}$/i.test(leadParam) ? await leadById(leadParam) : null;
+  const requested = opens(staff, "/admin") && leadParam && /^[0-9a-f-]{36}$/i.test(leadParam) ? await leadById(leadParam) : null;
+  const fromLead = requested && canReveal(requested, staff) ? requested : null;
   const locale = staff.panel_locale;
   const t = pick(projectsListDict, locale);
 
   const includeClosed = all === "1";
   const isAdmin = staff.role === "admin";
-  const [projects, people] = await Promise.all([
+  const [projects, review, people] = await Promise.all([
     listProjects(includeClosed),
+    projectReview(staff),
     // Ведущего при создании выбирает только владелец.
     isAdmin ? loadPeople() : Promise.resolve([]),
   ]);
   const leaders = people.filter((p) => p.is_active);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayInTashkent(new Date());
 
   return (
     <AdminShell staff={staff}>
@@ -63,6 +69,28 @@ export default async function ProjectsPage({
         </p>
       ) : null}
 
+      {review?.partial ? <p className="mt-4 text-sm text-gold">{t.partial}</p> : null}
+      {review?.leads.length ? (
+        <details className="mt-4 rounded-xl border border-gold/30 bg-gold/5 px-4 py-3 text-sm">
+          <summary className="cursor-pointer font-medium text-gold">
+            {t.wonWithoutProject} · {review.total}
+          </summary>
+          <p className="mt-2 text-muted">{t.checkFirst}</p>
+          <ul className="mt-2 flex flex-wrap gap-2">
+            {review.leads.map((lead) => (
+              <li key={lead.id}>
+                <Link className="block rounded-lg border border-line bg-surface px-3 py-2 text-green hover:underline"
+                  href={`/admin/leads/${lead.id}`}>
+                  {isAdmin ? (lead.office === "pl" ? "PL · " : "UZ/GE · ") : null}
+                  {lead.request_no || lead.id.slice(0, 8)}
+                </Link>
+              </li>
+            ))}
+          </ul>
+          {review.total > review.leads.length ? <p className="mt-2 text-xs text-muted">{t.latest}</p> : null}
+        </details>
+      ) : null}
+
       {projects.length ? (
         <ul className="mt-6 space-y-3">
           {projects.map((project) => {
@@ -70,7 +98,8 @@ export default async function ProjectsPage({
             const days = daysOnStage(project.stage_since);
             // Просрочка считается по календарю, а не по стадии: проект
             // может стоять в «разработке» и при этом уже опоздать.
-            const overdue = project.deadline && project.deadline < today;
+            const overdue = progress !== null && project.deadline && project.deadline < today;
+            const flags = review ? projectFlags(project, days, review) : [];
 
             return (
               <li key={project.id}>
@@ -104,6 +133,13 @@ export default async function ProjectsPage({
                     </span>
                   </div>
 
+                  {flags.length ? (
+                    <ul className="mt-3 flex flex-wrap gap-2 text-xs text-gold">
+                      {flags.map((flag) => (
+                        <li key={flag} className="rounded border border-gold/30 px-2 py-1">{t[flag]}</li>
+                      ))}
+                    </ul>
+                  ) : null}
                   {progress === null ? (
                     <p className="mt-3 text-xs text-faint">
                       {t.offLine(stageLabel(project.stage, locale))}

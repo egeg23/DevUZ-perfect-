@@ -142,7 +142,7 @@ test("кому и когда: владелец и руководители, по
   assert.match(store, /else await db\.from\("team_news_sent"\)\.delete\(\)\.eq\("news_id", key\)\.eq\("staff_id", reader\.id\)/);
   // Имена — в разметку, поэтому экранированы.
   assert.match(store, /name: esc\(person\.name\)/);
-  assert.match(read("app/api/reminders/sweep/route.ts"), /await sendStaffReport\(new Date\(\)\)/);
+  assert.match(read("app/api/reminders/sweep/route.ts"), /await withOffice\("uz_ge", \(\) => sendStaffReport\(new Date\(\)\)\)/);
   // reportPortions только закрывает день — второго отчёта в 18:00 нет.
   const portion = read("lib/admin/portion-store.ts");
   const close = portion.slice(portion.indexOf("export async function reportPortions("), portion.indexOf("export type PortionItem"));

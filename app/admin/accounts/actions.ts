@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { isCircleLang } from "@/lib/admin/circle-store";
 import { isCircleNiche } from "@/lib/admin/sales-after-reply";
 import { circleDiscard, circleStart, saveCircle } from "@/lib/admin/circle-upload";
-import { requestIp, requireRole } from "@/lib/admin/guard";
+import { requestIp, requireRole } from "@/lib/admin/global-guard";
 import { promoChunk, type PromoFail, type StartResult } from "@/lib/partners/promo";
 import { loginCode, loginPhone } from "@/lib/admin/work-accounts";
 import {

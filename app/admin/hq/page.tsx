@@ -107,6 +107,7 @@ export default async function HqPage({
   return (
     <AdminShell staff={staff}>
       <HqRefresh everyMs={HQ_REFRESH_MS} />
+      {staff.office && staff.office !== "pl" ? <SweepBanner locale={staff.panel_locale} issuesFor={staff.office} /> : null}
       <AppPush variant="card" />
       <TouchPlanLine progress={plan} />
       <HqDesk locale={staff.panel_locale} items={inbox.items} now={now} tiles={tiles} days={days.length ? days : undefined} />

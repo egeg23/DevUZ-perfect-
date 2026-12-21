@@ -1,3 +1,6 @@
+import { articleDiagram } from "@/content/article-diagrams";
+import Image from "next/image";
+import { cache } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -6,7 +9,6 @@ import { Container } from "@/components/ui/container";
 import { MARKETING_PATH, marketingCopy } from "@/content/marketing";
 import { isLocale } from "@/lib/i18n";
 import {
-  ARTICLE_LOCALES,
   articleBySlug,
   articleHref,
   isArticleLocale,
@@ -18,24 +20,14 @@ import { absoluteUrl, buildMetadata } from "@/lib/seo";
 /**
  * Статья о маркетинге: /{ru|uz|en|pl}/marketing/articles/{адрес}.
  *
- * Статьи выходят из свипа без выкатки, поэтому адреса, известные на сборке,
- * собираются заранее, а новые открываются по первому запросу; `revalidate`
- * обновляет страницу сама, если сброс кэша не дошёл.
- *
  * На украинском и китайском статей нет, а английская и польская версии есть
  * не у каждой статьи — переключатель языка ведёт оттуда на страницу
  * «Маркетинг» этого языка, а не на 404.
  */
-export const revalidate = 600;
-
-export async function generateStaticParams() {
-  const lists = await Promise.all(
-    ARTICLE_LOCALES.map(async (locale) =>
-      (await listArticles(locale)).map((article) => ({ locale: locale as string, slug: article.slug })),
-    ),
-  );
-  return lists.flat();
-}
+// officeFetch читает с no-store. При статической сборке без базы первая
+// загрузка статьи падала с ошибкой Static to Dynamic. Кэш общий только в рамках запроса.
+export const dynamic = "force-dynamic";
+const readArticle = cache(articleBySlug);
 
 export async function generateMetadata({
   params,
@@ -44,11 +36,14 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale, slug } = await params;
   if (!isLocale(locale) || !isArticleLocale(locale)) return {};
-  const article = await articleBySlug(locale, slug);
+  const article = await readArticle(locale, slug);
   if (!article) return {};
 
   const path = `${MARKETING_PATH}/articles/${slug}`;
+  const diagram = articleDiagram(locale, slug);
   return buildMetadata({
+    ogImage: diagram && absoluteUrl(diagram.src),
+    ogImageAlt: diagram?.alt,
     locale,
     path,
     title: `${article.text.title} — DevUz Studio`,
@@ -72,14 +67,15 @@ export default async function MarketingArticlePage({
   if (isLocale(raw) && !isArticleLocale(raw)) redirect(`/${raw}/${MARKETING_PATH}`);
   if (!isLocale(raw) || !isArticleLocale(raw)) notFound();
   const locale = raw;
-  const article = await articleBySlug(locale, slug);
+  const article = await readArticle(locale, slug);
   if (!article) {
     // Статья есть, но не на этом языке (английской и польской нет у тем
     // только для СНГ) — на «Маркетинг» этого языка.
-    if (locale !== "ru" && (await articleBySlug("ru", slug))) redirect(`/${locale}/${MARKETING_PATH}`);
+    if (locale !== "ru" && (await readArticle("ru", slug))) redirect(`/${locale}/${MARKETING_PATH}`);
     notFound();
   }
 
+  const diagram = articleDiagram(locale, slug);
   const copy = marketingCopy[locale];
   const others = (await listArticles(locale, 7)).filter((a) => a.slug !== article.slug).slice(0, 6);
   const url = absoluteUrl(articleHref(locale, article.slug));
@@ -101,6 +97,11 @@ export default async function MarketingArticlePage({
         <p className="mt-4 font-mono text-[0.72rem] text-faint">
           <time dateTime={article.publishedAt}>{day(article.publishedAt)}</time>
         </p>
+
+        {diagram && (
+          <Image unoptimized loading="eager" src={diagram.src} alt={diagram.alt} width={1200} height={630}
+            className="mt-7 h-auto w-full rounded-2xl" />
+        )}
 
         <div className="mt-8 space-y-5 text-[1.05rem] leading-relaxed text-muted">
           {article.text.paragraphs.map((paragraph) => (
@@ -182,6 +183,7 @@ export default async function MarketingArticlePage({
               "@type": "Article",
               headline: article.text.title,
               description: article.text.description,
+              ...(diagram && { image: absoluteUrl(diagram.src) }),
               datePublished: article.publishedAt,
               inLanguage: locale,
               author: { "@id": absoluteUrl("#organization") },

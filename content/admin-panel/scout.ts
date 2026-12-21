@@ -27,13 +27,13 @@ export const scoutDict = defineDict({
 
   // Плитки
   tileSignals: { ru: "сигналов", uz: "signallar", pl: "sygnałów" },
-  tileFresh: { ru: "не открывали", uz: "ochilmagan", pl: "nieotwarte" },
-  tileConverted: { ru: "пришли сами", uz: "o‘zlari kelgan", pl: "przyszli sami" },
-  tileConversion: { ru: "доходят до нас", uz: "bizgacha yetib keladi", pl: "docierają do nas" },
-  tileConversionHint: {
-    ru: "Считается от отработанных. Сигнал, который никто не открывал, говорит о нехватке рук, а не о качестве отбора.",
-    uz: "Ishlov berilganlardan hisoblanadi. Hech kim ochmagan signal tanlov sifati haqida emas, qo‘l yetishmasligi haqida gapiradi.",
-    pl: "Liczone od obsłużonych. Sygnał, którego nikt nie otworzył, mówi o braku rąk do pracy, a nie o jakości selekcji.",
+  tileFresh: { ru: "новых", uz: "yangi", pl: "nowe" },
+  tileLinked: { ru: "со связью с лидом", uz: "lidga bog‘langan", pl: "powiązane z leadem" },
+  tileAnswered: { ru: "ответили сотрудники", uz: "xodimlar javob berdi", pl: "odpowiedzi zespołu" },
+  tileAnsweredHint: {
+    ru: "Считаем сигналы, где сотрудник отметил свой ответ вручную.",
+    uz: "Xodim o‘z javobini qo‘lda belgilagan signallar sanaladi.",
+    pl: "Liczba sygnałów, w których pracownik ręcznie zaznaczył swoją odpowiedź.",
   },
 
   all: { ru: "все", uz: "barchasi", pl: "wszystkie" },
@@ -54,12 +54,15 @@ export const scoutDict = defineDict({
     pl: "brak linku — zamknięty czat bez adresu",
   },
   becameLead: { ru: "стал лидом →", uz: "lidga aylandi →", pl: "został leadem →" },
-  convertedChip: { ru: "пришёл сам", uz: "o‘zi keldi", pl: "przyszedł sam" },
+  convertedChip: { ru: "связан с лидом", uz: "lidga bog‘langan", pl: "powiązano z leadem" },
+  noLead: { ru: "без ссылки на лид", uz: "lidga havola yo‘q", pl: "brak odnośnika do leada" },
+  unavailable: { ru: "Не удалось загрузить сигналы. Обновите страницу.", uz: "Signallarni yuklab bo‘lmadi. Sahifani yangilang.", pl: "Nie udało się wczytać sygnałów. Odśwież stronę." },
+  firstRows: { ru: "Показаны первые", uz: "Birinchi yozuvlar", pl: "Pokazano pierwsze" },
   empty: { ru: "Сигналов нет.", uz: "Signallar yo‘q.", pl: "Brak sygnałów." },
   foot: {
-    ru: "Отвечать нужно руками и в том же публичном чате — сервис в чаты не пишет ни строкой. «Пришёл сам» проставляется автоматически, когда человек напишет нашему боту: только тогда сигнал перестаёт стираться по сроку и становится частью истории сделки.",
-    uz: "Javobni qo‘lda va o‘sha ochiq chatning o‘zida yozish kerak — servis chatlarga bitta satr ham yozmaydi. «O‘zi keldi» odam botimizga yozganda avtomatik qo‘yiladi: faqat shunda signal muddat bo‘yicha o‘chirilmaydi va bitim tarixining bir qismiga aylanadi.",
-    pl: "Odpowiadać trzeba ręcznie i na tym samym publicznym czacie — serwis nie pisze na czatach ani słowa. «Przyszedł sam» ustawia się automatycznie, gdy człowiek napisze do naszego bota: dopiero wtedy sygnał przestaje być usuwany po terminie i staje się częścią historii transakcji.",
+    ru: "Скаут автоматически создаёт лиды по сильным сигналам. Для этого клиенту не нужно отвечать. В публичный чат сотрудник пишет сам и отмечает свой ответ в панели.",
+    uz: "Skaut kuchli signallardan avtomatik lid yaratadi. Buning uchun mijoz javob berishi shart emas. Xodim ochiq chatga o‘zi yozadi va javobini panelda belgilaydi.",
+    pl: "Skaut automatycznie tworzy leady z mocnych sygnałów, nawet bez odpowiedzi klienta. Pracownik sam pisze na czacie publicznym i zaznacza swoją odpowiedź w panelu.",
   },
 });
 
@@ -163,7 +166,7 @@ export const signalStatusDict = defineDict({
   new: { ru: "новые", uz: "yangi", pl: "nowe" },
   answered: { ru: "ответили", uz: "javob berildi", pl: "odpowiedziano" },
   ignored: { ru: "мимо", uz: "mos emas", pl: "pominięte" },
-  converted: { ru: "пришёл сам", uz: "o‘zi keldi", pl: "przyszedł sam" },
+  converted: { ru: "переведены в лиды", uz: "lidga o‘tkazilgan", pl: "przeniesione do leadów" },
 });
 
 /**

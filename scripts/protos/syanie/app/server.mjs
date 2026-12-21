@@ -213,7 +213,7 @@ export function createApp({ core, siteDir, adminDir, uploadsDir = "", setupCode 
     if (M === "POST" && /^\/connect\/(amo|tg|wz)$/.test(path)) { owner(); const b = await body(req); return await core.connect[path.slice(9)](b, who); }
     if (M === "POST" && /^\/connect\/(amo|tg|wz)\/off$/.test(path)) { owner(); await core.connect.off(path.split("/")[2], who); return core.settingsView(); }
     if (M === "GET" && path === "/amo/pipelines") return { pipelines: await core.connect.amoPipelines() };
-    if (M === "POST" && path === "/amo/options") { owner(); core.connect.amoOptions(await body(req), who); return core.settingsView(); }
+    if (M === "POST" && path === "/amo/options") { owner(); await core.connect.amoOptions(await body(req), who); return core.settingsView(); }
     if (M === "POST" && path === "/tg/link") return { url: core.connect.tgLink(user.id) };
     if (M === "GET" && path === "/users") return { users: core.users.list(), roles: ROLES };
     if (M === "POST" && path === "/users") { owner(); const b = await body(req); core.users.add(b, who); return { users: core.users.list() }; }

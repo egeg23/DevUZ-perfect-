@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { record } from "@/lib/admin/audit";
-import { requestIp, requireRole, requireStaff } from "@/lib/admin/guard";
+import { requestIp, requireRole, requireStaff } from "@/lib/admin/global-guard";
 import { helloProblems } from "@/lib/admin/hello-text";
 import { saveHello } from "@/lib/admin/hello-text-store";
 import { textProblems } from "@/lib/admin/letter-texts";

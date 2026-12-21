@@ -188,7 +188,7 @@ test("правка пишется поверх увиденного и оста�
     assert.ok(edit.includes(field), `при передаче не сбрасывается ${field}`);
   }
   const after = store.slice(store.indexOf("export async function afterEdit("), store.indexOf("/* ── История за период"));
-  assert.match(after, /if \(!messageWindow\(now\)\) return;/, "ночью бот молчит — утром дошлёт свип");
+  assert.match(after, /if \(!messageWindow\(now, task\.office\)\) return;/, "ночью бот молчит — утром дошлёт свип");
   assert.match(after, /deliverAssignment\(task\.id\)/);
 
   const sql = read("supabase/migrations/0160_task_edits.sql");

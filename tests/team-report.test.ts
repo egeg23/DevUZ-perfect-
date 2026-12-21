@@ -73,7 +73,11 @@ test("руководителям — тот же текст, что владел
   assert.doesNotMatch(report, /head_staff_id/, "руководитель снова получает только своих");
   assert.match(report, /\.in\("role", \["admin", "head"\]\)/);
   assert.equal((report.match(/sendMessage\(/g) ?? []).length, 1, "один текст на всех читателей");
-  assert.match(report, /const text = staffReportText\(day, people\);/);
+  assert.match(report, /const report = staffReportText\(day, people\);/);
+  assert.match(report, /const review = await dailyReviewCounts\(now\)/);
+  assert.match(report, /const full = .\$\{report\}\\n\\n\$\{detail\}\\n\$\{link\}./);
+  assert.match(report, /const text = full\.length <= 4000 \? full : report;/);
+  assert.match(report, /sendMessage\(Number\(reader\.telegram_user_id\), text\)/);
   assert.match(report, /wants\(\(r\.notify_off as string\[\] \| null\) \?\? \[\], "reports"\)/, "галочка «Отчёты» по-прежнему выключает отчёт");
 });
 

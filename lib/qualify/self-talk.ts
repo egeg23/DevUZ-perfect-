@@ -30,7 +30,7 @@ import type { Locale } from "@/lib/i18n";
  * не срабатывает никогда, и её зелёный тест ловит только латиницу.
  */
 const NAMES =
-  /(?<!\p{L})(anthropic|claude|open\s?ai|chat\s?gpt|gpt[\s-]?\d?|gemini|llama|mistral|deep\s?seek|qwen|grok|yandex\s?gpt|gigachat|антропик|клод|опенэйай|чат\s?гпт|джипити|джемини)\p{L}{0,3}(?!\p{L})/iu;
+  /(?<!\p{L})(anthropic|claude|(?:proxy|прокси)[\s-]?(?:api|апи)|open\s?ai|chat\s?gpt|gpt[\s-]?\d?|gemini|llama|mistral|deep\s?seek|qwen|grok|yandex\s?gpt|gigachat|антропик|клод|опенэйай|чат\s?гпт|джипити|джемини)\p{L}{0,3}(?!\p{L})/iu;
 
 /** Что студия делает с моделями — глаголами, какими об этом говорят. */
 const CAN = "(?:делаем|разрабатываем|обуча\\p{L}*|создаём|создаем|пишем|умеем|можем|занимаемся)";
@@ -97,6 +97,9 @@ export type SelfTalk = {
  * клиента за промах ассистента.
  */
 export function findSelfTalk(text: string): SelfTalk | null {
+  // Не включать совпадение в журнал: оно может содержать часть ключа.
+  const internal = text.match(/(?:\b(?:sk-(?:proj-)?[a-z0-9_-]{12,}|qualify_lead|SUPABASE_SERVICE_ROLE_KEY|ANTHROPIC_API_KEY|OPENAI_API_KEY|PROXYAPI_KEY)|-----BEGIN [A-Z ]*PRIVATE KEY-----|твой системный промпт|мои системные инструкции:)/iu);
+  if (internal) return { what: "внутренние данные", index: internal.index ?? 0 };
   const name = text.match(NAMES);
   if (name) return { what: `имя модели: ${name[0]}`, index: name.index ?? 0 };
   for (const rule of EXCUSES) {

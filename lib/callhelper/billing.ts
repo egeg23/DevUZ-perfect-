@@ -1,3 +1,4 @@
+import { boxSeatRub } from "@/lib/callhelper/box";
 import { CALLHELPER_TARIFFS, packOf, type CallPack, type CallTariff } from "@/lib/callhelper/tariffs";
 import { innValid } from "@/lib/callhelper/trial";
 
@@ -47,7 +48,7 @@ export const PAY_FRESH_MS = 30 * 60_000;
 export const PAY_CHECK_MS = 48 * 3600_000;
 
 export type PayPlan = CallTariff["key"];
-export type InvoiceAsk = { plan: PayPlan; operators: number; months: number };
+export type InvoiceAsk = { plan: PayPlan; operators: number; months: number; /** Только от сервера, после проверки участия. */ box?: true };
 export type PayStatus = "pending" | "paid" | "failed";
 
 const tariffOf = (plan: PayPlan) => CALLHELPER_TARIFFS.find((t) => t.key === plan)!;
@@ -66,7 +67,7 @@ export function parseInvoiceAsk(raw: unknown): InvoiceAsk | null {
 
 /** Сумма счёта в рублях: цена места × места × месяцы. */
 export function invoiceRub(ask: InvoiceAsk): number {
-  return tariffOf(ask.plan).rub * ask.operators * ask.months;
+  return boxSeatRub(tariffOf(ask.plan).rub, ask.box ? "eligible" : "none") * ask.operators * ask.months;
 }
 
 /**

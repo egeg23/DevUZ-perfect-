@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-import { currentStaff } from "@/lib/admin/guard";
+import { currentStaff } from "@/lib/admin/global-guard";
 import { leadById } from "@/lib/admin/leads";
 import { canEdit } from "@/lib/admin/ownership";
 import { talkForLead } from "@/lib/admin/outreach-talk-store";

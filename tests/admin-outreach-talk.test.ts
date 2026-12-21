@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { aiStyleProblems } from "@/lib/admin/sales-after-reply";
 
 import {
   HANDOVER_TEXT,
@@ -10,6 +11,7 @@ import {
   normalizeHandle,
   readInbound,
   replyProblems,
+  cleanIdentityReply,
   talkNote,
 } from "@/lib/admin/outreach-talk";
 
@@ -237,4 +239,38 @@ test("заметка команде в карточке — только тем,
   const send = action.slice(action.indexOf("export async function sendFromCardAction("));
   assert.ok(send.indexOf("canSeeLead(lead, staff)") > 0);
   assert.ok(send.indexOf("canSeeLead(lead, staff)") < send.indexOf("await postMessage("));
+});
+
+test("шутка про ИИ без смайлика проходит, запрет обещаний и процентов остаётся", () => {
+  const identity = "Ага, попались! Вы ИИ-ассистент? Угадал? :)";
+  const joke = cleanIdentityReply(identity, "Раскусили. 🙂 Я ИИ-менеджер DevUz. А вы не агент конкурентов? 😉");
+  assert.equal(joke, "Раскусили. Я ИИ-менеджер DevUz. А вы не агент конкурентов?");
+  assert.deepEqual(replyProblems(joke, ""), []);
+  assert.equal(cleanIdentityReply("Как дела?", "Хорошо 🙂"), "Хорошо 🙂");
+  for (const text of ["Гарантируем 😄", "Скидка 30% 😉", "Первое место 🙂"]) {
+    assert.ok(replyProblems(cleanIdentityReply(identity, text), text).some(p => p.code === "banned"));
+  }
+  assert.ok(replyProblems(cleanIdentityReply(identity, "🙂"), "").some(p => p.code === "empty"));
+  const run = read("lib/admin/outreach-talk-run.ts");
+  const cleanAt = run.indexOf("text = cleanIdentityReply(inbound.body, text)");
+  assert.ok(cleanAt > 0 && cleanAt < run.indexOf("const problems = replyProblems("));
+});
+
+test("длинная шутка заменяется короткой только для одиночного вопроса об ИИ", () => {
+  const long = "Угадали. Я ИИ-ассистент студии. Быстро вы меня вычислили. У вас опыт?";
+  assert.equal(aiStyleProblems(long)[0].code, "long");
+  for (const body of ["Ага, попались! Вы ИИ-ассистент? Угадал? :)", "Ты ИИ?", "Вы бот?"]) {
+    const short = cleanIdentityReply(body, long);
+    assert.match(short, /ИИ-ассистент DevUz/);
+    assert.match(short, /агент конкурентов/);
+    assert.deepEqual(replyProblems(short, ""), []);
+    assert.deepEqual(aiStyleProblems(short), []);
+  }
+  for (const body of ["Вы бот? Позовите менеджера.", "Вы ИИ? Сколько стоит сайт?", "Хватит писать", "Кто вы?"]) {
+    assert.equal(cleanIdentityReply(body, long), long);
+  }
+  for (const unsafe of ["Скидка 30%. ", "Гарантируем. "]) {
+    const held = cleanIdentityReply("Вы ИИ?", unsafe + long);
+    assert.ok(replyProblems(held, "").some(p => p.code === "banned"));
+  }
 });

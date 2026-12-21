@@ -171,6 +171,8 @@ export function middleware(request: NextRequest) {
   // прототипа свой, внутри страницы. Без этого исключения ссылка, которую
   // менеджер отправил клиенту, уезжала редиректом на /ru/proto/… — в 404.
   if (pathname.startsWith("/proto/")) return NextResponse.next();
+  // Только полный клиентский токен. Обычные /cases/<slug> остаются на сайте студии.
+  if (/^\/cases\/[A-Za-z0-9_-]{43}(?:\/|$)/.test(pathname)) return NextResponse.next();
 
   // Файлы макетов из public (/protos/…) — тоже: куски промо-ролика .ts
   // (lib/proto/promo) иначе уезжали редиректом на /ru/protos/….

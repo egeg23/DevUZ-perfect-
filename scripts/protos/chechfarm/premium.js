@@ -59,10 +59,10 @@ if(hs){
      скролить в другую сторону, скачет»). */
   var hsK=0,hsW=0;
   function hsFix(){if(innerWidth===hsW)return;hsW=innerWidth;hs.style.height='';hsK=hsK||hs.offsetHeight/innerHeight;hs.style.height=Math.round(hsK*innerHeight)+'px'}
-  if(VID)W.cfHs=function(p){want=cur=cl(p);paint(cur)};
-  else if(!REDUCED){hsFix();addEventListener('resize',hsFix)}
+  if(VID||K.prod)W.cfHs=function(p){want=cur=cl(p);paint(cur)};
+  if(!VID&&!REDUCED){hsFix();addEventListener('resize',hsFix)}
   if(REDUCED)$('#hs-load').classList.add('ok');
-  else if(!VID){addEventListener('scroll',poke,{passive:true});addEventListener('resize',poke);poke()}
+  else if(!VID&&!K.prod){addEventListener('scroll',poke,{passive:true});addEventListener('resize',poke);poke()}
 }
 /* Сами кадры и видео: движок пролёта Nek и салона красоты как есть
    (nek/land.js, вставляет gen.mjs). Свой движок на телефоне владельца трижды

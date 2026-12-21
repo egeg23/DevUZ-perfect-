@@ -2,7 +2,7 @@ import { type AutoCloseInput } from "@/lib/proto/auto-close";
 import { serviceClient } from "@/lib/supabase";
 
 /**
- * Чтение для правила «24 часа, потом по паролю» (lib/proto/auto-close.ts):
+ * Чтение для правила закрытия паролем (lib/proto/auto-close.ts):
  * первая отправка макета клиенту и вход правила из строки прототипа. Общее
  * у свипа (auto-close-store) и раздела «Макеты» (mockups-store).
  */
@@ -19,6 +19,7 @@ export type ProtoRow = {
   lockAt: string | null;
   /** facts.open: "true" — открыт без пароля по слову владельца (lib/proto/auto-close.ts). */
   open?: string | boolean | null;
+  openHours?: number | null;
   /** Ответственный, назначенный руками в «Макетах» (protos.owner_staff_id). */
   owner_staff_id?: string | null;
 };
@@ -58,6 +59,7 @@ export function inputOf(p: ProtoRow, sent: FirstSend | undefined): AutoCloseInpu
     sentAt: sent?.sent_at ?? null,
     openedAt: p.opened_at,
     createdAt: p.created_at,
+    openHours: p.openHours === 48 ? 48 : 24,
     open: p.open === true || p.open === "true",
   };
 }

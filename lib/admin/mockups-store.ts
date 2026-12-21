@@ -60,7 +60,7 @@ export async function mockupList(locale: PanelLocale): Promise<MockupRow[]> {
     const { data, error } = await db
       .from("protos")
       .select(
-        "id, token, niche, locale, name, source, created_at, opens, opened_at, prospect_id, auto, closed_at, auto_closed_at, owner_staff_id, created_by, lock:facts->>lock, lockAt:facts->>lockAt, open:facts->>open, promo:facts->promo, instantTg:facts->instant->>tg, instantTest:facts->instant->>test, instantVia:facts->instant->>via",
+        "id, token, niche, locale, name, source, created_at, opens, opened_at, prospect_id, auto, closed_at, auto_closed_at, owner_staff_id, created_by, lock:facts->>lock, lockAt:facts->>lockAt, open:facts->>open, openHours:facts->openHours, promo:facts->promo, instantTg:facts->instant->>tg, instantTest:facts->instant->>test, instantVia:facts->instant->>via",
       )
       .neq("status", "draft")
       .order("created_at", { ascending: false })
@@ -68,7 +68,7 @@ export async function mockupList(locale: PanelLocale): Promise<MockupRow[]> {
     if (error) console.error("макеты: не прочитал прототипы", error.message);
     // Первая отправка клиенту — у каждого макета: по ней «отправлен клиенту»,
     // ответственный (хозяин лида) и сколько открытый ещё живёт без пароля
-    // (24 часа, lib/proto/auto-close.ts).
+    // (lib/proto/auto-close.ts).
     const protoRows = (data ?? []).filter((r) => r.auto !== true);
     const showcaseRefs = showcaseCases().map((item) => `s:${item.slug}`);
     const refs = [...protoRows.map((r) => `p:${r.id}`), ...showcaseRefs];
@@ -88,7 +88,8 @@ export async function mockupList(locale: PanelLocale): Promise<MockupRow[]> {
       // выше). Владелец, 09.10.2026: «Убери из макетов „для касаний“… чтобы
       // менеджеры не путались». Их ссылки у клиентов продолжают открываться.
       const id = String(row.id);
-      const closed = Boolean(row.closed_at) || Boolean(activeLock(row));
+      const state = openState(row, sends.get(`p:${id}`), now);
+      const closed = Boolean(state.closedAt) || Boolean(activeLock(row));
       rows.push({
         ref: `p:${id}`,
         kind: "proto",
@@ -108,7 +109,7 @@ export async function mockupList(locale: PanelLocale): Promise<MockupRow[]> {
         owner: ownerOf(`p:${id}`),
         sentAt: sends.get(`p:${id}`)?.sent_at ?? null,
         sends: sendsByRef.get(`p:${id}`) ?? [],
-        ...openState(row, sends.get(`p:${id}`), now),
+        ...state,
       });
     }
     for (const item of showcaseCases()) {
@@ -305,11 +306,15 @@ export function openState(
       lock: (row.lock as string | null) ?? null,
       lockAt: (row.lockAt as string | null) ?? null,
       open: (row.open as string | null) ?? null,
+      openHours: row.openHours === 48 ? 48 : 24,
     },
     sent,
   );
   if (input.closedAt) return { openUntil: null, closedAt: input.closedAt, autoClosed: Boolean(row.auto_closed_at) };
   const until = closesAt(input, now);
+  if (input.openHours === 48 && until !== null && until <= now.getTime()) {
+    return { openUntil: null, closedAt: new Date(until).toISOString(), autoClosed: true };
+  }
   return { openUntil: until !== null && until > now.getTime() ? new Date(until).toISOString() : null, closedAt: null, autoClosed: false };
 }
 

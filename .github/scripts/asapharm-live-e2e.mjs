@@ -31,6 +31,37 @@ async function waitPlay(p, from = 0, tries = 25) {
 const results = [];
 const say = (ok, name) => { results.push([name, ok]); console.log((ok ? "✅ " : "❌ ") + name); };
 const host = await login("+998000000001");
+// Журнал WebRTC ведущего: состояния соединения, виды собранных кандидатов, выбранная пара.
+await host.context().addInitScript(() => {
+  const Native = window.RTCPeerConnection;
+  if (!Native || Native.__wrapped) return;
+  const log = (window.__pcLog = window.__pcLog || []);
+  const Wrapped = function (config = {}) {
+    const pc = new Native(config);
+    const servers = (config.iceServers || []).flatMap((x) => [].concat(x.urls || [])).map((u) => u.split(":")[0] + "?" + (u.split("?")[1] || ""));
+    log.push("new pc, ice servers: " + (servers.join(",") || "none") + (config.iceTransportPolicy ? ", policy " + config.iceTransportPolicy : ""));
+    pc.addEventListener("icecandidate", (e) => { if (e.candidate) log.push("cand " + (e.candidate.type || "?") + "/" + (e.candidate.protocol || "?")); else log.push("gathering done"); });
+    pc.addEventListener("icecandidateerror", (e) => log.push("cand error " + e.errorCode + " " + String(e.url || "").split(":")[0]));
+    pc.addEventListener("iceconnectionstatechange", () => log.push("ice " + pc.iceConnectionState));
+    pc.addEventListener("connectionstatechange", async () => {
+      log.push("conn " + pc.connectionState);
+      if (pc.connectionState === "connected") {
+        try {
+          const st = await pc.getStats(); let pair;
+          st.forEach((r) => { if (r.type === "transport" && r.selectedCandidatePairId) pair = st.get(r.selectedCandidatePairId); });
+          if (pair) log.push("pair " + (st.get(pair.localCandidateId)?.candidateType || "?") + " -> " + (st.get(pair.remoteCandidateId)?.candidateType || "?") + "/" + (st.get(pair.remoteCandidateId)?.protocol || "?"));
+        } catch {}
+      }
+    });
+    return pc;
+  };
+  Wrapped.prototype = Native.prototype; Wrapped.__wrapped = true;
+  window.RTCPeerConnection = Wrapped;
+});
+const pcLog = async (page, title) => {
+  const lines = await page.evaluate(() => window.__pcLog || []).catch(() => []);
+  console.log("  WebRTC " + title + ": " + (lines.slice(-25).join(" | ") || "пусто"));
+};
 host.on("response", async (r) => {
   if (!/\/media$|\/live\//.test(new URL(r.url()).pathname) || r.request().method() !== "POST") return;
   let action = ""; try { action = new URLSearchParams(r.request().postData() || "").get("action") || ""; } catch {}
@@ -57,9 +88,10 @@ try { await host.waitForSelector("#live-stop:not([disabled])", { timeout: 30000 
 catch { say(false, "камера ведущего не ушла на видеосервер: «" + await hostStatus() + "»"); await host.screenshot({ path: "live-host.png" }); await browser.close(); process.exit(1); }
 const t1 = await waitPlay(viewers[0]);
 say(t1 > 2, "курсант видит эфир (" + t1.toFixed(1) + " с)");
+await pcLog(host, "ведущего");
 const t1b = await playTime(viewers[1]);
 say(true, "второй зритель: " + (t1b > 2 ? "видит" : "не видит (нет доступа к уроку?)"));
-await host.click("#live-stop");
+await host.click("#live-stop", { timeout: 5000 }).catch(() => {});
 await host.waitForTimeout(6000);
 await host.waitForSelector("#live-camera:not([disabled])", { timeout: 20000 });
 await host.click("#live-camera");
@@ -69,6 +101,38 @@ say(t2 > 2, "после выключения и нового включения 
 // Комнату не закрываем: закрытый эфир второй раз не открыть до перезапуска стенда,
 // а владелец проверяет эфир следом руками. Камеру выключаем.
 await host.click("#live-stop");
+// TURN: ведущий выходит в эфир только через реле (как из сети, где закрыт UDP и порт 8189).
+// Отдельная вкладка ведущего с iceTransportPolicy = relay; зритель смотрит HLS как обычно.
+{
+  const relay = await host.context().newPage();
+  await relay.addInitScript(() => {
+    const Native = window.RTCPeerConnection;
+    window.RTCPeerConnection = function (config = {}) { return new Native({ ...config, iceTransportPolicy: "relay" }); };
+    window.RTCPeerConnection.prototype = Native.prototype;
+  });
+  let ice = null;
+  relay.on("response", async (r) => {
+    if (r.request().method() !== "POST" || !/action=ice/.test(r.request().postData() || "")) return;
+    try { ice = await r.json(); } catch { ice = {}; }
+  });
+  await host.waitForTimeout(6000);
+  await relay.goto(room);
+  await relay.waitForSelector("#live-camera:not([disabled])", { timeout: 20000 });
+  await relay.click("#live-camera");
+  const urls = (ice?.iceServers || []).flatMap((x) => [].concat(x.urls || []));
+  say(urls.some((u) => /^turns?:/.test(u)), "TURN: ведущий получил временный логин реле (" + (urls.map((u) => u.split(":")[0] + ":" + (u.split("?")[1] || "")).join(", ") || "нет адресов") + ")");
+  let relayed = false;
+  try { await relay.waitForSelector("#live-stop:not([disabled])", { timeout: 40000 }); relayed = true; } catch {}
+  say(relayed, "TURN: камера ушла на видеосервер только через реле" + (relayed ? "" : ": «" + (await relay.evaluate(() => document.getElementById("live-media-status")?.textContent || "")) + "»"));
+  if (relayed) {
+    const base = await playTime(viewers[0]);
+    const t3 = await waitPlay(viewers[0], base);
+    say(t3 > base + 2, "TURN: курсант видит эфир ведущего через реле (" + (t3 - base).toFixed(1) + " с)");
+    await relay.click("#live-stop").catch(() => {});
+  }
+  await pcLog(relay, "через реле");
+  await relay.close();
+}
 say(true, "камера выключена, комната открыта для ручной проверки");
 await host.screenshot({ path: "live-host.png" }); await viewers[0].screenshot({ path: "live-viewer.png" });
 // Админка отдельно от кабинета, подключение оплат, покупка потока в записи.

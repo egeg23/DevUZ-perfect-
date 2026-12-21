@@ -8,13 +8,14 @@ import { audienceFrom, canCancel, sendAtFrom, sendableNow, sendsBroadcasts } fro
 import { broadcastById, cancelBroadcast, createBroadcast, deliveredCounts, sendBroadcasts } from "@/lib/admin/broadcast-store";
 import { isSegment } from "@/lib/admin/bot-users";
 import { createUserBroadcast, sendUserBroadcasts } from "@/lib/admin/bot-users-store";
+import { staffOffice, withOffice } from "@/lib/admin/office-context";
 import { currentStaff, requestIp } from "@/lib/admin/guard";
 import { myHref } from "@/lib/admin/hq-my";
 import { parseTidyCallback } from "@/lib/admin/lead-tidy";
 import { decideTidy } from "@/lib/admin/lead-tidy-store";
 import { giveLead, revealContact } from "@/lib/admin/ownership";
 import { contactLink } from "@/lib/contact";
-import { opens } from "@/lib/admin/roles";
+import { isPolishTeam, opens } from "@/lib/admin/roles";
 import { MARK_KINDS, SHOWN_VIA, isUndoStage, parseAmount, type MarkKind, type ShownVia } from "@/lib/admin/sales-stages";
 import { markStage, undoStage } from "@/lib/admin/sales-stages-store";
 import { orderFromForm, type OrderProblem } from "@/lib/admin/mockup-order";
@@ -77,9 +78,9 @@ export async function hqTaskAction(_prev: TaskState, formData: FormData): Promis
   const day = messageWindow(now);
   // Сообщения исполнителям — после ответа; ночью — в 07:00 проходом свипа.
   if (others.length && day) {
-    after(async () => {
+    after(() => withOffice(staffOffice(staff), async () => {
       for (const task of others) await deliverAssignment(task.id).catch((e) => console.error("задачи: сообщение", e));
-    });
+    }));
   }
   revalidatePath(HREF);
   return { ok: true, n: result.tasks.length, later: others.length > 0 && !day, at };
@@ -139,7 +140,7 @@ export async function broadcastAction(_prev: BroadcastState, formData: FormData)
     if (!result.ok) return { ok: false, error: result.reason, at };
     const scheduled = sendAtUsers.getTime() > now.getTime();
     const night = !scheduled && !sendableNow(now, nightUsers);
-    if (!scheduled && !night) after(() => sendUserBroadcasts(new Date(), result.id).then(() => undefined));
+    if (!scheduled && !night) after(() => withOffice(staffOffice(staff), () => sendUserBroadcasts(new Date(), result.id).then(() => undefined)));
     revalidatePath(HREF);
     return { ok: true, n: result.recipients, scheduled, night, at };
   }
@@ -171,7 +172,7 @@ export async function broadcastAction(_prev: BroadcastState, formData: FormData)
   const scheduled = sendAt.getTime() > now.getTime();
   const night = !scheduled && !sendableNow(now, nightOk);
   // «Сейчас» и днём — сразу после ответа; иначе — проходом свипа в срок.
-  if (!scheduled && !night) after(() => sendBroadcasts(new Date(), result.id).then(() => undefined));
+  if (!scheduled && !night) after(() => withOffice(staffOffice(staff), () => sendBroadcasts(new Date(), result.id).then(() => undefined)));
   revalidatePath(HREF);
   return { ok: true, n: result.recipients, scheduled, night, at };
 }
@@ -263,7 +264,7 @@ function backOf(raw: unknown): string {
 export async function markStageAction(formData: FormData): Promise<void> {
   const staff = await currentStaff();
   const back = backOf(formData.get("back"));
-  if (!staff) redirect("/admin");
+  if (!staff || (isPolishTeam(staff) && formData.get("prospect"))) redirect("/admin");
   const kind = String(formData.get("kind") ?? "");
   const id = (name: string) => {
     const v = String(formData.get(name) ?? "");
@@ -291,7 +292,7 @@ export async function markStageAction(formData: FormData): Promise<void> {
 export async function undoStageAction(formData: FormData): Promise<void> {
   const staff = await currentStaff();
   const back = backOf(formData.get("back"));
-  if (!staff) redirect("/admin");
+  if (!staff || (isPolishTeam(staff) && formData.get("prospect"))) redirect("/admin");
   const stage = String(formData.get("stage") ?? "");
   const id = (name: string) => {
     const v = String(formData.get(name) ?? "");

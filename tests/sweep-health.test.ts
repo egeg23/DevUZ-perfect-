@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { transition, type SweepHealth } from "@/lib/admin/sweep-health";
+import { sweepIssues, transition, visibleIssues, type SweepHealth } from "@/lib/admin/sweep-health";
 
 /**
  * Правило одно: сказать один раз про аварию и один раз про восстановление.
@@ -96,4 +96,53 @@ test("свип не накладывается сам на себя: второ�
   assert.ok(guard > 0, "второй проход начнёт работу поверх первого");
   assert.ok(guard < body, "проверка «занято» стоит после начала работы");
   assert.match(route, /sweeping = true;\s*try \{\s*return await sweep\(\);\s*\} finally \{\s*sweeping = false;/, "флаг не снимается при ошибке — свип остановится навсегда");
+});
+
+test("частичная ошибка видна до следующего прохода, без общей тревоги и чужих данных", () => {
+  const check = sweepIssues();
+  check.flag("tasks", "pl");
+  check.flag("tasks", "pl");
+  check.flag("touches");
+  check.flag("scout");
+  check.flag("leads");
+  check.flag("redelivery");
+  check.reminder("uz_ge", "partial");
+  check.reminder("pl", "ok");
+  assert.equal(check.outage(0), null);
+  const step = transition(null, { ok: true, at: START, issues: check.issues });
+  assert.equal(step.next.last_ok_at, START);
+  assert.equal(step.next.consecutive_failures, 0);
+  assert.equal(step.announce, null);
+  assert.deepEqual(visibleIssues(step.next.issues, "pl"), ["tasks"]);
+  assert.deepEqual(visibleIssues(step.next.issues, "uz_ge"), ["leads", "redelivery", "reminders", "touches", "scout"]);
+  assert.equal(visibleIssues(step.next.issues, "all").length, 6);
+  assert.deepEqual(visibleIssues(undefined, "all"), []);
+  const clean = transition(step.next, { ok: true, at: START, issues: sweepIssues().issues });
+  assert.deepEqual(visibleIssues(clean.next.issues, "all"), []);
+  assert.equal(clean.announce, null);
+});
+
+test("исключение или недоступность одного офиса не объявляет общую аварию", () => {
+  const check = sweepIssues();
+  check.reminder("pl", "unreadable");
+  assert.equal(check.outage(0), null);
+  check.reminder("uz_ge", "ok");
+  assert.equal(check.outage(0), null);
+  check.reminder("uz_ge", "unreadable");
+  assert.ok(check.outage(0));
+  check.reminder("pl", "offline");
+  check.reminder("uz_ge", "offline");
+  assert.ok(check.outage(0));
+  assert.equal(check.outage(1), null);
+});
+
+test("из старого или повреждённого снимка на плашку выходят только известные метки", () => {
+  const issues = JSON.parse('{"pl":["tasks","не показывать"],"uz_ge":["lead_id=42","tasks","tasks"]}');
+  assert.deepEqual(visibleIssues(issues, "all"), ["tasks"]);
+  const page = readFileSync(new URL("../app/admin/hq/page.tsx", import.meta.url), "utf8");
+  assert.match(page, /staff\.office !== "pl" \? <SweepBanner locale=\{staff\.panel_locale\} issuesFor=\{staff\.office\}/);
+  const route = readFileSync(new URL("../app/api/reminders/sweep/route.ts", import.meta.url), "utf8");
+  for (const stage of ["tasks", "touches", "scout", "leads", "redelivery"]) assert.ok(route.includes('flag("' + stage + '"'));
+  assert.equal(route.match(/await runLeadReminders\(/g)?.length, 1);
+  assert.match(route, /if \(failure\) await recordFailure\(failure, issues\);\s*else await recordSuccess\(issues\);/);
 });

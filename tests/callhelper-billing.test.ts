@@ -70,7 +70,7 @@ function world(over: Partial<Org> = {}, billingOn = true) {
     };
     return handleApi(req, store, now);
   };
-  return { org, calls, asked, ask };
+  return { org, calls, asked, ask, store };
 }
 
 test("оплата включена по слову владельца (Platega одобрила магазин Claudery, 02.12.2026), выключатель на месте", () => {
@@ -231,4 +231,50 @@ test("оферта: обучение на репликах операторов 
     "extension/callhelper/panel.mjs",
   ].map((f) => read(f)).join("\n") + JSON.stringify(CALLHELPER_PRIVACY);
   assert.doesNotMatch(elsewhere, /WOW|24[\s ]?990/);
+});
+
+test("DevUz Box: цену назначает сервер по компании, проверяет повторно при оплате и отклоняет старую сумму", async () => {
+  const w = world({ plan: "work", operators: 5 });
+  const order = { plan: "work", operators: 5, months: 1 };
+  const full = 9900 * 5;
+  const discounted = 6435 * 5;
+  const billing = w.store.billing!;
+  billing.box = async (orgId, now) => {
+    assert.equal(orgId, w.org.id);
+    assert.equal(now, NOW);
+    return "eligible";
+  };
+  const info = (await w.ask("GET", "billing")).body as { box: string; months: number[]; tariffs: { rub: number }[] };
+  assert.equal(info.box, "eligible");
+  assert.deepEqual(info.tariffs.map((t) => t.rub), [3185, 6435]);
+  assert.deepEqual(info.months, [1]);
+  for (const months of [3, 6, 12]) {
+    assert.deepEqual((await w.ask("POST", "billing", { ...order, months })).body, { error: "box_monthly" });
+  }
+  const paid = await w.ask("POST", "billing", { ...order, expected_rub: discounted });
+  assert.equal((paid.body as { payment: { amount_rub: number } }).payment.amount_rub, discounted);
+  billing.box = async () => "paused";
+  assert.deepEqual((await w.ask("POST", "billing", { ...order, expected_rub: discounted })).body, { error: "price_changed" });
+  billing.box = async () => "unavailable";
+  assert.equal((await w.ask("POST", "billing", order)).status, 503);
+  assert.equal(w.asked.length, 1);
+  billing.box = async () => "none";
+  const fake = await w.ask("POST", "billing", { ...order, box: true, discount: 35, org_id: "other" });
+  assert.equal((fake.body as { payment: { amount_rub: number } }).payment.amount_rub, full);
+  assert.deepEqual(w.asked[1], order);
+  assert.match(read("lib/callhelper/billing-store.ts"), /\.eq\("amount_rub", amountRub\)/);
+});
+
+test("проверка цены и сценарии не читают квоту, у звонка всё ещё проверяется остаток", async () => {
+  const { ask, store } = world({ plan: "work" });
+  const reads: string[] = [];
+  store.usedSeconds = async () => { reads.push("usage"); return 2500 * 60; };
+  store.packMinutes = async () => { reads.push("packs"); return 0; };
+  store.billing!.box = async () => { reads.push("box"); return "paused"; };
+  assert.equal((await ask("GET", "billing")).status, 200);
+  assert.equal((await ask("GET", "scripts")).status, 200);
+  assert.equal((await ask("POST", "billing", { plan: "work", months: 1, operators: 1, expected_rub: 6435 })).status, 409);
+  assert.deepEqual(reads, ["box", "box"]);
+  assert.equal((await ask("POST", "calls")).status, 402);
+  assert.deepEqual(reads.slice(2), ["usage", "packs"]);
 });

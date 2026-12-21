@@ -182,7 +182,11 @@ test("сообщения о действиях — сразу, кроме ноч
   assert.equal(messageWindow(tk("2026-10-02T07:59:00")), false);
   assert.equal(messageWindow(tk("2026-10-02T08:00:00")), true);
   const action = read("app/admin/tasks/actions.ts");
-  assert.match(action, /if \(messageWindow\(now\)\) \{\s+after\(\(\) => deliverAll\(others\)\);/);
+  assert.match(action, /const ready = others\.filter\(\(task\) => messageWindow\(now, task\.office\)\);/);
+  assert.match(action, /if \(ready\.length\) await afterInOffice\(\(\) => deliverAll\(ready\)\);\s+if \(missed\)/);
+  assert.match(action, /const office = await currentOffice\(\);\s+after\(\(\) => withOffice\(office, send\)\);/);
+  assert.match(action, /await afterInOffice\(async \(\) => \{\s+await afterAct\(/);
+  assert.match(action, /await afterInOffice\(async \(\) => \{\s+await afterEdit\(/);
   assert.match(action, /async function deliverAll[\s\S]*?await deliverAssignment\(task\.id\)/);
 });
 
@@ -284,7 +288,7 @@ test("свип напоминает о задачах; запись — пове
   assert.match(read("app/api/reminders/sweep/route.ts"), /await runTaskSweep\(new Date\(\)\)/);
   const store = read("lib/admin/task-store.ts");
   assert.match(store, /\.eq\("updated_at", task\.updated_at\)/);
-  assert.match(store, /if \(!taskWindow\(now\)\) return out;/);
+  assert.match(store, /if \(!taskWindow\(now, office\)\) return out;/);
   assert.match(store, /record\("task\.created"/);
   // Ответ панели — только своё: сотрудник из куки, а не из запроса.
   assert.match(read("app/admin/tasks/feed/route.ts"), /const staff = await currentStaff\(\);/);
@@ -377,7 +381,7 @@ test("«Кому» — галочки: себя отмечено сразу, м�
 
   const action = read("app/admin/tasks/actions.ts");
   assert.match(action, /assigneeIds: formData\.getAll\("assignee"\)\.map\(String\)/);
-  assert.match(action, /deliverAll\(others\)/, "сообщение — каждому, кроме себя");
+  assert.match(action, /const others = tasks\.filter\(\(task\) => task\.assignee_id !== staff\.id\);[\s\S]*deliverAll\(ready\)/, "сообщение — каждому, кроме себя");
 
   // Без базы: пустой выбор и перебор отбиваются до записи.
   const { createTasks, ASSIGNEES_MAX } = await import("@/lib/admin/task-store");

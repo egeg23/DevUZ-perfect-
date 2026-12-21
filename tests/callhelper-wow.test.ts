@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { repliesOf } from "@/lib/callhelper/learn";
 import { NICHE_EXPERIENCE, experienceForPrompt, experienceOf, type ExperienceRow } from "@/lib/callhelper/niche-experience";
 import { experienceFor } from "@/lib/callhelper/niche-experience-store";
 import { planAllowed } from "@/lib/callhelper/orgs-admin";
@@ -142,4 +143,25 @@ test("подсказка потоком тоже берёт опыт ниши", 
   assert.match(store, /experienceFor\(org\)/);
   const sql = readFileSync("lib/callhelper/niche-experience-store.ts", "utf8");
   assert.match(sql, /callhelper_orgs\.learn_off", false/, "отказавшиеся от сбора не источник");
+});
+
+test("WOW автосалона: нехватка бюджета и сравнение салонов не смешивают находки", async () => {
+  const script = { ...NICHE, niche: "auto_new" };
+  for (const [text, expected] of [
+    ["Мне кажется, что это слишком дорого.", "Дорого"],
+    ["Такую сумму не потяну.", "Дорого"],
+    ["У вас дорого, в другом салоне дешевле", "В другом салоне дешевле"],
+    ["Сколько стоит машина?", "Я просто узнать цену"],
+  ]) {
+    const lines = [{ who: "client" as const, text }];
+    const found = repliesOf(script, [...lines, { who: "operator", text: "Какие функции для вашей семьи особенно важны?" }]);
+    assert.equal(found[0]?.objection, expected);
+    const asked: string[] = [];
+    const hint = await suggest(script, lines, async () => null, async () => null, async (n, o) => {
+      asked.push(n + "/" + o);
+      return [];
+    });
+    assert.equal(hint.hint.objection?.name, expected);
+    assert.deepEqual(asked, ["auto_new/" + expected]);
+  }
 });

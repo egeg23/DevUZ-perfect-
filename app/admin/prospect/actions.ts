@@ -17,7 +17,7 @@ import {
   saveNoSite,
   writeMyself,
 } from "@/lib/admin/outreach-store";
-import { requestIp, requireRole, requireStaff } from "@/lib/admin/guard";
+import { requestIp, requireRole, requireStaff } from "@/lib/admin/global-guard";
 import { leadById } from "@/lib/admin/leads";
 import { canEdit } from "@/lib/admin/ownership";
 import type { EditState } from "@/lib/admin/outreach-edit";
