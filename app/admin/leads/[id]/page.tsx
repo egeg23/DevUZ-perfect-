@@ -1052,7 +1052,7 @@ export default async function LeadPage({
         />
         <Field
           label={t.tgHandle}
-          value={hideHandle ? t.handleHidden : dialog ? dialog.nick : usernameOf(lead2origin(lead))}
+          value={hideHandle ? t.handleHidden : usernameOf(dialog ? { tgUsername: dialog.nick } : lead2origin(lead))}
         />
       </dl>
 
