@@ -60,6 +60,7 @@ export const AUDIT_ACTIONS = [
   "claudery.scenario_saved",
   "claudery.key_saved",
   "claudery.paid",
+  "claudery.replied",
   // Ключ распознавания речи DevUz CallHelper (только имена, без значений).
   "callhelper.stt_key_saved",
   // Ключ баланса Яндекс Облака (только имена, без значений).

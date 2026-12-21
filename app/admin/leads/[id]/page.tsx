@@ -23,6 +23,9 @@ import { leadSortDict } from "@/content/admin-panel/lead-sort";
 import { mayTrash } from "@/lib/admin/lead-trash";
 import { AdminShell } from "@/components/admin/shell";
 import { LeadTimeline } from "@/components/admin/lead-timeline";
+import { ClauderyReply } from "@/components/admin/claudery-reply";
+import { clauderyContact } from "@/lib/claudery/conversation";
+import { orderNotes, telegramNick } from "@/lib/claudery/dialog";
 import { buildTimeline, channelsOf, reminderEvents, stageEvents } from "@/lib/admin/lead-timeline";
 import { nextStepOf } from "@/lib/admin/next-step";
 import { CLIENT_CLAIMS, type VoidReason } from "@/lib/partners/rules";
@@ -37,6 +40,7 @@ import { helpAnchor } from "@/lib/admin/help";
 import { PANEL_INTL, pick, tr, type PanelLocale, type Tr } from "@/lib/admin/i18n";
 import {
   cardWhen,
+  clauderyReplyDict,
   leadAuthorityDict,
   leadBudgetDict,
   leadCardDict,
@@ -140,6 +144,7 @@ export default async function LeadPage({
   const staff = await requireStaff();
   const locale = staff.panel_locale;
   const t = pick(leadCardDict, locale);
+  const ct = pick(clauderyReplyDict, locale);
   const sortT = pick(leadSortDict, locale);
   const warsaw = staff.office === "pl"
     ? new Intl.DateTimeFormat(PANEL_INTL[locale], { timeZone: "Europe/Warsaw", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
@@ -270,6 +275,12 @@ export default async function LeadPage({
   // Контакт достаётся только по явному действию — и каждое такое
   // получение попадает в журнал отдельной строкой.
   const contact = wantsContact === "1" ? await revealContact(lead.id, staff, ip) : null;
+  const isClaudery = lead.source === "claudery";
+  const dialog = contact && sharedServices && reveals && isClaudery
+    ? await clauderyContact(lead).catch(() => null) : null;
+  const idOnly = /^tg:\d+$/.test(contact?.handle?.trim() ?? "");
+  const nick = dialog ? dialog.nick : telegramNick(lead.tg_username) ?? telegramNick(contact?.handle);
+  const notes = isClaudery ? orderNotes(lead.notes) : lead.notes;
 
   // Ссылка «написать в один тап» живёт здесь, а не в брифе Telegram, куда
   // она уходила раньше. Смысл её от переезда не изменился: менеджер читает
@@ -277,9 +288,9 @@ export default async function LeadPage({
   // найти» — четыре действия, на каждом из которых лид ждёт ещё пять минут.
   // Изменилось то, что до неё нужно дойти через раскрытие контакта, а оно
   // записано в журнал.
-  const contactView = contact
-    ? contactLink({ contact_handle: contact.handle, contact_kind: contact.kind })
-    : null;
+  const contactView = !contact ? null : isClaudery || idOnly
+    ? nick ? contactLink({ contact_handle: nick, contact_kind: "telegram" }) : { label: lead.contact_name || t.client, url: null }
+    : contactLink({ contact_handle: contact.handle, contact_kind: contact.kind });
   // Переписка — тем же порядком, что и контакт: только по явному нажатию и
   // только владельцу, каждое чтение отдельной строкой в журнале.
   const transcript =
@@ -287,7 +298,7 @@ export default async function LeadPage({
 
   // «Написать клиенту в бот» — только если клиент сам писал боту студии и
   // контакт этому человеку открыт (lib/qualify/bot-inbox-store.ts).
-  const botChat = sharedServices && reveals && lead.tg_username ? await botChatOf(lead.tg_username).catch(() => null) : null;
+  const botChat = !isClaudery && sharedServices && reveals && lead.tg_username ? await botChatOf(lead.tg_username).catch(() => null) : null;
 
   const [reminders, messages, talk, deal] = await Promise.all([
     remindersFor(lead.id),
@@ -557,7 +568,7 @@ export default async function LeadPage({
       </section>
 
       {/* ── Контакт ─────────────────────────────────────────────────── */}
-      <section className="mt-4 rounded-xl border border-line bg-surface px-5 py-4">
+      <section id="client-contact" className="mt-4 scroll-mt-24 rounded-xl border border-line bg-surface px-5 py-4">
         <p className="flex items-center gap-2 text-xs uppercase tracking-wider text-faint">
           {t.contact}
           <HelpHint topic={helpAnchor("/admin", "card")} label={t.contactHelp} />
@@ -574,15 +585,20 @@ export default async function LeadPage({
                 {...(contactView.url.startsWith("http")
                   ? { target: "_blank", rel: "noreferrer noopener" }
                   : {})}
-                className="mt-2 inline-block font-mono text-sm text-green underline underline-offset-4 hover:text-white"
+                className="mt-1 inline-flex min-h-11 max-w-full items-center break-all font-mono text-sm text-green underline underline-offset-4 hover:text-white"
               >
                 {contactView.label}
               </a>
             ) : (
-              <p className="mt-2 font-mono text-sm text-green">
-                {contact.handle?.trim() ? contactView.label : t.contactNone}
+              <p className="mt-2 break-words text-base font-semibold text-text">
+                {isClaudery || contact.handle?.trim() ? contactView.label : t.contactNone}
               </p>
             )}
+            {(isClaudery || idOnly) && !nick ? (
+              <p className="mt-1 text-sm text-muted">{dialog && !dialog.checked ? ct.unchecked : ct.noNick}</p>
+            ) : null}
+            {dialog ? <ClauderyReply key={lead.id} leadId={lead.id} /> :
+              isClaudery && !nick ? <p className="mt-2 text-sm text-gold">{ct.noChat}</p> : null}
             <p className="mt-1 text-xs text-faint">
               {contact.kind ? label(leadContactKindDict, contact.kind, locale) : t.kindUnknown} ·{" "}
               {t.viewLogged}
@@ -708,7 +724,7 @@ export default async function LeadPage({
             transcript ? (
               transcript.length ? (
                 <div className="mt-3 rounded-lg border border-line-soft px-3 py-3">
-                  <p className="text-xs text-faint">{t.chatEarlier}</p>
+                  <p className="text-xs text-faint">{isClaudery ? "Claudery" : t.chatEarlier}</p>
                   <div className="mt-2 flex flex-col gap-3">
                     {transcript.map((line, i) => (
                       <div
@@ -720,7 +736,7 @@ export default async function LeadPage({
                         }
                       >
                         <p className="text-[0.7rem] uppercase tracking-wider text-faint">
-                          {line.role === "user" ? t.client : t.assistant}
+                          {line.role === "user" ? t.client : isClaudery ? "Claudery" : t.assistant}
                         </p>
                         {/* whitespace-pre-wrap: человек писал абзацами, и склеенный
                             в одну строку разговор читается вдвое дольше. */}
@@ -1036,7 +1052,7 @@ export default async function LeadPage({
         />
         <Field
           label={t.tgHandle}
-          value={hideHandle ? t.handleHidden : usernameOf(lead2origin(lead))}
+          value={hideHandle ? t.handleHidden : usernameOf(dialog ? { tgUsername: dialog.nick } : lead2origin(lead))}
         />
       </dl>
 
@@ -1047,7 +1063,7 @@ export default async function LeadPage({
             {summaryLines(lead.summary).map(([key, value]) => (
               <div key={key} className="rounded-xl border border-line bg-surface px-5 py-3">
                 <dt className="font-mono text-xs text-faint">{key}</dt>
-                <dd className="mt-1 text-sm leading-relaxed">{value}</dd>
+                <dd className="mt-1 text-sm leading-relaxed">{isClaudery && key === "client" && /^tg:\d+$/.test(value) ? lead.contact_name || t.client : value}</dd>
               </div>
             ))}
           </dl>
@@ -1063,10 +1079,10 @@ export default async function LeadPage({
         </section>
       ) : null}
 
-      {lead.notes ? (
+      {notes ? (
         <section className="mt-8 max-w-3xl">
           <h2 className="text-xs uppercase tracking-wider text-faint">{t.notes}</h2>
-          <p className="mt-2 whitespace-pre-line text-sm leading-relaxed">{lead.notes}</p>
+          <p className="mt-2 whitespace-pre-line text-sm leading-relaxed">{notes}</p>
         </section>
       ) : null}
 

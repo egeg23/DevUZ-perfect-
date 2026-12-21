@@ -732,3 +732,35 @@ export const panelButtonsDict = defineDict({
   copied: { ru: "Скопировано", uz: "Nusxalandi", pl: "Skopiowano" },
   saving: { ru: "Сохраняю…", uz: "Saqlanmoqda…", pl: "Zapisywanie…" },
 });
+
+export const clauderyReplyDict = defineDict({
+  noNick: { ru: "Без публичного @ника", uz: "Ochiq @nom yo‘q", pl: "Brak publicznej nazwy użytkownika" },
+  unchecked: { ru: "Не удалось проверить @ник", uz: "@Nomni tekshirib bo‘lmadi", pl: "Nie udało się sprawdzić nazwy użytkownika" },
+  noChat: { ru: "Активный чат этого заказа не найден.", uz: "Buyurtmaning faol suhbati topilmadi.", pl: "Nie znaleziono aktywnego czatu tego zamówienia." },
+  write: { ru: "Написать через Claudery", uz: "Claudery orqali yozish", pl: "Napisz przez Claudery" },
+  hint: {
+    ru: "Клиент получит сообщение в Telegram от бота Claudery. Текстовые ответы появятся в переписке этой заявки.",
+    uz: "Mijoz xabarni Telegram’da Claudery botidan oladi. Matnli javoblar shu ariza yozishmasida ko‘rinadi.",
+    pl: "Klient dostanie wiadomość w Telegramie od bota Claudery. Odpowiedzi tekstowe znajdziesz w korespondencji tego zgłoszenia.",
+  },
+  send: { ru: "Отправить клиенту", uz: "Mijozga yuborish", pl: "Wyślij do klienta" },
+  sent: { ru: "Сообщение отправлено через Claudery.", uz: "Xabar Claudery orqali yuborildi.", pl: "Wiadomość wysłana przez Claudery." },
+  sentUnlogged: {
+    ru: "Сообщение отправлено, но не попало в историю. Не отправляйте его повторно.",
+    uz: "Xabar yuborildi, ammo tarixga yozilmadi. Qayta yubormang.",
+    pl: "Wysłano, ale nie zapisano w historii. Nie wysyłaj ponownie.",
+  },
+  unavailable: {
+    ru: "Отправить не удалось. Проверьте, что чат заказа ещё доступен.",
+    uz: "Yuborilmadi. Buyurtma suhbati hali ham ochiqligini tekshiring.",
+    pl: "Nie udało się wysłać. Sprawdź dostępność czatu zamówienia.",
+  },
+  invalid: { ru: "Введите от 1 до 3500 знаков.", uz: "1 dan 3500 tagacha belgi kiriting.", pl: "Wpisz od 1 do 3500 znaków." },
+  badLink: { ru: "Исправьте ссылку на проект DevUz.", uz: "DevUz loyihasi havolasini tuzating.", pl: "Popraw link do projektu DevUz." },
+  unconfirmed: {
+    ru: "Отправку подтвердить не удалось. Перед повтором проверьте переписку.",
+    uz: "Yuborish tasdiqlanmadi. Qaytarishdan oldin yozishmani tekshiring.",
+    pl: "Nie potwierdzono wysyłki. Przed ponowieniem sprawdź korespondencję.",
+  },
+  forbidden: { ru: "Нет доступа к контакту.", uz: "Kontaktga kirish yopiq.", pl: "Brak dostępu do danych kontaktowych." },
+});
