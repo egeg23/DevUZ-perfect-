@@ -15,6 +15,12 @@ export const callhelperDict = defineDict({
   boxHour: { ru: "ч", uz: "soat", pl: "godz." },
   boxFiles: { ru: "В архиве", uz: "Arxivda", pl: "W archiwum" },
   boxPending: { ru: "В очереди", uz: "Navbatda", pl: "Oczekujące" },
+  trainLine: {
+    ru: "Звонки из расширения (звук и текст, 180 дней): звонков со звуком",
+    uz: "Kengaytmadan qo‘ng‘iroqlar (ovoz va matn, 180 kun): ovozli qo‘ng‘iroqlar",
+    pl: "Rozmowy z rozszerzenia (dźwięk i tekst, 180 dni): rozmów z dźwiękiem",
+  },
+  trainTexts: { ru: "с текстом", uz: "matnli", pl: "z tekstem" },
   boxDeleting: { ru: "К удалению", uz: "O‘chiriladi", pl: "Do usunięcia" },
   boxConnect: { ru: "Подключить Google Диск", uz: "Google Drive ulash", pl: "Połącz Dysk Google" },
   boxRenew: { ru: "Обновить доступ", uz: "Ruxsatni yangilash", pl: "Odnów dostęp" },

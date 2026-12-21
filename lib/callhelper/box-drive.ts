@@ -96,6 +96,36 @@ export class BoxDrive {
     if (!saved?.parents?.includes(parent) || saved.sha256Checksum !== createHash("sha256").update(data).digest("hex")) throw new Error("box verify");
   }
 
+  /**
+   * Одноразовая ссылка загрузки Google (resumable) в папку `parent`: файл
+   * кладёт браузер расширения сам, через наш сервер звук не идёт. `origin` —
+   * адрес расширения, иначе Google не примет загрузку из браузера.
+   */
+  async session(parent: string, name: string, size: number, mime: string, origin: string | null): Promise<string> {
+    const r = await this.request("?uploadType=resumable&fields=id", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json; charset=UTF-8",
+        "X-Upload-Content-Type": mime,
+        "X-Upload-Content-Length": String(size),
+        ...(origin ? { Origin: origin } : {}),
+      },
+      body: JSON.stringify({ name, parents: [parent] }),
+    }, true);
+    const url = r.ok ? r.headers.get("location") : null;
+    if (!url?.startsWith("https://www.googleapis.com/")) throw new Error("box session");
+    return url;
+  }
+
+  /** Файл в папке `parent` по имени: расширение загрузило — узнаём номер на Диске. */
+  async byName(parent: string, name: string): Promise<{ id: string; size: number } | null> {
+    const q = `name = '${name.replace(/['\\]/g, "")}' and '${parent.replace(/['\\]/g, "")}' in parents and trashed = false`;
+    const r = await this.request(`?q=${encodeURIComponent(q)}&fields=files(id,size,ownedByMe,shared)&pageSize=2`);
+    const files = ((await r.json().catch(() => null)) as { files?: { id: string; size?: string; ownedByMe?: boolean; shared?: boolean }[] } | null)?.files ?? [];
+    const f = files.find((x) => x.ownedByMe && !x.shared);
+    return f ? { id: f.id, size: Number(f.size ?? 0) } : null;
+  }
+
   async remove(id: string) {
     await this.folder(this.root, "", undefined, false);
     const response = await this.request(`/${encodeURIComponent(id)}`, { method: "DELETE" });

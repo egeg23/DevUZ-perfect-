@@ -20,6 +20,7 @@ import { openAiRegion } from "@/lib/callhelper/openai-region";
 import { askOpenAi, collectOpenAi } from "@/lib/callhelper/openai";
 import { IMPORT_SYSTEM } from "@/lib/callhelper/script-import";
 import { SITE_SYSTEM } from "@/lib/callhelper/site-facts";
+import { trainReady, trainText, trainUpload, trainUploaded } from "@/lib/callhelper/train-store";
 import { PHRASE_TOKENS, quickSuggest, suggest, suggestStream, type AskLabel, type AskPhrase, type AskStream } from "@/lib/callhelper/suggest";
 import { sttFetch } from "@/lib/callhelper/stt-road";
 import { rateLimit } from "@/lib/qualify/limiter";
@@ -186,6 +187,13 @@ export const apiStore: ApiStore = {
     byId: (orgId, id) => replyById(orgId, id),
   },
   extErrors: { save: (org, report, now) => saveExtReport(org, report, now) },
+  // Звонки для обучения: архив DevUz на Google Диске (train-store.ts).
+  train: {
+    ready: () => trainReady(),
+    upload: (call, size, origin, now) => trainUpload(call, size, origin, now),
+    uploaded: (orgId, id, seconds) => trainUploaded(orgId, id, seconds),
+    text: (call, lines, summary, now) => trainText(call, lines, summary, now),
+  },
   // Запись разговора на компьютер оператора: только флаг кабинета, звук к нам не приходит.
   recording: {
     async set(orgId, change) {
