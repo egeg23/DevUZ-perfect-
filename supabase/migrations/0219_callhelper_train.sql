@@ -5,8 +5,10 @@
 -- и срок удаления. Слов разговора и звука в базе нет.
 create table public.callhelper_train_files (
   id uuid primary key default gen_random_uuid(),
-  org_id uuid not null references public.callhelper_orgs(id) on delete cascade,
-  call_id uuid not null references public.callhelper_calls(id) on delete cascade,
+  -- Без внешних ключей: удалили колл-центр или звонок — строка остаётся, и свип
+  -- всё равно удалит файл с Диска в свой срок.
+  org_id uuid not null,
+  call_id uuid not null,
   kind text not null check (kind in ('audio', 'text')),
   niche text,
   drive_id text unique,
