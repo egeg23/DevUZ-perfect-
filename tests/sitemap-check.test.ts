@@ -67,7 +67,7 @@ test("каждый путь публикации проверяет карту �
   assert.match(foreign, /const map = await checkSitemap\(run\.translated\);\s*if \(map\.ok !== true\) run\.errors\.push\(sitemapLine\(map\)\);/);
 
   const articles = read("lib/marketing/articles-run.ts");
-  assert.match(articles, /await checkSitemap\(ARTICLE_LOCALES\.map\(\(locale\) => articleHref\(locale, topic\.slug\)\)\)/);
+  assert.match(articles, /await checkSitemap\(locales\.map\(\(locale\) => articleHref\(locale, topic\.slug\)\)\)/);
   assert.match(articles, /if \(map\.ok !== true\) await report\(run,/);
 
   const action = read("app/admin/razbor/actions.ts");

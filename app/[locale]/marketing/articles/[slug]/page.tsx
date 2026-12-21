@@ -17,6 +17,13 @@ import {
 import { breadcrumbSchema, jsonLdGraph } from "@/lib/schema";
 import { absoluteUrl, buildMetadata } from "@/lib/seo";
 
+/**
+ * Статья о маркетинге: /{ru|uz|en|pl}/marketing/articles/{адрес}.
+ *
+ * На украинском и китайском статей нет, а английская и польская версии есть
+ * не у каждой статьи — переключатель языка ведёт оттуда на страницу
+ * «Маркетинг» этого языка, а не на 404.
+ */
 // officeFetch читает с no-store. При статической сборке без базы первая
 // загрузка статьи падала с ошибкой Static to Dynamic. Кэш общий только в рамках запроса.
 export const dynamic = "force-dynamic";
@@ -41,8 +48,8 @@ export async function generateMetadata({
     path,
     title: `${article.text.title} — DevUz Studio`,
     description: article.text.description,
-    // Статья есть ровно на двух языках и под одним адресом.
-    alternates: { ru: path, uz: path },
+    // Связка — только языки, на которых эта статья правда есть.
+    alternates: Object.fromEntries(article.locales.map((l) => [l, path])),
   });
 }
 
@@ -61,7 +68,12 @@ export default async function MarketingArticlePage({
   if (!isLocale(raw) || !isArticleLocale(raw)) notFound();
   const locale = raw;
   const article = await readArticle(locale, slug);
-  if (!article) notFound();
+  if (!article) {
+    // Статья есть, но не на этом языке (английской и польской нет у тем
+    // только для СНГ) — на «Маркетинг» этого языка.
+    if (locale !== "ru" && (await readArticle("ru", slug))) redirect(`/${locale}/${MARKETING_PATH}`);
+    notFound();
+  }
 
   const diagram = articleDiagram(locale, slug);
   const copy = marketingCopy[locale];

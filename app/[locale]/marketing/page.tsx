@@ -10,7 +10,7 @@ import { SectionHeading } from "@/components/ui/section-heading";
 import { getDictionary } from "@/content/dictionaries";
 import { MARKETING_PATH, channels, marketingCopy, projects } from "@/content/marketing";
 import { isLocale, localeHref, t, type Locale } from "@/lib/i18n";
-import { articleHref, isArticleLocale, listArticles, type MarketingArticle } from "@/lib/marketing/articles-store";
+import { articleHref, isArticleLocale, listArticles, type ArticleLocale, type MarketingArticle } from "@/lib/marketing/articles-store";
 import { priceText } from "@/lib/marketing/estimate";
 import { breadcrumbSchema, faqSchema, jsonLdGraph } from "@/lib/schema";
 import { absoluteUrl, buildMetadata } from "@/lib/seo";
@@ -306,7 +306,7 @@ function ArticlesBlock({
   readMore,
   kicker,
 }: {
-  locale: "ru" | "uz";
+  locale: ArticleLocale;
   articles: MarketingArticle[];
   title: string;
   lead: string;

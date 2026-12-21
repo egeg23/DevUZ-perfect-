@@ -24,7 +24,7 @@ test("картинка Дзена ведёт на тот же PNG, что схе
   const slug = "prodvizhenie-avtoservisa-yandex";
   const item = articleItem({
     slug, kind: "niche", topicKey: "niche:avtoservisa:yandex", publishedAt: "2026-12-20", sourceUrl: null,
-    text: {title: "Автосервис", description: "Яндекс", paragraphs: ["Начало", "Конец"], tips: []},
+    text: {title: "Автосервис", description: "Яндекс", paragraphs: ["Начало", "Конец"], tips: []}, locales: ["ru", "uz"],
   });
   assert.equal(item.cover, "https://devuz.studio" + articleDiagram("ru", slug)?.src);
   assert.match(item.html, /Начало<\/p><figure><img .*alt="Автосервис.*Яндексе.*ремонт"/);

@@ -16,7 +16,7 @@ import { MOCKUP_TERMS_PATH } from "@/content/mockup-terms";
 import { LANDING_LOCALES, LANDING_PATH } from "@/content/ai-staff/landing";
 import { serviceEnabled } from "@/lib/ai-staff/store";
 import { MARKETING_PATH } from "@/content/marketing";
-import { ARTICLE_LOCALES, articleHref, listArticles } from "@/lib/marketing/articles-store";
+import { articleHref, listArticles } from "@/lib/marketing/articles-store";
 import type { RazborItem } from "@/content/razbor/items";
 import { listRazbors } from "@/lib/razbor/store";
 import { RAZBOR_LOCALES } from "@/lib/razbor/routing";
@@ -156,14 +156,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     })),
   ];
 
-  /** Статья живёт по одному адресу на двух языках — связка ru ↔ uz. */
+  /**
+   * Статья живёт по одному адресу на каждом своём языке: ru и uz всегда,
+   * en и pl — где они написаны. Связка — только между ними.
+   */
   const articleEntries: MetadataRoute.Sitemap = articles.flatMap((article) => {
     const languages: Record<string, string> = {};
-    for (const locale of ARTICLE_LOCALES) {
+    for (const locale of article.locales) {
       languages[hreflang[locale]] = absoluteUrl(articleHref(locale, article.slug));
     }
     languages["x-default"] = absoluteUrl(articleHref("ru", article.slug));
-    return ARTICLE_LOCALES.map((locale) => ({
+    return article.locales.map((locale) => ({
       url: absoluteUrl(articleHref(locale, article.slug)),
       lastModified: new Date(article.publishedAt),
       images: diagramImages(locale, article.slug),

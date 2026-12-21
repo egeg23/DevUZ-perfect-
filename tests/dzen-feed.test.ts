@@ -18,6 +18,7 @@ const article = (slug: string, date: string): MarketingArticle => ({
     paragraphs: ["Первый абзац статьи достаточно длинный, чтобы пройти порог Дзена. ".repeat(4), "Второй абзац."],
     tips: ["Совет один", "Совет два"],
   },
+  locales: ["ru", "uz"],
 });
 
 const razbor: RazborItem = {

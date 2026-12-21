@@ -59,7 +59,7 @@ import { runRazborShift } from "@/lib/razbor/shift-run";
 import { runTenderShift } from "@/lib/razbor/tender-run";
 import { runForeignPass } from "@/lib/razbor/foreign-run";
 import { writeWantedLetters } from "@/lib/admin/letter-later";
-import { runMarketingArticles } from "@/lib/marketing/articles-run";
+import { runForeignBackfill, runMarketingArticles } from "@/lib/marketing/articles-run";
 import { runOutsidePosts } from "@/lib/outside/run";
 import { sendShiftReports, warnAboutSilentShifts } from "@/lib/admin/shift-reports";
 import { sendScoutDigest } from "@/lib/scout/digest";
@@ -507,6 +507,14 @@ async function sweep(): Promise<Response> {
   after(async () => {
     const articles = await runMarketingArticles(new Date()).catch((error) => ({ errors: [String(error)] }));
     if (articles.errors.length) console.error("статьи о маркетинге:", articles.errors.join("; "));
+  });
+
+  // Английская и польская версии старых статей о маркетинге: по одной статье
+  // за проход, до шести в день, днём (runForeignBackfill). Новая статья
+  // получает их сразу в своём слоте.
+  after(async () => {
+    const backfill = await runForeignBackfill(new Date()).catch((error) => ({ errors: [String(error)], written: [], slug: null }));
+    if (backfill.errors.length) console.warn("статьи о маркетинге en/pl не вышли:", backfill.errors.join("; "));
   });
 
   // Тендеры скаута: раз в 30 минут — открытые списки лотов etender и xarid
