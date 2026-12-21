@@ -114,5 +114,5 @@ test("новая статья: en и pl после сохранения ru и uz
   assert.match(read("app/sitemap.ts"), /article\.locales\.map/);
   assert.match(read("app/[locale]/marketing/articles/[slug]/page.tsx"), /redirect\(`\/\$\{locale\}\/\$\{MARKETING_PATH\}`\)/);
   // Миграция колонок.
-  assert.match(read("supabase/migrations/0212_marketing_articles_en_pl.sql"), /add column if not exists en jsonb/);
+  assert.match(read("supabase/migrations/0218_marketing_articles_en_pl.sql"), /add column if not exists en jsonb/);
 });
