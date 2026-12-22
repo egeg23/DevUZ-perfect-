@@ -9,7 +9,7 @@ import { NICHES } from "@/lib/callhelper/niches";
 import { callSummary } from "@/lib/callhelper/orgs";
 import { LIVE_PARAPHRASES, PARAPHRASES } from "@/tests/fixtures/callhelper-paraphrases";
 import { EXAMPLE_SCRIPT, cleanScript, formFromScript, scriptFromForm, scriptProblems } from "@/lib/callhelper/script";
-import { PHRASE_MAX, cleanLines, labelLines, fitPhrase, maskPersonal, objectionList, phraseProblems, pickedObjection, quickSuggest, splitReply, suggest, suggestStream, type HintEvent, type Suggestion } from "@/lib/callhelper/suggest";
+import { PHRASE_MAX, cleanLines, labelLines, fitPhrase, maskPersonal, objectionList, phraseProblems, pickedObjection, quickSuggest, recordReminder, splitReply, suggest, suggestStream, type HintEvent, type Suggestion } from "@/lib/callhelper/suggest";
 import { SECTIONS } from "@/lib/admin/roles";
 
 /**
@@ -232,12 +232,9 @@ test("ключ распознавания: форма, ответ Яндекса
   assert.doesNotMatch(actions, /console\.(log|error)\([^)]*key/, "значение ключа в лог не идёт");
 });
 
-test("главная: блок CallHelper только на русской, дата запуска и цены из тарифов", async () => {
+test("главная: блок CallHelper только на русской, цены из тарифов, кнопка регистрации", () => {
   const home = readFileSync("components/home/glass-home.tsx", "utf8");
   assert.match(home, /locale === "ru" \? \([\s\S]*<CallHelperBlock \/>/);
-  const { CALLHELPER_LAUNCH, launchText } = await import("@/lib/callhelper/tariffs");
-  assert.equal(CALLHELPER_LAUNCH, "2026-12-14");
-  assert.equal(launchText(), "14\u00a0декабря 2026");
   const block = readFileSync("components/home/callhelper-block.tsx", "utf8");
   assert.match(block, /CALLHELPER_TARIFFS\.map/);
   assert.match(block, /CALLHELPER_TRIAL/);
@@ -245,49 +242,30 @@ test("главная: блок CallHelper только на русской, да
   assert.doesNotMatch(block, /[—–]/, "без длинных тире");
 });
 
-test("лист ожидания: разбор, отпечаток контакта, повтор обновляет строку", async () => {
-  const { parseWait, waitKey, mergeWait, readWait, sortWait, WAIT_PREFIX } = await import("@/lib/callhelper/waitlist");
-  assert.deepEqual(parseWait(null), { ok: false, error: "invalid_json" });
-  assert.deepEqual(parseWait({ contact: "" }), { ok: false, error: "contact_required" });
-  assert.deepEqual(parseWait({ contact: "1234567" }), { ok: false, error: "contact_invalid" });
-  const ok = parseWait({ name: " Анна ", contact: "+7 (912) 345-67-89", operators: "25 человек", comment: "x".repeat(900) });
-  assert.ok(ok.ok);
-  if (!ok.ok) return;
-  assert.equal(ok.entry.name, "Анна");
-  assert.equal(ok.entry.operators, 25);
-  assert.equal(ok.entry.comment.length, 600);
-  assert.ok(waitKey("+7 (912) 345-67-89").startsWith(WAIT_PREFIX));
-  assert.equal(waitKey("+7 (912) 345-67-89"), waitKey("79123456789"), "тот же номер — та же строка");
-  assert.equal(waitKey("https://t.me/Anna_Call"), waitKey("@anna_call"));
-  const first = mergeWait(null, ok.entry, new Date("2026-11-25T10:00:00Z"));
-  assert.equal(first.times, 1);
-  const again = mergeWait(first, { ...ok.entry, name: "", operators: 0, comment: "" }, new Date("2026-11-26T10:00:00Z"));
-  assert.equal(again.times, 2);
-  assert.equal(again.name, "Анна");
-  assert.equal(again.operators, 25);
-  assert.equal(again.first_at, first.first_at);
+test("собранные контакты листа ожидания остаются владельцу: только чтение", async () => {
+  const { readWait, sortWait } = await import("@/lib/callhelper/waitlist");
   assert.equal(readWait({ foo: 1 }), null);
-  assert.deepEqual(sortWait([first, again]).map((r) => r.times), [2, 1]);
+  const row = (at: string) => readWait({ contact: "+7 900 000-00-00", at, times: 2 })!;
+  assert.equal(row("2026-12-18").first_at, "2026-12-18");
+  assert.deepEqual(sortWait([row("2026-12-18"), row("2026-12-22")]).map((r) => r.at), ["2026-12-22", "2026-12-18"]);
+  const page = readFileSync("app/admin/callhelper/page.tsx", "utf8");
+  assert.match(page, /owner && wait\.length \? <CallHelperWaitlist/);
+  assert.match(page, /owner\s*\? await Promise\.all\(\[sttState\(\), listWait\(\), listOrgs\(\), signupOpen\(\), loadOwnerStats\(\), loadExtErrors\(\)[^\]]*\]\)/);
+  assert.doesNotMatch(readFileSync("lib/callhelper/waitlist-store.ts", "utf8"), /insert|upsert|update|delete/);
 });
 
-test("лист ожидания: только владельцу, не лид и не очередь команды", () => {
-  const page = readFileSync("app/admin/callhelper/page.tsx", "utf8");
-  assert.match(page, /owner \? <CallHelperWaitlist/);
-  assert.match(page, /owner\s*\? await Promise\.all\(\[sttState\(\), listWait\(\), listOrgs\(\), signupOpen\(\), loadOwnerStats\(\), loadExtErrors\(\)[^\]]*\]\)/);
-  const route = readFileSync("app/api/callhelper/wait/route.ts", "utf8");
-  for (const off of ["saveLead", "routeNewLead", "salesRecipients", "api/lead"]) {
-    assert.doesNotMatch(route, new RegExp(off), `${off} — не для листа ожидания`);
-  }
-  assert.match(route, /rateLimit/);
-  const store = readFileSync("lib/callhelper/waitlist-store.ts", "utf8");
-  assert.match(store, /\.eq\("role", "admin"\)/, "строка в Telegram — только владельцу");
-  assert.doesNotMatch(store, /"head"|"manager"/);
-  assert.match(store, /messageWindow\(now\)/, "ночью строки нет");
-  const form = readFileSync("components/home/callhelper-wait.tsx", "utf8");
-  assert.match(form, /\/api\/callhelper\/wait/);
-  assert.doesNotMatch(form, /\/api\/lead/);
-  const block = readFileSync("components/home/callhelper-block.tsx", "utf8");
-  assert.match(block, /<CallHelperWait /);
+test("о записи разговора фраза напоминает только в начале звонка, в итоге ошибка остаётся", () => {
+  // Синтетика 21.12.2026: фраза начиналась с «разговор записывается» до самого прощания.
+  const script = { ...EXAMPLE_SCRIPT, must: ["разговор записывается"] };
+  const op = (text: string) => ({ who: "operator" as const, text });
+  const cl = (text: string) => ({ who: "client" as const, text });
+  const lines = [op("Добрый день, клиника"), cl("здравствуйте"), op("Что вас беспокоит"), cl("зуб"), op("Давно болит"), cl("неделю")];
+  assert.equal(recordReminder(analyze(script, lines), lines), true);
+  const late = [...lines, op("Записать вас на субботу"), cl("давайте")];
+  assert.equal(analyze(script, late).noRecordNotice, true, "плашка и ошибка в итоге остаются");
+  assert.equal(recordReminder(analyze(script, late), late), false);
+  const told = [op("Добрый день, разговор записывается"), cl("да")];
+  assert.equal(recordReminder(analyze(script, told), told), false);
 });
 
 test("подсказка короткая: одна строка, которую успевают прочесть в разговоре", () => {

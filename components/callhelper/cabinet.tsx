@@ -33,6 +33,7 @@ import { CabinetTeam } from "@/components/callhelper/cabinet-team";
 import { CabinetUsers } from "@/components/callhelper/cabinet-users";
 import { ROLE_NAMES, canEditScripts, canManageOperators, isOwner, tabsFor } from "@/lib/callhelper/roles";
 import { CabinetCrm, CabinetExport, CabinetRecording, CabinetRecordings } from "@/components/callhelper/cabinet-export";
+import { taxLabel } from "@/lib/callhelper/countries";
 import { CALLHELPER_CABINET as T } from "@/content/callhelper-page";
 import { CALLHELPER_DPA_LINK, dpaHref } from "@/content/callhelper-dpa";
 import { CALLHELPER_EXT_STORE } from "@/content/callhelper-extension";
@@ -328,7 +329,7 @@ function ForgotForm({ onBack }: { onBack: () => void }) {
           </>
         ) : (
           <>
-            <input className={field} name="login" type="text" inputMode="email" autoCapitalize="none" spellCheck={false} required autoComplete="username" placeholder={T.login.email} aria-label={T.login.email} />
+            <input className={field} name="login" type="text" autoCapitalize="none" spellCheck={false} required autoComplete="username" placeholder={T.login.email} aria-label={T.login.email} />
             <button type="submit" disabled={busy} className={`${cta} justify-self-start`}>
               {T.login.forgotButton}
             </button>
@@ -402,7 +403,7 @@ function LoginForm({ productHref, notice, onDone }: { productHref: string; notic
       >
         {mode === "password" ? (
           <>
-            <input className={field} name="login" type="text" inputMode="email" autoCapitalize="none" spellCheck={false} required autoComplete="username" placeholder={T.login.email} aria-label={T.login.email} />
+            <input className={field} name="login" type="text" autoCapitalize="none" spellCheck={false} required autoComplete="username" placeholder={T.login.email} aria-label={T.login.email} />
             <input className={field} name="password" type="password" required autoComplete="current-password" placeholder={T.login.password} aria-label={T.login.password} />
           </>
         ) : (
@@ -463,7 +464,7 @@ function SetPassword({ onDone }: { onDone: () => Promise<void> }) {
       <b className="text-white">{T.setPassword.title}</b>
       <p className="text-[0.9rem] text-white/75">{T.setPassword.text}</p>
       <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
-        <input className={field} name="login" type="email" required autoComplete="username" placeholder={T.login.email} aria-label={T.login.email} />
+        <input className={field} name="login" type="email" required autoComplete="username" placeholder={T.setPassword.email} aria-label={T.setPassword.email} />
         <input className={field} name="password" type="password" required minLength={8} autoComplete="new-password" placeholder={T.login.password} aria-label={T.login.password} />
         <button type="submit" className={cta}>
           {T.setPassword.button}
@@ -473,6 +474,9 @@ function SetPassword({ onDone }: { onDone: () => Promise<void> }) {
     </form>
   );
 }
+
+/** Логин-номер показываем с плюсом, как он пришёл в бот. */
+const loginText = (login: string | null) => (login && /^\d+$/.test(login) ? `+${login}` : login);
 
 /** «Настройки»: данные кабинета, почта и пароль, ключ для операторов. */
 function CabinetSettings({ account, extensionHref, onSaved, users, selfEmail }: { account: Account; extensionHref: string; onSaved: () => Promise<void>; users: boolean; selfEmail: string | null }) {
@@ -486,9 +490,9 @@ function CabinetSettings({ account, extensionHref, onSaved, users, selfEmail }: 
         <dl className="grid gap-2 text-[0.92rem]">
           {[
             [T.settings.company, account.company],
-            [T.settings.inn, account.inn],
+            [taxLabel(account.country), account.inn],
             [T.settings.phone, account.phone ? `+${account.phone}` : null],
-            [T.settings.email, account.login],
+            [T.settings.email, loginText(account.login)],
           ]
             .filter(([, v]) => v)
             .map(([k, v]) => (

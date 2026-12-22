@@ -54,7 +54,7 @@ export const RESET_BOT = {
     [
       "Пароль сменён.",
       "",
-      `Почта: <code>${login}</code>`,
+      `Логин: <code>${/^\d+$/.test(login) ? "+" : ""}${login}</code>`,
       `Новый пароль (показываем один раз):\n<code>${password}</code>`,
       "",
       `Войдите в кабинет: ${cabinetUrl}`,

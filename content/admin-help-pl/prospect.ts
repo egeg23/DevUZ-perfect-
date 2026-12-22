@@ -135,7 +135,7 @@ export const prospectSections: Record<string, HelpEntry> = {
   },
 
   "/admin/callhelper": {
-    what: "Suflerka do rozmów: pokazuje operatorowi, co powiedzieć dalej, rozpoznaje zastrzeżenia klienta i pilnuje zakazanych słów. Wkrótce stanie się osobnym produktem dla call center w subskrypcji, start 14 grudnia 2026. Na razie sekcja jest otwarta tylko dla właściciela.",
+    what: "Suflerka do rozmów: pokazuje operatorowi, co powiedzieć dalej, rozpoznaje zastrzeżenia klienta i pilnuje zakazanych słów. To osobny produkt dla call center w subskrypcji, rejestracja na stronie jest otwarta. Sekcję widzi tylko właściciel.",
     items: [
       {
         id: "stats",
@@ -224,9 +224,8 @@ export const prospectSections: Record<string, HelpEntry> = {
         id: "wait",
         title: "Lista oczekujących",
         body: [
-          "Blok «Lista oczekujących» w sekcji. Trafiają tu zgłoszenia z formularza w bloku CallHelper na rosyjskiej stronie głównej: imię, firma, kontakt, liczba operatorów i to, co ktoś napisał. Nowe na górze, czas według Taszkentu.",
-          "To nie leady. Zgłoszenie nie trafia do «Leady», kolejki ciepłych leadów, «Skrzynka» ani do bota zespołu, nie widzi go żaden menedżer ani kierownik: blok i samo zgłoszenie są tylko u ciebie. Ten sam kontakt ponownie nie tworzy nowego wiersza: stary się aktualizuje, a pod godziną widać, ile razy ktoś pisał.",
-          "W dzień, od 08:00 do 21:00 czasu Taszkentu, bot pisze o nowym zgłoszeniu tylko do ciebie, linijką z linkiem tutaj. W nocy linijki nie ma, zgłoszenie po prostu czeka na liście. Formularz przyjmuje telefon, @nick w Telegramie albo e-mail, które wyglądają na prawdziwe; z jednego adresu najwyżej trzy zgłoszenia na 10 minut.",
+          "Blok «Lista oczekujących» w sekcji. Formularza na stronie już nie ma: od 22 grudnia 2026 call center rejestruje się samo. Zostały tu kontakty osób, które zdążyły zapisać się wcześniej: imię, firma, kontakt, liczba operatorów i to, co ktoś napisał. Napisz do nich, że rejestracja jest otwarta.",
+          "To nie leady: nie widzi ich żaden menedżer ani kierownik, blok jest tylko u ciebie. Gdy kontaktów nie zostanie, blok sam zniknie.",
         ],
       },
       {
@@ -261,8 +260,9 @@ export const prospectSections: Record<string, HelpEntry> = {
         id: "signup",
         title: "Rejestracja call center",
         body: [
-          "Blok «Rejestracja call center» w sekcji. Dopóki rejestracja jest zamknięta, na stronie CallHelper w serwisie zamiast formularza jest lista oczekujących, a klucze wydajesz tylko ty w bloku «Call center i klucze». Kliknij «Otwórz rejestrację», a call center samo weźmie okres próbny: wpisuje nazwę firmy i INN, przechodzi do bota studia i klika tam «Подтвердить мой номер». Telegram sam przekazuje nam jego numer, więc SMS-y nie są potrzebne. Bot wysyła klucz raz, do tego samego czatu, a ty dostajesz wiadomość, że pojawiło się nowe call center. Od razu widać je w tabeli bloku «Call center i klucze».",
-          "Okres próbny firma dostaje raz: po INN, numerze telefonu i koncie Telegram na zawsze, z jednej przeglądarki i jednej sieci raz na 30 dni. Temu, kto próbuje drugi raz, bot odpowiada, że okres próbny już był, i proponuje napisać do nas. Zapis o okresie próbnym zostaje, nawet jeśli call center zostanie usunięte. «Zamknij rejestrację» przywraca na stronie listę oczekujących; wydane klucze działają dalej. Linki «Strona CallHelper w serwisie» i «Panel call center» otwierają to, co widzi klient: do panelu wchodzi kluczem, edytuje scenariusze i ogląda podsumowania rozmów. Rejestracja otworzy się też sama: 14 grudnia 2026 o 10:00 czasu moskiewskiego, do tej minuty na stronie trwa odliczanie. Nie trzeba niczego klikać. «Otwórz rejestrację» otworzy ją wcześniej, a «Zamknij rejestrację» kliknięte po starcie zostawi ją zamkniętą.",
+          "Blok «Rejestracja call center» w sekcji. Rejestracja jest otwarta i call center samo bierze okres próbny. Na stronie CallHelper człowiek wybiera kraj, wpisuje nazwę firmy i jej numer podatkowy i przechodzi do bota studia. Tam klika «Подтвердить мой номер», a bot wysyła sześciocyfrowy kod. Kod wpisuje się na stronie i wymyśla hasło: panel jest otwarty, loginem jest numer telefonu. Klucz do rozszerzenia pokazujemy raz na stronie, przychodzi też do tego samego czatu. Ty dostajesz wiadomość, że pojawiło się nowe call center, od razu widać je w tabeli bloku «Call center i klucze».",
+          "Okres próbny firma dostaje raz: po numerze podatkowym, numerze telefonu i koncie Telegram na zawsze, z jednej przeglądarki i jednej sieci raz na 30 dni. Temu, kto próbuje drugi raz, bot odpowiada, że okres próbny już był, i proponuje napisać do nas. Zapis o okresie próbnym zostaje, nawet jeśli call center zostanie usunięte.",
+          "Frazy AI nie przychodzą do operatorów ze wszystkich krajów: dostawca AI nie obsługuje Rosji i Białorusi. Tam suflerka pokazuje tylko odpowiedzi ze scenariusza i strona mówi o tym przed rejestracją. «Zamknij rejestrację» zdejmuje formularz, na stronie zostaje propozycja, by napisać na Telegramie; otwarte panele działają dalej. «Otwórz rejestrację» przywraca formularz. Linki «Strona CallHelper w serwisie» i «Panel call center» otwierają to, co widzi klient.",
         ],
       },
     ],

@@ -15,7 +15,7 @@ const DEVICE_COOKIE = "ch_dev";
 /**
  * Регистрация колл-центра в DevUz CallHelper со страницы продукта
  * (lib/callhelper/signup.ts). Здесь только заявка: номер подтверждается в
- * боте студии, там же выдаётся ключ. Поле `website` — ловушка для ботов.
+ * боте студии, код из бота принимает `signup/code`. Поле `website` — ловушка для ботов.
  */
 export async function GET() {
   return Response.json({ open: await signupOpen() });
@@ -48,5 +48,5 @@ export async function POST(request: Request) {
   }
   const token = await savePending(parsed.form, signupIpHash(ip), device);
   if (!token) return Response.json({ error: "save_failed" }, { status: 502 });
-  return Response.json({ ok: true, bot: `${company.telegramUrl}?start=${SIGNUP_START}${token}` });
+  return Response.json({ ok: true, token, bot: `${company.telegramUrl}?start=${SIGNUP_START}${token}` });
 }

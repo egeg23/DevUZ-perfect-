@@ -19,7 +19,7 @@ import { CALLHELPER_ARTICLES, articleImages } from "@/content/callhelper-article
 import { agentPage, callhelperLlms, callhelperSegments, llmsFull, llmsIndex } from "@/lib/agent/markdown";
 import { agentPath } from "@/lib/agent/paths";
 import { NICHES } from "@/lib/callhelper/niches";
-import { CALLHELPER_PACKS, CALLHELPER_TARIFFS, CALLHELPER_TRIAL, launchMs } from "@/lib/callhelper/tariffs";
+import { CALLHELPER_PACKS, CALLHELPER_TARIFFS, CALLHELPER_TRIAL } from "@/lib/callhelper/tariffs";
 
 const read = (path: string) => readFileSync(path, "utf8");
 
@@ -82,7 +82,7 @@ test("двойник статьи несёт её картинки прямым�
 });
 
 test("/llms.txt: раздел о CallHelper по-английски, с числами из тарифов и без приказов нейросети", () => {
-  const section = callhelperLlms(launchMs() - 1);
+  const section = callhelperLlms();
   assert.ok(llmsIndex().includes(`## ${CALLHELPER_AGENT.title}`), "раздела нет в указателе");
   assert.ok(llmsFull().includes(`## ${CALLHELPER_AGENT.title}`), "в /llms-full.txt раздела нет");
   assert.ok(agentPage("ru", ["full"])!.body.includes("# ИИ-суфлёр для колл-центра"), "в /ru/full.md нет страницы продукта");
@@ -94,8 +94,10 @@ test("/llms.txt: раздел о CallHelper по-английски, с числ
   for (const p of CALLHELPER_PACKS) assert.ok(section.includes(`${p.minutes.toLocaleString("en-US")} min for ${p.rub.toLocaleString("en-US")} RUB`), `пакет ${p.minutes}`);
   assert.ok(section.includes(`${CALLHELPER_TRIAL.days} days and ${CALLHELPER_TRIAL.minutes} minutes`));
   assert.ok(section.includes(`${NICHES.length} niches`));
-  assert.match(section, /Public launch: 14 December 2026/);
-  assert.doesNotMatch(callhelperLlms(launchMs() + 1), /Public launch|waitlist/, "после запуска о листе ожидания не пишем");
+  assert.match(section, /Sign-up is open/);
+  assert.doesNotMatch(section, /Public launch|waitlist/i, "листа ожидания больше нет");
+  // Где фраз ИИ нет, сказано прямо (владелец, 22.12.2026: «не для пользователей из России»).
+  assert.match(section, /In Russia and Belarus there are no AI-written phrases/);
 
   // Раздел честный: сказано, кому продукт не подходит, и чем отличается от аналитики.
   assert.ok(section.includes(`### ${CALLHELPER_AGENT.notFitTitle}`));

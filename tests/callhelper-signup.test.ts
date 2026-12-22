@@ -4,7 +4,10 @@ import { test } from "node:test";
 
 import { CALLHELPER_OFFER } from "@/content/callhelper-offer";
 import { CALLHELPER_CABINET, CALLHELPER_PAGE } from "@/content/callhelper-page";
-import { SIGNUP_BOT, SIGNUP_START, SIGNUP_TTL_MS, newSignupToken, parseSignup, pendingAlive, readPending, signupTokenOf } from "@/lib/callhelper/signup";
+import { hashPassword, loginOf, normLogin, verifyPassword } from "@/lib/callhelper/account";
+import { CALL_COUNTRIES, binValid, taxIdOf } from "@/lib/callhelper/countries";
+import { openAiCountry } from "@/lib/callhelper/openai-region";
+import { CODE_TRIES, CODE_TTL_MS, cleanCode, codeAlive, codeFits, codeHash, newCode, SIGNUP_BOT, SIGNUP_START, SIGNUP_TTL_MS, newSignupToken, parseSignup, pendingAlive, readPending, signupTokenOf } from "@/lib/callhelper/signup";
 import { CALLHELPER_PACKS, CALLHELPER_TARIFFS, CALLHELPER_TRIAL } from "@/lib/callhelper/tariffs";
 import { trialVerdict } from "@/lib/callhelper/trial";
 
@@ -15,15 +18,73 @@ import { trialVerdict } from "@/lib/callhelper/trial";
 
 const INN = "7707083893"; // ИНН с верной контрольной суммой (Сбербанк, открытые данные).
 
-test("форма регистрации: компания, ИНН с верной суммой и согласие, которое не подставить", () => {
-  assert.deepEqual(parseSignup({ company: " ООО  Ромашка ", inn: "77 07 083893", name: "Анна", consent: true }), {
+test("форма регистрации: страна, компания, налоговый номер и согласие, которое не подставить", () => {
+  const ru = { country: "RU", company: "ООО Ромашка", inn: INN };
+  assert.deepEqual(parseSignup({ country: "RU", company: " ООО  Ромашка ", inn: "77 07 083893", name: "Анна", consent: true }), {
     ok: true,
-    form: { company: "ООО Ромашка", inn: INN, name: "Анна" },
+    form: { company: "ООО Ромашка", country: "RU", inn: INN, name: "Анна" },
   });
-  assert.deepEqual(parseSignup({ company: "О", inn: INN, consent: true }), { ok: false, error: "company" });
-  assert.deepEqual(parseSignup({ company: "ООО Ромашка", inn: "7707083894", consent: true }), { ok: false, error: "inn" });
-  assert.deepEqual(parseSignup({ company: "ООО Ромашка", inn: INN }), { ok: false, error: "consent" });
-  assert.deepEqual(parseSignup({ company: "ООО Ромашка", inn: INN, consent: "true" }), { ok: false, error: "consent" });
+  assert.deepEqual(parseSignup({ ...ru, company: "О", consent: true }), { ok: false, error: "company" });
+  assert.deepEqual(parseSignup({ ...ru, country: "XX", consent: true }), { ok: false, error: "country" });
+  assert.deepEqual(parseSignup({ ...ru, inn: "7707083894", consent: true }), { ok: false, error: "inn" });
+  assert.deepEqual(parseSignup(ru), { ok: false, error: "consent" });
+  assert.deepEqual(parseSignup({ ...ru, consent: "true" }), { ok: false, error: "consent" });
+});
+
+// Владелец, 22.12.2026: «вывели распознавание на русском языке но не для
+// пользователей из России… русскоговорящих по миру 450 млн».
+test("компания любой страны: номер проверяется по её правилам, ИИ обещан только там, где он разрешён", () => {
+  assert.equal(taxIdOf("KZ", "971240001315"), "971240001315", "БИН с верной контрольной цифрой");
+  assert.equal(taxIdOf("KZ", "971240001316"), "");
+  assert.equal(binValid("000000000000"), false);
+  assert.equal(taxIdOf("UZ", "301 234 567"), "301234567");
+  assert.equal(taxIdOf("UZ", "30123456"), "");
+  assert.equal(taxIdOf("BY", "ma1234567"), "MA1234567");
+  assert.equal(taxIdOf("ZZ", "de 811-193-231"), "DE811193231");
+  assert.equal(taxIdOf("ZZ", "0000000"), "");
+  assert.equal(taxIdOf("??", INN), "");
+  for (const c of CALL_COUNTRIES) if (c.code !== "ZZ") assert.equal(c.ai, openAiCountry(c.code), `${c.name}: обещание расходится с проверкой сервера`);
+  // Тот же номер в другой стране — другая компания.
+  const now = Date.parse("2026-12-22T10:00:00Z");
+  const ask = { inn: "301234567", country: "UZ", phone: "+998 90 111 22 33", tg: "1", ipHash: "a", device: "b" };
+  const other = { inn: "301234567", country: "BY", phone: "375291112233", tg: "2", ipHash: "c", device: "d", at: now - 40 * 86_400_000 };
+  assert.deepEqual(trialVerdict(ask, [other], now), { ok: true });
+  assert.deepEqual(trialVerdict(ask, [{ ...other, country: "UZ" }], now), { ok: false, reason: "used" });
+});
+
+test("код из бота: шесть цифр, отпечаток вместо кода, десять минут и пять попыток", () => {
+  const token = newSignupToken();
+  for (let i = 0; i < 50; i++) assert.match(newCode(), /^\d{6}$/);
+  assert.equal(cleanCode(" 012 345 "), "012345");
+  assert.equal(cleanCode("12345"), "");
+  const c = { hash: codeHash(token, "012345"), at: 1_000, tries: 0, sends: 1, phone: "998901112233", tg: 1, chat: 1 };
+  assert.equal(codeFits(token, c, "012345"), true);
+  assert.equal(codeFits(token, c, "012346"), false);
+  assert.equal(codeFits(newSignupToken(), c, "012345"), false, "код чужой заявки не подходит");
+  assert.equal(codeAlive(c, 1_000 + CODE_TTL_MS - 1), true);
+  assert.equal(codeAlive(c, 1_000 + CODE_TTL_MS), false);
+  assert.equal(codeAlive({ ...c, tries: CODE_TRIES }, 1_001), false);
+  const p = readPending({ token, company: "ТОО", country: "KZ", inn: "971240001315", at: 1, code: c });
+  assert.deepEqual(p?.code, c);
+  assert.equal(p?.country, "KZ");
+  assert.equal(readPending({ token, company: "ТОО", inn: INN, at: 1, code: { hash: "x" } })?.code, undefined);
+  const store = readFileSync("lib/callhelper/signup-store.ts", "utf8");
+  const confirm = store.slice(store.indexOf("export async function confirmSignup"));
+  // Попытка считается условным обновлением до сверки кода: перебор в несколько потоков лимит не обходит.
+  assert.ok(confirm.indexOf('.eq("payload->code->>tries"') < confirm.indexOf("codeFits("));
+  assert.ok(confirm.indexOf("codeFits(") < confirm.indexOf("createOrg("));
+  assert.match(store, /code: \{ hash: codeHash\(token, code\), at: /, "в базу пишется отпечаток, не код");
+});
+
+test("вход и сброс пароля: почта или номер; сменить логин в кабинете можно только на почту", () => {
+  assert.equal(loginOf("+998 (90) 111-22-33"), "998901112233");
+  assert.equal(loginOf("8 900 111 22 33"), "79001112233");
+  assert.equal(loginOf(" Boss@Mail.RU "), "boss@mail.ru");
+  assert.equal(loginOf("boss"), "");
+  assert.equal(normLogin("+998901112233"), "", "чужой номер себе логином не вписать");
+  assert.ok(verifyPassword("длинный пароль", hashPassword("длинный пароль")));
+  for (const f of ["login", "reset"]) assert.match(readFileSync(`app/api/callhelper/${f}/route.ts`, "utf8"), /loginOf\(body\?\.login\)/);
+  assert.match(readFileSync("lib/callhelper/api.ts", "utf8"), /normLogin\(body\.login\)/);
 });
 
 test("токен регистрации: только свой вид, чужой /start не перехватывается", () => {
@@ -59,27 +120,29 @@ test("пробный компании один: тот же ИНН, номер �
 });
 
 test("бот: ключ в сообщении один раз, на каждый отказ есть слова, тире нет", () => {
-  const done = SIGNUP_BOT.done("chk_test", CALLHELPER_TRIAL.days, CALLHELPER_TRIAL.minutes, "https://e/x", "https://e/c");
+  const done = SIGNUP_BOT.done("chk_test", "998901112233", CALLHELPER_TRIAL.days, CALLHELPER_TRIAL.minutes, "https://e/x", "https://e/c");
   assert.equal(done.split("chk_test").length, 2);
   assert.ok(done.includes(`${CALLHELPER_TRIAL.days} дня`) && done.includes(`${CALLHELPER_TRIAL.minutes} минут`));
-  const texts = [done, SIGNUP_BOT.ask("ООО"), SIGNUP_BOT.stale, SIGNUP_BOT.closed, SIGNUP_BOT.foreign, SIGNUP_BOT.failed, ...(["inn", "phone", "used", "device", "ip"] as const).map((r) => SIGNUP_BOT.refused(r))];
+  const texts = [done, SIGNUP_BOT.code("123456", "998901112233", "https://e/c"), SIGNUP_BOT.many, SIGNUP_BOT.ask("ООО"), SIGNUP_BOT.stale, SIGNUP_BOT.closed, SIGNUP_BOT.foreign, SIGNUP_BOT.failed, ...(["inn", "phone", "used", "device", "ip"] as const).map((r) => SIGNUP_BOT.refused(r))];
   for (const t of texts) {
     assert.ok(t && t.length > 20, t);
     assert.doesNotMatch(t, /[—–]/, t);
   }
 });
 
-test("ключ в чат уходит без пуша и колокольчика, чужой контакт номер не подтверждает", () => {
+test("код и ключ в чат уходят без пуша и колокольчика, чужой контакт номер не подтверждает", () => {
   const hook = readFileSync("app/api/telegram/webhook/route.ts", "utf8");
   const part = hook.slice(hook.indexOf("async function handleCallhelperContact"), hook.indexOf("async function handleClientMedia"));
   assert.match(part, /contact\.user_id !== fromId/);
-  assert.match(part, /sendMessage\(chatId, doneText\(done\.key\), \{ mirror: false \}\)/);
+  assert.match(part, /sendSignupCode\(chatId, fromId, contact\.phone_number\)/);
+  assert.match(part, /await sendMessage\(chatId, text, \{ mirror: false \}\);/);
   // Регистрация разбирается раньше чата продаж: владелец проверяет её из своей лички.
   assert.ok(hook.indexOf("handleCallhelperStart(chat.id, signup)") < hook.indexOf("if (isSalesChat(chat.id))"));
   const store = readFileSync("lib/callhelper/signup-store.ts", "utf8");
   // Строка пробного пишется раньше ключа, регистрация забирается удалением строки чата.
   assert.ok(store.indexOf('.from("callhelper_trials")\n    .insert') < store.indexOf("await createOrg("));
-  assert.match(store, /delete\(\)\.eq\("key", `\$\{BY_CHAT\}\$\{chat\}`\)\.select/);
+  assert.match(store, /delete\(\)\.eq\("key", key\)\.select/);
+  assert.match(store, /sendMessage\(chat, doneText\(made\.key, phone\), \{ mirror: false \}\)/);
   assert.doesNotMatch(store.slice(store.indexOf("tellOwnerSignup")), /\bkey\b.*sendMessage/);
 });
 

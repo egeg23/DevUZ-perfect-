@@ -1,5 +1,5 @@
 import { company } from "@/content/company";
-import { normLogin } from "@/lib/callhelper/account";
+import { loginOf } from "@/lib/callhelper/account";
 import { RESET_IP_LIMIT, RESET_LOGIN_LIMIT, RESET_START } from "@/lib/callhelper/reset";
 import { startReset } from "@/lib/callhelper/reset-store";
 import { clientIp, rateLimit } from "@/lib/qualify/limiter";
@@ -26,7 +26,7 @@ export async function POST(request: Request) {
   } catch {
     return Response.json({ error: "bad_json" }, { status: 400, headers: NO_STORE });
   }
-  const login = normLogin(body?.login);
+  const login = loginOf(body?.login);
   if (!login) return Response.json({ error: "bad_login" }, { status: 400, headers: NO_STORE });
   if (!rateLimit(`ch-reset:${login}`, { limit: RESET_LOGIN_LIMIT, windowMs: 60 * 60_000 }).ok) {
     return Response.json({ error: "rate" }, { status: 429, headers: NO_STORE });

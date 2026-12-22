@@ -1,5 +1,9 @@
 import { createHash } from "node:crypto";
 
+import { innValid, taxIdOf } from "@/lib/callhelper/countries";
+
+export { innValid };
+
 /**
  * DevUz CallHelper — пробный период и защита от «вечного пробного».
  *
@@ -10,8 +14,8 @@ import { createHash } from "node:crypto";
  *
  * Пробный даётся компании, а не аккаунту: новый аккаунт той же компании
  * пробного не получает. Компанию узнаём по тому, что дорого подделать:
- * - ИНН с верной контрольной суммой (выдуманный не пройдёт) — один ИНН,
- *   один пробный, навсегда;
+ * - налоговый номер компании в её стране (countries.ts; у России и Казахстана
+ *   с контрольной суммой) — один номер, один пробный, навсегда;
  * - телефон, подтверждённый кодом, и Telegram — один номер, один пробный;
  * - отпечаток браузера (кука) и адрес — один пробный в 30 дней; адрес
  *   храним отпечатком, не открытым видом.
@@ -39,18 +43,6 @@ export const TRIAL_LIMITS = {
 /** Адрес и браузер — один пробный в столько дней. */
 export const TRIAL_REPEAT_DAYS = 30;
 
-/** Контрольная сумма ИНН России: 10 цифр — организация, 12 — ИП. */
-export function innValid(raw: string): boolean {
-  const d = String(raw ?? "").replace(/\D/g, "");
-  const n = [...d].map(Number);
-  const check = (weights: number[]) => (weights.reduce((s, w, i) => s + w * n[i], 0) % 11) % 10;
-  if (d.length === 10 && !/^0{10}$/.test(d)) return check([2, 4, 10, 3, 5, 9, 4, 6, 8]) === n[9];
-  if (d.length === 12 && !/^0{12}$/.test(d)) {
-    return check([7, 2, 4, 10, 3, 5, 9, 4, 6, 8]) === n[10] && check([3, 7, 2, 4, 10, 3, 5, 9, 4, 6, 8]) === n[11];
-  }
-  return false;
-}
-
 /** Телефон в одном виде: +7, 8 и пробелы — одно и то же. */
 export function normPhone(raw: string): string {
   let d = String(raw ?? "").replace(/\D/g, "");
@@ -66,6 +58,8 @@ export function ipPrint(ip: string, salt: string): string {
 
 export type TrialAsk = {
   inn: string;
+  /** Страна компании; старые строки без неё — Россия. */
+  country?: string | null;
   /** Номер, который подтвердили кодом. Не подтверждён — пусто. */
   phone: string;
   tg?: string | null;
@@ -74,7 +68,7 @@ export type TrialAsk = {
 };
 
 /** Прошлый пробный — то, что о нём хранится. */
-export type TrialSeen = { inn: string; phone: string; tg?: string | null; ipHash: string; device: string; at: number };
+export type TrialSeen = { inn: string; country?: string | null; phone: string; tg?: string | null; ipHash: string; device: string; at: number };
 
 export type TrialVerdict = { ok: true } | { ok: false; reason: "inn" | "phone" | "used" | "ip" | "device" };
 
@@ -82,11 +76,12 @@ const DAY = 86_400_000;
 
 /** Можно ли дать пробный. Отказ — сразу предложение тарифа, без «попробуйте позже». */
 export function trialVerdict(ask: TrialAsk, seen: readonly TrialSeen[], now: number): TrialVerdict {
-  if (!innValid(ask.inn)) return { ok: false, reason: "inn" };
+  const inn = taxIdOf(ask.country ?? "RU", ask.inn);
+  if (!inn) return { ok: false, reason: "inn" };
   const phone = normPhone(ask.phone);
   if (!phone) return { ok: false, reason: "phone" };
-  const inn = ask.inn.replace(/\D/g, "");
-  if (seen.some((s) => s.inn.replace(/\D/g, "") === inn || normPhone(s.phone) === phone || (!!ask.tg && s.tg === ask.tg))) {
+  const sameTax = (s: TrialSeen) => s.inn === inn && (s.country ?? "RU") === (ask.country ?? "RU");
+  if (seen.some((s) => sameTax(s) || normPhone(s.phone) === phone || (!!ask.tg && s.tg === ask.tg))) {
     return { ok: false, reason: "used" };
   }
   const recent = seen.filter((s) => now - s.at < TRIAL_REPEAT_DAYS * DAY);

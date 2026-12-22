@@ -5,7 +5,7 @@ import { pick, type PanelLocale } from "@/lib/admin/i18n";
 /**
  * «Регистрация колл-центров» в разделе CallHelper — только владельцу.
  * Выключатель страницы продукта: открыта — колл-центр сам берёт пробный
- * период (lib/callhelper/signup.ts), закрыта — там лист ожидания.
+ * период (lib/callhelper/signup.ts), закрыта — там предложение написать в Telegram.
  */
 export function CallHelperSignupSwitch({ locale, open }: { locale: PanelLocale; open: boolean }) {
   const t = pick(callhelperDict, locale);

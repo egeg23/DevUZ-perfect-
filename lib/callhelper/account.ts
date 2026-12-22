@@ -1,7 +1,8 @@
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 
 import { parseInvoiceAsk, type InvoiceAsk } from "@/lib/callhelper/billing";
-import { innValid, normPhone } from "@/lib/callhelper/trial";
+import { countryOf, taxIdOf } from "@/lib/callhelper/countries";
+import { normPhone } from "@/lib/callhelper/trial";
 
 /**
  * DevUz CallHelper — личный кабинет руководителя по почте и паролю (владелец,
@@ -26,6 +27,17 @@ export const LOGIN_TRIES = 8;
 export function normLogin(raw: unknown): string {
   const v = String(raw ?? "").trim().toLowerCase();
   return v.length <= 120 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v) ? v : "";
+}
+
+/**
+ * Логин при входе и сбросе пароля: почта или номер телефона (владелец,
+ * 22.12.2026: «Логин будет номер телефона которым поделился»). Номер — только
+ * подтверждённый ботом: сменить логин в кабинете можно лишь на почту (normLogin),
+ * чужой номер себе не вписать.
+ */
+export function loginOf(raw: unknown): string {
+  const v = String(raw ?? "").trim();
+  return v.includes("@") ? normLogin(v) : /^[+\d\s()-]+$/.test(v) ? normPhone(v) : "";
 }
 
 const WEAK = ["12345678", "123456789", "1234567890", "qwertyui", "qwerty123", "password", "11111111", "00000000", "йцукенгш"];
@@ -81,7 +93,7 @@ export const sessionCookieGone = (secure = true) => `${SESSION_COOKIE}=; Path=/a
  * Покупка без кабинета: тариф и данные будущего кабинета. Пароль сразу
  * уходит в отпечаток, открытым видом не хранится нигде.
  */
-export type BuyForm = InvoiceAsk & { company: string; inn: string; name: string; phone: string; login: string; password: string };
+export type BuyForm = InvoiceAsk & { company: string; country: string; inn: string; name: string; phone: string; login: string; password: string };
 export type BuyError = "bad_request" | "company" | "inn" | "phone" | "bad_login" | "short" | "weak" | "long" | "consent";
 
 export function parseBuy(raw: unknown): { ok: true; form: BuyForm } | { ok: false; error: BuyError } {
@@ -91,8 +103,9 @@ export function parseBuy(raw: unknown): { ok: true; form: BuyForm } | { ok: fals
   const line = (v: unknown, max: number) => String(v ?? "").replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
   const company = line(body.company, 160);
   if (company.length < 2) return { ok: false, error: "company" };
-  const inn = String(body.inn ?? "").replace(/\D/g, "");
-  if (!innValid(inn)) return { ok: false, error: "inn" };
+  const country = countryOf(body.country ?? "RU")?.code ?? "RU";
+  const inn = taxIdOf(country, body.inn);
+  if (!inn) return { ok: false, error: "inn" };
   const phone = normPhone(String(body.phone ?? ""));
   if (!phone) return { ok: false, error: "phone" };
   const login = normLogin(body.login);
@@ -101,18 +114,19 @@ export function parseBuy(raw: unknown): { ok: true; form: BuyForm } | { ok: fals
   const weak = passwordProblem(password, login);
   if (weak) return { ok: false, error: weak };
   if (body.consent !== true) return { ok: false, error: "consent" };
-  return { ok: true, form: { ...ask, company, inn, name: line(body.name, 120), phone, login, password } };
+  return { ok: true, form: { ...ask, company, country, inn, name: line(body.name, 120), phone, login, password } };
 }
 
 /** Что лежит в счёте до оплаты: без открытого пароля. */
-export type BuySignup = { company: string; inn: string; name: string; phone: string; login: string; pass_hash: string };
+export type BuySignup = { company: string; country: string; inn: string; name: string; phone: string; login: string; pass_hash: string };
 export function readSignup(raw: unknown): BuySignup | null {
   const s = (raw ?? {}) as Record<string, unknown>;
   const login = normLogin(s.login);
   if (!login || typeof s.pass_hash !== "string" || !s.pass_hash.startsWith("s1$")) return null;
   return {
     company: String(s.company ?? "").slice(0, 160) || login,
-    inn: String(s.inn ?? "").replace(/\D/g, ""),
+    country: countryOf(s.country)?.code ?? "RU",
+    inn: String(s.inn ?? "").replace(/[^0-9A-Z]/g, "").slice(0, 20),
     name: String(s.name ?? "").slice(0, 120),
     phone: normPhone(String(s.phone ?? "")),
     login,

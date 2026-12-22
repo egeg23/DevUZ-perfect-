@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { partsOf } from "@/components/callhelper/launch-countdown";
 import { CALLHELPER_LAUNCH, CALLHELPER_LAUNCH_AT, launchMs, signupOpenAt } from "@/lib/callhelper/tariffs";
 
 const read = (f: string) => readFileSync(f, "utf8");
@@ -31,18 +30,14 @@ test("регистрация открывается сама с минуты з�
   assert.equal(signupOpenAt(t - MIN, { open: "yes", at: null }), false);
 });
 
-test("обратный отсчёт: дни, часы, минуты, секунды; ниже нуля не уходит", () => {
-  assert.deepEqual(partsOf(((2 * 24 + 3) * 60 + 4) * MIN + 5_000), [2, 3, 4, 5]);
-  assert.deepEqual(partsOf(999), [0, 0, 0, 0]);
-  assert.deepEqual(partsOf(-5_000), [0, 0, 0, 0]);
-});
-
-test("отсчёт стоит на странице продукта и на главной, после нуля страница перечитывается", () => {
+// Владелец, 22.12.2026: «Убираем лист ожидания и открываем регистрацию».
+test("листа ожидания и отсчёта на сайте нет: главная и страница продукта ведут в регистрацию", () => {
   const page = read("app/[locale]/callhelper/page.tsx");
-  assert.match(page, /<LaunchCountdown at=\{CALLHELPER_LAUNCH_AT\} refresh \/>/);
-  assert.match(read("components/home/callhelper-block.tsx"), /<LaunchCountdown at=\{CALLHELPER_LAUNCH_AT\} compact after=/);
-  const timer = read("components/callhelper/launch-countdown.tsx");
-  assert.match(timer, /if \(done && refresh\) router\.refresh\(\)/);
-  // Сервер решает по той же минуте, что видит отсчёт.
+  const block = read("components/home/callhelper-block.tsx");
+  for (const [name, text] of [["страница", page], ["главная", block], ["слова главной", read("content/callhelper.ts")], ["слова страницы", read("content/callhelper-page.ts")], ["агенты", read("lib/agent/markdown.ts")], ["агенты по-английски", read("content/callhelper-agent.ts")], ["статьи", read("content/callhelper-articles.ts")]]) {
+    assert.doesNotMatch(text, /лист\S* ожидания|waitlist|LaunchCountdown|Запуск \{/i, name);
+  }
+  assert.match(block, /#start`/);
+  assert.match(page, /open \? \(/, "закрыть регистрацию владелец по-прежнему может");
   assert.match(read("lib/callhelper/signup-store.ts"), /signupOpenAt\(now\.getTime\(\)/);
 });

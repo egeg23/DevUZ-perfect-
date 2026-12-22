@@ -16,8 +16,9 @@ const when = (iso: string) => {
 };
 
 /**
- * «Лист ожидания» DevUz CallHelper — только владельцу (страница рисует блок
- * при `staff.role === "admin"`). Заявки — lib/callhelper/waitlist.ts.
+ * Контакты закрытого листа ожидания DevUz CallHelper — только владельцу
+ * (страница рисует блок при `staff.role === "admin"` и только пока контакты
+ * есть). Строки — lib/callhelper/waitlist.ts.
  */
 export function CallHelperWaitlist({ locale, rows }: { locale: PanelLocale; rows: WaitRow[] }) {
   const t = pick(callhelperDict, locale);
@@ -28,10 +29,7 @@ export function CallHelperWaitlist({ locale, rows }: { locale: PanelLocale; rows
         <span className="text-xs text-muted">{t.waitCount(rows.length)}</span>
       </div>
       <p className="mt-1 max-w-3xl text-xs leading-relaxed text-muted">{t.waitLead}</p>
-      {rows.length === 0 ? (
-        <p className="mt-3 text-sm text-muted">{t.waitEmpty}</p>
-      ) : (
-        <div className="mt-3 overflow-x-auto">
+              <div className="mt-3 overflow-x-auto">
           <table className="cards-on-phone w-full min-w-0 text-left text-sm sm:min-w-[640px]">
             <thead className="text-xs text-muted">
               <tr>
@@ -58,7 +56,6 @@ export function CallHelperWaitlist({ locale, rows }: { locale: PanelLocale; rows
             </tbody>
           </table>
         </div>
-      )}
     </section>
   );
 }

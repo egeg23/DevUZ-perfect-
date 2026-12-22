@@ -81,7 +81,7 @@ export type Balance = {
   wow?: { name: string; after: number; used: number; left: number; open: boolean } | null;
 };
 export type StatsReply = { stats: OrgStats; locked: boolean; balance: Balance; trial?: { open: number; shown: number; hidden: number } };
-export type Account = { login: string | null; company: string; inn: string | null; phone: string | null; owner_name: string | null; key_hint: string; via: "key" | "session"; role?: CabinetRole; name?: string; temp_password?: boolean };
+export type Account = { login: string | null; company: string; country?: string; inn: string | null; phone: string | null; owner_name: string | null; key_hint: string; via: "key" | "session"; role?: CabinetRole; name?: string; temp_password?: boolean };
 export type Payment = {
   id: string;
   created_at: string;

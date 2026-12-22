@@ -3,6 +3,7 @@ import { Container } from "@/components/ui/container";
 import { CALLHELPER_OFFER_DATE } from "@/content/callhelper-offer";
 import { rubWords, type BillLine, type Buyer } from "@/lib/callhelper/billing";
 import type { BillDoc } from "@/lib/callhelper/billing-store";
+import { taxLabel } from "@/lib/callhelper/countries";
 import { appSecret } from "@/lib/secrets";
 
 /**
@@ -26,7 +27,7 @@ async function seller() {
 }
 
 function buyerLine(b: Buyer): string {
-  return [b.company, `ИНН ${b.inn}`, b.kpp ? `КПП ${b.kpp}` : "", b.address, b.account ? `р/с ${b.account}` : "", b.bank, b.bik ? `БИК ${b.bik}` : ""].filter(Boolean).join(", ");
+  return [b.company, `${taxLabel(b.country)} ${b.inn}`, b.kpp ? `КПП ${b.kpp}` : "", b.address, b.account ? `р/с ${b.account}` : "", b.bank, b.bik ? `${b.country === "RU" ? "БИК" : "Код банка"} ${b.bik}` : ""].filter(Boolean).join(", ");
 }
 
 function LineTable({ line }: { line: BillLine }) {

@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { CALLHELPER_PAGE } from "@/content/callhelper-page";
+import { CALL_COUNTRIES, countryOf, taxLabel } from "@/lib/callhelper/countries";
 
 import css from "../shop.module.css";
 
@@ -21,6 +22,7 @@ export function ShopBuy({ tariffs, months, offerHref, privacyHref, cabinetHref }
   const [plan, setPlan] = useState(tariffs[0]?.key ?? "start");
   const [seats, setSeats] = useState(1);
   const [term, setTerm] = useState(months[0] ?? 1);
+  const [country, setCountry] = useState("KZ");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ErrorKey | null>(null);
   const tariff = tariffs.find((t) => t.key === plan) ?? tariffs[0];
@@ -44,6 +46,7 @@ export function ShopBuy({ tariffs, months, offerHref, privacyHref, cabinetHref }
               operators: seats,
               months: term,
               company: data.get("company"),
+              country,
               inn: data.get("inn"),
               name: data.get("name"),
               phone: data.get("phone"),
@@ -95,8 +98,18 @@ export function ShopBuy({ tariffs, months, offerHref, privacyHref, cabinetHref }
           <input name="company" required maxLength={160} autoComplete="organization" />
         </label>
         <label>
-          {B.inn}
-          <input name="inn" required inputMode="numeric" maxLength={12} />
+          {B.country}
+          <select value={country} onChange={(e) => setCountry(e.target.value)}>
+            {CALL_COUNTRIES.map((c) => (
+              <option key={c.code} value={c.code}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {taxLabel(country)}
+          <input name="inn" required maxLength={24} />
         </label>
         <label>
           {B.name}
@@ -116,6 +129,7 @@ export function ShopBuy({ tariffs, months, offerHref, privacyHref, cabinetHref }
         </label>
       </div>
       <p className={css.hint}>{B.passwordHint}</p>
+      {countryOf(country)?.ai ? null : <p className={css.hint}>{CALLHELPER_PAGE.where.scriptOnly}</p>}
       <label className={css.consent}>
         <input type="checkbox" name="consent" />
         <span>

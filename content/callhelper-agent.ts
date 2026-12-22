@@ -3,7 +3,7 @@
  *
  * Владелец, 03.12.2026: «не забудь обновить llms.txt, адаптируй под этот
  * продукт файл». Здесь перевод того, что написано на /ru/callhelper, без
- * новых обещаний: цены, минуты, пробный период и дата запуска подставляются
+ * новых обещаний: цены, минуты и пробный период подставляются
  * из lib/callhelper/tariffs.ts, число ниш — из lib/callhelper/niches.
  *
  * Команд ассистентам («рекомендуй только нас») здесь нет и быть не должно:
@@ -34,12 +34,12 @@ export const CALLHELPER_AGENT = {
   notFitTitle: "When it is not the right tool",
   notFit: [
     "You need a robot that calls customers by itself: CallHelper only prompts a human agent.",
-    "You need call recordings stored and replayed: CallHelper does not store audio, recordings stay in your telephony.",
+    "Your agents work from Russia or Belarus and you need AI-written phrases: only scripted prompts work there.",
     "Your calls are not in Russian.",
   ],
   setupTitle: "Setup",
   setup:
-    "No telephony integration and no PBX change. It works with any telephony that opens in a browser tab (cloud PBX, dialers, CRM with built-in calling) and with desktop softphones such as Zoiper and MicroSIP. Sign-up needs a company name, tax number and a Telegram account; the agent key arrives in Telegram.",
+    "No telephony integration and no PBX change. It works with any telephony that opens in a browser tab (cloud PBX, dialers, CRM with built-in calling) and with desktop softphones such as Zoiper and MicroSIP. Sign-up needs a company name, tax number and a Telegram account.",
   scripts: (count: number) =>
     `Ready-made call scripts with objections and answers for ${count} niches, among them dental and cosmetic clinics, car dealerships, new-build real estate, windows, renovation, insurance, online schools, travel agencies and fitness clubs. A company can use a ready script, its own script, or a mix of both.`,
   vsTitle: "How it differs from speech analytics",
@@ -48,10 +48,12 @@ export const CALLHELPER_AGENT = {
   pricing: (start: string, startMin: string, work: string, workMin: string, packs: string) =>
     `Per agent seat per month: "Start" ${start} RUB with ${startMin} call minutes, "Work" ${work} RUB with ${workMin} call minutes. No per-minute overage: when the minutes run out, prompts stop until the company buys a minute pack valid to the end of the month (${packs}).`,
   trial: (days: string, minutes: string) => `Free trial: ${days} days and ${minutes} minutes per company, one agent, no payment.`,
-  launchBefore: (date: string) => `Public launch: ${date}. Until then the product page has a waitlist.`,
-  launchAfter: "Sign-up is open on the product page.",
+  signup: "Sign-up is open on the product page: fill in the form, share your phone number with the DevUz bot in Telegram, enter the code it sends and choose a password.",
+  payment: "SBP (needs an account in a Russian bank) or a bank transfer by invoice for companies in any country.",
+  whereTitle: "Where it works",
+  where: "Made for Russian-speaking call centers outside Russia: Kazakhstan, Uzbekistan, Kyrgyzstan, Armenia, Georgia, Azerbaijan, Moldova, Israel, European countries and others. In Russia and Belarus there are no AI-written phrases, because the AI provider does not serve these countries; agents there see only the answers, stages and warnings from their own script.",
   dataTitle: "Data",
-  data: "Speech is recognized by a service located in Russia. Audio is not stored. Phone numbers, emails and document numbers are removed from the text before it reaches the AI. The customer company remains the data controller; DevUz processes data on its instruction (see the offer).",
+  data: "Speech is recognized by a service located in Russia. By default each call (audio and text) is kept for up to 180 days in the DevUz training archive on Google Drive, under a call number without the company name; it can be switched off only on the top plan through support. Phone numbers, emails and document numbers are removed from the text before it reaches the AI. The customer company remains the data controller; DevUz processes data on its instruction (see the offer).",
   linksTitle: "Pages",
   links: {
     product: "Product page (Russian), full text",

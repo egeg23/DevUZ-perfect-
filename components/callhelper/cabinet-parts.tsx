@@ -23,6 +23,7 @@ import {
   type Payment,
   type Script,
 } from "@/components/callhelper/cabinet-kit";
+import { CALL_COUNTRIES, taxLabel } from "@/lib/callhelper/countries";
 import { CALLHELPER_CABINET as T } from "@/content/callhelper-page";
 import { CALLHELPER_EXPORT_COPY as X } from "@/content/callhelper-export";
 import { company } from "@/content/company";
@@ -464,6 +465,8 @@ function InvoiceSection({ billing, chosen, account, reload }: { billing: Billing
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ErrorKey | null>(null);
   const [made, setMade] = useState<{ number: string; url: string } | null>(null);
+  const [country, setCountry] = useState(account?.country ?? "RU");
+  const ru = country === "RU";
   const tariff = billing.tariffs.find((t) => t.key === chosen.plan) ?? billing.tariffs[0];
   const packs = billing.packs_allowed ? (billing.packs ?? []) : [];
   const I = T.invoice;
@@ -476,7 +479,7 @@ function InvoiceSection({ billing, chosen, account, reload }: { billing: Billing
         onSubmit={async (event) => {
           event.preventDefault();
           const data = new FormData(event.currentTarget);
-          const buyer = Object.fromEntries(["company", "inn", "kpp", "address", "account", "bank", "bik", "email"].map((k) => [k, String(data.get(k) ?? "")]));
+          const buyer = Object.fromEntries(["company", "country", "inn", "kpp", "address", "account", "bank", "bik", "email"].map((k) => [k, String(data.get(k) ?? "")]));
           const order = what === "tariff" ? { ...chosen, expected_rub: tariff.rub * chosen.operators * chosen.months } : { kind: "pack", pack: what };
           // Вкладку открываем в самом нажатии: после ответа сервера браузер её заблокирует.
           const tab = window.open("", "_blank");
@@ -515,24 +518,36 @@ function InvoiceSection({ billing, chosen, account, reload }: { billing: Billing
             <input className={field} name="company" required minLength={2} maxLength={200} defaultValue={account?.company ?? ""} autoComplete="organization" />
           </label>
           <label className="grid gap-1.5 text-[0.84rem] text-white/60">
-            {I.inn}
-            <input className={field} name="inn" required inputMode="numeric" pattern="\d{10}|\d{12}" maxLength={12} defaultValue={account?.inn ?? ""} />
+            {I.country}
+            <select className={field} name="country" value={country} onChange={(e) => setCountry(e.target.value)}>
+              {CALL_COUNTRIES.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
           </label>
           <label className="grid gap-1.5 text-[0.84rem] text-white/60">
-            {I.kpp}
-            <input className={field} name="kpp" inputMode="numeric" pattern="\d{9}" maxLength={9} />
+            {taxLabel(country)}
+            <input className={field} name="inn" required maxLength={24} defaultValue={account?.inn ?? ""} />
           </label>
+          {ru ? (
+            <label className="grid gap-1.5 text-[0.84rem] text-white/60">
+              {I.kpp}
+              <input className={field} name="kpp" inputMode="numeric" pattern="\d{9}" maxLength={9} />
+            </label>
+          ) : null}
           <label className="grid gap-1.5 text-[0.84rem] text-white/60 sm:col-span-2">
             {I.address}
             <input className={field} name="address" required minLength={5} maxLength={300} autoComplete="street-address" />
           </label>
           <label className="grid gap-1.5 text-[0.84rem] text-white/60">
-            {I.account}
-            <input className={field} name="account" inputMode="numeric" pattern="\d{20}" maxLength={20} />
+            {ru ? I.account : I.accountAbroad}
+            <input className={field} name="account" maxLength={40} />
           </label>
           <label className="grid gap-1.5 text-[0.84rem] text-white/60">
-            {I.bik}
-            <input className={field} name="bik" inputMode="numeric" pattern="\d{9}" maxLength={9} />
+            {ru ? I.bik : I.bikAbroad}
+            <input className={field} name="bik" maxLength={12} />
           </label>
           <label className="grid gap-1.5 text-[0.84rem] text-white/60">
             {I.bank}
@@ -540,7 +555,7 @@ function InvoiceSection({ billing, chosen, account, reload }: { billing: Billing
           </label>
           <label className="grid gap-1.5 text-[0.84rem] text-white/60">
             {I.email}
-            <input className={field} name="email" type="email" maxLength={120} defaultValue={account?.login ?? ""} />
+            <input className={field} name="email" type="email" maxLength={120} defaultValue={account?.login?.includes("@") ? account.login : ""} />
           </label>
         </div>
         {error ? (

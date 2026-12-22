@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { CALLHELPER_ARTICLES, CALLHELPER_ARTICLES_COPY, CALLHELPER_ARTICLES_PATH, articlePath, articleValues, fillArticle, type ArticleBlock, type CallHelperArticle } from "@/content/callhelper-articles";
-import { CALLHELPER_TARIFFS, CALLHELPER_TRIAL, launchMs } from "@/lib/callhelper/tariffs";
+import { CALLHELPER_TARIFFS, CALLHELPER_TRIAL } from "@/lib/callhelper/tariffs";
 import { plainTextProblems } from "@/lib/proto/plain-text";
 import { siteUrls } from "@/lib/seo/site-urls";
 
@@ -35,8 +35,11 @@ function textOf(a: CallHelperArticle): string {
 
 const norm = (s: string) => s.toLowerCase().replace(/ё/g, "е").replace(/[‑-]/g, " ").replace(/\*\*/g, "").replace(/\s+/g, " ");
 
-test("статей одна или две, только по-русски, у каждой свой адрес и дата", () => {
-  assert.ok(CALLHELPER_ARTICLES.length >= 1 && CALLHELPER_ARTICLES.length <= 2);
+// Владелец, 22.12.2026: «накидывай статьи по этому сервису и кому он полезен будет со ссылками».
+test("статьи только по-русски, у каждой свой адрес, запрос, обложка и дата", () => {
+  assert.ok(CALLHELPER_ARTICLES.length >= 5);
+  assert.equal(new Set(CALLHELPER_ARTICLES.map((a) => a.query)).size, CALLHELPER_ARTICLES.length);
+  assert.equal(new Set(CALLHELPER_ARTICLES.map((a) => a.cover.src)).size, CALLHELPER_ARTICLES.length);
   const slugs = CALLHELPER_ARTICLES.map((a) => a.slug);
   assert.equal(new Set(slugs).size, slugs.length);
   for (const a of CALLHELPER_ARTICLES) {
@@ -96,10 +99,7 @@ test("числа: цены и минуты только значками из т
   const values = articleValues();
   assert.equal(values.start, CALLHELPER_TARIFFS[0].rub.toLocaleString("ru-RU").replace(/\s/g, " "));
   assert.equal(values.trialDays, String(CALLHELPER_TRIAL.days));
-  // Строка призыва: до запуска лист ожидания, после — пробный период.
-  const a = CALLHELPER_ARTICLES[0];
-  assert.match(fillArticle(a, launchMs() - 1).ctaLead, /лист ожидания/);
-  assert.doesNotMatch(fillArticle(a, launchMs()).ctaLead, /лист ожидания|Запуск/);
+  assert.match(fillArticle(CALLHELPER_ARTICLES[0]).ctaLead, /Пробный период: \d+ дня/);
 });
 
 test("«было» и «стало»: пара картинок в каждой статье, файлы на месте, подписаны иллюстрацией", () => {
@@ -125,7 +125,7 @@ test("«было» и «стало»: пара картинок в каждой 
 });
 
 test("устройство статьи: оглавление, вопросы, ссылки только на свои страницы", () => {
-  const own = new Set(["/ru/callhelper", "/ru/callhelper/privacy", "/ru/callhelper/offer", ...CALLHELPER_ARTICLES.map((a) => `/ru/${articlePath(a.slug)}`)]);
+  const own = new Set(["/ru/callhelper", "/ru/callhelper/privacy", "/ru/callhelper/offer", "/ru/callhelper/extension", ...CALLHELPER_ARTICLES.map((a) => `/ru/${articlePath(a.slug)}`)]);
   for (const a of CALLHELPER_ARTICLES) {
     const ids = a.blocks.flatMap((b) => (b.kind === "h2" && b.id ? [b.id] : []));
     assert.ok(ids.length >= 5, `${a.slug}: мало разделов`);

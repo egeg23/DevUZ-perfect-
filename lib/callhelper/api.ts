@@ -127,7 +127,7 @@ export type ApiStore = {
     orgBySession(hash: string, now: Date): Promise<Org | null>;
     /** Кабинет и кто вошёл (миграция 0202): `user: null` — хозяин. Нет — все сессии хозяйские. */
     sessionOf?(hash: string, now: Date): Promise<{ org: Org; user: SessionUser | null } | null>;
-    get(orgId: string): Promise<{ login: string | null; company: string; inn: string | null; phone: string | null; ownerName: string | null; keyHint: string } | null>;
+    get(orgId: string): Promise<{ login: string | null; company: string; country: string; inn: string | null; phone: string | null; ownerName: string | null; keyHint: string } | null>;
     checkPassword(orgId: string, password: string): Promise<boolean>;
     setCredentials(orgId: string, change: { login?: string; password?: string }): Promise<"ok" | "taken" | "failed">;
     rotateKey(orgId: string): Promise<string | null>;
@@ -957,7 +957,7 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
   if (route === "GET account") {
     const acc = await store.account!.get(org.id);
     return acc
-      ? ok({ account: { login: acc.login, company: acc.company, inn: acc.inn, phone: acc.phone, owner_name: acc.ownerName, key_hint: acc.keyHint, via, role } })
+      ? ok({ account: { login: acc.login, company: acc.company, country: acc.country, inn: acc.inn, phone: acc.phone, owner_name: acc.ownerName, key_hint: acc.keyHint, via, role } })
       : fail(404, "not_found");
   }
 

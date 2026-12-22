@@ -181,7 +181,7 @@ export async function createSignupInvoice(form: BuyForm): Promise<InvoiceResult 
   const ask: InvoiceAsk = { plan: form.plan, operators: form.operators, months: form.months };
   const amountRub = invoiceRub(ask);
   const id = randomUUID();
-  const signup = { company: form.company, inn: form.inn, name: form.name, phone: form.phone, login: form.login, pass_hash: hashPassword(form.password) };
+  const signup = { company: form.company, country: form.country, inn: form.inn, name: form.name, phone: form.phone, login: form.login, pass_hash: hashPassword(form.password) };
   const { error } = await db.from("callhelper_payments").insert({ id, org_id: null, plan: ask.plan, operators: ask.operators, months: ask.months, amount_rub: amountRub, signup });
   if (error) return { error: "pay_failed" };
   return askPlatega(id, payPurpose(ask), amountRub, `${siteUrl}${CALLHELPER_BACK_PATH}?buy=${id}`, buyerEmail(form.login, id));
@@ -278,6 +278,7 @@ async function orgFromSignup(row: PayRow, now: Date): Promise<string | null> {
       operators: row.operators,
       login: s.login,
       pass_hash: s.pass_hash,
+      country: s.country,
       inn: s.inn || null,
       phone: s.phone || null,
       owner_name: s.name || null,

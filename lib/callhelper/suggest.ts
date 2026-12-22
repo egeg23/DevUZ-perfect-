@@ -76,6 +76,16 @@ function wowSource(resolved: Resolved, hint: CallHint, shared: string[], experie
   return { wow: shared.length ? "shared" : "guide" };
 }
 
+/**
+ * Просить ли фразу начать с предупреждения о записи: только пока оператор
+ * сказал не больше трёх реплик. Синтетика 21.12.2026: без этого предела фраза
+ * начиналась с «разговор записывается» до самого прощания. Плашка в панели и
+ * ошибка в итоге звонка остаются до конца — их считает engine.ts.
+ */
+export const RECORD_REMINDER_LINES = 3;
+export const recordReminder = (hint: Pick<CallHint, "noRecordNotice">, lines: readonly CallLine[]): boolean =>
+  hint.noRecordNotice && lines.filter((l) => l.who === "operator").length <= RECORD_REMINDER_LINES;
+
 function promptOf(resolved: Resolved, lines: readonly CallLine[], hint: CallHint, experience: readonly string[] = [], guide = false): string {
   const { script } = resolved;
   const stage = hint.current !== null ? script.stages[hint.current] : null;
@@ -98,7 +108,7 @@ function promptOf(resolved: Resolved, lines: readonly CallLine[], hint: CallHint
     `Режим сценария: ${MODE_NAME[resolved.mode]}.`,
     stage ? `Текущий этап: ${stage.name}.` : "Все этапы пройдены: закрепи договорённость и попрощайся.",
     hint.objection ? `Клиент возразил: «${hint.objection.name}». Ответ сценария: ${hint.objection.answer}` : "",
-    hint.noRecordNotice ? "Оператор ещё не предупредил о записи разговора: начни с этого." : "",
+    recordReminder(hint, lines) ? "Оператор ещё не предупредил о записи разговора: начни с этого." : "",
     guide && resolved.niche ? `Редакционный приём для ниши «${resolved.niche.name}». Свяжи возражение с одной особенностью этой ниши из <niche>. Уточни критерий выбора одним вопросом, без новых обещаний и повторения сценария дословно.` : "",
     experience.length ? ["<niche_experience>", ...experience.map((t) => `- ${maskPersonal(t)}`), "</niche_experience>"].join("\n") : "",
   ]

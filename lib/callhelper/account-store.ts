@@ -22,7 +22,7 @@ import { serviceClient } from "@/lib/supabase";
 const DUMMY_HASH = hashPassword("ch-no-such-account-placeholder");
 
 /** Сессия: без `userId` — хозяин кабинета, с ним — вход из «Входов в кабинет» (миграция 0202). */
-async function openSession(orgId: string, now: Date, userId: string | null = null): Promise<string | null> {
+export async function openSession(orgId: string, now: Date, userId: string | null = null): Promise<string | null> {
   const db = serviceClient();
   if (!db) return null;
   const token = newSessionToken();
@@ -103,14 +103,14 @@ export async function sessionOf(hash: string, now: Date): Promise<{ org: Org; us
   return { org: orgOf(s.org), user };
 }
 
-export type AccountView = { login: string | null; company: string; inn: string | null; phone: string | null; ownerName: string | null; keyHint: string };
+export type AccountView = { login: string | null; company: string; country: string; inn: string | null; phone: string | null; ownerName: string | null; keyHint: string };
 
 export async function accountOf(orgId: string): Promise<AccountView | null> {
   const db = serviceClient();
   if (!db) return null;
-  const { data } = await db.from("callhelper_orgs").select("name, login, inn, phone, owner_name, key_hint").eq("id", orgId).maybeSingle();
+  const { data } = await db.from("callhelper_orgs").select("name, login, country, inn, phone, owner_name, key_hint").eq("id", orgId).maybeSingle();
   if (!data) return null;
-  return { login: data.login, company: data.name, inn: data.inn, phone: data.phone, ownerName: data.owner_name, keyHint: data.key_hint };
+  return { login: data.login, company: data.name, country: data.country, inn: data.inn, phone: data.phone, ownerName: data.owner_name, keyHint: data.key_hint };
 }
 
 export async function checkPassword(orgId: string, password: string): Promise<boolean> {
