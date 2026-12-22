@@ -55,6 +55,14 @@ API с `store: false`.
 студии исключает CallHelper. Определение по IP приблизительное.
 Территории со специальными исключениями требуют отдельной проверки.
 
+Для России и Беларуси вместо OpenAI работает модель Яндекса Alice AI LLM Flash
+(`lib/callhelper/yandex-ai.ts`): адрес `https://ai.api.cloud.yandex.net/v1`, ключ и
+каталог те же, что у SpeechKit, сервисному аккаунту нужна роль
+`ai.languageModels.user`. Прайс на 22.12.2026: 0,1 ₽ за тысячу токенов на входе и
+0,2 ₽ на выходе. Хранение запросов выключено заголовком
+`x-data-logging-enabled: false`. Отказ по правам, деньгам или модели
+останавливает запросы на 10 минут, оператор видит ответы сценария.
+
 В репозитории лежит сжатая база [user-country.mmdb](https://github.com/sapics/ip-location-db/releases/download/latest/user-country.mmdb)
 от 19.12.2026, [PDDL 1.0](https://opendatacommons.org/licenses/pddl/1-0/).
 SHA-256 до сжатия `32f45fd243285a67de3a22c7f95816bb266134c01666abaa617afaa2b7a2cadd`.

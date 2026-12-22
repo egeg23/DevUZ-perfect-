@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 
 import { company } from "@/content/company";
 import { SIGNUP_DAY_CAP, SIGNUP_IP_LIMIT, SIGNUP_START, parseSignup } from "@/lib/callhelper/signup";
+import { regionOpen } from "@/lib/callhelper/regions-store";
 import { savePending, signupIpHash, signupOpen } from "@/lib/callhelper/signup-store";
 import { clientIp, rateLimit } from "@/lib/qualify/limiter";
 
@@ -34,6 +35,7 @@ export async function POST(request: Request) {
   }
   if (body && typeof body === "object" && String((body as { website?: unknown }).website ?? "").trim()) return Response.json({ ok: true });
   if (!(await signupOpen())) return Response.json({ error: "closed" }, { status: 403 });
+  if (!(await regionOpen(request.headers))) return Response.json({ error: "region_closed" }, { status: 403 });
 
   const parsed = parseSignup(body);
   if (!parsed.ok) return Response.json({ error: parsed.error }, { status: 400 });

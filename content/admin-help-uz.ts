@@ -1138,12 +1138,21 @@ export const uz: HelpCopy = {
           ],
         },
         {
+          id: "regions",
+          title: "Ruxsat berilgan hududlar",
+          body: [
+            "Bo‘limdagi «Ruxsat berilgan hududlar» bloki. Hozir barcha mamlakatlar ochiq, xizmatni hamma joyda sinab ko‘rish uchun. Cheklamoqchi bo‘lsangiz, mamlakat yonidagi belgini olib tashlang va «Hududlarni saqlash»ni bosing. U yerdan ro‘yxatdan o‘tib, tarif sotib olib va yangi qo‘ng‘iroq boshlab bo‘lmaydi, lekin kabinet, oldingi qo‘ng‘iroqlar yakuni va to‘lovlar ko‘rinib turadi. «Hammasini ochish» ruxsatni hammaga qaytaradi. O‘zgarish bir daqiqa ichida kuchga kiradi va jurnalga yoziladi.",
+            "Mamlakatni operator ulangan manzildan bilamiz. U VPN orqali o‘tirgan bo‘lsa, mamlakat VPN turgan joy bo‘ladi. Ro‘yxatda yo‘q va aniqlab bo‘lmagan mamlakatlar «Boshqa mamlakatlar»ga kiradi.",
+            "Mamlakat nomi ostida u yerda iboralarni kim yozishi ko‘rsatilgan. OpenAI deyarli barcha mamlakatlarga xizmat ko‘rsatadi, lekin Rossiya va Belarusga emas: u yerdan kelgan so‘rovlar uchun butun akkauntni o‘chiradi va maslahatlar hamma mijozda yo‘qolardi. Shuning uchun bu ikki mamlakatda iboralarni Yandex modeli yozadi, nutqni taniydigan o‘sha kalit bilan. U ishlayaptimi, «Modelni tekshirish» tugmasi ko‘rsatadi. «Ruxsat yo‘q» javobi Yandex Cloud’dagi servis akkauntiga ai.languageModels.user roli kerakligini bildiradi. Model ishlamaguncha operatorlar u yerda ssenariy javoblarini ko‘radi.",
+          ],
+        },
+        {
           id: "signup",
           title: "Koll-markazlarni ro‘yxatdan o‘tkazish",
           body: [
             "Bo‘limdagi «Koll-markazlarni ro‘yxatdan o‘tkazish» bloki. Ro‘yxatdan o‘tish ochiq, koll-markaz sinov davrini o‘zi oladi. CallHelper sahifasida odam kimligini tanlaydi: jismoniy shaxs faqat ismini, kompaniya va YaTT esa nomi va soliq raqamini ham yozadi. Keyin u studiya botiga o‘tadi. U yerda «Подтвердить мой номер» tugmasini bosadi, bot olti raqamli kod yuboradi. Kod saytga kiritiladi va parol o‘ylab topiladi: kabinet ochiq, login bu telefon raqami. Kengaytma kaliti saytda bir marta ko‘rsatiladi va o‘sha chatga ham keladi. Sizga yangi koll-markaz paydo bo‘lgani haqida xabar keladi, u darhol «Koll-markazlar va kalitlar» bloki jadvalida ko‘rinadi.",
             "Sinov davri bir marta beriladi: telefon raqami va Telegram akkaunti, kompaniyaga esa soliq raqami bo‘yicha ham, butunlay, bitta brauzer va bitta tarmoqdan 30 kunda bir marta. Ikkinchi marta urinib ko‘rganga bot sinov davri allaqachon bo‘lganini aytadi va bizga yozishni taklif qiladi. Koll-markaz o‘chirilsa ham sinov haqidagi yozuv qoladi.",
-            "AI iboralari operatorlarga hamma mamlakatda ham kelavermaydi: AI yetkazib beruvchisi Rossiya va Belarusga xizmat ko‘rsatmaydi. U yerda suflyor faqat ssenariy javoblarini ko‘rsatadi, bu haqda sahifada ro‘yxatdan o‘tishdan oldin aytilgan. «Ro‘yxatdan o‘tishni yopish» formani olib tashlaydi, sahifada Telegram’ga yozish taklifi qoladi; ochilgan kabinetlar ishlashda davom etadi. «Ro‘yxatdan o‘tishni ochish» formani qaytaradi. «Saytdagi CallHelper sahifasi» va «Koll-markaz kabineti» havolalari mijoz ko‘radigan narsani ochadi.",
+            "Qaysi mamlakatlardan foydalanish mumkinligi va iboralarni kim yozishi [«Ruxsat berilgan hududlar»](#callhelper-regions) blokida sozlanadi. «Ro‘yxatdan o‘tishni yopish» formani olib tashlaydi, sahifada Telegram’ga yozish taklifi qoladi; ochilgan kabinetlar ishlashda davom etadi. «Ro‘yxatdan o‘tishni ochish» formani qaytaradi. «Saytdagi CallHelper sahifasi» va «Koll-markaz kabineti» havolalari mijoz ko‘radigan narsani ochadi.",
           ],
         },
       ],

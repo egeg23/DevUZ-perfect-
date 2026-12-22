@@ -119,7 +119,7 @@ test("CallHelper keeps an active stream isolated from concurrent requests and th
   assert.equal((await iter.next()).value.source, "code");
   const other = apiStoreFor(new Headers({ "x-real-ip": "82.209.192.1" }));
   assert.notEqual(other, apiStore);
-  assert.equal(apiStoreFor(new Headers()), other);
+  assert.notEqual(apiStoreFor(new Headers()), other, "Беларусь — модель Яндекса, неизвестная страна — только сценарий");
   assert.deepEqual(await other.importScript!(Buffer.from("test"), "txt", "test.txt"), { error: "ai_region" });
   assert.deepEqual(await other.siteFacts!("https://example.invalid"), { error: "ai_region" });
   const blocked = [];

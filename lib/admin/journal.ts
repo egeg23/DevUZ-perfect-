@@ -90,6 +90,7 @@ export const ACTION_LABEL: Record<AuditAction, Tr> = {
   "callhelper.invoice_issued": { ru: "выставил счёт юрлицу в CallHelper", uz: "CallHelper’da yuridik shaxsga hisob chiqardi", pl: "wystawił firmie fakturę w CallHelper" },
   "callhelper.invoice_paid": { ru: "отметил оплату счёта юрлица в CallHelper", uz: "CallHelper’da yuridik shaxs hisobi to‘lovini belgiladi", pl: "oznaczył płatność faktury firmy w CallHelper" },
   "callhelper.invoice_cancelled": { ru: "отменил счёт юрлица в CallHelper", uz: "CallHelper’da yuridik shaxs hisobini bekor qildi", pl: "anulował fakturę firmy w CallHelper" },
+  "callhelper.regions_saved": { ru: "поменял регионы с доступом в CallHelper", uz: "CallHelper’da ruxsat berilgan hududlarni o‘zgartirdi", pl: "zmienił regiony z dostępem w CallHelper" },
   "callhelper.signup_switched": { ru: "открыл или закрыл регистрацию в CallHelper", uz: "CallHelper’da ro‘yxatdan o‘tishni ochdi yoki yopdi", pl: "otworzył lub zamknął rejestrację w CallHelper" },
   "callhelper.user_added": { ru: "клиент CallHelper завёл вход в кабинет сотруднику", uz: "CallHelper mijozi xodimga kabinetga kirishni ochdi", pl: "klient CallHelper dodał pracownikowi logowanie do panelu" },
   "callhelper.user_changed": { ru: "клиент CallHelper поменял вход сотрудника в кабинет", uz: "CallHelper mijozi xodimning kabinetga kirishini o‘zgartirdi", pl: "klient CallHelper zmienił logowanie pracownika do panelu" },

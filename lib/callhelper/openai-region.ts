@@ -19,18 +19,25 @@ const supported = new Set(`
 /** Разрешён ли OpenAI в стране: то же, что решает openAiRegion, но по коду страны. */
 export const openAiCountry = (code: string): boolean => supported.has(code);
 
+/** Где вместо OpenAI фразы пишет модель Яндекса (yandex-ai.ts). Прочие страны без OpenAI — только сценарий. */
+export const yandexCountry = (code: string): boolean => code === "RU" || code === "BY";
+
 let countries: Reader<CountryResponse> | undefined;
 
-/** nginx перезаписывает X-Real-IP адресом соединения. Заголовки XFF и страны клиента не используем. */
-export function openAiRegion(headers: Headers): string | null {
+/** Код страны подключения или пустая строка. nginx перезаписывает X-Real-IP адресом соединения. Заголовки XFF и страны клиента не используем. */
+export function countryOf(headers: Headers): string {
   const ip = headers.get("x-real-ip");
-  if (!ip || !isIP(ip)) return null;
+  if (!ip || !isIP(ip)) return "";
   try {
     countries ??= new Reader<CountryResponse>(gunzipSync(readFileSync(join(process.cwd(), "lib/callhelper/user-country.mmdb.gz"))));
-    const country = countries.get(ip)?.country?.iso_code ?? "";
-    return supported.has(country) ? country : null;
+    return countries.get(ip)?.country?.iso_code ?? "";
   } catch {
-    // Без локальной базы не разрешаем OpenAI и не отправляем адрес во внешние сервисы.
-    return null;
+    return "";
   }
+}
+
+/** Без локальной базы не разрешаем OpenAI и не отправляем адрес во внешние сервисы. */
+export function openAiRegion(headers: Headers): string | null {
+  const country = countryOf(headers);
+  return supported.has(country) ? country : null;
 }

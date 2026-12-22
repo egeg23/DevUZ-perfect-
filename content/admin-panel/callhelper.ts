@@ -402,6 +402,36 @@ export const callhelperDict = defineDict({
   signupCloseBtn: { ru: "Закрыть регистрацию", uz: "Ro‘yxatdan o‘tishni yopish", pl: "Zamknij rejestrację" },
   signupPage: { ru: "Страница CallHelper на сайте", uz: "Saytdagi CallHelper sahifasi", pl: "Strona CallHelper w serwisie" },
   signupCabinet: { ru: "Кабинет колл-центра", uz: "Koll-markaz kabineti", pl: "Panel call center" },
+  regTitle: { ru: "Регионы с доступом", uz: "Ruxsat berilgan hududlar", pl: "Regiony z dostępem" },
+  regLead: {
+    ru: "Отмеченные страны пользуются CallHelper. Снимите галочку, и оттуда нельзя будет зарегистрироваться, купить тариф и начать новый звонок; кабинет и итоги прошлых звонков останутся видны. Страну узнаём по адресу подключения, с VPN она будет другой.",
+    uz: "Belgilangan mamlakatlar CallHelper’dan foydalanadi. Belgini olib tashlasangiz, u yerdan ro‘yxatdan o‘tib, tarif sotib olib va yangi qo‘ng‘iroq boshlab bo‘lmaydi; kabinet va oldingi qo‘ng‘iroqlar yakuni ko‘rinib turadi. Mamlakatni ulanish manzilidan bilamiz, VPN bilan u boshqa bo‘ladi.",
+    pl: "Zaznaczone kraje korzystają z CallHelper. Odznacz kraj, a nie da się stamtąd zarejestrować, kupić taryfy ani zacząć nowej rozmowy; panel i wyniki poprzednich rozmów zostają widoczne. Kraj poznajemy po adresie połączenia, z VPN będzie inny.",
+  },
+  regAll: { ru: "Открыты все регионы", uz: "Barcha hududlar ochiq", pl: "Otwarte wszystkie regiony" },
+  regClosed: { ru: (names: string = "") => `Закрыто: ${names}`, uz: (names: string = "") => `Yopiq: ${names}`, pl: (names: string = "") => `Zamknięte: ${names}` },
+  regOther: { ru: "Остальные страны", uz: "Boshqa mamlakatlar", pl: "Pozostałe kraje" },
+  regSave: { ru: "Сохранить регионы", uz: "Hududlarni saqlash", pl: "Zapisz regiony" },
+  regOpenAll: { ru: "Открыть все", uz: "Hammasini ochish", pl: "Otwórz wszystkie" },
+  regSaved: { ru: "Регионы сохранены, действуют в течение минуты.", uz: "Hududlar saqlandi, bir daqiqa ichida kuchga kiradi.", pl: "Regiony zapisane, zadziałają w ciągu minuty." },
+  regFailed: { ru: "Не сохранилось. Попробуйте ещё раз.", uz: "Saqlanmadi. Yana urinib ko‘ring.", pl: "Nie zapisano. Spróbuj jeszcze raz." },
+  regBy: { ru: (who: string = "") => `фразы: ${who}`, uz: (who: string = "") => `iboralar: ${who}`, pl: (who: string = "") => `frazy: ${who}` },
+  regScript: { ru: "только сценарий", uz: "faqat ssenariy", pl: "tylko scenariusz" },
+  regAiTitle: { ru: "Кто пишет фразы там, где нет OpenAI", uz: "OpenAI yo‘q joyda iboralarni kim yozadi", pl: "Kto pisze frazy tam, gdzie nie ma OpenAI" },
+  regAiLead: {
+    ru: "Россию и Беларусь OpenAI не обслуживает и за запросы оттуда отключает аккаунт целиком. Поэтому там фразы пишет модель Яндекса, тем же ключом, что распознаёт речь. Ключу нужна роль ai.languageModels.user у сервисного аккаунта в Яндекс Облаке.",
+    uz: "OpenAI Rossiya va Belarusga xizmat ko‘rsatmaydi va u yerdan kelgan so‘rovlar uchun butun akkauntni o‘chiradi. Shuning uchun u yerda iboralarni Yandex modeli yozadi, nutqni taniydigan o‘sha kalit bilan. Kalitga Yandex Cloud’dagi servis akkauntida ai.languageModels.user roli kerak.",
+    pl: "OpenAI nie obsługuje Rosji i Białorusi, a za zapytania stamtąd wyłącza całe konto. Dlatego frazy pisze tam model Yandex, tym samym kluczem, który rozpoznaje mowę. Klucz potrzebuje roli ai.languageModels.user na koncie serwisowym w Yandex Cloud.",
+  },
+  regCheck: { ru: "Проверить модель", uz: "Modelni tekshirish", pl: "Sprawdź model" },
+  regAi: {
+    ru: (code: string = "none") =>
+      ({ none: "Ещё не проверяли.", ok: "Работает: в России и Беларуси фразы пишет модель Яндекса.", empty: "Ключ распознавания речи не задан, поэтому там только ответы сценария.", key: "Яндекс не принял ключ. Там пока только ответы сценария.", access: "У ключа нет прав на языковые модели. Добавьте сервисному аккаунту роль ai.languageModels.user, а ключу область для языковых моделей, и нажмите «Проверить модель». Пока там только ответы сценария.", model: "Яндекс не нашёл модель или каталог. Там пока только ответы сценария.", money: "На счёте Яндекс Облака кончились деньги. Там пока только ответы сценария.", down: "Яндекс не ответил. Проверьте ещё раз через минуту." } as Record<string, string>)[code] ?? "Ещё не проверяли.",
+    uz: (code: string = "none") =>
+      ({ none: "Hali tekshirilmagan.", ok: "Ishlayapti: Rossiya va Belarusda iboralarni Yandex modeli yozadi.", empty: "Nutqni tanish kaliti kiritilmagan, shuning uchun u yerda faqat ssenariy javoblari.", key: "Yandex kalitni qabul qilmadi. U yerda hozircha faqat ssenariy javoblari.", access: "Kalitda til modellariga ruxsat yo‘q. Servis akkauntiga ai.languageModels.user rolini, kalitga esa til modellari sohasini qo‘shing va «Modelni tekshirish»ni bosing. Hozircha u yerda faqat ssenariy javoblari.", model: "Yandex modelni yoki katalogni topmadi. U yerda hozircha faqat ssenariy javoblari.", money: "Yandex Cloud hisobida pul tugagan. U yerda hozircha faqat ssenariy javoblari.", down: "Yandex javob bermadi. Bir daqiqadan keyin yana tekshiring." } as Record<string, string>)[code] ?? "Hali tekshirilmagan.",
+    pl: (code: string = "none") =>
+      ({ none: "Jeszcze nie sprawdzano.", ok: "Działa: w Rosji i Białorusi frazy pisze model Yandex.", empty: "Klucz rozpoznawania mowy nie jest ustawiony, więc są tam tylko odpowiedzi ze scenariusza.", key: "Yandex nie przyjął klucza. Na razie są tam tylko odpowiedzi ze scenariusza.", access: "Klucz nie ma praw do modeli językowych. Dodaj kontu serwisowemu rolę ai.languageModels.user, a kluczowi zakres modeli językowych, i kliknij «Sprawdź model». Na razie są tam tylko odpowiedzi ze scenariusza.", model: "Yandex nie znalazł modelu albo katalogu. Na razie są tam tylko odpowiedzi ze scenariusza.", money: "Na koncie Yandex Cloud skończyły się pieniądze. Na razie są tam tylko odpowiedzi ze scenariusza.", down: "Yandex nie odpowiedział. Sprawdź ponownie za minutę." } as Record<string, string>)[code] ?? "Jeszcze nie sprawdzano.",
+  },
   waitTitle: { ru: "Лист ожидания", uz: "Kutish ro‘yxati", pl: "Lista oczekujących" },
   waitLead: {
     ru: "Формы на сайте больше нет, регистрация открыта. Здесь контакты тех, кто записался раньше: напишите им. Это не лиды, их видите только вы.",

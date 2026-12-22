@@ -97,7 +97,7 @@ test("/llms.txt: раздел о CallHelper по-английски, с числ
   assert.match(section, /Sign-up is open/);
   assert.doesNotMatch(section, /Public launch|waitlist/i, "листа ожидания больше нет");
   // Где фраз ИИ нет, сказано прямо (владелец, 22.12.2026: «не для пользователей из России»).
-  assert.match(section, /In Russia and Belarus there are no AI-written phrases/);
+  assert.match(section, /In Russia and Belarus phrases are written by a separate AI model located in Russia/);
 
   // Раздел честный: сказано, кому продукт не подходит, и чем отличается от аналитики.
   assert.ok(section.includes(`### ${CALLHELPER_AGENT.notFitTitle}`));

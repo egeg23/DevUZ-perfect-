@@ -1,5 +1,8 @@
 "use server";
 
+import { closedFromOpen } from "@/lib/callhelper/regions";
+import { saveClosedRegions } from "@/lib/callhelper/regions-store";
+import { checkYandexAi } from "@/lib/callhelper/yandex-ai";
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -82,6 +85,24 @@ export async function switchSignup(form: FormData): Promise<void> {
   if (await setSignupOpen(open)) await record("callhelper.signup_switched", { actorStaffId: staff.id, ip: await requestIp(), meta: { open } });
   revalidatePath(PAGE);
   redirect(`${PAGE}#signup`);
+}
+
+/** «Регионы с доступом»: отмеченные открыты, остальные закрыты. Только владелец. */
+export async function saveRegions(form: FormData): Promise<void> {
+  const staff = await requireRole("admin");
+  const closed = form.get("all") === "1" ? [] : closedFromOpen(form.getAll("open").map(String));
+  const saved = await saveClosedRegions(closed);
+  if (saved) await record("callhelper.regions_saved", { actorStaffId: staff.id, ip: await requestIp(), meta: { closed } });
+  revalidatePath(PAGE);
+  redirect(`${PAGE}?r=${saved ? "saved" : "failed"}#regions`);
+}
+
+/** «Проверить модель»: пишет ли Яндекс фразы для стран без OpenAI тем ключом, что в хранилище. */
+export async function checkRegionsAi(): Promise<void> {
+  await requireRole("admin");
+  await checkYandexAi();
+  revalidatePath(PAGE);
+  redirect(`${PAGE}#regions`);
 }
 
 export type OrgKeyState = { ok: true; key: string; name: string } | { ok: false; error: "name" | "plan" | "failed" } | null;
