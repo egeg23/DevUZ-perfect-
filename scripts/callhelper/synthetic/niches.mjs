@@ -17,7 +17,9 @@ const pcmOf = (call, i) => `${dir}${call.niche}-${String(i).padStart(2, "0")}.pc
 const missing = calls.flatMap((call) => call.turns.map((_, i) => pcmOf(call, i))).filter((path) => !existsSync(path));
 if (missing.length) throw new Error(`нет звука: ${missing.length} реплик, сначала voices.py (README)`);
 
-const words = (text) => (text ?? "").toLowerCase().replace(/ё/g, "е").replace(/[^a-zа-я0-9\s]/g, " ").split(/\s+/).filter(Boolean);
+// Числа сервис пишет цифрами («в 11», «2019 года»), в диалоге они словами: это не ошибка, из счёта убраны.
+const NUMBER = /^(\d+|ноль|од(ин|на|ного)|дв[ае]|двух|вдвое|три|тр[её]х|четыре|пят(ь|ого|и)|шест(ь|и|ого)|сем(ь|и)|восемь|восьми|девят(ь|и|надцатого)|десят(ь|и|ого)|(один|две|три|четыр|пят|шест|сем|восем|девят)надцать|двадцать|тридцать|сорок|пятьдесят|шестьдесят|семьдесят|сто|двести|триста|тысяч[аи]?|миллион(ов)?|шестого)$/;
+const words = (text) => (text ?? "").toLowerCase().replace(/ё/g, "е").replace(/[^a-zа-я0-9\s]/g, " ").split(/\s+/).filter((w) => w && !NUMBER.test(w));
 /** Доля ошибок в словах: сколько слов вставить, убрать или заменить на одно сказанное. */
 function wer(said, heard) {
   const a = words(said);
