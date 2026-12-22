@@ -35,14 +35,15 @@ export async function live(callId, who, pcm, lines) {
         await sleep(100);
       }
       audioEnd = t0();
-      await sleep(210);
+      // Тишина тоже уходит, как у расширения: распознаванию нужен её звук.
+      for (let i = 0; i < 7; i++) { ctl.enqueue(frame(1, new Uint8Array(960))); await sleep(30); }
       ctl.enqueue(frame(2, enc.encode(JSON.stringify({ soon: true, lines }))));
-      await sleep(340);
+      for (let i = 0; i < 11; i++) { ctl.enqueue(frame(1, new Uint8Array(960))); await sleep(30); }
       ctl.enqueue(frame(2, enc.encode(JSON.stringify({ lines }))));
       ctl.close();
     },
   });
-  const r = await fetch(`${B}/calls/${callId}/live?who=${who}`, { method: "POST", headers: { ...H, "content-type": "application/octet-stream" }, body, duplex: "half" });
+  const r = await fetch(`${B}/calls/${callId}/live?who=${who}${process.env.CH_EOU ? `&eou=${process.env.CH_EOU}` : ""}`, { method: "POST", headers: { ...H, "content-type": "application/octet-stream" }, body, duplex: "half" });
   if (r.status !== 200) return { status: r.status, error: await r.text() };
   const out = { status: 200, events: [], t: {} };
   const dec = new TextDecoder();
@@ -58,7 +59,7 @@ export async function live(callId, who, pcm, lines) {
       const ev = JSON.parse(line);
       const dt = Math.round(t0() - audioEnd);
       out.events.push(ev);
-      if ("text" in ev && out.t.text === undefined) { out.t.text = dt; out.text = ev.text; }
+      if ("text" in ev && out.t.text === undefined) { out.t.text = dt; out.text = ev.text; out.ready = ev.ready; }
       if (ev.hint && out.t.hint === undefined) { out.t.hint = dt; out.objection = ev.hint.objection?.name ?? ev.hint.objection?.title ?? null; out.scriptAnswer = ev.phrase; }
       if (ev.hint && out.objection == null && ev.hint.objection) out.objection = ev.hint.objection.name ?? ev.hint.objection.title;
       if ("delta" in ev) { if (out.t.word === undefined) out.t.word = dt; phrase += ev.delta; }

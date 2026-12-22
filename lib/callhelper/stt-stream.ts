@@ -43,8 +43,11 @@ const num = (field: number, value: number) => [...varint(field * 8), ...varint(v
 const bytes = (field: number, body: Uint8Array | number[]) => [...varint(field * 8 + 2), ...varint(body.length), ...body];
 const str = (field: number, text: string) => bytes(field, new TextEncoder().encode(text));
 
-/** Первое сообщение сессии: модель, формат звука, язык. */
-export function sessionOptions(rate = AUDIO_RATE): Uint8Array {
+/**
+ * Первое сообщение сессии: модель, формат звука, язык. `eou` — конец фразы
+ * сообщаем мы сами (external_classifier), своего определителя у Яндекса нет.
+ */
+export function sessionOptions(rate = AUDIO_RATE, eou = false): Uint8Array {
   const raw = [...num(1, 1), ...num(2, rate), ...num(3, 1)]; // LINEAR16_PCM, частота, один канал
   const model = [
     ...str(1, "general"),
@@ -54,8 +57,12 @@ export function sessionOptions(rate = AUDIO_RATE): Uint8Array {
     ...bytes(4, [...num(1, 1), ...str(2, "ru-RU")]),
     ...num(5, 1), // REAL_TIME
   ];
-  return Uint8Array.from(bytes(1, bytes(1, model)));
+  // StreamingOptions: recognition_model(1), eou_classifier(2) → external_classifier(2), пустой.
+  return Uint8Array.from(bytes(1, [...bytes(1, model), ...(eou ? bytes(2, bytes(2, [])) : [])]));
 }
+
+/** «Фраза кончилась»: StreamingRequest.eou(4), пустой. Яндекс сразу дописывает всё, что услышал. */
+export const eouMessage = (): Uint8Array => Uint8Array.from(bytes(4, []));
 
 /** Кусок звука. */
 export function audioChunk(pcm: Uint8Array): Uint8Array {
@@ -109,7 +116,7 @@ function updateText(update: Uint8Array): string {
   return text ? new TextDecoder().decode(text.body) : "";
 }
 
-export type SttEvent = { kind: "partial"; text: string } | { kind: "final"; text: string } | { kind: "refined"; index: number; text: string } | { kind: "other" };
+export type SttEvent = { kind: "partial"; text: string } | { kind: "final"; text: string } | { kind: "refined"; index: number; text: string } | { kind: "eou" } | { kind: "other" };
 
 /** Разобрать одно сообщение ответа. Сломанное сообщение — «other», не ошибка звонка. */
 export function readResponse(message: Uint8Array): SttEvent {
@@ -118,6 +125,7 @@ export function readResponse(message: Uint8Array): SttEvent {
       if (f.wire !== 2) continue;
       if (f.field === 4) return { kind: "partial", text: updateText(f.body) };
       if (f.field === 5) return { kind: "final", text: updateText(f.body) };
+      if (f.field === 6) return { kind: "eou" };
       if (f.field === 7) {
         const index = first(f.body, 1)?.value ?? 0;
         const update = first(f.body, 2);
@@ -163,8 +171,13 @@ export type SttResult = { text: string } | { error: "stt_down"; detail: string }
 export type LiveStt = {
   /** Ещё кусок звука (16 кГц, 16 бит). */
   write(pcm: Uint8Array): void;
-  /** Звук кончился: дождаться текста. */
-  end(): Promise<SttResult>;
+  /** Человек замолчал: попросить у распознавания итог уже сказанного (только сессия с `eou`). */
+  eou?(): void;
+  /**
+   * Звук кончился: дождаться текста. `quiet` — после `eou()` была только тишина:
+   * итог тот, что уже дописан, закрытия потока не ждём.
+   */
+  end(quiet?: boolean): Promise<SttResult>;
   /** Бросить: реплика оказалась щелчком или запрос оборван. */
   abort(): void;
 };
@@ -355,13 +368,23 @@ export function joinFinals(finals: readonly string[], refined: ReadonlyMap<numbe
 
 /**
  * Открыть распознавание одной реплики. `onPartial` — слова на лету: по ним подсказка
- * начинает готовиться до конца реплики. `host` — для тестов.
+ * начинает готовиться до конца реплики; `fixed` — всё услышанное до `eou()`
+ * дописано начисто (числа цифрами) и больше не поменяется. `host` — для тестов.
  */
-export function openStt(key: string, folder: string, opts: { host?: string; onPartial?: (text: string) => void; finishMs?: number } = {}): LiveStt {
+export function openStt(key: string, folder: string, opts: { host?: string; onPartial?: (text: string, fixed: boolean) => void; finishMs?: number; eou?: boolean } = {}): LiveStt {
   const finals: string[] = [];
   const refined = new Map<number, string>();
   let settled: SttResult | null = null;
   let waiting: ((result: SttResult) => void) | null = null;
+  // Сколько раз просили итог и сколько раз его дали; `loose` — есть черновые слова после него.
+  let asked = 0;
+  let given = 0;
+  let loose = false;
+  let quietEnd = false;
+  const fixed = () => asked > 0 && given >= asked && !loose && finals.every((_, i) => refined.has(i));
+  const early = () => {
+    if (quietEnd && fixed()) settle({ text: joinFinals(finals, refined) });
+  };
   const settle = (result: SttResult) => {
     if (settled) return;
     settled = result;
@@ -370,7 +393,7 @@ export function openStt(key: string, folder: string, opts: { host?: string; onPa
 
   // Пока соединение поднимается (через прокси — до нескольких секунд), звук копится здесь.
   let stream: http2.ClientHttp2Stream | null = null;
-  const queue: Uint8Array[] = [frame(sessionOptions())];
+  const queue: Uint8Array[] = [frame(sessionOptions(AUDIO_RATE, opts.eou))];
   let ending = false;
   let aborted = false;
   let finish: (() => void) | null = null;
@@ -413,10 +436,19 @@ export function openStt(key: string, folder: string, opts: { host?: string; onPa
         const event = readResponse(message);
         if (event.kind === "final") {
           finals.push(event.text);
-          opts.onPartial?.(finals.join(" "));
-        } else if (event.kind === "refined") refined.set(event.index, event.text);
+          loose = false;
+          opts.onPartial?.(joinFinals(finals, refined), false);
+        } else if (event.kind === "refined" || event.kind === "eou") {
+          if (event.kind === "refined") refined.set(event.index, event.text);
+          else given++;
+          if (fixed()) opts.onPartial?.(joinFinals(finals, refined), true);
+        }
         // Слова на лету: всё, что уже дописано в этой реплике, и текущая гипотеза.
-        else if (event.kind === "partial" && event.text) opts.onPartial?.([...finals, event.text].join(" "));
+        else if (event.kind === "partial" && event.text) {
+          loose = true;
+          opts.onPartial?.([...finals, event.text].join(" "), false);
+        }
+        early();
       }),
     );
     s.on("error", (error) => settle({ error: "stt_down", detail: [error.message, sessionErrors.get(session)].filter(Boolean).join(" · ").slice(0, 200) }));
@@ -438,9 +470,17 @@ export function openStt(key: string, folder: string, opts: { host?: string; onPa
       if (!stream) queue.push(...parts);
       else if (!stream.closed && !stream.destroyed) for (const part of parts) stream.write(part);
     },
-    end() {
+    eou() {
+      if (!opts.eou || settled || ending) return;
+      asked++;
+      const part = frame(eouMessage());
+      if (!stream) queue.push(part);
+      else if (!stream.closed && !stream.destroyed) stream.write(part);
+    },
+    end(quiet = false) {
       if (settled) return Promise.resolve(settled);
       ending = true;
+      quietEnd = quiet;
       if (stream && !stream.closed && !stream.destroyed) stream.end();
       return new Promise<SttResult>((resolve) => {
         let timer: ReturnType<typeof setTimeout> | null = null;
@@ -458,6 +498,7 @@ export function openStt(key: string, folder: string, opts: { host?: string; onPa
           resolve(result);
         };
         if (settled) waiting(settled);
+        else if (quietEnd && fixed()) early();
         else if (stream) arm();
         else finish = arm;
       });

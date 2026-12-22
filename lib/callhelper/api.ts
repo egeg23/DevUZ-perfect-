@@ -103,7 +103,7 @@ export type ApiStore = {
   /** `org` — для тарифа WOW: подсказка берёт общий опыт ниши (niche-experience-store.ts). */
   suggest(script: CallScript, lines: CallLine[], org?: Org): Promise<Suggestion>;
   /** Открыть потоковое распознавание одной реплики. Нет — работает только `stt` целым куском. */
-  live?(opts?: { onPartial?: (text: string) => void }): Promise<LiveStt | { error: string }>;
+  live?(opts?: { onPartial?: (text: string, fixed: boolean) => void; eou?: boolean }): Promise<LiveStt | { error: string }>;
   /** Подсказка потоком: ответ сценария, потом фраза ИИ по словам. */
   suggestStream?(script: CallScript, lines: CallLine[], org?: Org): AsyncIterable<HintEvent>;
   /** Окно лимита — минута, если не сказано иное. */
@@ -267,13 +267,26 @@ const LIVE_AUDIO_MAX = 64_000;
  * фразу, не дожидаясь конца реплики. Итоговый текст совпал — подсказка уже в
  * пути; клиент договорил иначе — заготовка выбрасывается, всё идёт заново.
  */
-export type LivePartial = { text: string; at: number };
+export type LivePartial = { text: string; at: number; /** Дописано начисто: конец фразы сообщили мы. */ fixed?: boolean };
 
 /** Сколько заготовок на одну реплику: клиент делает паузы, а запрос к модели платный. */
 const SPEC_MAX = 2;
 /** Слова на лету не менялись столько мс: гипотеза устоялась. */
 const SPEC_SETTLE_MS = 120;
 const SPEC_WAIT_MS = 700;
+
+/**
+ * Конец фразы сообщаем распознаванию сами, по паузе из расширения (кадр `soon`,
+ * 210 мс тишины). Разведка скорости 22.12.2026: заготовка писалась по черновым
+ * словам, последние слова реплики приходили позже, и совпадала она с итогом у
+ * одной реплики из десяти. По просьбе Яндекс сразу дописывает услышанное:
+ * заготовка идёт по итоговому тексту, а в конце реплики ждать нечего.
+ */
+const EOU_DEFAULT = false;
+/** Столько звука после паузы — ещё тишина до конца реплики (550 − 210 мс с запасом), больше — человек договорил. */
+const QUIET_TAIL_BYTES = 32 * 420;
+/** Реплика упёрлась в предел длины: её режут на полуслове, а не по тишине. */
+const LONG_BYTES = 32 * 11_000;
 
 /** Текст для сверки заготовки с итогом: без регистра, знаков и «ё». */
 export const specKey = (text: string): string =>
@@ -335,20 +348,24 @@ async function* liveTurn(
   suggestStream: (script: CallScript, lines: CallLine[]) => AsyncIterable<HintEvent>,
   hintAllowed: () => boolean,
   partial: LivePartial = { text: "", at: 0 },
+  eou = false,
   clock: () => number = Date.now,
 ): AsyncGenerator<unknown> {
   let spec: Spec | null = null;
   let specs = 0;
   let allowed: boolean | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let asked = false;
+  let askedAt = 0;
   const prepare = (early: unknown, since: number) => {
     if (timer) clearTimeout(timer);
     timer = null;
     if (who !== "client" || !script || specs >= SPEC_MAX || allowed === false) return;
     const quiet = clock() - partial.at;
-    // Слов ещё нет или они только что менялись: подождём, но недолго.
-    if (!partial.text || quiet < SPEC_SETTLE_MS) {
-      if (clock() - since < SPEC_WAIT_MS) timer = setTimeout(() => prepare(early, since), partial.text ? Math.max(20, SPEC_SETTLE_MS - quiet) : 60);
+    // Слов ещё нет или они только что менялись: подождём, но недолго. Просили итог — ждём его.
+    const wait = asked ? !partial.fixed : !partial.text || quiet < SPEC_SETTLE_MS;
+    if (wait) {
+      if (clock() - since < SPEC_WAIT_MS) timer = setTimeout(() => prepare(early, since), asked ? 20 : partial.text ? Math.max(20, SPEC_SETTLE_MS - quiet) : 60);
       return;
     }
     const key = specKey(partial.text);
@@ -392,7 +409,15 @@ async function* liveTurn(
             bad = "bad_json";
             break read;
           }
-          if (meta?.soon === true) prepare(meta.lines, clock());
+          if (meta?.soon === true) {
+            if (eou && stt.eou) {
+              asked = true;
+              askedAt = total;
+              partial.fixed = false;
+              stt.eou();
+            }
+            prepare(meta.lines, clock());
+          }
           continue;
         }
         total += data.length;
@@ -420,13 +445,17 @@ async function* liveTurn(
     yield { error: bad };
     return;
   }
-  const heard = await stt.end();
+  const heard = await stt.end(asked && total - askedAt <= QUIET_TAIL_BYTES && total < LONG_BYTES);
   if ("error" in heard) {
     ready?.stop();
     yield { error: heard.error };
     return;
   }
-  yield { who, text: heard.text };
+  const lines = cleanLines([...(Array.isArray(meta?.lines) ? meta.lines : []), { who: "client", text: heard.text }]);
+  // Заготовка писалась по тем же словам и тому же разговору: она и есть подсказка.
+  const hit = !!ready && ready.key === specKey(heard.text) && ready.lines === JSON.stringify(lines.slice(0, -1));
+  // `ready` — подсказка уже готовилась: по нему синтетика считает, как часто заготовка угадывает.
+  yield { who, text: heard.text, ...(who === "client" ? { ready: hit } : {}) };
   if (who !== "client" || !script || !heard.text) {
     ready?.stop();
     return;
@@ -435,9 +464,7 @@ async function* liveTurn(
     yield { error: "rate" };
     return;
   }
-  const lines = cleanLines([...(Array.isArray(meta?.lines) ? meta.lines : []), { who: "client", text: heard.text }]);
-  // Заготовка писалась по тем же словам и тому же разговору: она и есть подсказка.
-  if (ready && ready.key === specKey(heard.text) && ready.lines === JSON.stringify(lines.slice(0, -1))) {
+  if (ready && hit) {
     yield* drainSpec(ready);
     return;
   }
@@ -1242,16 +1269,19 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
       const who = req.query.get("who") === "operator" ? "operator" : "client";
       const script = who === "client" ? await scriptFor(store, org.id, call.scriptId) : null;
       const partial: LivePartial = { text: "", at: 0 };
+      const eou = req.query.has("eou") ? req.query.get("eou") === "1" : EOU_DEFAULT;
       const stt = await store.live({
-        onPartial: (text) => {
+        eou,
+        onPartial: (text, fixed) => {
           partial.text = text;
           partial.at = Date.now();
+          partial.fixed = fixed;
         },
       });
       if ("error" in stt) return fail(503, stt.error);
       await store.tick(org.id, call.id, now);
       const hintAllowed = () => store.limit(`hint:${org.id}`, 60 * seatsOf(org));
-      return { status: 200, body: null, stream: liveTurn(req.stream(), stt, who, script, (s, l) => store.suggestStream!(s, l, org), hintAllowed, partial) };
+      return { status: 200, body: null, stream: liveTurn(req.stream(), stt, who, script, (s, l) => store.suggestStream!(s, l, org), hintAllowed, partial, eou) };
     }
 
     if (route === "POST calls/:id/hint") {
