@@ -502,7 +502,7 @@ function makeOpenAiStore(reserve: boolean): ApiStore {
     ...apiStore,
     suggest: (script, lines, org) => suggest(script, lines, phrase, label, experienceFor(org)),
     suggestStream: (script, lines, org, tune) =>
-      tune?.yandex ? yandexStore.suggestStream!(script, lines, org) : suggestStream(script, lines, tune?.fast || tune?.mini ? (s, p) => askOpenAi(s, p, PHRASE_TOKENS, 3500, "phrase", reserve, tune) : stream, label, experienceFor(org), tune?.one),
+      tune?.yandex ? yandexStore.suggestStream!(script, lines, org, tune) : suggestStream(script, lines, tune?.fast || tune?.mini ? (s, p) => askOpenAi(s, p, PHRASE_TOKENS, 3500, "phrase", reserve, tune) : stream, label, experienceFor(org), tune?.one),
     siteFacts: (url) => readCompanySite(url, (p) => collectOpenAi(SITE_SYSTEM, p, 4500, 60_000, "site", reserve)),
     importScript: (bytes, kind, name) => importScriptFile(bytes, kind, name, (p) => collectOpenAi(IMPORT_SYSTEM, p, 8000, 60_000, "file", reserve)),
   };
@@ -529,8 +529,9 @@ const scriptOnlyStore: ApiStore = {
 const yandexStore: ApiStore = {
   ...scriptOnlyStore,
   suggest: async (script, lines, org) => ((await yandexAiReady()) ? suggest(script, lines, yandexPhrase, yandexLabel, experienceFor(org)) : quickSuggest(script, lines)),
-  async *suggestStream(script, lines, org) {
-    if (await yandexAiReady()) yield* suggestStream(script, lines, yandexStream, yandexLabel, experienceFor(org));
+  async *suggestStream(script, lines, org, tune) {
+    // Одним запросом — пока только для замера (`ai=yandex-one`): у этой модели узнавание вместе с фразой не проверено.
+    if (await yandexAiReady()) yield* suggestStream(script, lines, yandexStream, yandexLabel, experienceFor(org), tune?.yandex && tune.one);
     else yield quickSuggest(script, lines);
   },
   siteFacts: async (url) => ((await yandexAiReady()) ? readCompanySite(url, (p) => collectYandexAi(SITE_SYSTEM, p, 4500, 60_000)) : { error: "ai_region" }),

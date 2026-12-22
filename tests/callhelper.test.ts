@@ -115,6 +115,11 @@ test("фраза модели: запрещённые слова, придума
   // Живой звонок 26.11.2026: модель сказала клиенту «Спасибо, Дмитрий», а Дмитрий — оператор.
   const named = [{ who: "operator" as const, text: "Здравствуйте, это клиника, меня зовут дмитрий" }, { who: "client" as const, text: "Да, удобно" }];
   assert.ok(phraseProblems("Спасибо, Дмитрий. Какой зуб вас беспокоит?", EXAMPLE_SCRIPT, named).includes("клиента назвали именем оператора"));
+  // Модель Яндекса, 22.12.2026: оператор представился без «меня зовут», и она поздоровалась с ним, а не с клиентом.
+  const bare = [{ who: "operator" as const, text: "Здравствуйте клиника Ясный взгляд Камилла вы по коррекции зрения" }, { who: "client" as const, text: "Да, мне страшно" }];
+  assert.ok(phraseProblems("Здравствуйте, Камилла, понимаю ваш страх.", EXAMPLE_SCRIPT, bare).includes("клиента назвали именем оператора"));
+  assert.ok(!phraseProblems("Здравствуйте, понимаю ваш страх.", EXAMPLE_SCRIPT, bare).includes("клиента назвали именем оператора"));
+  assert.ok(!phraseProblems("Здравствуйте, Камилла, понимаю ваш страх.", EXAMPLE_SCRIPT, [...bare, { who: "client" as const, text: "Меня тоже Камилла зовут" }]).includes("клиента назвали именем оператора"));
   assert.deepEqual(phraseProblems("Меня зовут Дмитрий, разговор записывается. Вам удобно говорить?", EXAMPLE_SCRIPT, named), []);
   assert.deepEqual(phraseProblems("Спасибо, Дмитрий. Какой зуб вас беспокоит?", EXAMPLE_SCRIPT, [...named, { who: "client" as const, text: "Я тоже Дмитрий" }]), []);
 });
