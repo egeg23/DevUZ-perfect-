@@ -188,7 +188,7 @@ export const prospectSections: Record<string, HelpEntry> = {
         title: "Klucz rozpoznawania mowy",
         body: [
           "Na dole sekcji jest blok «Klucz rozpoznawania mowy». Głos w suflerce będzie rozpoznawał Yandex SpeechKit w Rosji: głos klienta nie wyjeżdża za granicę, czego wymaga ustawa o danych osobowych. Model AI nie słyszy głosu, dostaje gotowy tekst rozmowy.",
-          "Weź z Yandex Cloud klucz API konta serwisowego z rolą ai.speechkit-stt.user i numer katalogu (kroki są w samym bloku), wklej je i kliknij «Zapisz i sprawdź». Serwer wyśle do Yandex 0,1 sekundy ciszy (kosztuje mniej niż rubla): jeśli klucz zostanie przyjęty, zapisze go w sejfie sekretów, jeśli nie, niczego nie zapisze i powie, co jest nie tak.",
+          "Weź z Yandex Cloud klucz API konta serwisowego z rolami ai.speechkit-stt.user i ai.languageModels.user oraz numer katalogu (kroki są w samym bloku), wklej je i kliknij «Zapisz i sprawdź». Serwer wyśle do Yandex 0,1 sekundy ciszy (kosztuje mniej niż rubla): jeśli klucz zostanie przyjęty, zapisze go w sejfie sekretów, jeśli nie, niczego nie zapisze i powie, co jest nie tak.",
           "Panel pokazuje potem tylko „ustawiony” albo „pusty”, samego klucza nie widzi nikt. «Sprawdź ponownie» pyta Yandex kluczem, który już leży w sejfie. W dzienniku zostaje wpis, kto wkleił klucz, bez samego klucza. Nie wysyłaj klucza na czat i nie wrzucaj go do GitHuba: repozytorium jest otwarte.",
         ],
       },

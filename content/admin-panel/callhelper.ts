@@ -158,14 +158,14 @@ export const callhelperDict = defineDict({
     pl: "Otwórz console.yandex.cloud, załóż konto płatnicze i katalog (katalog default tworzy się sam).",
   },
   sttStep2: {
-    ru: "В каталоге: «Сервисные аккаунты» → «Создать», роль ai.speechkit-stt.user.",
-    uz: "Katalogda: Service accounts → Create, rol ai.speechkit-stt.user (konsol inglizcha bo‘lsa).",
-    pl: "W katalogu: Service accounts → Create, rola ai.speechkit-stt.user (konsola po angielsku).",
+    ru: "В каталоге: «Сервисные аккаунты» → «Создать», роли ai.speechkit-stt.user (речь) и ai.languageModels.user (фразы для России и Беларуси).",
+    uz: "Katalogda: Service accounts → Create, rollar ai.speechkit-stt.user (nutq) va ai.languageModels.user (Rossiya va Belarus uchun iboralar) (konsol inglizcha bo‘lsa).",
+    pl: "W katalogu: Service accounts → Create, role ai.speechkit-stt.user (mowa) i ai.languageModels.user (frazy dla Rosji i Białorusi) (konsola po angielsku).",
   },
   sttStep3: {
-    ru: "В сервисном аккаунте: «Создать новый ключ» → «Создать API-ключ». Ключ показывается один раз.",
-    uz: "Servis akkauntida: Create new key → Create API key. Kalit bir marta ko‘rsatiladi.",
-    pl: "W koncie serwisowym: Create new key → Create API key. Klucz pokazuje się tylko raz.",
+    ru: "В сервисном аккаунте: «Создать новый ключ» → «Создать API-ключ», область действия yc.ai.foundationModels.execute. Ключ показывается один раз.",
+    uz: "Servis akkauntida: Create new key → Create API key, scope yc.ai.foundationModels.execute. Kalit bir marta ko‘rsatiladi.",
+    pl: "W koncie serwisowym: Create new key → Create API key, scope yc.ai.foundationModels.execute. Klucz pokazuje się tylko raz.",
   },
   sttStep4: {
     ru: "Номер каталога виден вверху консоли, 20 знаков, обычно начинается с b1g.",
@@ -426,11 +426,11 @@ export const callhelperDict = defineDict({
   regCheck: { ru: "Проверить модель", uz: "Modelni tekshirish", pl: "Sprawdź model" },
   regAi: {
     ru: (code: string = "none") =>
-      ({ none: "Ещё не проверяли.", ok: "Работает: в России и Беларуси фразы пишет модель Яндекса.", empty: "Ключ распознавания речи не задан, поэтому там только ответы сценария.", key: "Яндекс не принял ключ. Там пока только ответы сценария.", access: "У ключа нет прав на языковые модели. Добавьте сервисному аккаунту роль ai.languageModels.user, а ключу область для языковых моделей, и нажмите «Проверить модель». Пока там только ответы сценария.", model: "Яндекс не нашёл модель или каталог. Там пока только ответы сценария.", money: "На счёте Яндекс Облака кончились деньги. Там пока только ответы сценария.", down: "Яндекс не ответил. Проверьте ещё раз через минуту." } as Record<string, string>)[code] ?? "Ещё не проверяли.",
+      ({ none: "Ещё не проверяли.", ok: "Работает: в России и Беларуси фразы пишет модель Яндекса.", empty: "Ключ распознавания речи не задан, поэтому там только ответы сценария.", key: "Яндекс не принял ключ. Там пока только ответы сценария.", access: "У ключа нет прав на языковые модели. Добавьте сервисному аккаунту роль ai.languageModels.user, создайте новый ключ с областью yc.ai.foundationModels.execute, вставьте его в «Ключ распознавания речи» и нажмите «Проверить модель». Пока там только ответы сценария.", model: "Яндекс не нашёл модель или каталог. Там пока только ответы сценария.", money: "На счёте Яндекс Облака кончились деньги. Там пока только ответы сценария.", down: "Яндекс не ответил. Проверьте ещё раз через минуту." } as Record<string, string>)[code] ?? "Ещё не проверяли.",
     uz: (code: string = "none") =>
-      ({ none: "Hali tekshirilmagan.", ok: "Ishlayapti: Rossiya va Belarusda iboralarni Yandex modeli yozadi.", empty: "Nutqni tanish kaliti kiritilmagan, shuning uchun u yerda faqat ssenariy javoblari.", key: "Yandex kalitni qabul qilmadi. U yerda hozircha faqat ssenariy javoblari.", access: "Kalitda til modellariga ruxsat yo‘q. Servis akkauntiga ai.languageModels.user rolini, kalitga esa til modellari sohasini qo‘shing va «Modelni tekshirish»ni bosing. Hozircha u yerda faqat ssenariy javoblari.", model: "Yandex modelni yoki katalogni topmadi. U yerda hozircha faqat ssenariy javoblari.", money: "Yandex Cloud hisobida pul tugagan. U yerda hozircha faqat ssenariy javoblari.", down: "Yandex javob bermadi. Bir daqiqadan keyin yana tekshiring." } as Record<string, string>)[code] ?? "Hali tekshirilmagan.",
+      ({ none: "Hali tekshirilmagan.", ok: "Ishlayapti: Rossiya va Belarusda iboralarni Yandex modeli yozadi.", empty: "Nutqni tanish kaliti kiritilmagan, shuning uchun u yerda faqat ssenariy javoblari.", key: "Yandex kalitni qabul qilmadi. U yerda hozircha faqat ssenariy javoblari.", access: "Kalitda til modellariga ruxsat yo‘q. Servis akkauntiga ai.languageModels.user rolini qo‘shing, yc.ai.foundationModels.execute sohali yangi kalit yarating, uni «Nutqni tanish kaliti»ga kiriting va «Modelni tekshirish»ni bosing. Hozircha u yerda faqat ssenariy javoblari.", model: "Yandex modelni yoki katalogni topmadi. U yerda hozircha faqat ssenariy javoblari.", money: "Yandex Cloud hisobida pul tugagan. U yerda hozircha faqat ssenariy javoblari.", down: "Yandex javob bermadi. Bir daqiqadan keyin yana tekshiring." } as Record<string, string>)[code] ?? "Hali tekshirilmagan.",
     pl: (code: string = "none") =>
-      ({ none: "Jeszcze nie sprawdzano.", ok: "Działa: w Rosji i Białorusi frazy pisze model Yandex.", empty: "Klucz rozpoznawania mowy nie jest ustawiony, więc są tam tylko odpowiedzi ze scenariusza.", key: "Yandex nie przyjął klucza. Na razie są tam tylko odpowiedzi ze scenariusza.", access: "Klucz nie ma praw do modeli językowych. Dodaj kontu serwisowemu rolę ai.languageModels.user, a kluczowi zakres modeli językowych, i kliknij «Sprawdź model». Na razie są tam tylko odpowiedzi ze scenariusza.", model: "Yandex nie znalazł modelu albo katalogu. Na razie są tam tylko odpowiedzi ze scenariusza.", money: "Na koncie Yandex Cloud skończyły się pieniądze. Na razie są tam tylko odpowiedzi ze scenariusza.", down: "Yandex nie odpowiedział. Sprawdź ponownie za minutę." } as Record<string, string>)[code] ?? "Jeszcze nie sprawdzano.",
+      ({ none: "Jeszcze nie sprawdzano.", ok: "Działa: w Rosji i Białorusi frazy pisze model Yandex.", empty: "Klucz rozpoznawania mowy nie jest ustawiony, więc są tam tylko odpowiedzi ze scenariusza.", key: "Yandex nie przyjął klucza. Na razie są tam tylko odpowiedzi ze scenariusza.", access: "Klucz nie ma praw do modeli językowych. Dodaj kontu serwisowemu rolę ai.languageModels.user, utwórz nowy klucz z zakresem yc.ai.foundationModels.execute, wklej go w «Klucz rozpoznawania mowy» i kliknij «Sprawdź model». Na razie są tam tylko odpowiedzi ze scenariusza.", model: "Yandex nie znalazł modelu albo katalogu. Na razie są tam tylko odpowiedzi ze scenariusza.", money: "Na koncie Yandex Cloud skończyły się pieniądze. Na razie są tam tylko odpowiedzi ze scenariusza.", down: "Yandex nie odpowiedział. Sprawdź ponownie za minutę." } as Record<string, string>)[code] ?? "Jeszcze nie sprawdzano.",
   },
   waitTitle: { ru: "Лист ожидания", uz: "Kutish ro‘yxati", pl: "Lista oczekujących" },
   waitLead: {
