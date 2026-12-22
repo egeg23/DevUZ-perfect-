@@ -5,6 +5,7 @@ import { LIVE_AUDIO, LIVE_META, Segmenter, callIsOver, insertLine, keepHeld, lin
 import { EXT_ID_PROBLEM, OUTCOMES, extIdOf, toggleAction } from "./call-extras.mjs";
 import { captureCode, captureHelp } from "./capture-help.mjs";
 import { floatHelp, floatSupported, openFloat } from "./float.mjs";
+import { nowTail, wordsEvent } from "./live-words.mjs";
 import { CLOUD_WHERE, Takes, DISK_UPLOAD_HOST, folderReady, folderSupported, needsDiskHost, pickFolder, putFile, recName, saveFile, savedFolder, transcriptText } from "./recorder.mjs";
 import { EXT_PAGE, apiCode, browserOf, extReport, versionNotice } from "./report.mjs";
 import { API_PATH, CLOUD_ORIGIN, checkServer, isBox, permissionFor, quotaLine } from "./server.mjs";
@@ -572,6 +573,10 @@ function beginCall(made) {
     queue: { client: Promise.resolve(), operator: Promise.resolve() },
     catchup: 0,
     hintSeq: 0,
+    // Второй поток звонка: слова клиента по ходу речи. `turn` — его реплика, которая идёт сейчас.
+    words: false,
+    turns: 0,
+    turn: "",
     hintBusy: false,
     hintAgain: false,
     ending: false,
@@ -591,6 +596,8 @@ function beginCall(made) {
   shownForObjection = false;
   $("live").classList.remove("idle");
   $("stop").disabled = false;
+  showNow("");
+  void hearWords(call);
   call.timer = setInterval(tick, 1000);
   tick();
 }
@@ -605,9 +612,45 @@ function showIdle() {
   $("stages").textContent = "";
   $("lines").textContent = "";
   $("phrase").textContent = "Жду звонок. Начну сам, как только услышу клиента.";
+  showNow("");
   $("alt").hidden = true;
   shownPhrase = "";
   shownForObjection = false;
+}
+
+/** Строка «Клиент: …» над подсказкой: одна высота всегда, чтобы подсказка не прыгала. */
+function showNow(words) {
+  $("now").textContent = words ? `Клиент: ${nowTail(words)}` : "";
+}
+
+/** Слушает второй поток звонка. Не вышло — слова просто придут в конце реплики, как раньше. */
+async function hearWords(mine) {
+  mine.listen = new AbortController();
+  try {
+    const res = await fetch(`${cfg.server + API_PATH}/calls/${mine.id}/events`, { headers: { Authorization: `Bearer ${cfg.key}` }, signal: mine.listen.signal });
+    if (!res.ok || !res.body) return;
+    mine.words = true;
+    const feed = lineReader((event) => {
+      if (call !== mine || mine.ending) return;
+      const got = wordsEvent(event, mine.turn);
+      if (got?.show) showNow(got.show);
+      // Возражение прозвучало, клиент ещё договаривает: ответ сценария уже на экране.
+      if (got?.early && !operatorTalks()) {
+        mine.hintSeq += 1;
+        renderHint(got.early, false);
+      }
+    });
+    const reader = res.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      feed(value);
+    }
+  } catch {
+    // обрыв или конец звонка
+  } finally {
+    mine.words = false;
+  }
 }
 
 /**
@@ -633,16 +676,23 @@ function openLive(who, startMs) {
       open = false;
     }
   };
-  const done = readLive(mine, who, startMs, body);
+  const turn = mine.words && who === "client" ? `c${++mine.turns}` : "";
+  const talk = (extra) => put(LIVE_META, new TextEncoder().encode(JSON.stringify({ lines: mine.lines.slice(-60).map(wire), ...extra })));
+  if (who === "client") mine.turn = turn;
+  // Разговор до этой реплики — первым кадром: по нему сервер узнаёт возражение, пока клиент говорит.
+  if (turn) talk();
+  const done = readLive(mine, who, startMs, body, turn);
   return {
     push: (frame) => put(LIVE_AUDIO, new Uint8Array(toPcm16(frame).buffer)),
     // Клиент замолчал на миг: реплики разговора уходят заранее, подсказка готовится до конца реплики.
     soon() {
-      if (who === "client") put(LIVE_META, new TextEncoder().encode(JSON.stringify({ lines: mine.lines.slice(-60).map(wire), soon: true })));
+      if (who === "client") talk({ soon: true });
     },
     end() {
-      const lines = who === "client" ? mine.lines.slice(-60).map(wire) : [];
-      put(LIVE_META, new TextEncoder().encode(JSON.stringify({ lines })));
+      if (who === "client") talk();
+      else put(LIVE_META, new TextEncoder().encode(JSON.stringify({ lines: [] })));
+      // Реплика кончилась: дальше текст и подсказка идут ответом на неё, а не вторым потоком.
+      if (turn && mine.turn === turn) mine.turn = "";
       if (open) {
         open = false;
         try {
@@ -665,10 +715,10 @@ function openLive(who, startMs) {
 }
 
 /** Читает ответ живого потока. true — реплика обработана (текст получен или его нет), false — нужен запасной путь. */
-async function readLive(mine, who, startMs, body) {
+async function readLive(mine, who, startMs, body, turn) {
   let res;
   try {
-    res = await fetch(`${cfg.server + API_PATH}/calls/${mine.id}/live?who=${who}`, {
+    res = await fetch(`${cfg.server + API_PATH}/calls/${mine.id}/live?who=${who}${turn ? `&turn=${turn}` : ""}`, {
       method: "POST",
       headers: { Authorization: `Bearer ${cfg.key}`, "Content-Type": "application/octet-stream" },
       body,
@@ -701,6 +751,7 @@ async function readLive(mine, who, startMs, body) {
       mine.lastHeard = Date.now();
       insertLine(mine.lines, { who, text: event.text, t: startMs });
       renderLines();
+      if (who === "client") showNow(event.text);
       // Реплика оператора двигает этапы: спрашиваем подсказку обычным путём.
       if (who === "operator") askHint();
       return;
@@ -976,6 +1027,7 @@ async function endCall() {
   if (!mine) return;
   if (mine.ending) return mine.gone;
   mine.ending = true;
+  mine.listen?.abort();
   const endedAt = Date.now();
   clearInterval(mine.timer);
   $("stop").disabled = true;

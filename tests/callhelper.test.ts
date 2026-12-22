@@ -120,6 +120,8 @@ test("фраза модели: запрещённые слова, придума
   assert.ok(phraseProblems("Здравствуйте, Камилла, понимаю ваш страх.", EXAMPLE_SCRIPT, bare).includes("клиента назвали именем оператора"));
   assert.ok(!phraseProblems("Здравствуйте, понимаю ваш страх.", EXAMPLE_SCRIPT, bare).includes("клиента назвали именем оператора"));
   assert.ok(!phraseProblems("Здравствуйте, Камилла, понимаю ваш страх.", EXAMPLE_SCRIPT, [...bare, { who: "client" as const, text: "Меня тоже Камилла зовут" }]).includes("клиента назвали именем оператора"));
+  assert.ok(phraseProblems("Спасибо, Камилла, понимаю ваш страх.", EXAMPLE_SCRIPT, bare).includes("клиента назвали именем оператора"));
+  assert.ok(phraseProblems("Понимаю, Камилла. Врач всё проверит.", EXAMPLE_SCRIPT, [bare[0], { who: "client" as const, text: "Камилла, я боюсь" }]).includes("клиента назвали именем оператора"), "клиент обратился к оператору, а не представился");
   assert.deepEqual(phraseProblems("Меня зовут Дмитрий, разговор записывается. Вам удобно говорить?", EXAMPLE_SCRIPT, named), []);
   assert.deepEqual(phraseProblems("Спасибо, Дмитрий. Какой зуб вас беспокоит?", EXAMPLE_SCRIPT, [...named, { who: "client" as const, text: "Я тоже Дмитрий" }]), []);
 });

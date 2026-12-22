@@ -14,8 +14,8 @@
 import { rawOf } from "./capture-help.mjs";
 
 /** Что из панели переезжает в окно, по порядку. */
-export const FLOAT_PARTS = ["timer", "objection", "phrase", "alt", "warn"];
-export const FLOAT_SIZE = { width: 400, height: 280 };
+export const FLOAT_PARTS = ["timer", "now", "objection", "phrase", "alt", "warn"];
+export const FLOAT_SIZE = { width: 400, height: 310 };
 
 /** Умеет ли браузер окно поверх всех окон. */
 export function floatSupported(win) {
@@ -45,6 +45,7 @@ body { background: #03100f; color: #defaf4; font: 15px/1.4 system-ui, -apple-sys
 .bar button { margin-left: auto; border: 1px solid rgb(255 143 122 / 0.5); background: rgb(255 143 122 / 0.14); color: #defaf4; border-radius: 999px; padding: 4px 12px; font: inherit; cursor: pointer; }
 [hidden] { display: none !important; }
 .tag { margin: 0; font-size: 12px; color: #e9c77f; text-transform: uppercase; letter-spacing: 0.06em; }
+.said { margin: 0 0 6px; height: 2.7em; overflow: hidden; font-size: 13px; line-height: 1.35; color: #a9cfc9; }
 .phrase { margin: 0; font-size: 19px; line-height: 1.35; font-weight: 600; }
 .phrase b, .phrase strong { color: #3fd6c8; }
 .alt { margin: 0; font-size: 14px; color: #a9cfc9; }

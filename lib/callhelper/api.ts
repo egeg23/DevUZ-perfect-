@@ -31,6 +31,7 @@ import { nicheScript } from "@/lib/callhelper/modes";
 import { NICHE_GROUPS, NICHES, nicheByKey, nicheKnown } from "@/lib/callhelper/niches";
 import { EXAMPLE_SCRIPT, cleanScript, formFromScript, scriptFromForm, scriptProblems, siteOf, type CallScript, type ScriptForm } from "@/lib/callhelper/script";
 import { fileKind, type FileKind, type ImportResult } from "@/lib/callhelper/script-import";
+import { callHeard, listenCall, tellCall } from "@/lib/callhelper/live-bus";
 import type { LiveStt } from "@/lib/callhelper/stt-stream";
 import { cleanLines, quickSuggest, type HintEvent, type Suggestion } from "@/lib/callhelper/suggest";
 import { STAT_DAYS, dayStats, orgStats, trialOpen, type StatCall } from "@/lib/callhelper/stats";
@@ -103,7 +104,10 @@ export type ApiStore = {
   /** `org` — для тарифа WOW: подсказка берёт общий опыт ниши (niche-experience-store.ts). */
   suggest(script: CallScript, lines: CallLine[], org?: Org): Promise<Suggestion>;
   /** Открыть потоковое распознавание одной реплики. Нет — работает только `stt` целым куском. */
-  live?(opts?: { onPartial?: (text: string, fixed: boolean) => void; eou?: boolean }): Promise<LiveStt | { error: string }>;
+  /** `keep` — номер звонка: его реплики идут в одном подключении распознавания (stt-keep.ts). */
+  live?(opts?: { onPartial?: (text: string, fixed: boolean) => void; eou?: boolean; keep?: string }): Promise<LiveStt | { error: string }>;
+  /** Звонок кончился: закрыть его подключения распознавания. */
+  liveEnd?(callId: string): void;
   /** Подсказка потоком: ответ сценария, потом фраза ИИ по словам. */
   suggestStream?(script: CallScript, lines: CallLine[], org?: Org, tune?: HintTune): AsyncIterable<HintEvent>;
   /** Окно лимита — минута, если не сказано иное. */
@@ -298,6 +302,8 @@ const SPEC_WAIT_MS = 700;
  * заготовка совпала у всех 120, текст на экране через 0,65 с вместо 0,85.
  */
 const EOU_DEFAULT = true;
+/** Одно подключение распознавания на звонок (stt-keep.ts). Пока по просьбе (`keep=1`): включим всем после замера. */
+const KEEP_DEFAULT = false;
 /** Столько звука после паузы — ещё тишина до конца реплики (550 − 210 мс с запасом), больше — человек договорил. */
 const QUIET_TAIL_BYTES = 32 * 420;
 /** Реплика упёрлась в предел длины: её режут на полуслове, а не по тишине. */
@@ -355,6 +361,26 @@ async function* drainSpec(spec: Spec): AsyncGenerator<HintEvent> {
   }
 }
 
+type EarlyLines = { lines: CallLine[] | null };
+
+/**
+ * Ответ сценария по словам на лету: возражение прозвучало — ответ встаёт на
+ * экран, пока клиент договаривает. Только слова сценария, без модели, и каждое
+ * возражение один раз. Реплики до этой расширение присылает первым кадром.
+ */
+export function earlyAnswer(script: CallScript, early: EarlyLines): (text: string) => (HintEvent & { early: true }) | null {
+  const told = new Set<string>();
+  return (text) => {
+    if (!early.lines) return null;
+    const got = quickSuggest(script, [...early.lines, { who: "client", text }]);
+    const name = got.hint.objection?.name;
+    // Общее слово («потом», «боюсь») само возражения не решает: его ждёт ИИ.
+    if (!name || got.hint.objection?.weak || told.has(name)) return null;
+    told.add(name);
+    return { ...got, early: true };
+  };
+}
+
 async function* liveTurn(
   body: AsyncIterable<Uint8Array>,
   stt: LiveStt,
@@ -364,6 +390,7 @@ async function* liveTurn(
   hintAllowed: () => boolean,
   partial: LivePartial = { text: "", at: 0 },
   eou = false,
+  early: EarlyLines = { lines: null },
   clock: () => number = Date.now,
 ): AsyncGenerator<unknown> {
   let spec: Spec | null = null;
@@ -372,7 +399,7 @@ async function* liveTurn(
   let timer: ReturnType<typeof setTimeout> | null = null;
   let asked = false;
   let askedAt = 0;
-  const prepare = (early: unknown, since: number) => {
+  const prepare = (said: unknown, since: number) => {
     if (timer) clearTimeout(timer);
     timer = null;
     if (who !== "client" || !script || specs >= SPEC_MAX || allowed === false) return;
@@ -380,12 +407,12 @@ async function* liveTurn(
     // Слов ещё нет или они только что менялись: подождём, но недолго. Просили итог — ждём его.
     const wait = asked ? !partial.fixed : !partial.text || quiet < SPEC_SETTLE_MS;
     if (wait) {
-      if (clock() - since < SPEC_WAIT_MS) timer = setTimeout(() => prepare(early, since), asked ? 20 : partial.text ? Math.max(20, SPEC_SETTLE_MS - quiet) : 60);
+      if (clock() - since < SPEC_WAIT_MS) timer = setTimeout(() => prepare(said, since), asked ? 20 : partial.text ? Math.max(20, SPEC_SETTLE_MS - quiet) : 60);
       return;
     }
     const key = specKey(partial.text);
     if (key.split(" ").length < 2) return;
-    const lines = cleanLines([...(Array.isArray(early) ? early : []), { who: "client", text: partial.text }]);
+    const lines = cleanLines([...(Array.isArray(said) ? said : []), { who: "client", text: partial.text }]);
     if (spec && spec.key === key && spec.lines === JSON.stringify(lines.slice(0, -1))) return;
     allowed ??= hintAllowed();
     if (!allowed) return;
@@ -424,6 +451,7 @@ async function* liveTurn(
             bad = "bad_json";
             break read;
           }
+          if (Array.isArray(meta?.lines)) early.lines = cleanLines(meta.lines);
           if (meta?.soon === true) {
             if (eou && stt.eou) {
               asked = true;
@@ -1256,6 +1284,12 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
   if (head === "calls" && id && UUID.test(id)) {
     const call = await store.call(org.id, id);
     if (!call) return fail(404, "not_found");
+    // Слова клиента и ответ сценария по ходу речи: второй поток рядом с `live`.
+    if (route === "GET calls/:id/events") {
+      if (call.endedAt) return fail(409, "ended");
+      const stream = listenCall(call.id, Date.parse(call.startedAt) + (callSecondsLimit(org) + 60) * 1000);
+      return stream ? { status: 200, body: null, stream } : fail(429, "rate");
+    }
     if (route === "GET calls/:id") return ok({ call: callOut(shownCall(call, await trialSummaryOwner(store, org))) });
 
     const live = req.method === "POST" && (action === "stt" || action === "hint" || action === "live");
@@ -1285,12 +1319,22 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
       const who = req.query.get("who") === "operator" ? "operator" : "client";
       const script = who === "client" ? await scriptFor(store, org.id, call.scriptId) : null;
       const partial: LivePartial = { text: "", at: 0 };
+      // Номер реплики у расширения: по нему события (`calls/{id}/events`) встают к своей реплике.
+      const turn = /^[\w-]{1,40}$/.test(req.query.get("turn") ?? "") ? req.query.get("turn") : null;
+      const early: EarlyLines = { lines: null };
+      const answer = turn && script ? earlyAnswer(script, early) : null;
       // Замер скорости: синтетика сравнивает варианты на одних и тех же звонках.
       const tune = tuneOf(req.query.get("ai"));
       const eou = req.query.has("eou") ? req.query.get("eou") === "1" : EOU_DEFAULT;
       const stt = await store.live({
         eou,
+        ...((req.query.has("keep") ? req.query.get("keep") === "1" : KEEP_DEFAULT) && eou ? { keep: call.id } : {}),
         onPartial: (text, fixed) => {
+          if (turn && callHeard(call.id) && text !== partial.text) {
+            tellCall(call.id, { turn, who, words: text });
+            const got = answer?.(text);
+            if (got) tellCall(call.id, { turn, ...got });
+          }
           partial.text = text;
           partial.at = Date.now();
           partial.fixed = fixed;
@@ -1299,7 +1343,7 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
       if ("error" in stt) return fail(503, stt.error);
       await store.tick(org.id, call.id, now);
       const hintAllowed = () => store.limit(`hint:${org.id}`, 60 * seatsOf(org));
-      return { status: 200, body: null, stream: liveTurn(req.stream(), stt, who, script, (s, l) => store.suggestStream!(s, l, org, tune), hintAllowed, partial, eou) };
+      return { status: 200, body: null, stream: liveTurn(req.stream(), stt, who, script, (s, l) => store.suggestStream!(s, l, org, tune), hintAllowed, partial, eou, early) };
     }
 
     if (route === "POST calls/:id/hint") {
@@ -1334,6 +1378,8 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
       const lines = cleanLines(body.lines, 400);
       const summary: CallSummary = { ...callSummary(script, lines, seconds), ...(outcome ? { outcome } : {}) };
       await store.endCall(org.id, call.id, summary, now);
+      store.liveEnd?.(call.id);
+      tellCall(call.id, { end: true });
       // Обучение: только ответы оператора на возражения, без слов клиента. Сбой здесь звонок не роняет.
       if (store.learn && !org.learnOff) {
         const booked = bookedOf(summary) === true;
