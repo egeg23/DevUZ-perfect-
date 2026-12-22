@@ -269,8 +269,18 @@ const LIVE_AUDIO_MAX = 64_000;
  * фразу, не дожидаясь конца реплики. Итоговый текст совпал — подсказка уже в
  * пути; клиент договорил иначе — заготовка выбрасывается, всё идёт заново.
  */
-/** Как просить фразу у OpenAI: `one` — возражение и фраза одним запросом, `fast` — быстрая очередь; `yandex` — модель, которая пишет фразы для России. */
-export type HintTune = { one?: boolean; fast?: boolean; yandex?: boolean };
+/**
+ * Как просить фразу у OpenAI: `one` — возражение и фраза одним запросом, `fast` —
+ * быстрая очередь, `mini` — младшая модель; `yandex` — модель, которая пишет
+ * фразы для России. Замер 22.12.2026 на 30 нишах, первое слово ИИ после конца
+ * реплики: двумя запросами 1,66 с, одним 1,24 с при той же цене, быстрой очередью
+ * 1,02 с, но вдвое дороже. Поэтому всем — `one`, остальное только для замера.
+ */
+export type HintTune = { one?: boolean; fast?: boolean; mini?: boolean; yandex?: boolean };
+export const tuneOf = (ai: string | null): HintTune => {
+  const parts = (ai || "one").split("-");
+  return { one: parts.includes("one"), fast: parts.includes("fast"), mini: parts.includes("mini"), yandex: parts.includes("yandex") };
+};
 
 export type LivePartial = { text: string; at: number; /** Дописано начисто: конец фразы сообщили мы. */ fixed?: boolean };
 
@@ -1276,8 +1286,7 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
       const script = who === "client" ? await scriptFor(store, org.id, call.scriptId) : null;
       const partial: LivePartial = { text: "", at: 0 };
       // Замер скорости: синтетика сравнивает варианты на одних и тех же звонках.
-      const ai = req.query.get("ai");
-      const tune: HintTune = { one: ai === "one" || ai === "one-fast", fast: ai === "fast" || ai === "one-fast", yandex: ai === "yandex" };
+      const tune = tuneOf(req.query.get("ai"));
       const eou = req.query.has("eou") ? req.query.get("eou") === "1" : EOU_DEFAULT;
       const stt = await store.live({
         eou,

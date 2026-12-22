@@ -246,3 +246,12 @@ test("поток распознавания: без прокси причина 
   assert.equal(sttProxy({ HTTPS_PROXY: "socks5://h:1" }), null);
   assert.equal(sttProxy({ HTTP_PROXY: "http://h:3128" })?.port, "3128");
 });
+
+test("возражение и фраза — одним запросом у всех; быстрая очередь и младшая модель только по просьбе замера", async () => {
+  const { tuneOf } = await import("@/lib/callhelper/api");
+  const off = { one: false, fast: false, mini: false, yandex: false };
+  assert.deepEqual(tuneOf(null), { ...off, one: true });
+  assert.deepEqual(tuneOf(""), { ...off, one: true });
+  assert.deepEqual(tuneOf("two"), off);
+  assert.deepEqual([tuneOf("one-fast"), tuneOf("one-mini"), tuneOf("yandex")], [{ ...off, one: true, fast: true }, { ...off, one: true, mini: true }, { ...off, yandex: true }]);
+});

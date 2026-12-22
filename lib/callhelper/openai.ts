@@ -15,11 +15,11 @@ export function maskPersonal(text: string): string {
 }
 
 type Task = "phrase" | "label" | "file" | "site";
-export async function* askOpenAi(system: string, prompt: string, maxTokens: number, timeoutMs: number, task: Task, reserve = false, fast = false) {
+export async function* askOpenAi(system: string, prompt: string, maxTokens: number, timeoutMs: number, task: Task, reserve = false, how: { fast?: boolean; mini?: boolean } = {}) {
   if (process.env.CALLHELPER_PROVIDER !== "openai") return;
   const config = openAiJsonConfig("CALLHELPER", {
     ...process.env,
-    CALLHELPER_OPENAI_MODEL: task === "phrase"
+    CALLHELPER_OPENAI_MODEL: task === "phrase" && !how.mini
       ? process.env.CALLHELPER_OPENAI_MODEL || OPENAI_CALLHELPER_MODEL
       : process.env.CALLHELPER_OPENAI_FAST_MODEL || "gpt-5.4-mini",
     OPENAI_API_KEY: (await appSecret("OPENAI_API_KEY")) ?? undefined,
@@ -27,7 +27,7 @@ export async function* askOpenAi(system: string, prompt: string, maxTokens: numb
   if (!config) return;
   const primary = openAiHint({
     key: config.apiKey, model: config.model,
-    system: maskPersonal(system), prompt: maskPersonal(prompt), maxTokens, timeoutMs, fast,
+    system: maskPersonal(system), prompt: maskPersonal(prompt), maxTokens, timeoutMs, fast: how.fast,
     // Отпечаток сценария и правил, без разговора: личного в нём нет.
     cacheKey: task === "phrase" ? `ch-${createHash("sha256").update(system + prompt.split("<call>")[0]).digest("hex").slice(0, 20)}` : undefined,
     onUsage(usage, model) {
