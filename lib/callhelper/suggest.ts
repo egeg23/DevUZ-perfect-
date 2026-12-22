@@ -91,7 +91,7 @@ function wowSource(resolved: Resolved, hint: CallHint, shared: string[], experie
  * — их считает engine.ts.
  */
 export const RECORD_REMINDER_LINES = 3;
-export const recordReminder = (hint: Pick<CallHint, "noRecordNotice">, lines: readonly CallLine[]): boolean =>
+export const recordReminder = (hint: Pick<CallHint, "noRecordNotice" | "objection">, lines: readonly CallLine[]): boolean =>
   hint.noRecordNotice && !hint.objection && lines.filter((l) => l.who === "operator").length <= RECORD_REMINDER_LINES;
 
 /**
