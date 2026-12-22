@@ -56,11 +56,11 @@ export function withForeignQuery(topic: MarketingTopic, locale: ForeignArticleLo
 export const FOREIGN_ASK: Record<ForeignArticleLocale, string> = {
   en:
     "Дай английский поисковый запрос, который владелец малого бизнеса в США, Великобритании или Канаде набрал бы в Google, " +
-    "когда ищет то, о чём эта статья. 1–5 слов, строчными, как ищут люди (например «what is smm», «instagram ads for restaurants»). " +
+    "когда ищет то, о чём эта статья. 1–5 слов, строчными, как ищут люди, обычным порядком слов английского, не дословным переводом русского заголовка (например «what is smm», «instagram ads for restaurants», «how to market a travel agency»). " +
     "Без городов и стран.",
   pl:
     "Дай польский поисковый запрос, который владелец малого бизнеса в Польше набрал бы в Google, когда ищет то, о чём эта статья. " +
-    "1–5 слов, строчными, с польскими буквами, как ищут люди (например «co to jest smm», «reklama na instagramie dla restauracji»). " +
+    "1–5 слов, строчными, с польскими буквами, как ищут люди, обычным порядком слов польского, не дословным переводом русского заголовка (например «co to jest smm», «reklama na instagramie dla restauracji»). " +
     "Без городов и стран.",
 };
 

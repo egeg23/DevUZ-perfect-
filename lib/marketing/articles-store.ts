@@ -250,13 +250,32 @@ export async function foreignGaps(now: Date, limit = 20): Promise<ForeignGap[]> 
 }
 
 /** Сколько попыток английской и польской версий было с этого момента. */
+/** Отметки досылки, за которыми модели не было: в дневной лимит не идут. */
+export const FOREIGN_SKIP_NOTES = ["тема только для СНГ", "темы нет в списке"] as const;
+
+/**
+ * Сколько старых статей досылка взяла в работу с `since`: только вышедшие до
+ * `since` (новая статья пишет версии сама) и без отметок-пропусков.
+ */
 export async function foreignTriesSince(since: Date): Promise<number | null> {
   const db = serviceClient();
   if (!db) return null;
   const iso = since.toISOString();
-  const { count, error } = await db
+  const { data, error } = await db
     .from("marketing_articles")
-    .select("slug", { count: "exact", head: true })
-    .or(`en_tried_at.gte.${iso},pl_tried_at.gte.${iso}`);
-  return error ? null : (count ?? 0);
+    .select("en_tried_at, pl_tried_at, en_note, pl_note")
+    .lt("published_at", iso)
+    .or(`en_tried_at.gte.${iso},pl_tried_at.gte.${iso}`)
+    .limit(200);
+  if (error) return null;
+  return countForeignTries((data ?? []) as TriedRow[], since);
+}
+
+type TriedRow = { en_tried_at: string | null; pl_tried_at: string | null; en_note: string | null; pl_note: string | null };
+
+export function countForeignTries(rows: TriedRow[], since: Date): number {
+  const skip = new Set<string>(FOREIGN_SKIP_NOTES);
+  const tried = (at: string | null, note: string | null) =>
+    at !== null && new Date(at).getTime() >= since.getTime() && !(note && skip.has(note));
+  return rows.filter((r) => tried(r.en_tried_at, r.en_note) || tried(r.pl_tried_at, r.pl_note)).length;
 }

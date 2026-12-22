@@ -11,6 +11,7 @@ import {
   articleHref,
   foreignGaps,
   foreignTriesSince,
+  FOREIGN_SKIP_NOTES,
   parseText,
   saveArticle,
   saveForeignVersion,
@@ -299,7 +300,7 @@ export async function runForeignBackfill(now = new Date()): Promise<ForeignBackf
     // не брать её снова каждый проход.
     if (!topic || !foreignFits(topic)) {
       for (const locale of gap.missing) {
-        await saveForeignVersion({ slug: gap.slug, locale, text: null, query: null, note: topic ? "тема только для СНГ" : "темы нет в списке" });
+        await saveForeignVersion({ slug: gap.slug, locale, text: null, query: null, note: topic ? FOREIGN_SKIP_NOTES[0] : FOREIGN_SKIP_NOTES[1] });
       }
       continue;
     }
@@ -461,7 +462,7 @@ export function articlePrompt(
   if (query) {
     lines.push(
       "",
-      `Поисковый запрос, под который пишется версия: «${query}». Он должен естественно стоять в заголовке (лучше в начале), в описании и в первом абзаце; дальше — 1–2 раза, без повторов ради повторов. Статья отвечает именно на этот запрос.`,
+      `Поисковый запрос, под который пишется версия: «${query}». Он должен естественно стоять в заголовке (лучше в начале), в описании и в первом абзаце; дальше — 1–2 раза, без повторов ради повторов. Статья отвечает именно на этот запрос. Запрос дан строчными, а в тексте названия сервисов и брендов пиши с заглавной (Google, Instagram, Telegram, Facebook, TikTok), и первое слово заголовка — с заглавной.`,
     );
   }
   if (related.length) {

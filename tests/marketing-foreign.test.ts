@@ -5,8 +5,8 @@ import test from "node:test";
 import { MARKETING_TOPICS, type MarketingTopic } from "@/content/marketing-topics";
 import { checkArticle } from "@/lib/marketing/article-check";
 import { articlePrompt, placeQuery } from "@/lib/marketing/articles-run";
-import { ARTICLE_LOCALES, FOREIGN_ARTICLE_LOCALES } from "@/lib/marketing/articles-store";
-import { foreignFits, validForeignQuery, withForeignQuery } from "@/lib/marketing/foreign";
+import { ARTICLE_LOCALES, FOREIGN_ARTICLE_LOCALES, countForeignTries } from "@/lib/marketing/articles-store";
+import { FOREIGN_ASK, foreignFits, validForeignQuery, withForeignQuery } from "@/lib/marketing/foreign";
 import { regionFor } from "@/lib/seo/keywords";
 
 const read = (path: string) => readFileSync(path, "utf8");
@@ -115,4 +115,27 @@ test("новая статья: en и pl после сохранения ru и uz
   assert.match(read("app/[locale]/marketing/articles/[slug]/page.tsx"), /redirect\(`\/\$\{locale\}\/\$\{MARKETING_PATH\}`\)/);
   // Миграция колонок.
   assert.match(read("supabase/migrations/0218_marketing_articles_en_pl.sql"), /add column if not exists en jsonb/);
+});
+
+test("досылка: пропуски и новая статья в дневной лимит не идут", () => {
+  const since = new Date("2026-12-21T19:00:00Z");
+  const at = "2026-12-22T06:10:00Z";
+  const old = "2026-12-21T10:00:00Z";
+  const rows = [
+    { en_tried_at: at, pl_tried_at: at, en_note: null, pl_note: null },
+    { en_tried_at: at, pl_tried_at: at, en_note: "тема только для СНГ", pl_note: "тема только для СНГ" },
+    { en_tried_at: at, pl_tried_at: at, en_note: "темы нет в списке", pl_note: "темы нет в списке" },
+    { en_tried_at: at, pl_tried_at: null, en_note: "пишется", pl_note: null },
+    { en_tried_at: old, pl_tried_at: old, en_note: null, pl_note: null },
+  ];
+  assert.equal(countForeignTries(rows, since), 2);
+  const store = readFileSync("lib/marketing/articles-store.ts", "utf8");
+  assert.match(store, /\.lt\("published_at", iso\)/);
+});
+
+test("версии en/pl: бренды с заглавной, запрос не дословным переводом", () => {
+  const run = readFileSync("lib/marketing/articles-run.ts", "utf8");
+  assert.match(run, /брендов пиши с заглавной \(Google/);
+  assert.match(FOREIGN_ASK.en, /не дословным переводом/);
+  assert.match(FOREIGN_ASK.pl, /не дословным переводом/);
 });
