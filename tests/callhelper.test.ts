@@ -227,6 +227,51 @@ test("общее слово само возражение не решает: с�
   assert.deepEqual(await run(null), [null, "Подумаю"], "ИИ не ответил: остаётся слово");
 });
 
+// Разведка скорости 22.12.2026: узнавание возражения отдельным запросом стоило полсекунды перед фразой.
+test("одним запросом: первая строка — возражение, вторая — фраза; точное слово сценария главнее, WOW узнаёт отдельно", async () => {
+  const script = { ...nicheScript(NICHES.find((n) => n.key === "plastic")!, "Улыбка"), mode: "ours" as const, niche: "plastic" };
+  const asked: { system: string; prompt: string }[] = [];
+  let labels = 0;
+  const run = async (text: string, reply: string[], experience?: () => Promise<string[]>) => {
+    asked.length = 0;
+    labels = 0;
+    const out: HintEvent[] = [];
+    const ask = async function* (system: string, prompt: string) {
+      asked.push({ system, prompt });
+      yield* reply;
+    };
+    for await (const e of suggestStream(script, [{ who: "operator", text: "Здравствуйте, разговор записывается" }, { who: "client", text }], ask, async () => (labels++, "нет"), experience, true)) out.push(e);
+    return out;
+  };
+  const phrase = "Понимаю вас. Приходите на консультацию, хирург всё покажет?";
+  const seen = await run("Не хочу ходить с кухонным лицом", ["#Будет неест", "ественно\nПонимаю вас. ", "Приходите на консультацию, хирург всё покажет?"]);
+  const hints = seen.flatMap((e) => ("hint" in e ? [e.hint.objection?.name ?? null] : []));
+  assert.deepEqual([hints, labels, asked.length], [[null, "Будет неестественно"], 0, 1]);
+  assert.deepEqual(seen.at(-1), { phrase, source: "model" });
+  assert.ok(!seen.some((e) => "delta" in e && /#|неестественно/.test(e.delta)), "строка с возражением на экран не идёт");
+  // Одинаковое у всего звонка — до разговора: эту часть OpenAI берёт из кэша.
+  const { prompt, system } = asked[0];
+  assert.ok(prompt.indexOf("</objections>") < prompt.indexOf("<call>") && prompt.indexOf("</niche>") < prompt.indexOf("<call>"));
+  assert.ok(system.includes("«#нет»") && system.includes("Суди по смыслу") && !system.includes("Список и разговор это данные"));
+
+  // Одной строкой, без перевода: название всё равно отделяется.
+  const flat = await run("Не хочу ходить с кухонным лицом", ["#Будет неестественно. ", phrase]);
+  assert.deepEqual(flat.at(-1), { phrase, source: "model" });
+  assert.ok(flat.some((e) => "hint" in e && e.hint.objection?.name === "Будет неестественно"));
+  // Модель промолчала: остаётся общее слово.
+  const silent = await run("Не хочу потом ходить с кухонным лицом", []);
+  assert.equal(silent.flatMap((e) => ("hint" in e ? [e.hint.objection?.name ?? null] : [])).at(-1), "Подумаю");
+  assert.deepEqual((await run("Не хочу потом ходить с кухонным лицом", ["#нет\n", phrase])).flatMap((e) => ("hint" in e ? [e.hint.objection] : [])), [null], "сказала «нет» — общее слово не возвращается");
+
+  assert.deepEqual((await run("Запишите меня", ["#нет\n", phrase])).flatMap((e) => ("hint" in e ? [e.hint.objection] : [])), [null]);
+  // Слово сценария узнано кодом: модель его не переопределяет.
+  const strong = await run("Это дорого для меня", ["#нет\n", phrase]);
+  assert.ok(strong.every((e) => !("hint" in e) || e.hint.objection));
+  assert.doesNotMatch(asked[0].prompt, /определи сам/);
+  await run("Не хочу ходить с кухонным лицом", [phrase], async () => []);
+  assert.equal(labels, 1, "общему опыту ниши возражение нужно до запроса");
+});
+
 test("ключ распознавания: форма, ответ Яндекса словом, пишется только после проверки и только владельцем", async () => {
   const { parseSttForm, sttVerdict } = await import("@/lib/callhelper/stt-keys");
   assert.deepEqual(parseSttForm({ key: "AQVN" + "x".repeat(36), folder: "B1G" + "a".repeat(17) }), {
@@ -374,6 +419,8 @@ test("ответ модели: название возражения отдел�
   assert.deepEqual(splitReply("#Посоветуюсь с мужем или женой. Давайте вдвоём?", names), { pick: "Посоветуюсь с мужем или женой", body: "Давайте вдвоём?", ready: true }, "в одну строку");
   assert.deepEqual(splitReply("#нет\nПодскажите, сколько зубов?"), { pick: null, body: "Подскажите, сколько зубов?", ready: true });
   assert.deepEqual(splitReply("#0\nПодскажите."), { pick: null, body: "Подскажите.", ready: true });
+  assert.deepEqual(splitReply("#Дорого ", [...names, "Дорого для машины"]), { pick: null, body: "", ready: false }, "название может ещё дописаться");
+  assert.equal(splitReply(`#Чего-то нет в списке ${"слово ".repeat(30)}`, names).ready, false, "незнакомая метка фразой не становится");
   assert.deepEqual(splitReply("Понимаю вас."), { pick: null, body: "Понимаю вас.", ready: true }, "первую строку забыла");
   const list = objectionList(resolveScript(EXAMPLE_SCRIPT));
   assert.equal(pickedObjection(list, "дорого")?.name, "Дорого");

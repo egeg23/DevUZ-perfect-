@@ -94,7 +94,7 @@ const total = {
   wordErrors: { all: share(turns), clean: share(client.filter((t) => !t.phone)), phone: share(client.filter((t) => t.phone)) },
   objections: { asked: asked.length, right: asked.filter((t) => t.objection === t.expected).length, other: asked.filter((t) => t.objection && t.objection !== t.expected).length, none: asked.filter((t) => !t.objection).length, extra: client.filter((t) => !t.expected && t.objection).length },
   phrases: { client: client.length, ai: times("word").length, cut: client.filter((t) => t.cut).length },
-  ms: Object.fromEntries(["text", "hint", "word", "phrase"].map((k) => [k, { median: mid(times(k)), p90: p90(times(k)) }])),
+  ms: Object.fromEntries(["text", "hint", "answer", "word", "phrase"].map((k) => [k, { median: mid(times(k)), p90: p90(times(k)) }])),
 };
 console.log(JSON.stringify(total, null, 2));
 writeFileSync(`${dir}niches-${Date.now()}.json`, JSON.stringify({ total, results }, null, 2));
