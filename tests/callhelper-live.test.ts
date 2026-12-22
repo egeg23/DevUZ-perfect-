@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { audioChunk, errText, frame, frameReader, joinFinals, openStt, readResponse, resetSttSession, sessionOptions, setSttTestRoad, sttProxy } from "@/lib/callhelper/stt-stream";
+import { audioChunk, eouMessage, errText, frame, frameReader, joinFinals, openStt, readResponse, resetSttSession, sessionOptions, setSttTestRoad, sttProxy } from "@/lib/callhelper/stt-stream";
 
 /** Сообщения protobuf для ответов поддельного Яндекса. */
 const v = (n: number): number[] => (n > 127 ? [(n % 128) | 128, ...v(Math.floor(n / 128))] : [n]);
@@ -101,6 +101,38 @@ test("поток распознавания: звук уходит кускам�
   assert.match(String(got.headers.authorization), /^Api-Key /);
   assert.equal(got.headers["x-folder-id"], "каталог".length ? got.headers["x-folder-id"] : "");
   fake.close();
+  resetSttSession();
+});
+
+test("конец фразы по нашей просьбе: итог дописан сразу и отдаётся без ожидания закрытия потока", async () => {
+  // StreamingOptions.eou_classifier(2) → external_classifier(2), StreamingRequest.eou(4): номера из описания API v3.
+  assert.deepEqual([...sessionOptions(16000, true).slice(-4)], [0x12, 0x02, 0x12, 0x00]);
+  assert.deepEqual([...eouMessage()], [0x22, 0x00]);
+  assert.deepEqual(readResponse(Uint8Array.from(len(6, [0x10, 0x05]))), { kind: "eou" });
+  // Поддельный Яндекс дописывает по просьбе, а поток не закрывает вовсе.
+  const server = http2.createServer();
+  server.on("stream", (stream) => {
+    stream.respond({ ":status": 200, "content-type": "application/grpc" });
+    stream.on("error", () => {});
+    stream.on("data", frameReader((m) => {
+      if (m[0] === 0x12) stream.write(frame(partial("это две")));
+      if (m[0] !== 0x22) return;
+      for (const part of [final("это две тысячи"), Uint8Array.from(len(6, [0x10, 0x05])), refined(0, "Это 2000")]) stream.write(frame(part));
+    }));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const host = `http://127.0.0.1:${(server.address() as net.AddressInfo).port}`;
+  const seen: [string, boolean][] = [];
+  const live = openStt("ключ", "каталог", { host, eou: true, finishMs: 3000, onPartial: (t, fixed) => seen.push([t, fixed]) });
+  live.write(new Uint8Array(3_200));
+  await new Promise((r) => setTimeout(r, 60));
+  live.eou!();
+  const at = Date.now();
+  assert.deepEqual(await live.end(true), { text: "Это 2000" });
+  assert.ok(Date.now() - at < 1000, "закрытия потока не ждали");
+  assert.deepEqual(seen.at(-1), ["Это 2000", true]);
+  assert.ok(seen.slice(0, -1).every(([, fixed]) => !fixed), "до уточнения текст ещё черновой");
+  server.close();
   resetSttSession();
 });
 

@@ -457,7 +457,7 @@ export const apiStore: ApiStore = {
   async live(opts = {}) {
     const [key, folder] = await Promise.all([appSecret(STT_KEY), appSecret(STT_FOLDER)]);
     if (!key || !folder) return { error: "stt_off" };
-    const stt = openStt(key, folder, { onPartial: opts.onPartial });
+    const stt = openStt(key, folder, { onPartial: opts.onPartial, eou: opts.eou });
     let bytes = 0;
     let counted = false;
     const count = () => {
@@ -474,9 +474,10 @@ export const apiStore: ApiStore = {
         count();
         return stt.abort();
       },
-      async end() {
+      eou: () => stt.eou?.(),
+      async end(quiet) {
         count();
-        const heard = await stt.end();
+        const heard = await stt.end(quiet);
         if ("error" in heard) noteSttTrouble(heard.detail);
         return heard;
       },

@@ -30,7 +30,7 @@ function world(over: Partial<Org> = {}) {
   const calls: StoredCall[] = [];
   const rec = { link: null as { provider: "google" | "yandex"; account: string | null; connectedAt: string } | null, devuz: true, asks: [] as { name: string; origin: string | null; operator: string | null }[], done: [] as string[] };
   const replies: (ReplyRow & { callId?: string })[] = [];
-  const state = { used: 0, total: 0, ticks: 0, limited: false, trialStarted: false, session: "", password: "", heard: 0, aborted: 0, liveText: "это дорого", asked: 0, onPartial: null as ((text: string) => void) | null, gaps: [] as (() => void | Promise<void>)[], words: ["Понимаю, ", "давайте ", "посчитаем ", "точно, ", "это ", "бесплатно?"] };
+  const state = { used: 0, total: 0, ticks: 0, limited: false, trialStarted: false, session: "", password: "", heard: 0, aborted: 0, liveText: "это дорого", asked: 0, onPartial: null as ((text: string, fixed: boolean) => void) | null, eou: false, asksEou: 0, quiet: [] as (boolean | undefined)[], gaps: [] as (() => void | Promise<void>)[], words: ["Понимаю, ", "давайте ", "посчитаем ", "точно, ", "это ", "бесплатно?"] };
   let n = 0;
   const ops: { id: string; name: string; hash: string; active: boolean; operatorId?: string }[] = [];
   const tr = { ready: true, asks: [] as Record<string, unknown>[], done: [] as { id: string; seconds: number | null }[], texts: [] as { callId: string; lines: number }[] };
@@ -117,7 +117,12 @@ function world(over: Partial<Org> = {}) {
     siteFacts: async (url) => ({ site: url, about: ["Замер бесплатно"] }),
     importScript: async () => ({ form: { product: "", goal: "", stages: "", objections: "", must: "", banned: "" }, found: { stages: 0, objections: 0, must: 0, banned: 0 }, dropped: [] }),
     live: async (opts) => ({
-      ...((state.onPartial = opts?.onPartial ?? null), {}),
+      ...((state.onPartial = opts?.onPartial ?? null), (state.eou = opts?.eou === true), {}),
+      // Яндекс по просьбе сразу дописывает услышанное начисто.
+      eou: () => {
+        state.asksEou++;
+        setTimeout(() => state.onPartial?.(state.liveText, true), 5);
+      },
       write: (pcm) => {
         assert.equal(pcm.length % 2, 0, "звук уходит целыми отсчётами");
         state.heard += pcm.length;
@@ -125,7 +130,7 @@ function world(over: Partial<Org> = {}) {
       abort: () => {
         state.aborted += 1;
       },
-      end: async () => ({ text: state.liveText }),
+      end: async (quiet) => (state.quiet.push(quiet), { text: state.liveText }),
     }),
     suggestStream: (script, lines) =>
       suggestStream(script, (state.asked++, lines), async function* () {
@@ -588,7 +593,7 @@ test("реплика потоком: звук идёт по мере речи, �
   assert.equal(reply.status, 200);
   const got = await events(reply);
   assert.equal(w.state.heard, 32_000, "весь звук ушёл в распознавание, без служебного начала");
-  assert.deepEqual(got[0], { who: "client", text: "это дорого" });
+  assert.deepEqual(got[0], { who: "client", text: "это дорого", ready: false });
   assert.equal(got[1].source, "code");
   assert.equal((got[1].hint as { objection: { name: string } }).objection.name, "Дорого");
   const deltas = got.filter((e) => "delta" in e).map((e) => e.delta);
@@ -635,7 +640,7 @@ test("подсказка готовится на паузе: слова на л�
     const audio = liveBody(null, 32_000);
     const gap = new Uint8Array(0);
     // Звук, слова на лету устоялись, расширение заметило паузу, сервер успел начать, конец реплики.
-    w.state.gaps = [async () => (w.state.onPartial?.(heard), wait(140)), () => wait(60)];
+    w.state.gaps = [async () => (w.state.onPartial?.(heard, false), wait(140)), () => wait(60)];
     return events(await w.ask("POST", `calls/${id}/live?who=client`, undefined, { stream: [...audio, gap, framed({ lines, soon: true }), gap, framed({ lines })] }));
   };
 
@@ -643,7 +648,7 @@ test("подсказка готовится на паузе: слова на л�
   w.state.liveText = "Это дорого.";
   const same = await turn("это дорого");
   assert.equal(w.state.asked, 1, "подсказка писалась один раз, заранее");
-  assert.deepEqual(same[0], { who: "client", text: "Это дорого." });
+  assert.deepEqual(same[0], { who: "client", text: "Это дорого.", ready: true });
   assert.equal((same[1].hint as { objection: { name: string } }).objection.name, "Дорого");
   assert.deepEqual(same.at(-1), { phrase: "Понимаю, давайте посчитаем точно, это бесплатно?", source: "model" });
 
@@ -661,6 +666,33 @@ test("подсказка готовится на паузе: слова на л�
   await events(await w.ask("POST", `calls/${id}/live?who=client`, undefined, { stream: liveBody({ lines }, 32_000) }));
   assert.equal(w.state.asked, 1);
   assert.equal(specKey("Да, Ёлки-палки… 5 000?"), "да елки палки 5 000");
+});
+
+// Разведка скорости 22.12.2026: по черновым словам заготовка угадывала одну реплику из десяти.
+test("конец фразы сообщаем сами: заготовка идёт по дописанному тексту, в конце реплики ждать нечего", async () => {
+  const w = world({ plan: "work", operators: 2, paidUntil: new Date(NOW.getTime() + 86_400_000).toISOString() });
+  await w.ask("PUT", "scripts", { name: "С", script: EXAMPLE_SCRIPT });
+  const id = ((await w.ask("POST", "calls", { script_id: w.scripts[0].id })).body as { call: { id: string } }).call.id;
+  const lines = [{ who: "operator", text: EXAMPLE_SCRIPT.stages[0].say }];
+  const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+  const gap = new Uint8Array(0);
+  const turn = async (after: number, query = "&eou=1") => {
+    // Черновик отстаёт от речи: последнего слова в нём ещё нет.
+    w.state.gaps = [async () => (w.state.onPartial?.("это", false), wait(5)), () => wait(80)];
+    w.state.asked = 0;
+    const stream = [...liveBody(null, 32_000), gap, ...liveBody({ lines, soon: true }, 0), gap, ...liveBody({ lines }, after)];
+    return events(await w.ask("POST", `calls/${id}/live?who=client${query}`, undefined, { stream }));
+  };
+  const got = await turn(32 * 340);
+  assert.deepEqual([w.state.eou, w.state.asksEou, w.state.asked, w.state.quiet.at(-1)], [true, 1, 1, true]);
+  assert.deepEqual(got[0], { who: "client", text: "это дорого", ready: true });
+  assert.deepEqual(got.at(-1), { phrase: "Понимаю, давайте посчитаем точно, это бесплатно?", source: "model" });
+  // После паузы человек говорил дальше: итог ждём как обычно.
+  await turn(32 * 900);
+  assert.equal(w.state.quiet.at(-1), false);
+  // Без просьбы — прежний путь.
+  await turn(32 * 340, "&eou=0");
+  assert.deepEqual([w.state.eou, w.state.quiet.at(-1), w.state.asksEou], [false, false, 2]);
 });
 
 test("обучение: в конце звонка сохраняется ответ оператора на возражение, слова клиента не идут", async () => {
