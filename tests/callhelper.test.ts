@@ -496,6 +496,17 @@ test("общее возражение отдаёт ответ своего, ес
   assert.equal(found?.name, "Сколько стоит, скажите по телефону");
 });
 
+test("клиент согласился на время: сначала закрепить запись, а не возвращаться к вопросам этапа", () => {
+  const file = readFileSync("lib/callhelper/suggest.ts", "utf8");
+  const system = file.slice(file.indexOf("const SYSTEM ="), file.indexOf("`;", file.indexOf("const SYSTEM =")));
+  const rule = system.slice(system.indexOf("- Клиент согласился"), system.indexOf("- Клиент раздражён"));
+  assert.match(rule, /важнее текущего этапа/);
+  assert.match(rule, /подтверди договорённость/);
+  // Пример в подсказке не из проверочных звонков: иначе замер хвалит сам себя.
+  const calls = readFileSync("scripts/callhelper/synthetic/niches.json", "utf8").toLowerCase();
+  for (const [, said] of rule.matchAll(/Клиент: «([^»]+)»/g)) assert.ok(!calls.includes(said.toLowerCase()), said);
+});
+
 test("замер честный: примеры в подсказке модели не совпадают с фразами тестового набора", () => {
   const file = readFileSync("lib/callhelper/suggest.ts", "utf8");
   const src = file.slice(file.indexOf("const LABEL_SYSTEM"), file.indexOf("`;", file.indexOf("const LABEL_SYSTEM")));
