@@ -33,7 +33,8 @@ import { CabinetTeam } from "@/components/callhelper/cabinet-team";
 import { CabinetUsers } from "@/components/callhelper/cabinet-users";
 import { ROLE_NAMES, canEditScripts, canManageOperators, isOwner, tabsFor } from "@/lib/callhelper/roles";
 import { CabinetCrm, CabinetExport, CabinetRecording, CabinetRecordings } from "@/components/callhelper/cabinet-export";
-import { taxLabel } from "@/lib/callhelper/countries";
+import type { PayMethod } from "@/lib/callhelper/billing";
+import { taxLabel } from "@/lib/callhelper/party";
 import { CALLHELPER_CABINET as T } from "@/content/callhelper-page";
 import { CALLHELPER_DPA_LINK, dpaHref } from "@/content/callhelper-dpa";
 import { CALLHELPER_EXT_STORE } from "@/content/callhelper-extension";
@@ -194,7 +195,7 @@ export function CallHelperCabinet({ productHref, extensionHref }: { productHref:
     signedOut();
   }
 
-  async function startPay(choice: { plan: string; operators: number; months: number } | { kind: "pack"; pack: string }) {
+  async function startPay(choice: ({ plan: string; operators: number; months: number } | { kind: "pack"; pack: string }) & { method: PayMethod }) {
     setBusy(true);
     try {
       const r = (await cabinetApi("POST", "/billing", choice)) as { payment?: { url?: string } };
@@ -280,7 +281,7 @@ export function CallHelperCabinet({ productHref, extensionHref }: { productHref:
         </div>
       ) : null}
       {tab === "scripts" && canEditScripts(me.role) ? <CabinetScripts scripts={scripts} limit={me.limits.scripts} niches={niches} reload={loadAll} /> : null}
-      {tab === "billing" && isOwner(me.role) ? billing ? <CabinetBilling billing={billing} payments={payments} pay={pay} onPay={startPay} busy={busy} account={account} reload={() => void cabinetApi("GET", "/payments").then((p) => setPayments((p.payments as Payment[]) ?? []), () => undefined)} /> : <p className="text-white/60">…</p> : null}
+      {tab === "billing" && isOwner(me.role) ? billing ? <CabinetBilling billing={billing} payments={payments} pay={pay} onPay={startPay} busy={busy} /> : <p className="text-white/60">…</p> : null}
       {tab === "settings" && account ? (
         isOwner(me.role) ? (
           <CabinetSettings account={account} extensionHref={extensionHref} onSaved={loadAll} users={me.via === "session" && !!me.login} selfEmail={me.login} />
@@ -490,7 +491,7 @@ function CabinetSettings({ account, extensionHref, onSaved, users, selfEmail }: 
         <dl className="grid gap-2 text-[0.92rem]">
           {[
             [T.settings.company, account.company],
-            [taxLabel(account.country), account.inn],
+            ...(account.inn ? [[taxLabel(account.inn), account.inn]] : []),
             [T.settings.phone, account.phone ? `+${account.phone}` : null],
             [T.settings.email, loginText(account.login)],
           ]

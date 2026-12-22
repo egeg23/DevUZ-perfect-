@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { CALLHELPER_CABINET_PATH, CALLHELPER_OFFER_PATH, CALLHELPER_PAGE_PATH } from "@/content/callhelper-page";
 import { CALLHELPER_PRIVACY_PATH } from "@/content/callhelper-privacy";
+import { company } from "@/content/company";
 import { CALLHELPER_PAY_ON, PAY_MONTHS } from "@/lib/callhelper/billing";
 import { CALLHELPER_TARIFFS, packsText, CALLHELPER_TRIAL, CALLHELPER_WOW } from "@/lib/callhelper/tariffs";
 
@@ -139,6 +140,7 @@ export default async function CallHelperShop() {
               offerHref={offer}
               privacyHref={privacy}
               cabinetHref={`/ru/${CALLHELPER_CABINET_PATH}`}
+              supportHref={company.telegramUrl}
             />
           ) : (
             <p className={css.docs}>Оплата откроется в ближайшее время.</p>

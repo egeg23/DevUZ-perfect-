@@ -8,6 +8,7 @@ import {
 } from "@/lib/callhelper/account";
 import { actDocPath, invoiceDocPath, invoiceNumber } from "@/lib/callhelper/billing";
 import { keyHash, keyHint, newOrgKey, type Org } from "@/lib/callhelper/orgs";
+import { partyOf, type Party } from "@/lib/callhelper/party";
 import type { StatCall } from "@/lib/callhelper/stats";
 import type { SessionUser } from "@/lib/callhelper/users";
 import { sessionUserById } from "@/lib/callhelper/users-store";
@@ -103,14 +104,14 @@ export async function sessionOf(hash: string, now: Date): Promise<{ org: Org; us
   return { org: orgOf(s.org), user };
 }
 
-export type AccountView = { login: string | null; company: string; country: string; inn: string | null; phone: string | null; ownerName: string | null; keyHint: string };
+export type AccountView = { login: string | null; company: string; party: Party; inn: string | null; phone: string | null; ownerName: string | null; keyHint: string };
 
 export async function accountOf(orgId: string): Promise<AccountView | null> {
   const db = serviceClient();
   if (!db) return null;
-  const { data } = await db.from("callhelper_orgs").select("name, login, country, inn, phone, owner_name, key_hint").eq("id", orgId).maybeSingle();
+  const { data } = await db.from("callhelper_orgs").select("name, login, party, inn, phone, owner_name, key_hint").eq("id", orgId).maybeSingle();
   if (!data) return null;
-  return { login: data.login, company: data.name, country: data.country, inn: data.inn, phone: data.phone, ownerName: data.owner_name, keyHint: data.key_hint };
+  return { login: data.login, company: data.name, party: partyOf(data.party), inn: data.inn, phone: data.phone, ownerName: data.owner_name, keyHint: data.key_hint };
 }
 
 export async function checkPassword(orgId: string, password: string): Promise<boolean> {

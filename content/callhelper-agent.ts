@@ -49,7 +49,7 @@ export const CALLHELPER_AGENT = {
     `Per agent seat per month: "Start" ${start} RUB with ${startMin} call minutes, "Work" ${work} RUB with ${workMin} call minutes. No per-minute overage: when the minutes run out, prompts stop until the company buys a minute pack valid to the end of the month (${packs}).`,
   trial: (days: string, minutes: string) => `Free trial: ${days} days and ${minutes} minutes per company, one agent, no payment.`,
   signup: "Sign-up is open on the product page: fill in the form, share your phone number with the DevUz bot in Telegram, enter the code it sends and choose a password.",
-  payment: "SBP (needs an account in a Russian bank) or a bank transfer by invoice for companies in any country.",
+  payment: "Individuals pay online: SBP (needs an account in a Russian bank) or cryptocurrency. Companies pay by invoice through support.",
   whereTitle: "Where it works",
   where: "Made for Russian-speaking call centers outside Russia: Kazakhstan, Uzbekistan, Kyrgyzstan, Armenia, Georgia, Azerbaijan, Moldova, Israel, European countries and others. In Russia and Belarus there are no AI-written phrases, because the AI provider does not serve these countries; agents there see only the answers, stages and warnings from their own script.",
   dataTitle: "Data",

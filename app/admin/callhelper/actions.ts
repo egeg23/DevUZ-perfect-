@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 import { record } from "@/lib/admin/audit";
 import { requestIp, requireRole } from "@/lib/admin/guard";
 import { resetPassword } from "@/lib/callhelper/account-store";
-import { cancelBankInvoice, confirmBankInvoice } from "@/lib/callhelper/billing-store";
+import { cancelBankInvoice, confirmBankInvoice, issueBankInvoice } from "@/lib/callhelper/billing-store";
 import { BOX_OAUTH } from "@/lib/callhelper/box-oauth";
 import { setBoxEnrollment } from "@/lib/callhelper/box-store";
 import { createOrg, parseOrgPatch, reissueKey, updateOrg } from "@/lib/callhelper/orgs-admin";
@@ -162,6 +162,26 @@ export async function updateOrgAction(form: FormData): Promise<void> {
   const saved = await updateOrg(id, patch);
   if (saved === "saved") await record("callhelper.org_updated", { actorStaffId: staff.id, ip: await requestIp(), meta: { org: id, ...patch } });
   redirect(`${PAGE}?o=${saved}#orgs`);
+}
+
+/**
+ * «Выставить счёт» компании, которая написала в поддержку (владелец,
+ * 22.12.2026: «для юр лиц - через поддержку оплата»): только владелец. Ошибка
+ * возвращается в форму, вписанные реквизиты не теряются. В журнале — номер
+ * счёта и сумма, без реквизитов покупателя.
+ */
+export async function issueInvoiceAction(form: FormData): Promise<{ error: string } | { number: string; url: string }> {
+  const staff = await requireRole("admin");
+  const org = str(form, "org", 40);
+  if (!UUID.test(org)) return { error: "bad_request" };
+  const what = str(form, "what", 20);
+  const buyer = Object.fromEntries(["company", "inn", "kpp", "address", "account", "bank", "bik", "email"].map((k) => [k, str(form, k, 300)]));
+  const order = what.startsWith("pack:") ? { kind: "pack", pack: what.slice(5) } : { plan: what, operators: Number(str(form, "operators", 5)), months: Number(str(form, "months", 3)) };
+  const made = await issueBankInvoice(org, { buyer, ...order });
+  if ("error" in made) return { error: made.error };
+  await record("callhelper.invoice_issued", { actorStaffId: staff.id, ip: await requestIp(), meta: { payment: made.id, number: made.number, org, amount_rub: made.amountRub } });
+  revalidatePath(PAGE);
+  return { number: made.number, url: made.docUrl };
 }
 
 /**

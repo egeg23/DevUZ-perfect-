@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { CALLHELPER_PAGE } from "@/content/callhelper-page";
-import { CALL_COUNTRIES, countryOf, taxLabel } from "@/lib/callhelper/countries";
+import type { Party } from "@/lib/callhelper/party";
 import { goal } from "@/lib/visit/goal";
 
 const S = CALLHELPER_PAGE.signup;
@@ -24,14 +24,14 @@ const errorOf = (e: unknown): ErrorKey => ((e as Error).message in S.errors ? ((
 
 /**
  * Регистрация колл-центра на странице CallHelper (lib/callhelper/signup.ts):
- * данные компании → бот студии: номер кнопкой и код → код и пароль здесь →
+ * физлицо или компания → бот студии: номер кнопкой и код → код и пароль здесь →
  * кабинет открыт, ключ для расширения показан один раз. Вкладка закрылась:
  * бот даёт ссылку `?code=<токен>`, она открывает сразу шаг с кодом.
  */
 export function CallHelperSignup({ offerHref, privacyHref, cabinetHref, extensionHref }: { offerHref: string; privacyHref: string; cabinetHref: string; extensionHref: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ErrorKey | null>(null);
-  const [country, setCountry] = useState("");
+  const [party, setParty] = useState<Party>("person");
   const [step, setStep] = useState<{ token: string; bot: string | null } | null>(null);
   const [done, setDone] = useState<{ key: string; login: string; entered: boolean } | null>(null);
 
@@ -126,8 +126,8 @@ export function CallHelperSignup({ offerHref, privacyHref, cabinetHref, extensio
       onSubmit={(event) =>
         run(event, async (data) => {
           const r = await send("/api/callhelper/signup", {
+            party,
             company: data.get("company"),
-            country,
             inn: data.get("inn"),
             name: data.get("name"),
             consent: data.get("consent") === "on",
@@ -138,27 +138,25 @@ export function CallHelperSignup({ offerHref, privacyHref, cabinetHref, extensio
         })
       }
     >
-      <select className={field} name="country" required value={country} onChange={(e) => setCountry(e.target.value)} aria-label={S.country}>
-        <option value="" disabled>
-          {S.country}
-        </option>
-        {CALL_COUNTRIES.map((c) => (
-          <option key={c.code} value={c.code}>
-            {c.name}
-          </option>
+      <fieldset className="grid gap-2 sm:grid-cols-2">
+        <legend className="sr-only">{S.party}</legend>
+        {(["person", "company"] as const).map((k) => (
+          <label key={k} className={`cursor-pointer rounded-xl border px-4 py-3 text-center text-[0.95rem] font-semibold focus-within:border-green ${party === k ? "border-green/70 bg-green/10 text-white" : "border-line text-white/70 hover:text-white"}`}>
+            <input type="radio" name="party" value={k} checked={party === k} onChange={() => setParty(k)} className="sr-only" />
+            {S[k]}
+          </label>
         ))}
-      </select>
-      {country && !countryOf(country)?.ai ? (
-        <p role="note" className="rounded-xl border border-gold/40 bg-gold/10 p-3 text-[0.86rem] leading-relaxed text-white/85">
-          {CALLHELPER_PAGE.where.scriptOnly}
-        </p>
+      </fieldset>
+      {party === "company" ? (
+        <>
+          <input className={field} name="company" required minLength={2} maxLength={160} placeholder={S.companyName} aria-label={S.companyName} autoComplete="organization" />
+          <div>
+            <input className={field} name="inn" required maxLength={24} placeholder={S.inn} aria-label={S.inn} />
+            <p className="mt-1.5 text-[0.8rem] text-white/50">{S.innHint}</p>
+          </div>
+        </>
       ) : null}
-      <input className={field} name="company" required minLength={2} maxLength={160} placeholder={S.company} aria-label={S.company} autoComplete="organization" />
-      <div>
-        <input className={field} name="inn" required maxLength={24} placeholder={country ? taxLabel(country) : S.inn} aria-label={country ? taxLabel(country) : S.inn} />
-        <p className="mt-1.5 text-[0.8rem] text-white/50">{S.innHint}</p>
-      </div>
-      <input className={field} name="name" maxLength={80} placeholder={S.name} aria-label={S.name} autoComplete="name" />
+      <input className={field} name="name" required={party === "person"} minLength={2} maxLength={80} placeholder={S.name} aria-label={S.name} autoComplete="name" />
       {/* Ловушка для ботов: человек это поле не видит. */}
       <input name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" className="absolute left-[-9999px] h-0 w-0 opacity-0" />
       <label className="flex items-start gap-3 text-[0.86rem] leading-snug text-white/75">
@@ -178,6 +176,12 @@ export function CallHelperSignup({ offerHref, privacyHref, cabinetHref, extensio
         {busy ? S.sending : S.button}
       </button>
       {trouble}
+      <p className="text-[0.82rem] leading-relaxed text-white/55">
+        {S.where}{" "}
+        <a href="#countries" className="text-green underline-offset-4 hover:underline">
+          {S.whereMore}
+        </a>
+      </p>
     </form>
   );
 }

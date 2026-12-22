@@ -3,7 +3,8 @@
 import { useState } from "react";
 
 import { CALLHELPER_PAGE } from "@/content/callhelper-page";
-import { CALL_COUNTRIES, countryOf, taxLabel } from "@/lib/callhelper/countries";
+import type { PayMethod } from "@/lib/callhelper/billing";
+import type { Party } from "@/lib/callhelper/party";
 
 import css from "../shop.module.css";
 
@@ -14,15 +15,18 @@ type Tariff = { key: string; name: string; rub: number; minutes: number };
 const rubs = (n: number) => `${n.toLocaleString("ru-RU")} ₽`;
 
 /**
- * Покупка подписки CallHelper в магазине Claudery: тариф, места, срок, данные
- * компании, почта и пароль будущего кабинета → /api/callhelper/buy → СБП
- * Platega. Кабинет заводится, когда Platega подтвердила оплату.
+ * Покупка подписки CallHelper в магазине Claudery: тариф, места, срок, имя,
+ * почта и пароль будущего кабинета → /api/callhelper/buy → СБП или крипта
+ * Platega. Кабинет заводится, когда Platega подтвердила оплату. Компания и ИП
+ * платят через поддержку (владелец, 22.12.2026): им кнопка в Telegram с
+ * готовым текстом заказа.
  */
-export function ShopBuy({ tariffs, months, offerHref, privacyHref, cabinetHref }: { tariffs: Tariff[]; months: readonly number[]; offerHref: string; privacyHref: string; cabinetHref: string }) {
+export function ShopBuy({ tariffs, months, offerHref, privacyHref, cabinetHref, supportHref }: { tariffs: Tariff[]; months: readonly number[]; offerHref: string; privacyHref: string; cabinetHref: string; supportHref: string }) {
   const [plan, setPlan] = useState(tariffs[0]?.key ?? "start");
   const [seats, setSeats] = useState(1);
   const [term, setTerm] = useState(months[0] ?? 1);
-  const [country, setCountry] = useState("KZ");
+  const [party, setParty] = useState<Party>("person");
+  const [method, setMethod] = useState<PayMethod>("sbp");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ErrorKey | null>(null);
   const tariff = tariffs.find((t) => t.key === plan) ?? tariffs[0];
@@ -45,9 +49,8 @@ export function ShopBuy({ tariffs, months, offerHref, privacyHref, cabinetHref }
               plan,
               operators: seats,
               months: term,
-              company: data.get("company"),
-              country,
-              inn: data.get("inn"),
+              party,
+              method,
               name: data.get("name"),
               phone: data.get("phone"),
               login: data.get("login"),
@@ -66,6 +69,16 @@ export function ShopBuy({ tariffs, months, offerHref, privacyHref, cabinetHref }
         }
       }}
     >
+      <fieldset className={css.plans}>
+        <legend>{B.party}</legend>
+        {(["person", "company"] as const).map((k) => (
+          <label key={k} className={party === k ? css.planOn : css.plan}>
+            <input type="radio" name="party" value={k} checked={party === k} onChange={() => setParty(k)} />
+            <b>{B[k]}</b>
+            <span>{k === "person" ? B.personHint : B.companyHint}</span>
+          </label>
+        ))}
+      </fieldset>
       <fieldset className={css.plans}>
         <legend>{B.plan}</legend>
         {tariffs.map((t) => (
@@ -93,55 +106,59 @@ export function ShopBuy({ tariffs, months, offerHref, privacyHref, cabinetHref }
             ))}
           </select>
         </label>
-        <label>
-          {B.company}
-          <input name="company" required maxLength={160} autoComplete="organization" />
-        </label>
-        <label>
-          {B.country}
-          <select value={country} onChange={(e) => setCountry(e.target.value)}>
-            {CALL_COUNTRIES.map((c) => (
-              <option key={c.code} value={c.code}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          {taxLabel(country)}
-          <input name="inn" required maxLength={24} />
-        </label>
-        <label>
-          {B.name}
-          <input name="name" maxLength={120} autoComplete="name" />
-        </label>
-        <label>
-          {B.phone}
-          <input name="phone" required type="tel" autoComplete="tel" />
-        </label>
-        <label>
-          {B.email}
-          <input name="login" required type="email" autoComplete="username" />
-        </label>
-        <label>
-          {B.password}
-          <input name="password" required type="password" minLength={8} autoComplete="new-password" />
-        </label>
       </div>
-      <p className={css.hint}>{B.passwordHint}</p>
-      {countryOf(country)?.ai ? null : <p className={css.hint}>{CALLHELPER_PAGE.where.scriptOnly}</p>}
-      <label className={css.consent}>
-        <input type="checkbox" name="consent" />
-        <span>
-          {B.consent}: <a href={offerHref}>оферта</a>, <a href={privacyHref}>политика</a>
-        </span>
-      </label>
       <p className={css.total}>
         {B.total}: <b>{rubs(total)}</b>
       </p>
-      <button type="submit" disabled={busy} className={css.buy}>
-        {busy ? B.going : B.button}
-      </button>
+      {party === "company" ? (
+        <>
+          <p className={css.hint}>{B.companyText}</p>
+          <a className={css.buy} href={`${supportHref}?text=${encodeURIComponent(B.companyAsk(tariff?.name ?? "", seats, term))}`} target="_blank" rel="noopener">
+            {B.companyButton}
+          </a>
+        </>
+      ) : (
+        <>
+          <fieldset className={css.plans}>
+            <legend>{B.method}</legend>
+            {(["sbp", "crypto"] as const).map((k) => (
+              <label key={k} className={method === k ? css.planOn : css.plan}>
+                <input type="radio" name="method" value={k} checked={method === k} onChange={() => setMethod(k)} />
+                <b>{B.methods[k].t}</b>
+                <span>{B.methods[k].d}</span>
+              </label>
+            ))}
+          </fieldset>
+          <div className={css.fields}>
+            <label>
+              {B.name}
+              <input name="name" required minLength={2} maxLength={120} autoComplete="name" />
+            </label>
+            <label>
+              {B.phone}
+              <input name="phone" required type="tel" autoComplete="tel" />
+            </label>
+            <label>
+              {B.email}
+              <input name="login" required type="email" autoComplete="username" />
+            </label>
+            <label>
+              {B.password}
+              <input name="password" required type="password" minLength={8} autoComplete="new-password" />
+            </label>
+          </div>
+          <p className={css.hint}>{B.passwordHint}</p>
+          <label className={css.consent}>
+            <input type="checkbox" name="consent" />
+            <span>
+              {B.consent}: <a href={offerHref}>оферта</a>, <a href={privacyHref}>политика</a>
+            </span>
+          </label>
+          <button type="submit" disabled={busy} className={css.buy}>
+            {busy ? B.going : B.button}
+          </button>
+        </>
+      )}
       <p className={css.hint}>
         {B.have} <a href={cabinetHref}>{B.enter}</a>
       </p>

@@ -55,7 +55,7 @@ export default async function CallHelperPage({ searchParams }: { searchParams: P
       {owner ? <CallHelperExtErrors locale={staff.panel_locale} rows={extErrors} /> : null}
       <CallHelperDesk />
       {owner ? <CallHelperOrgs rows={orgs} result={o && ORG_RESULTS.has(o) ? o : null} docsHref="/ru/callhelper/api" extHref="/ru/callhelper/extension" /> : null}
-      {owner ? <CallHelperInvoices rows={invoices} result={i && INV_RESULTS.has(i) ? i : null} /> : null}
+      {owner ? <CallHelperInvoices rows={invoices} orgs={orgs.map((r) => ({ id: r.id, name: r.name }))} result={i && INV_RESULTS.has(i) ? i : null} /> : null}
       {owner ? <CallHelperSignupSwitch locale={staff.panel_locale} open={open} /> : null}
       {owner && wait.length ? <CallHelperWaitlist locale={staff.panel_locale} rows={wait} /> : null}
       {owner && state ? <CallHelperKeys locale={staff.panel_locale} state={state} result={k && RESULTS.has(k) ? k : null} /> : null}

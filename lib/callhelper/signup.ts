@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 
-import { countryOf, taxIdOf } from "@/lib/callhelper/countries";
+import { partyOf, taxIdOf, type Party } from "@/lib/callhelper/party";
 import type { TrialVerdict } from "@/lib/callhelper/trial";
 
 /**
@@ -10,7 +10,7 @@ import type { TrialVerdict } from "@/lib/callhelper/trial";
  *
  * Путь (владелец, 22.12.2026: «девуз бот > поделиться номером телефона >
  * выслать код. Логин будет номер телефона которым поделился»): форма на
- * странице продукта (страна, компания, налоговый номер, имя) → ссылка в бота
+ * странице продукта (физлицо: имя; компания: название, налоговый номер, имя) → ссылка в бота
  * студии → человек делится своим номером кнопкой Telegram → правила пробного
  * (trial.ts) → бот присылает код из шести цифр → человек вводит его на сайте и
  * придумывает пароль → кабинет открыт, логин — этот номер. Ключ для
@@ -47,22 +47,23 @@ export const CODE_TTL_MS = 10 * 60 * 1000;
 export const CODE_TRIES = 5;
 export const CODE_SENDS = 5;
 
-export type SignupForm = { company: string; country: string; inn: string; name: string };
-export type SignupError = "company" | "country" | "inn" | "consent";
+/** `company` у физлица — его имя: так кабинет подписан и у него, и в панели. */
+export type SignupForm = { party: Party; company: string; inn: string; name: string };
+export type SignupError = "company" | "inn" | "name" | "consent";
 
 const clean = (v: unknown, max: number) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 
 /** Поля формы. Согласие с офертой и обработкой данных обязательно и заранее не отмечено. */
 export function parseSignup(raw: unknown): { ok: true; form: SignupForm } | { ok: false; error: SignupError } {
   const b = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-  const company = clean(b.company, 160);
-  if (company.length < 2) return { ok: false, error: "company" };
-  const country = countryOf(b.country)?.code;
-  if (!country) return { ok: false, error: "country" };
-  const inn = taxIdOf(country, b.inn);
-  if (!inn) return { ok: false, error: "inn" };
+  const party = partyOf(b.party);
+  const name = clean(b.name, 80);
+  const company = party === "person" ? name : clean(b.company, 160);
+  if (company.length < 2) return { ok: false, error: party === "person" ? "name" : "company" };
+  const inn = party === "person" ? "" : taxIdOf(b.inn);
+  if (!inn && party === "company") return { ok: false, error: "inn" };
   if (b.consent !== true) return { ok: false, error: "consent" };
-  return { ok: true, form: { company, country, inn, name: clean(b.name, 80) } };
+  return { ok: true, form: { party, company, inn, name } };
 }
 
 /** Незаконченная регистрация, как она лежит в базе. */
@@ -99,9 +100,8 @@ export function readPending(payload: unknown): Pending | null {
   if (!Number.isFinite(at)) return null;
   return {
     token: p.token,
+    party: partyOf(p.party),
     company: clean(p.company, 160),
-    // Заявка, начатая до 22.12.2026, страны не помнит: тогда брали только российский ИНН.
-    country: countryOf(p.country)?.code ?? "RU",
     inn: clean(p.inn, 20),
     name: clean(p.name, 80),
     ipHash: clean(p.ipHash, 64),

@@ -1,7 +1,7 @@
 import { normLogin, passwordProblem, sessionHash, sessionTokenOk } from "@/lib/callhelper/account";
 import { USERS_MAX, isCabinetRole, parseUserForm, roleAllows, type CabinetRole, type SessionUser, type StoredUser, type UserForm } from "@/lib/callhelper/users";
 import { boxSeatRub, type BoxStatus } from "@/lib/callhelper/box";
-import { PAY_MONTHS, invoiceRub, packAllowed, parseBankAsk, parseInvoiceAsk, parsePackAsk, type BankAsk, type InvoiceAsk, type PayStatus } from "@/lib/callhelper/billing";
+import { PAY_METHODS, PAY_MONTHS, invoiceRub, packAllowed, parseInvoiceAsk, parsePackAsk, payMethodOf, type InvoiceAsk, type PayMethod, type PayStatus } from "@/lib/callhelper/billing";
 import { crmEvent, crmModeOf, crmTestEvent, crmUrlOf, type CrmEvent, type CrmLast, type CrmMode } from "@/lib/callhelper/crm";
 import type { CallLine } from "@/lib/callhelper/engine";
 import { EXPORT_MAX_DAYS, EXTERNAL_ID_MAX, callsCsv, csvName, exportRange, externalIdOf } from "@/lib/callhelper/export";
@@ -35,6 +35,7 @@ import type { LiveStt } from "@/lib/callhelper/stt-stream";
 import { cleanLines, quickSuggest, type HintEvent, type Suggestion } from "@/lib/callhelper/suggest";
 import { STAT_DAYS, dayStats, orgStats, trialOpen, type StatCall } from "@/lib/callhelper/stats";
 import { CALLHELPER_PACKS, CALLHELPER_TARIFFS, wowProgress, type CallPack } from "@/lib/callhelper/tariffs";
+import type { Party } from "@/lib/callhelper/party";
 import { TRIAL, TRIAL_LIMITS } from "@/lib/callhelper/trial";
 import { CALLHELPER_EXT_VERSION } from "@/content/callhelper-extension";
 import { extOriginOf, isRecordTarget, providerOf, recFileOf, recordDaysOf, type DiskProvider, type RecordTarget, type StoredRecording } from "@/lib/callhelper/rec-storage";
@@ -127,7 +128,7 @@ export type ApiStore = {
     orgBySession(hash: string, now: Date): Promise<Org | null>;
     /** Кабинет и кто вошёл (миграция 0202): `user: null` — хозяин. Нет — все сессии хозяйские. */
     sessionOf?(hash: string, now: Date): Promise<{ org: Org; user: SessionUser | null } | null>;
-    get(orgId: string): Promise<{ login: string | null; company: string; country: string; inn: string | null; phone: string | null; ownerName: string | null; keyHint: string } | null>;
+    get(orgId: string): Promise<{ login: string | null; company: string; party: Party; inn: string | null; phone: string | null; ownerName: string | null; keyHint: string } | null>;
     checkPassword(orgId: string, password: string): Promise<boolean>;
     setCredentials(orgId: string, change: { login?: string; password?: string }): Promise<"ok" | "taken" | "failed">;
     rotateKey(orgId: string): Promise<string | null>;
@@ -208,12 +209,10 @@ export type ApiStore = {
   billing?: {
     on: boolean;
     box?(orgId: string, now: Date): Promise<BoxStatus>;
-    invoice(org: Org, ask: InvoiceAsk, now: Date): Promise<{ id: string; url: string; amountRub: number } | { error: "pay_off" | "pay_failed" | "box_invoiced" }>;
+    invoice(org: Org, ask: InvoiceAsk, method: PayMethod, now: Date): Promise<{ id: string; url: string; amountRub: number } | { error: "pay_off" | "pay_failed" | "crypto_off" | "box_invoiced" }>;
     /** Счёт на пакет минут. Нет — пакеты не продаются. */
-    pack?(org: Org, pack: CallPack, now: Date): Promise<{ id: string; url: string; amountRub: number } | { error: "pay_off" | "pay_failed" | "need_tariff" }>;
+    pack?(org: Org, pack: CallPack, method: PayMethod, now: Date): Promise<{ id: string; url: string; amountRub: number } | { error: "pay_off" | "pay_failed" | "crypto_off" | "need_tariff" }>;
     payment(orgId: string, id: string, now: Date): Promise<{ id: string; status: PayStatus; amountRub: number; paidUntil: string | null } | null>;
-    /** Счёт юрлицу по реквизитам (оплата переводом, отмечает владелец). Нет — только СБП. */
-    bank?(org: Org, ask: BankAsk, now: Date): Promise<{ id: string; number: string; docUrl: string; amountRub: number } | { error: "pay_failed" | "need_tariff" | "box_invoiced" }>;
   };
 };
 
@@ -957,7 +956,7 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
   if (route === "GET account") {
     const acc = await store.account!.get(org.id);
     return acc
-      ? ok({ account: { login: acc.login, company: acc.company, country: acc.country, inn: acc.inn, phone: acc.phone, owner_name: acc.ownerName, key_hint: acc.keyHint, via, role } })
+      ? ok({ account: { login: acc.login, company: acc.company, party: acc.party, inn: acc.inn, phone: acc.phone, owner_name: acc.ownerName, key_hint: acc.keyHint, via, role } })
       : fail(404, "not_found");
   }
 
@@ -1124,7 +1123,9 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
       months: box === "eligible" ? [1] : PAY_MONTHS,
       packs: store.billing?.pack ? CALLHELPER_PACKS.map((p) => ({ key: p.key, minutes: p.minutes, rub: p.rub })) : [],
       packs_allowed: packAllowed(org, now.getTime()),
-      invoice: !!store.billing?.bank,
+      // Компания платит через поддержку, физлицо — само (владелец, 22.12.2026).
+      party: org.party ?? "person",
+      methods: org.party === "company" ? [] : PAY_METHODS,
     });
   }
 
@@ -1136,7 +1137,7 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
     } catch {
       return fail(400, "bad_json");
     }
-    // Обе формы передают показанную сумму только для сверки. Право на скидку
+    // Форма передаёт показанную сумму только для сверки. Право на скидку
     // определяет сервер заново, даже если запрос содержит собственное поле box.
     async function checkPrice(ask: InvoiceAsk) {
       const status = await boxOf();
@@ -1149,28 +1150,15 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
       if (expected !== undefined && expected !== invoiceRub(ask)) return fail(409, "price_changed");
       return null;
     }
-    // Счёт юрлицу: реквизиты и тариф или пакет. Счёт и акт — по ссылке с ключом.
-    if ((body as Record<string, unknown> | null)?.method === "invoice") {
-      if (!store.billing.bank) return fail(503, "pay_off");
-      if (!leader) return fail(403, "use_password");
-      const parsed = parseBankAsk(body);
-      if (!parsed.ok) return fail(400, parsed.error);
-      if (parsed.ask.order.kind === "pack" && !packAllowed(org, now.getTime())) return fail(409, "need_tariff");
-      if (!store.limit(`invoice:${org.id}`, 5)) return fail(429, "rate");
-      if (parsed.ask.order.kind === "tariff") {
-        const problem = await checkPrice(parsed.ask.order.ask);
-        if (problem) return problem;
-      }
-      const made = await store.billing.bank(org, parsed.ask, now);
-      if ("error" in made) return fail(made.error === "pay_failed" ? 502 : 409, made.error);
-      return ok({ payment: { id: made.id, number: made.number, invoice_url: made.docUrl, amount_rub: made.amountRub } }, 201);
-    }
+    // Счёт компании выставляет поддержка (issueBankInvoice): договор, счёт и акт — с человеком.
+    if (org.party === "company") return fail(409, "company_support");
+    const method = payMethodOf((body as Record<string, unknown> | null)?.method);
     const pack = parsePackAsk(body);
     if (pack) {
       if (!store.billing.pack) return fail(503, "pay_off");
       if (!packAllowed(org, now.getTime())) return fail(409, "need_tariff");
       if (!store.limit(`pay:${org.id}`, 10)) return fail(429, "rate");
-      const made = await store.billing.pack(org, pack, now);
+      const made = await store.billing.pack(org, pack, method, now);
       if ("error" in made) return fail(made.error === "pay_off" ? 503 : made.error === "need_tariff" ? 409 : 502, made.error);
       return ok({ payment: { id: made.id, url: made.url, amount_rub: pack.rub } }, 201);
     }
@@ -1181,7 +1169,7 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
     if (!store.limit(`pay:${org.id}`, 10)) return fail(429, "rate");
     const problem = await checkPrice(ask);
     if (problem) return problem;
-    const made = await store.billing.invoice(org, ask, now);
+    const made = await store.billing.invoice(org, ask, method, now);
     if ("error" in made) return fail(made.error === "pay_off" ? 503 : made.error === "box_invoiced" ? 409 : 502, made.error);
     return ok({ payment: { id: made.id, url: made.url, amount_rub: made.amountRub } }, 201);
   }

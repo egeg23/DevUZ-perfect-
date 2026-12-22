@@ -63,7 +63,7 @@ export type Form = { product: string; goal: string; stages: string; objections: 
 export type Script = { id: string; name: string; form: Form };
 export type Summary = { seconds: number; stages: { name: string; done: boolean }[]; stagesDone: number; objections: string[]; banned: string[]; missingMust?: string[]; recordNotice: boolean; outcome?: "booked" | "callback" | "refused" | "voicemail" };
 export type Call = { id: string; operator: string | null; external_id?: string | null; started_at: string; ended_at: string | null; seconds: number | null; summary: Summary | null; summary_locked?: boolean };
-export type Billing = { box?: import("@/lib/callhelper/box").BoxStatus; on: boolean; plan: string; operators: number; paid_until: string | null; tariffs: { key: string; name: string; rub: number; minutes: number }[]; months: number[]; packs?: { key: string; minutes: number; rub: number }[]; packs_allowed?: boolean; invoice?: boolean };
+export type Billing = { box?: import("@/lib/callhelper/box").BoxStatus; on: boolean; plan: string; operators: number; paid_until: string | null; tariffs: { key: string; name: string; rub: number; minutes: number }[]; months: number[]; packs?: { key: string; minutes: number; rub: number }[]; packs_allowed?: boolean; party?: import("@/lib/callhelper/party").Party; methods?: import("@/lib/callhelper/billing").PayMethod[] };
 export type Balance = {
   plan: string;
   operators: number;

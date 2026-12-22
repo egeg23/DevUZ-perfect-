@@ -7,8 +7,9 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * Покупка тарифа без кабинета (account.ts, billing-store.ts): тариф, данные
- * компании, почта и пароль будущего кабинета → счёт Platega. Кабинет
+ * Покупка тарифа без кабинета (account.ts, billing-store.ts): тариф, имя,
+ * почта и пароль будущего кабинета → счёт Platega (СБП или крипта). Только
+ * физлицо: компании — `company_support`. Кабинет
  * заводится, когда Platega подтвердила оплату. Пока оплата выключена
  * (CALLHELPER_PAY_ON) — `pay_off`.
  */

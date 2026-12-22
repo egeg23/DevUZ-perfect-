@@ -16,6 +16,8 @@ import { serviceClient } from "@/lib/supabase";
 export const PLATEGA_URL = "https://app.platega.io";
 /** СБП — так платят у AI-юриста и в Claudery. */
 export const PLATEGA_SBP = 2;
+/** Криптовалюта. Магазину её включает менеджер Platega; не включена — счёт не выставится. */
+export const PLATEGA_CRYPTO = 13;
 
 async function keys(): Promise<{ id: string; key: string } | null> {
   const [id, key] = await Promise.all([appSecret("PLATEGA_MERCHANT_ID"), appSecret("PLATEGA_API_KEY")]);

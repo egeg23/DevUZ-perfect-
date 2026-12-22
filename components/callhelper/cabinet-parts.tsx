@@ -23,7 +23,7 @@ import {
   type Payment,
   type Script,
 } from "@/components/callhelper/cabinet-kit";
-import { CALL_COUNTRIES, taxLabel } from "@/lib/callhelper/countries";
+import type { PayMethod } from "@/lib/callhelper/billing";
 import { CALLHELPER_CABINET as T } from "@/content/callhelper-page";
 import { CALLHELPER_EXPORT_COPY as X } from "@/content/callhelper-export";
 import { company } from "@/content/company";
@@ -390,24 +390,20 @@ export function CabinetBilling({
   pay,
   onPay,
   busy,
-  account,
-  reload,
 }: {
   billing: Billing;
   payments: Payment[];
   pay: PayState | null;
-  onPay: (c: { plan: string; operators: number; months: number } | { kind: "pack"; pack: string }) => void;
+  onPay: (c: ({ plan: string; operators: number; months: number } | { kind: "pack"; pack: string }) & { method: PayMethod }) => void;
   busy: boolean;
-  account?: Account | null;
-  reload?: () => void;
 }) {
   const [pick, setPick] = useState<{ plan: string; operators: number; months: number } | null>(null);
-  const chosen = pick ?? { plan: billing.plan === "work" ? "work" : "start", operators: Math.max(1, billing.operators), months: 1 };
+  const [method, setMethod] = useState<PayMethod>("sbp");
+  const methods = billing.party === "company" ? null : { list: billing.methods ?? ["sbp" as const], method, setMethod };
   return (
     <div className="grid gap-6">
-      <PaySection billing={billing} pick={pick} setPick={setPick} pay={pay} busy={busy} onPay={onPay} />
-      {billing.on && billing.packs?.length ? <PackSection billing={billing} busy={busy} onPay={onPay} /> : null}
-      {billing.on && billing.invoice ? <InvoiceSection billing={billing} chosen={chosen} account={account ?? null} reload={reload} /> : null}
+      <PaySection billing={billing} pick={pick} setPick={setPick} pay={pay} busy={busy} methods={methods} onPay={(c) => onPay({ ...c, method })} />
+      {billing.on && billing.packs?.length ? <PackSection billing={billing} busy={busy} company={!methods} onPay={(c) => onPay({ ...c, method })} /> : null}
       <section className={card}>
         <h2 className={h2}>{T.history.title}</h2>
         {payments.length ? (
@@ -455,134 +451,36 @@ export function CabinetBilling({
   );
 }
 
-/**
- * «Оплатить по счёту (для юрлиц)»: реквизиты компании и что оплатить (тариф
- * из формы выше или пакет минут) → счёт с номером, открывается в новой
- * вкладке для печати. Оплату отмечает владелец, когда деньги пришли.
- */
-function InvoiceSection({ billing, chosen, account, reload }: { billing: Billing; chosen: { plan: string; operators: number; months: number }; account: Account | null; reload?: () => void }) {
-  const [what, setWhat] = useState("tariff");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<ErrorKey | null>(null);
-  const [made, setMade] = useState<{ number: string; url: string } | null>(null);
-  const [country, setCountry] = useState(account?.country ?? "RU");
-  const ru = country === "RU";
-  const tariff = billing.tariffs.find((t) => t.key === chosen.plan) ?? billing.tariffs[0];
-  const packs = billing.packs_allowed ? (billing.packs ?? []) : [];
-  const I = T.invoice;
+/** Чем платит физлицо: СБП или крипта (владелец, 22.12.2026). Один выбор на тариф и пакеты. */
+function MethodPick({ methods, method, setMethod }: { methods: PayMethod[]; method: PayMethod; setMethod: (m: PayMethod) => void }) {
   return (
-    <section id="invoice" className={card}>
-      <h2 className={h2}>{I.title}</h2>
-      <p className="mt-2 text-[0.92rem] leading-relaxed text-white/65">{I.lead}</p>
-      <form
-        className="mt-4 grid gap-4"
-        onSubmit={async (event) => {
-          event.preventDefault();
-          const data = new FormData(event.currentTarget);
-          const buyer = Object.fromEntries(["company", "country", "inn", "kpp", "address", "account", "bank", "bik", "email"].map((k) => [k, String(data.get(k) ?? "")]));
-          const order = what === "tariff" ? { ...chosen, expected_rub: tariff.rub * chosen.operators * chosen.months } : { kind: "pack", pack: what };
-          // Вкладку открываем в самом нажатии: после ответа сервера браузер её заблокирует.
-          const tab = window.open("", "_blank");
-          setBusy(true);
-          setError(null);
-          try {
-            const r = (await cabinetApi("POST", "/billing", { method: "invoice", buyer, ...order })) as { payment?: { number?: string; invoice_url?: string } };
-            const url = r.payment?.invoice_url ?? "";
-            if (!url.startsWith("/ru/callhelper/invoice/")) throw new Error("pay_failed");
-            setMade({ number: r.payment?.number ?? "", url });
-            if (tab) tab.location.href = url;
-            reload?.();
-          } catch (e) {
-            tab?.close();
-            setError(errorKey((e as Error).message));
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        <label className="grid gap-1.5 text-[0.84rem] text-white/60">
-          {I.what}
-          <select className={field} value={what} onChange={(e) => setWhat(e.target.value)}>
-            {tariff ? <option value="tariff">{I.tariff(tariff.name, chosen.operators, chosen.months, rubs(tariff.rub * chosen.operators * chosen.months))}</option> : null}
-            {packs.map((p) => (
-              <option key={p.key} value={p.key}>
-                {I.pack(p.minutes.toLocaleString("ru-RU"), rubs(p.rub))}
-              </option>
-            ))}
-          </select>
-          {what === "tariff" ? <span className="text-[0.8rem] text-white/45">{I.tariffHint}</span> : null}
+    <fieldset className="grid gap-3 sm:grid-cols-2">
+      <legend className="mb-2 text-[0.84rem] text-white/60">{T.pay.method}</legend>
+      {methods.map((k) => (
+        <label key={k} className={`cursor-pointer rounded-xl border p-4 focus-within:border-green ${method === k ? "border-green/70 bg-green/10" : "border-line"}`}>
+          <input type="radio" name="method" value={k} className="sr-only" checked={method === k} onChange={() => setMethod(k)} />
+          <b className="text-white">{T.pay.methods[k].t}</b>
+          <span className="mt-1 block text-[0.88rem] text-white/65">{T.pay.methods[k].d}</span>
         </label>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="grid gap-1.5 text-[0.84rem] text-white/60 sm:col-span-2">
-            {I.company}
-            <input className={field} name="company" required minLength={2} maxLength={200} defaultValue={account?.company ?? ""} autoComplete="organization" />
-          </label>
-          <label className="grid gap-1.5 text-[0.84rem] text-white/60">
-            {I.country}
-            <select className={field} name="country" value={country} onChange={(e) => setCountry(e.target.value)}>
-              {CALL_COUNTRIES.map((c) => (
-                <option key={c.code} value={c.code}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="grid gap-1.5 text-[0.84rem] text-white/60">
-            {taxLabel(country)}
-            <input className={field} name="inn" required maxLength={24} defaultValue={account?.inn ?? ""} />
-          </label>
-          {ru ? (
-            <label className="grid gap-1.5 text-[0.84rem] text-white/60">
-              {I.kpp}
-              <input className={field} name="kpp" inputMode="numeric" pattern="\d{9}" maxLength={9} />
-            </label>
-          ) : null}
-          <label className="grid gap-1.5 text-[0.84rem] text-white/60 sm:col-span-2">
-            {I.address}
-            <input className={field} name="address" required minLength={5} maxLength={300} autoComplete="street-address" />
-          </label>
-          <label className="grid gap-1.5 text-[0.84rem] text-white/60">
-            {ru ? I.account : I.accountAbroad}
-            <input className={field} name="account" maxLength={40} />
-          </label>
-          <label className="grid gap-1.5 text-[0.84rem] text-white/60">
-            {ru ? I.bik : I.bikAbroad}
-            <input className={field} name="bik" maxLength={12} />
-          </label>
-          <label className="grid gap-1.5 text-[0.84rem] text-white/60">
-            {I.bank}
-            <input className={field} name="bank" maxLength={200} />
-          </label>
-          <label className="grid gap-1.5 text-[0.84rem] text-white/60">
-            {I.email}
-            <input className={field} name="email" type="email" maxLength={120} defaultValue={account?.login?.includes("@") ? account.login : ""} />
-          </label>
-        </div>
-        {error ? (
-          <p role="alert" className="text-[0.9rem] text-[#ff9b8a]">
-            {T.errors[error]}
-          </p>
-        ) : null}
-        {made ? (
-          <p role="status" className="text-[0.92rem] text-green">
-            {I.made(made.number)}{" "}
-            <a href={made.url} target="_blank" rel="noopener" className="underline underline-offset-4">
-              {I.open}
-            </a>
-          </p>
-        ) : null}
-        <div>
-          <button type="submit" disabled={busy} className={ghost}>
-            {busy ? I.going : I.button}
-          </button>
-        </div>
-      </form>
-    </section>
+      ))}
+    </fieldset>
+  );
+}
+
+/** Компания и ИП платят через поддержку: ссылка в Telegram с готовым текстом заказа. */
+function SupportPay({ text, ask }: { text: string; ask: string }) {
+  return (
+    <div className="grid gap-3">
+      <p className="text-[0.92rem] leading-relaxed text-white/70">{text}</p>
+      <a href={`${company.telegramUrl}?text=${encodeURIComponent(ask)}`} target="_blank" rel="noopener" className={`${cta} w-fit`}>
+        {T.pay.support}
+      </a>
+    </div>
   );
 }
 
 /** «Пакеты минут»: докупить минуты до конца месяца, когда кончились минуты тарифа. */
-function PackSection({ billing, busy, onPay }: { billing: Billing; busy: boolean; onPay: (c: { kind: "pack"; pack: string }) => void }) {
+function PackSection({ billing, busy, company: viaSupport, onPay }: { billing: Billing; busy: boolean; company: boolean; onPay: (c: { kind: "pack"; pack: string }) => void }) {
   return (
     <section id="packs" className={card}>
       <h2 className={h2}>{T.packs.title}</h2>
@@ -595,9 +493,15 @@ function PackSection({ billing, busy, onPay }: { billing: Billing; busy: boolean
                 {p.minutes.toLocaleString("ru-RU")} <span className="text-[0.9rem] font-semibold text-white/60">{T.packs.minutes}</span>
               </b>
               <span className="text-[0.95rem] text-white/80">{rubs(p.rub)}</span>
-              <button type="button" disabled={busy} className={cta} onClick={() => onPay({ kind: "pack", pack: p.key })}>
-                {busy ? T.pay.going : T.packs.button}
-              </button>
+              {viaSupport ? (
+                <a href={`${company.telegramUrl}?text=${encodeURIComponent(T.pay.packAsk(p.minutes.toLocaleString("ru-RU")))}`} target="_blank" rel="noopener" className={`${ghost} w-fit`}>
+                  {T.pay.support}
+                </a>
+              ) : (
+                <button type="button" disabled={busy} className={cta} onClick={() => onPay({ kind: "pack", pack: p.key })}>
+                  {busy ? T.pay.going : T.packs.button}
+                </button>
+              )}
             </div>
           ))}
         </div>
@@ -608,16 +512,18 @@ function PackSection({ billing, busy, onPay }: { billing: Billing; busy: boolean
   );
 }
 
-/** «Оплата тарифа»: выбор тарифа, мест и срока, сумма и переход на СБП Platega. */
+/** «Оплата тарифа»: выбор тарифа, мест и срока, сумма; физлицо уходит на Platega, компания — в поддержку. */
 function PaySection({
   billing,
   pick,
   setPick,
   pay,
   busy,
+  methods,
   onPay,
 }: {
   billing: Billing;
+  methods: { list: PayMethod[]; method: PayMethod; setMethod: (m: PayMethod) => void } | null;
   pick: { plan: string; operators: number; months: number } | null;
   setPick: (p: { plan: string; operators: number; months: number }) => void;
   pay: PayState | null;
@@ -704,13 +610,20 @@ function PaySection({
           </p>
           <p className="text-[0.84rem] leading-relaxed text-white/55">
             {stillPaid ? `${T.pay.extend} ` : ""}
-            {T.pay.noOver} {T.pay.note}
+            {T.pay.noOver} {methods ? T.pay.note : ""}
           </p>
-          <div>
-            <button type="submit" disabled={busy} className={cta}>
-              {busy ? T.pay.going : T.pay.button}
-            </button>
-          </div>
+          {methods ? (
+            <>
+              <MethodPick methods={methods.list} method={methods.method} setMethod={methods.setMethod} />
+              <div>
+                <button type="submit" disabled={busy} className={cta}>
+                  {busy ? T.pay.going : T.pay.button}
+                </button>
+              </div>
+            </>
+          ) : (
+            <SupportPay text={T.pay.company} ask={T.pay.ask(tariff?.name ?? "", chosen.operators, chosen.months)} />
+          )}
         </form>
       )}
     </section>

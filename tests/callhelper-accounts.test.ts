@@ -59,11 +59,16 @@ test("сессия: в куке случайный токен, HttpOnly, тол�
 });
 
 test("покупка без кабинета: все поля проверены, пароль в счёт не идёт открытым", () => {
-  const good = { plan: "start", operators: 3, months: 1, company: "Звонок", inn: "7707083893", phone: "+7 900 123-45-67", login: "boss@zvonok.ru", password: "Кофе-и-звонки-7", consent: true };
+  const good = { plan: "start", operators: 3, months: 1, party: "person", method: "crypto", name: "Ольга Петрова", phone: "+7 900 123-45-67", login: "boss@zvonok.ru", password: "Кофе-и-звонки-7", consent: true };
   const ok = parseBuy(good);
   assert.ok(ok.ok);
   if (ok.ok) assert.equal(ok.form.phone, "79001234567");
-  assert.deepEqual(parseBuy({ ...good, inn: "1234567890" }), { ok: false, error: "inn" });
+  if (ok.ok) assert.equal(ok.form.method, "crypto");
+  assert.equal((parseBuy({ ...good, method: "invoice" }) as { form: { method: string } }).form.method, "sbp", "чужой способ оплаты не проходит");
+  // Компания платит через поддержку (владелец, 22.12.2026).
+  assert.deepEqual(parseBuy({ ...good, party: "company", company: "Звонок", inn: "7707083893" }), { ok: false, error: "company_support" });
+  assert.deepEqual(parseBuy({ ...good, party: undefined }), { ok: false, error: "company_support" });
+  assert.deepEqual(parseBuy({ ...good, name: "" }), { ok: false, error: "name" });
   assert.deepEqual(parseBuy({ ...good, login: "boss" }), { ok: false, error: "bad_login" });
   assert.deepEqual(parseBuy({ ...good, password: "123" }), { ok: false, error: "short" });
   assert.deepEqual(parseBuy({ ...good, consent: false }), { ok: false, error: "consent" });

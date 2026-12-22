@@ -140,7 +140,7 @@ function world(over: Partial<Org> = {}) {
     },
     account: {
       orgBySession: async (hash) => (hash === state.session ? org : null),
-      get: async () => ({ login: org.login ?? null, company: org.name, country: "RU", inn: null, phone: null, ownerName: null, keyHint: "abcd" }),
+      get: async () => ({ login: org.login ?? null, company: org.name, party: "company" as const, inn: null, phone: null, ownerName: null, keyHint: "abcd" }),
       checkPassword: async (_o, password) => password === state.password,
       setCredentials: async (_o, change) => {
         if (change.login === "taken@example.ru") return "taken";

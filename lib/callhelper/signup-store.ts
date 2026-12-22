@@ -7,8 +7,8 @@ import { serviceClient } from "@/lib/supabase";
 
 import { hashPassword } from "./account";
 import { openSession } from "./account-store";
-import { taxLabel } from "./countries";
 import { createOrg } from "./orgs-admin";
+import { taxLabel } from "./party";
 import { CODE_SENDS, CODE_TRIES, SIGNUP_BOT, codeAlive, codeFits, codeHash, newCode, newSignupToken, pendingAlive, readPending, type Pending, type SignupForm } from "./signup";
 import { signupOpenAt } from "./tariffs";
 import { TRIAL, TRIAL_REPEAT_DAYS, ipPrint, normPhone, trialVerdict, type TrialSeen, type TrialVerdict } from "./trial";
@@ -89,9 +89,9 @@ export async function signupWaits(chat: number): Promise<boolean> {
 async function seenTrials(inn: string, phone: string, tg: number, now: number): Promise<TrialSeen[] | null> {
   const db = serviceClient();
   if (!db) return null;
-  const cols = "inn, country, phone, tg_id, ip_hash, device, created_at";
+  const cols = "inn, phone, tg_id, ip_hash, device, created_at";
   // Значения — цифры и латиница: налоговый номер и телефон прошли проверку, Telegram — число.
-  const same = await db.from("callhelper_trials").select(cols).or(`inn.eq.${inn},phone.eq.${phone},tg_id.eq.${tg}`).limit(50);
+  const same = await db.from("callhelper_trials").select(cols).or(`${inn ? `inn.eq.${inn},` : ""}phone.eq.${phone},tg_id.eq.${tg}`).limit(50);
   const recent = await db
     .from("callhelper_trials")
     .select(cols)
@@ -101,7 +101,6 @@ async function seenTrials(inn: string, phone: string, tg: number, now: number): 
   if (same.error || recent.error) return null;
   return [...(same.data ?? []), ...(recent.data ?? [])].map((r) => ({
     inn: String(r.inn ?? ""),
-    country: String(r.country ?? "RU"),
     phone: String(r.phone ?? ""),
     tg: r.tg_id ? String(r.tg_id) : null,
     ipHash: String(r.ip_hash ?? ""),
@@ -114,7 +113,7 @@ type Refusal = Exclude<TrialVerdict, { ok: true }>["reason"];
 
 async function verdictOf(p: Pending, phone: string, tg: number, now: Date): Promise<TrialVerdict | null> {
   const seen = await seenTrials(p.inn, phone, tg, now.getTime());
-  return seen && trialVerdict({ inn: p.inn, country: p.country, phone, tg: String(tg), ipHash: p.ipHash, device: p.device }, seen, now.getTime());
+  return seen && trialVerdict({ party: p.party, inn: p.inn, phone, tg: String(tg), ipHash: p.ipHash, device: p.device }, seen, now.getTime());
 }
 
 export type CodeSent = { ok: true; code: string; phone: string; url: string } | { ok: false; reason: Refusal | "stale" | "closed" | "many" | "failed" };
@@ -196,17 +195,17 @@ export async function confirmSignup(token: string, code: string, password: strin
   // Строка пробного пишется раньше ключа: ключ без неё дал бы компании второй пробный.
   const trial = await db
     .from("callhelper_trials")
-    .insert({ company: p.company, inn: p.inn, country: p.country, phone, tg_id: tg, ip_hash: p.ipHash, device: p.device })
+    .insert({ company: p.company, party: p.party, inn: p.inn || null, phone, tg_id: tg, ip_hash: p.ipHash, device: p.device })
     .select("id")
     .maybeSingle();
   if (trial.error || !trial.data) return giveBack("failed");
   const made = await createOrg({
     name: p.company,
-    contact: [p.name, `+${phone}`, `${taxLabel(p.country)} ${p.inn}`].filter(Boolean).join(" · ").slice(0, 200),
+    contact: [p.party === "person" ? "физлицо" : p.name, `+${phone}`, p.inn && `${taxLabel(p.inn)} ${p.inn}`].filter(Boolean).join(" · ").slice(0, 200),
     plan: "trial",
     operators: 1,
     staffId: null,
-    account: { login: phone, passHash: hashPassword(password), phone, country: p.country, inn: p.inn, ownerName: p.name },
+    account: { login: phone, passHash: hashPassword(password), phone, party: p.party, inn: p.inn, ownerName: p.name },
   });
   if (!made) {
     await db.from("callhelper_trials").delete().eq("id", trial.data.id);

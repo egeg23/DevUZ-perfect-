@@ -1,8 +1,6 @@
 import { createHash } from "node:crypto";
 
-import { innValid, taxIdOf } from "@/lib/callhelper/countries";
-
-export { innValid };
+import { taxIdOf, type Party } from "@/lib/callhelper/party";
 
 /**
  * DevUz CallHelper — пробный период и защита от «вечного пробного».
@@ -14,8 +12,8 @@ export { innValid };
  *
  * Пробный даётся компании, а не аккаунту: новый аккаунт той же компании
  * пробного не получает. Компанию узнаём по тому, что дорого подделать:
- * - налоговый номер компании в её стране (countries.ts; у России и Казахстана
- *   с контрольной суммой) — один номер, один пробный, навсегда;
+ * - налоговый номер компании (party.ts; у физлица его нет) — один номер, один
+ *   пробный, навсегда;
  * - телефон, подтверждённый кодом, и Telegram — один номер, один пробный;
  * - отпечаток браузера (кука) и адрес — один пробный в 30 дней; адрес
  *   храним отпечатком, не открытым видом.
@@ -57,9 +55,9 @@ export function ipPrint(ip: string, salt: string): string {
 }
 
 export type TrialAsk = {
+  /** Физлицо налоговый номер не пишет: его узнаём по телефону и Telegram. */
+  party?: Party;
   inn: string;
-  /** Страна компании; старые строки без неё — Россия. */
-  country?: string | null;
   /** Номер, который подтвердили кодом. Не подтверждён — пусто. */
   phone: string;
   tg?: string | null;
@@ -68,7 +66,7 @@ export type TrialAsk = {
 };
 
 /** Прошлый пробный — то, что о нём хранится. */
-export type TrialSeen = { inn: string; country?: string | null; phone: string; tg?: string | null; ipHash: string; device: string; at: number };
+export type TrialSeen = { inn: string; phone: string; tg?: string | null; ipHash: string; device: string; at: number };
 
 export type TrialVerdict = { ok: true } | { ok: false; reason: "inn" | "phone" | "used" | "ip" | "device" };
 
@@ -76,12 +74,11 @@ const DAY = 86_400_000;
 
 /** Можно ли дать пробный. Отказ — сразу предложение тарифа, без «попробуйте позже». */
 export function trialVerdict(ask: TrialAsk, seen: readonly TrialSeen[], now: number): TrialVerdict {
-  const inn = taxIdOf(ask.country ?? "RU", ask.inn);
-  if (!inn) return { ok: false, reason: "inn" };
+  const inn = ask.party === "person" ? "" : taxIdOf(ask.inn);
+  if (!inn && ask.party !== "person") return { ok: false, reason: "inn" };
   const phone = normPhone(ask.phone);
   if (!phone) return { ok: false, reason: "phone" };
-  const sameTax = (s: TrialSeen) => s.inn === inn && (s.country ?? "RU") === (ask.country ?? "RU");
-  if (seen.some((s) => sameTax(s) || normPhone(s.phone) === phone || (!!ask.tg && s.tg === ask.tg))) {
+  if (seen.some((s) => (!!inn && s.inn === inn) || normPhone(s.phone) === phone || (!!ask.tg && s.tg === ask.tg))) {
     return { ok: false, reason: "used" };
   }
   const recent = seen.filter((s) => now - s.at < TRIAL_REPEAT_DAYS * DAY);

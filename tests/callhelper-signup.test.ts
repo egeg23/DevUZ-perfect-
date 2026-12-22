@@ -5,8 +5,8 @@ import { test } from "node:test";
 import { CALLHELPER_OFFER } from "@/content/callhelper-offer";
 import { CALLHELPER_CABINET, CALLHELPER_PAGE } from "@/content/callhelper-page";
 import { hashPassword, loginOf, normLogin, verifyPassword } from "@/lib/callhelper/account";
-import { CALL_COUNTRIES, binValid, taxIdOf } from "@/lib/callhelper/countries";
 import { openAiCountry } from "@/lib/callhelper/openai-region";
+import { innValid, taxIdOf, taxLabel } from "@/lib/callhelper/party";
 import { CODE_TRIES, CODE_TTL_MS, cleanCode, codeAlive, codeFits, codeHash, newCode, SIGNUP_BOT, SIGNUP_START, SIGNUP_TTL_MS, newSignupToken, parseSignup, pendingAlive, readPending, signupTokenOf } from "@/lib/callhelper/signup";
 import { CALLHELPER_PACKS, CALLHELPER_TARIFFS, CALLHELPER_TRIAL } from "@/lib/callhelper/tariffs";
 import { trialVerdict } from "@/lib/callhelper/trial";
@@ -18,38 +18,34 @@ import { trialVerdict } from "@/lib/callhelper/trial";
 
 const INN = "7707083893"; // ИНН с верной контрольной суммой (Сбербанк, открытые данные).
 
-test("форма регистрации: страна, компания, налоговый номер и согласие, которое не подставить", () => {
-  const ru = { country: "RU", company: "ООО Ромашка", inn: INN };
-  assert.deepEqual(parseSignup({ country: "RU", company: " ООО  Ромашка ", inn: "77 07 083893", name: "Анна", consent: true }), {
+// Владелец, 22.12.2026: «Убери графу "страна компании"… если физическое лицо захочет пользоваться -
+// он не сможет заполнить эти данные, давай разделим - физическое лицо и юридическое лицо».
+test("форма регистрации: физлицу хватает имени, компании нужны название и налоговый номер, страны нет", () => {
+  assert.deepEqual(parseSignup({ party: "person", name: " Анна  Ким ", consent: true }), { ok: true, form: { party: "person", company: "Анна Ким", inn: "", name: "Анна Ким" } });
+  assert.deepEqual(parseSignup({ party: "person", name: "", company: "ООО Ромашка", consent: true }), { ok: false, error: "name" });
+  const firm = { party: "company", company: "ООО Ромашка", inn: INN };
+  assert.deepEqual(parseSignup({ party: "company", company: " ООО  Ромашка ", inn: "77 07 083893", name: "Анна", consent: true }), {
     ok: true,
-    form: { company: "ООО Ромашка", country: "RU", inn: INN, name: "Анна" },
+    form: { party: "company", company: "ООО Ромашка", inn: INN, name: "Анна" },
   });
-  assert.deepEqual(parseSignup({ ...ru, company: "О", consent: true }), { ok: false, error: "company" });
-  assert.deepEqual(parseSignup({ ...ru, country: "XX", consent: true }), { ok: false, error: "country" });
-  assert.deepEqual(parseSignup({ ...ru, inn: "7707083894", consent: true }), { ok: false, error: "inn" });
-  assert.deepEqual(parseSignup(ru), { ok: false, error: "consent" });
-  assert.deepEqual(parseSignup({ ...ru, consent: "true" }), { ok: false, error: "consent" });
+  assert.deepEqual(parseSignup({ ...firm, company: "О", consent: true }), { ok: false, error: "company" });
+  assert.deepEqual(parseSignup({ ...firm, inn: "", consent: true }), { ok: false, error: "inn" });
+  for (const f of [firm, { ...firm, consent: "true" }, { party: "person", name: "Анна" }]) assert.deepEqual(parseSignup(f), { ok: false, error: "consent" });
+  for (const p of ["components/callhelper/signup.tsx", "app/claudery/callhelper/buy.tsx", "components/callhelper/cabinet-parts.tsx"]) assert.doesNotMatch(readFileSync(p, "utf8"), /country/i, p);
 });
 
-// Владелец, 22.12.2026: «вывели распознавание на русском языке но не для
-// пользователей из России… русскоговорящих по миру 450 млн».
-test("компания любой страны: номер проверяется по её правилам, ИИ обещан только там, где он разрешён", () => {
-  assert.equal(taxIdOf("KZ", "971240001315"), "971240001315", "БИН с верной контрольной цифрой");
-  assert.equal(taxIdOf("KZ", "971240001316"), "");
-  assert.equal(binValid("000000000000"), false);
-  assert.equal(taxIdOf("UZ", "301 234 567"), "301234567");
-  assert.equal(taxIdOf("UZ", "30123456"), "");
-  assert.equal(taxIdOf("BY", "ma1234567"), "MA1234567");
-  assert.equal(taxIdOf("ZZ", "de 811-193-231"), "DE811193231");
-  assert.equal(taxIdOf("ZZ", "0000000"), "");
-  assert.equal(taxIdOf("??", INN), "");
-  for (const c of CALL_COUNTRIES) if (c.code !== "ZZ") assert.equal(c.ai, openAiCountry(c.code), `${c.name}: обещание расходится с проверкой сервера`);
-  // Тот же номер в другой стране — другая компания.
+test("налоговый номер любой страны; физлицо узнаём по номеру и Telegram; ИИ обещан только там, где он разрешён", () => {
+  for (const [raw, id] of [["971240001315", "971240001315"], ["301 234 567", "301234567"], ["ma1234567", "MA1234567"], ["de 811-193-231", "DE811193231"], ["0000000", ""], ["12", ""], ["abcdefgh", ""]]) assert.equal(taxIdOf(raw), id, raw);
+  assert.ok(innValid(INN) && innValid("500100732259") && !innValid("7707083894") && !innValid("0000000000"));
+  assert.deepEqual([taxLabel(INN), taxLabel("971240001315")], ["ИНН", "Налоговый номер"]);
   const now = Date.parse("2026-12-22T10:00:00Z");
-  const ask = { inn: "301234567", country: "UZ", phone: "+998 90 111 22 33", tg: "1", ipHash: "a", device: "b" };
-  const other = { inn: "301234567", country: "BY", phone: "375291112233", tg: "2", ipHash: "c", device: "d", at: now - 40 * 86_400_000 };
-  assert.deepEqual(trialVerdict(ask, [other], now), { ok: true });
-  assert.deepEqual(trialVerdict(ask, [{ ...other, country: "UZ" }], now), { ok: false, reason: "used" });
+  const person = { party: "person" as const, inn: "", phone: "+998 90 111 22 33", tg: "1", ipHash: "a", device: "b" };
+  const seen = { inn: "", phone: "375291112233", tg: "2", ipHash: "c", device: "d", at: now - 40 * 86_400_000 };
+  assert.deepEqual(trialVerdict(person, [seen], now), { ok: true }, "пустой номер не совпадает с пустым");
+  assert.deepEqual(trialVerdict(person, [{ ...seen, phone: "998901112233" }], now), { ok: false, reason: "used" });
+  assert.deepEqual(trialVerdict({ ...person, party: "company" }, [], now), { ok: false, reason: "inn" });
+  for (const code of ["RU", "BY"]) assert.equal(openAiCountry(code), false);
+  for (const code of ["KZ", "UZ", "KG", "AM", "GE", "AZ", "MD", "IL"]) assert.equal(openAiCountry(code), true, code);
 });
 
 test("код из бота: шесть цифр, отпечаток вместо кода, десять минут и пять попыток", () => {
@@ -64,9 +60,10 @@ test("код из бота: шесть цифр, отпечаток вместо
   assert.equal(codeAlive(c, 1_000 + CODE_TTL_MS - 1), true);
   assert.equal(codeAlive(c, 1_000 + CODE_TTL_MS), false);
   assert.equal(codeAlive({ ...c, tries: CODE_TRIES }, 1_001), false);
-  const p = readPending({ token, company: "ТОО", country: "KZ", inn: "971240001315", at: 1, code: c });
+  const p = readPending({ token, party: "person", company: "Анна", inn: "", at: 1, code: c });
   assert.deepEqual(p?.code, c);
-  assert.equal(p?.country, "KZ");
+  assert.equal(p?.party, "person");
+  assert.equal(readPending({ token, company: "ТОО", inn: INN, at: 1 })?.party, "company", "заявки до 22.12.2026 были только от компаний");
   assert.equal(readPending({ token, company: "ТОО", inn: INN, at: 1, code: { hash: "x" } })?.code, undefined);
   const store = readFileSync("lib/callhelper/signup-store.ts", "utf8");
   const confirm = store.slice(store.indexOf("export async function confirmSignup"));

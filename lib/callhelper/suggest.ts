@@ -1,4 +1,4 @@
-import { BASE_OBJECTIONS, analyzeResolved, hasWord, norm, type CallHint, type CallLine, type FoundObjection } from "@/lib/callhelper/engine";
+import { BASE_OBJECTIONS, analyzeResolved, hasWord, norm, withoutWeak, type CallHint, type CallLine, type FoundObjection } from "@/lib/callhelper/engine";
 import { resolveScript, type Resolved } from "@/lib/callhelper/modes";
 import { NICHE_EXPERIENCE, experienceForPrompt, type ExperienceFn } from "@/lib/callhelper/niche-experience";
 import type { CallScript } from "@/lib/callhelper/script";
@@ -355,15 +355,17 @@ export function labelPrompt(resolved: Resolved, lines: readonly CallLine[]): str
 }
 
 /**
- * Подсказка с возражением, которое узнала модель, если слова сценария его не
- * поймали и последней говорил клиент. Иначе прежняя подсказка.
+ * Подсказка с возражением, которое узнала модель, если точные слова сценария
+ * его не поймали и последней говорил клиент. Модель сказала «нет» — общее слово
+ * («потом», «боюсь») возражением не считается; не ответила — остаётся оно.
  */
 export async function withLabel(hint: CallHint, resolved: Resolved, lines: readonly CallLine[], label: AskLabel): Promise<CallHint> {
-  if (hint.objection || lines[lines.length - 1]?.who !== "client") return hint;
+  if ((hint.objection && !hint.objection.weak) || lines[lines.length - 1]?.who !== "client") return hint;
   const timer = new Promise<null>((resolve) => setTimeout(() => resolve(null), LABEL_WAIT_MS).unref?.());
   const raw = await Promise.race([label(LABEL_SYSTEM, labelPrompt(resolved, lines)).catch(() => null), timer]);
   const name = raw ? splitReply(`#${raw.split("\n")[0]}\n`).pick : null;
-  return withPick(hint, resolved, lines, name) ?? hint;
+  const plain = withoutWeak(hint, resolved.script);
+  return withPick(plain, resolved, lines, name) ?? (raw ? plain : hint);
 }
 
 export type AskStream = (system: string, prompt: string) => AsyncIterable<string>;
@@ -407,12 +409,13 @@ export async function* suggestStream(
   experience?: ExperienceFn | null,
 ): AsyncGenerator<HintEvent> {
   const resolved = resolveScript(script);
-  const first = analyzeResolved(resolved, lines);
+  const heard = analyzeResolved(resolved, lines);
+  const first = withoutWeak(heard, resolved.script);
   yield { hint: first, phrase: first.next, source: "code" };
   if (first.stopCalls) return;
   // ИИ узнал возражение по смыслу: ответ сценария на него встаёт на экран раньше фразы ИИ.
-  const hint = await withLabel(first, resolved, lines, label);
-  if (hint !== first) yield { hint, phrase: hint.next, source: "code" };
+  const hint = await withLabel(heard, resolved, lines, label);
+  if (hint.objection?.name !== first.objection?.name) yield { hint, phrase: hint.next, source: "code" };
   const problems = (text: string) => phraseProblems(text, resolved.script, lines, knownFacts(resolved));
   const shared = await nicheExperience(resolved, hint, experience);
   const info = wowSource(resolved, hint, shared, experience);

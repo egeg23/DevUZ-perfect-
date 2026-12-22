@@ -87,6 +87,7 @@ export const ACTION_LABEL: Record<AuditAction, Tr> = {
   "callhelper.org_key_reissued": { ru: "перевыпустил ключ CallHelper", uz: "CallHelper kalitini qayta chiqardi", pl: "wydał nowy klucz CallHelper" },
   "callhelper.password_self_reset": { ru: "клиент сам восстановил пароль кабинета CallHelper", uz: "mijoz CallHelper kabineti parolini o‘zi tikladi", pl: "klient sam odzyskał hasło panelu CallHelper" },
   "callhelper.org_password_reset": { ru: "сбросил пароль кабинета CallHelper", uz: "CallHelper kabineti parolini tikladi", pl: "zresetował hasło panelu CallHelper" },
+  "callhelper.invoice_issued": { ru: "выставил счёт юрлицу в CallHelper", uz: "CallHelper’da yuridik shaxsga hisob chiqardi", pl: "wystawił firmie fakturę w CallHelper" },
   "callhelper.invoice_paid": { ru: "отметил оплату счёта юрлица в CallHelper", uz: "CallHelper’da yuridik shaxs hisobi to‘lovini belgiladi", pl: "oznaczył płatność faktury firmy w CallHelper" },
   "callhelper.invoice_cancelled": { ru: "отменил счёт юрлица в CallHelper", uz: "CallHelper’da yuridik shaxs hisobini bekor qildi", pl: "anulował fakturę firmy w CallHelper" },
   "callhelper.signup_switched": { ru: "открыл или закрыл регистрацию в CallHelper", uz: "CallHelper’da ro‘yxatdan o‘tishni ochdi yoki yopdi", pl: "otworzył lub zamknął rejestrację w CallHelper" },

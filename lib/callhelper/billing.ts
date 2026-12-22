@@ -1,6 +1,6 @@
 import { boxSeatRub } from "@/lib/callhelper/box";
 import { CALLHELPER_TARIFFS, packOf, type CallPack, type CallTariff } from "@/lib/callhelper/tariffs";
-import { countryOf, taxIdOf } from "@/lib/callhelper/countries";
+import { taxIdOf } from "@/lib/callhelper/party";
 
 /**
  * DevUz CallHelper — оплата тарифа из кабинета колл-центра через Platega
@@ -50,6 +50,11 @@ export const PAY_CHECK_MS = 48 * 3600_000;
 export type PayPlan = CallTariff["key"];
 export type InvoiceAsk = { plan: PayPlan; operators: number; months: number; /** Только от сервера, после проверки участия. */ box?: true };
 export type PayStatus = "pending" | "paid" | "failed";
+
+/** Чем физлицо платит само (владелец, 22.12.2026: «Для физ лиц у нас есть платега и крипта»). */
+export const PAY_METHODS = ["sbp", "crypto"] as const;
+export type PayMethod = (typeof PAY_METHODS)[number];
+export const payMethodOf = (v: unknown): PayMethod => (v === "crypto" ? "crypto" : "sbp");
 
 const tariffOf = (plan: PayPlan) => CALLHELPER_TARIFFS.find((t) => t.key === plan)!;
 
@@ -144,13 +149,14 @@ export function payStatusOf(raw: unknown): PayStatus | null {
 
 /**
  * Оплата по счёту для юрлиц и ИП (владелец, 03.12.2026, «Делай все пункты»:
- * колл-центру-юрлицу нужен счёт и акт, а не только СБП). Руководитель
- * вписывает реквизиты компании в кабинете, мы выставляем счёт, деньги
- * приходят переводом на расчётный счёт, оплату отмечает владелец в панели
+ * колл-центру-юрлицу нужен счёт и акт, а не только СБП). С 22.12.2026 счёт
+ * выставляет владелец в панели, когда компания написала в поддержку («для юр
+ * лиц - через поддержку оплата»): вписывает реквизиты, отправляет ссылку,
+ * деньги приходят переводом на расчётный счёт, оплату отмечает там же
  * («Оплата пришла»): дальше тот же `settle`, что после подтверждения Platega.
  * Реквизиты Исполнителя — из хранилища при показе документа (`app.INVOICE_RU_*`).
  */
-export type Buyer = { company: string; country: string; inn: string; kpp: string; address: string; account: string; bank: string; bik: string; email: string };
+export type Buyer = { company: string; inn: string; kpp: string; address: string; account: string; bank: string; bik: string; email: string };
 export type BuyerError = "bad_company" | "bad_inn" | "bad_kpp" | "bad_address" | "bad_account" | "bad_bik" | "bad_email";
 
 /** Поле реквизитов: только текст, без управляющих знаков и угловых скобок, коротко. */
@@ -160,16 +166,14 @@ export function buyerText(v: unknown, max: number): string {
 }
 const onlyDigits = (v: unknown) => (typeof v === "string" || typeof v === "number" ? String(v).replace(/\D/g, "").slice(0, 30) : "");
 
-/** Счёт и код банка: у России цифры, в других странах IBAN, SWIFT и латиница. */
+/** Счёт и код банка: в одних странах цифры, в других IBAN и SWIFT с латиницей. */
 const bankId = (v: unknown) => (typeof v === "string" || typeof v === "number" ? String(v).toUpperCase().replace(/[^0-9A-Z]/g, "").slice(0, 40) : "");
 
-/** Реквизиты покупателя из кабинета: обязательны название, страна с налоговым номером и адрес. */
+/** Реквизиты покупателя: обязательны название, налоговый номер и адрес. */
 export function parseBuyer(raw: unknown): { ok: true; buyer: Buyer } | { ok: false; error: BuyerError } {
   const b = (raw ?? {}) as Record<string, unknown>;
   const company = buyerText(b.company, 200);
-  // Счета до 22.12.2026 страны не помнят: тогда принимали только российский ИНН.
-  const country = countryOf(b.country)?.code ?? "RU";
-  const inn = taxIdOf(country, b.inn);
+  const inn = taxIdOf(b.inn);
   const kpp = onlyDigits(b.kpp);
   const address = buyerText(b.address, 300);
   const account = bankId(b.account);
@@ -179,12 +183,12 @@ export function parseBuyer(raw: unknown): { ok: true; buyer: Buyer } | { ok: fal
   if (company.length < 2) return { ok: false, error: "bad_company" };
   if (!inn) return { ok: false, error: "bad_inn" };
   // КПП есть только у российской организации (ИНН из 10 цифр).
-  if (kpp && (country !== "RU" || kpp.length !== 9 || inn.length !== 10)) return { ok: false, error: "bad_kpp" };
+  if (kpp && (kpp.length !== 9 || inn.length !== 10)) return { ok: false, error: "bad_kpp" };
   if (address.length < 5) return { ok: false, error: "bad_address" };
-  if (account && (country === "RU" ? !/^\d{20}$/.test(account) : !/^[0-9A-Z]{5,34}$/.test(account))) return { ok: false, error: "bad_account" };
-  if (bik && (country === "RU" ? !/^\d{9}$/.test(bik) : !/^[0-9A-Z]{5,11}$/.test(bik))) return { ok: false, error: "bad_bik" };
+  if (account && !/^[0-9A-Z]{5,34}$/.test(account)) return { ok: false, error: "bad_account" };
+  if (bik && !/^[0-9A-Z]{5,11}$/.test(bik)) return { ok: false, error: "bad_bik" };
   if (email && !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/.test(email)) return { ok: false, error: "bad_email" };
-  return { ok: true, buyer: { company, country, inn, kpp, address, account, bank, bik, email } };
+  return { ok: true, buyer: { company, inn, kpp, address, account, bank, bik, email } };
 }
 
 /** Реквизиты из базы (jsonb) обратно: мусор не проходит. */
@@ -193,12 +197,11 @@ export function readBuyer(raw: unknown): Buyer | null {
   return parsed.ok ? parsed.buyer : null;
 }
 
-/** Что прислал кабинет для счёта: реквизиты и что оплатить (тариф или пакет минут). */
+/** Счёт компании: реквизиты и что оплатить (тариф или пакет минут). */
 export type BankOrder = { kind: "tariff"; ask: InvoiceAsk } | { kind: "pack"; pack: CallPack };
 export type BankAsk = { buyer: Buyer; order: BankOrder };
 export function parseBankAsk(raw: unknown): { ok: true; ask: BankAsk } | { ok: false; error: BuyerError | "bad_request" } {
   const body = (raw ?? {}) as Record<string, unknown>;
-  if (body.method !== "invoice") return { ok: false, error: "bad_request" };
   const buyer = parseBuyer(body.buyer);
   if (!buyer.ok) return buyer;
   const pack = parsePackAsk(body);

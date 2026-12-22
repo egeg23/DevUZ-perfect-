@@ -115,7 +115,23 @@ export function hasWord(text: string, word: string): boolean {
   return new RegExp(`(?:^|[^\\p{L}\\p{N}])${body}`, "u").test(norm(text).replace(/[,.!?;:]+/g, " ").replace(/\s+/g, " "));
 }
 
-export type FoundObjection = { name: string; answer: string; from: "script" | "base" };
+/** `weak` — узнано только по общему слову (VAGUE): последнее слово за ИИ. */
+export type FoundObjection = { name: string; answer: string; from: "script" | "base"; weak?: true };
+
+/**
+ * Слова, которые клиент говорит и без возражения: «не хочу потом ходить с
+ * кукольным лицом» — не «Подумаю», «боюсь, что из жилья выселят» — не «Стыдно,
+ * боюсь». Прогон по 30 нишам 22.12.2026: слова узнали 29 возражений, 8 неверно,
+ * почти все по таким словам; ИИ по смыслу ошибся в 5 из 61. Поэтому одно общее
+ * слово само не решает: сначала точные слова других возражений, потом ИИ, и
+ * только если он не ответил (или фраз ИИ в стране нет) — оно.
+ */
+const VAGUE = new Set(["потом", "позже", "попозже", "боюсь", "страшно", "рано", "поздно", "долго", "далеко", "работаю", "работа", "отпуск", "случайно", "заметно", "маленький", "возраст", "весной", "муж", "жена", "с мужем", "с женой", "с братом", "с сестрой", "на работе увидят"]);
+/** Как слова возражения нашлись в тексте: точно, только общим словом или никак. */
+function matched(text: string, words: readonly string[]): "strong" | "weak" | null {
+  const hit = words.filter((w) => hasWord(text, w));
+  return !hit.length ? null : hit.some((w) => !VAGUE.has(norm(w))) ? "strong" : "weak";
+}
 
 const STOP_CALLS: FoundObjection = {
   name: "Просьба не звонить",
@@ -139,19 +155,25 @@ export function asksToStopCalls(text: string): boolean {
  */
 export function objectionIn(text: string, script: CallScript, base = true): FoundObjection | null {
   if (asksToStopCalls(text)) return STOP_CALLS;
+  let weak: FoundObjection | null = null;
   for (const o of script.objections) {
-    if (o.words.some((w) => hasWord(text, w))) return { name: o.name, answer: o.answer, from: "script" };
+    const how = matched(text, o.words);
+    if (how === "strong") return { name: o.name, answer: o.answer, from: "script" };
+    if (how) weak ??= { name: o.name, answer: o.answer, from: "script", weak: true };
   }
-  if (!base) return null;
+  if (!base) return weak;
   for (const o of BASE_OBJECTIONS) {
-    if (!o.words.some((w) => hasWord(text, w))) continue;
+    const how = matched(text, o.words);
+    if (!how || (how === "weak" && weak)) continue;
     // Колл-центр завёл возражение с тем же названием, но другими словами: ответ — его.
     // Своё возражение с тем же названием или с теми же словами главнее общего: «почём» у ниши — её «Сколько стоит, скажите по телефону».
     const shared = new Set(o.words.map(norm));
     const own = script.objections.find((s) => norm(s.name) === norm(o.name)) ?? script.objections.find((s) => s.words.some((w) => shared.has(norm(w))));
-    return own ? { name: own.name, answer: own.answer, from: "script" } : { name: o.name, answer: o.answer, from: "base" };
+    const found: FoundObjection = own ? { name: own.name, answer: own.answer, from: "script" } : { name: o.name, answer: o.answer, from: "base" };
+    if (how === "strong") return found;
+    weak = { ...found, weak: true };
   }
-  return null;
+  return weak;
 }
 
 /** Возражение по названию: своё, ниши или общее. Нет такого — null. */
@@ -164,9 +186,10 @@ export function objectionByName(name: string | undefined, script: CallScript, ba
   return common ? { name: common.name, answer: common.answer, from: "base" } : null;
 }
 
-/** Возражение реплики: по словам сценария, а если слов нет — по метке ИИ. */
+/** Возражение реплики: по точным словам сценария, потом по метке ИИ, потом по общему слову. */
 export function objectionOfLine(line: CallLine, script: CallScript, base = true): FoundObjection | null {
-  return objectionIn(line.text, script, base) ?? objectionByName(line.tag, script, base);
+  const found = objectionIn(line.text, script, base);
+  return found && !found.weak ? found : (objectionByName(line.tag, script, base) ?? found);
 }
 
 /**
@@ -219,6 +242,12 @@ export type CallHint = {
   next: string;
 };
 
+const stageSay = (script: CallScript, current: number | null): string => (current !== null ? (script.stages[current].say ?? "") : "");
+
+/** Подсказка без возражения, узнанного только по общему слову: пока ИИ не ответил, на экране фраза этапа. */
+export const withoutWeak = (hint: CallHint, script: CallScript): CallHint =>
+  hint.objection?.weak ? { ...hint, objection: null, next: stageSay(script, hint.current) } : hint;
+
 /** Подсказка по сценарию колл-центра: режим и ниша разбираются здесь (modes.ts). */
 export function analyze(script: CallScript, lines: readonly CallLine[]): CallHint {
   return analyzeResolved(resolveScript(script), lines);
@@ -244,7 +273,7 @@ export function analyzeResolved(resolved: Resolved, lines: readonly CallLine[]):
   const recordRequired = script.must.some((m) => saidRecordNotice(m));
   const noRecordNotice = recordRequired && said.length > 0 && !saidRecordNotice(operator);
 
-  const next = objection?.answer ?? (current !== null ? script.stages[current].say : "") ?? "";
+  const next = objection?.answer ?? stageSay(script, current);
   const hint = { objection, banned, stages, current, missingMust, noRecordNotice, recordRequired, next };
   return objection === STOP_CALLS ? { ...hint, stopCalls: true } : hint;
 }

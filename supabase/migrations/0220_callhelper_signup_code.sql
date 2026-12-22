@@ -4,7 +4,7 @@
 -- не для пользователей из России»).
 --
 -- Логин кабинета — почта или номер телефона цифрами. Налоговый номер — любой
--- страны (lib/callhelper/countries.ts), страна отдельно; старые строки — RU.
+-- страны; колонку country убрала 0221.
 
 alter table public.callhelper_orgs drop constraint if exists callhelper_orgs_login_check;
 alter table public.callhelper_orgs add constraint callhelper_orgs_login_check

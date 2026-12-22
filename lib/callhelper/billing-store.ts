@@ -1,7 +1,8 @@
 import { randomBytes, randomUUID } from "node:crypto";
 
 import { messageWindow } from "@/lib/admin/tasks";
-import { forgetOrg } from "@/lib/callhelper/api-store";
+import { ORG_COLS, forgetOrg, orgOf } from "@/lib/callhelper/api-store";
+import { boxStatus } from "@/lib/callhelper/box-store";
 import {
   CALLHELPER_BACK_PATH,
   CALLHELPER_PAY_ON,
@@ -10,10 +11,12 @@ import {
   actDocPath,
   invoiceDocPath,
   invoiceNumber,
+  parseBankAsk,
   readBuyer,
   type BankAsk,
   type BillLine,
   type Buyer,
+  type BuyerError,
   PAY_CHECK_MS,
   PAY_FRESH_MS,
   extendPaidUntil,
@@ -23,12 +26,13 @@ import {
   payPurpose,
   payStatusOf,
   type InvoiceAsk,
+  type PayMethod,
   type PayStatus,
 } from "@/lib/callhelper/billing";
 import { hashPassword, newSessionToken, readSignup, sessionHash, SESSION_DAYS, type BuyForm } from "@/lib/callhelper/account";
 import { keyHash, keyHint, newOrgKey, usageMonth, type Org } from "@/lib/callhelper/orgs";
 import type { CallPack } from "@/lib/callhelper/tariffs";
-import { PLATEGA_SBP, plategaCall } from "@/lib/platega";
+import { PLATEGA_CRYPTO, PLATEGA_SBP, plategaCall } from "@/lib/platega";
 import { esc, sendMessage } from "@/lib/qualify/telegram";
 import { absoluteUrl, siteUrl } from "@/lib/seo";
 import { serviceClient } from "@/lib/supabase";
@@ -56,7 +60,7 @@ type PayRow = {
   kind?: "tariff" | "pack" | null;
   pack_minutes?: number | null;
   pack_month?: string | null;
-  method?: "sbp" | "invoice" | null;
+  method?: PayMethod | "invoice" | null;
   buyer?: unknown;
   invoice_no?: number | null;
   doc_token?: string | null;
@@ -68,11 +72,11 @@ const COLS = "id, org_id, plan, operators, months, amount_rub, status, pay_url, 
 const purposeOf = (row: Pick<PayRow, "plan" | "operators" | "months" | "kind" | "pack_minutes">): string =>
   row.kind === "pack" && row.pack_minutes ? packPurpose({ minutes: row.pack_minutes }) : payPurpose({ plan: row.plan, operators: row.operators, months: row.months });
 
-export type InvoiceResult = { id: string; url: string; amountRub: number } | { error: "pay_off" | "pay_failed" };
+export type InvoiceResult = { id: string; url: string; amountRub: number } | { error: "pay_off" | "pay_failed" | "crypto_off" };
 export type PaymentView = { id: string; status: PayStatus; amountRub: number; paidUntil: string | null };
 
 /** Счёт на тариф. Тот же неоплаченный счёт моложе получаса — повторно. */
-export async function createInvoice(org: Org, ask: InvoiceAsk, now: Date = new Date()): Promise<InvoiceResult | { error: "box_invoiced" }> {
+export async function createInvoice(org: Org, ask: InvoiceAsk, method: PayMethod = "sbp", now: Date = new Date()): Promise<InvoiceResult | { error: "box_invoiced" }> {
   if (!CALLHELPER_PAY_ON) return { error: "pay_off" };
   const db = serviceClient();
   if (!db) return { error: "pay_failed" };
@@ -89,6 +93,7 @@ export async function createInvoice(org: Org, ask: InvoiceAsk, now: Date = new D
     .eq("plan", ask.plan)
     .eq("operators", ask.operators)
     .eq("months", ask.months)
+    .eq("method", method)
     .eq("amount_rub", amountRub);
   // Скидка резервируется на месяц. Повторно открываем только её собственный счёт.
   const { data: same } = await (month ? pending.eq("box_month", month) : pending.is("box_month", null).gte("created_at", since))
@@ -103,10 +108,10 @@ export async function createInvoice(org: Org, ask: InvoiceAsk, now: Date = new D
   }
 
   const id = randomUUID();
-  const { error } = await db.from("callhelper_payments").insert({ id, org_id: org.id, plan: ask.plan, operators: ask.operators, months: ask.months, amount_rub: amountRub, box_month: month });
+  const { error } = await db.from("callhelper_payments").insert({ id, org_id: org.id, plan: ask.plan, operators: ask.operators, months: ask.months, amount_rub: amountRub, box_month: month, method });
   if (month && error?.code === "23505") return { error: "box_invoiced" };
   if (error) return { error: "pay_failed" };
-  return askPlatega(id, payPurpose(ask), amountRub, `${siteUrl}${CALLHELPER_BACK_PATH}?pay=${id}`, buyerEmail(org.login, org.id));
+  return askPlatega(id, method, payPurpose(ask), amountRub, `${siteUrl}${CALLHELPER_BACK_PATH}?pay=${id}`, buyerEmail(org.login, org.id));
 }
 
 export type PackResult = InvoiceResult | { error: "need_tariff" };
@@ -116,7 +121,7 @@ export type PackResult = InvoiceResult | { error: "need_tariff" };
  * сейчас (проверки таблицы), «оплачено до» пакет не трогает. Месяц пакета
  * пишется при оплате. Тот же неоплаченный пакет моложе получаса — повторно.
  */
-export async function createPackInvoice(org: Org, pack: CallPack, now: Date = new Date()): Promise<PackResult> {
+export async function createPackInvoice(org: Org, pack: CallPack, method: PayMethod = "sbp", now: Date = new Date()): Promise<PackResult> {
   if (!CALLHELPER_PAY_ON) return { error: "pay_off" };
   if (!packAllowed(org, now.getTime()) || org.plan === "trial") return { error: "need_tariff" };
   const db = serviceClient();
@@ -129,6 +134,7 @@ export async function createPackInvoice(org: Org, pack: CallPack, now: Date = ne
     .eq("status", "pending")
     .eq("kind", "pack")
     .eq("pack_minutes", pack.minutes)
+    .eq("method", method)
     .gte("created_at", since)
     .not("pay_url", "is", null)
     .order("created_at", { ascending: false })
@@ -147,9 +153,10 @@ export async function createPackInvoice(org: Org, pack: CallPack, now: Date = ne
     kind: "pack",
     pack_minutes: pack.minutes,
     pack_month: usageMonth(now),
+    method,
   });
   if (error) return { error: "pay_failed" };
-  return askPlatega(id, packPurpose(pack), pack.rub, `${siteUrl}${CALLHELPER_BACK_PATH}?pay=${id}`, buyerEmail(org.login, org.id));
+  return askPlatega(id, method, packPurpose(pack), pack.rub, `${siteUrl}${CALLHELPER_BACK_PATH}?pay=${id}`, buyerEmail(org.login, org.id));
 }
 
 /** Минуты пакетов, оплаченных на этот месяц. */
@@ -181,19 +188,19 @@ export async function createSignupInvoice(form: BuyForm): Promise<InvoiceResult 
   const ask: InvoiceAsk = { plan: form.plan, operators: form.operators, months: form.months };
   const amountRub = invoiceRub(ask);
   const id = randomUUID();
-  const signup = { company: form.company, country: form.country, inn: form.inn, name: form.name, phone: form.phone, login: form.login, pass_hash: hashPassword(form.password) };
-  const { error } = await db.from("callhelper_payments").insert({ id, org_id: null, plan: ask.plan, operators: ask.operators, months: ask.months, amount_rub: amountRub, signup });
+  const signup = { party: "person", company: form.name, inn: "", name: form.name, phone: form.phone, login: form.login, pass_hash: hashPassword(form.password) };
+  const { error } = await db.from("callhelper_payments").insert({ id, org_id: null, plan: ask.plan, operators: ask.operators, months: ask.months, amount_rub: amountRub, method: form.method, signup });
   if (error) return { error: "pay_failed" };
-  return askPlatega(id, payPurpose(ask), amountRub, `${siteUrl}${CALLHELPER_BACK_PATH}?buy=${id}`, buyerEmail(form.login, id));
+  return askPlatega(id, form.method, payPurpose(ask), amountRub, `${siteUrl}${CALLHELPER_BACK_PATH}?buy=${id}`, buyerEmail(form.login, id));
 }
 
-async function askPlatega(id: string, purpose: string, amountRub: number, back: string, email: string): Promise<InvoiceResult> {
+async function askPlatega(id: string, method: PayMethod, purpose: string, amountRub: number, back: string, email: string): Promise<InvoiceResult> {
   const db = serviceClient();
   if (!db) return { error: "pay_failed" };
   const data = await plategaCall(TAG, "/transaction/process", {
     method: "POST",
     body: JSON.stringify({
-      paymentMethod: PLATEGA_SBP,
+      paymentMethod: method === "crypto" ? PLATEGA_CRYPTO : PLATEGA_SBP,
       id,
       paymentDetails: { amount: amountRub, currency: "RUB" },
       description: purpose.slice(0, 200),
@@ -206,7 +213,8 @@ async function askPlatega(id: string, purpose: string, amountRub: number, back: 
   const url = typeof data?.redirect === "string" && /^https:\/\//.test(data.redirect) ? data.redirect : null;
   if (!url) {
     await db.from("callhelper_payments").update({ status: "failed" }).eq("id", id);
-    return { error: "pay_failed" };
+    // Крипту магазину включает менеджер Platega: отказ — это «выберите СБП», а не сбой.
+    return { error: method === "crypto" ? "crypto_off" : "pay_failed" };
   }
   await db.from("callhelper_payments").update({ pay_url: url.slice(0, 1000) }).eq("id", id);
   return { id, url, amountRub };
@@ -278,7 +286,7 @@ async function orgFromSignup(row: PayRow, now: Date): Promise<string | null> {
       operators: row.operators,
       login: s.login,
       pass_hash: s.pass_hash,
-      country: s.country,
+      party: s.party,
       inn: s.inn || null,
       phone: s.phone || null,
       owner_name: s.name || null,
@@ -409,12 +417,33 @@ async function tellOwnerPaid(now: Date): Promise<void> {
 /* ------------------------------------------------------------------ */
 /* Оплата по счёту для юрлиц и ИП (правила — billing.ts, «Оплата по счёту»). */
 
+/**
+ * Счёт компании из панели владельца: реквизиты и заказ проверяются здесь,
+ * скидка DevUz Box — та же, что в кабинете (только на один месяц).
+ */
+export async function issueBankInvoice(orgId: string, raw: unknown, now: Date = new Date()): Promise<BankInvoiceResult | { error: BuyerError | "bad_request" | "box_monthly" }> {
+  const parsed = parseBankAsk(raw);
+  if (!parsed.ok) return { error: parsed.error };
+  const { data } = (await serviceClient()?.from("callhelper_orgs").select(ORG_COLS).eq("id", orgId).maybeSingle()) ?? {};
+  if (!data) return { error: "bad_request" };
+  const { order } = parsed.ask;
+  if (order.kind === "tariff") {
+    const box = await boxStatus(orgId, now);
+    if (box === "unavailable") return { error: "pay_failed" };
+    if (box === "eligible") {
+      if (order.ask.months !== 1) return { error: "box_monthly" };
+      order.ask.box = true;
+    }
+  }
+  return createBankInvoice(orgOf(data as unknown as Parameters<typeof orgOf>[0]), parsed.ask, now);
+}
+
 export type BankInvoiceResult = { id: string; number: string; docUrl: string; amountRub: number } | { error: "pay_failed" | "need_tariff" | "box_invoiced" };
 
 /**
  * Счёт юрлицу: строка `method = 'invoice'`, статус «ждёт оплаты», реквизиты
  * покупателя в `buyer`. Номер даёт база (последовательность 0206). Platega не
- * спрашиваем: оплату отмечает владелец. Владельцу — строка днём.
+ * спрашиваем: оплату отмечает владелец.
  */
 export async function createBankInvoice(org: Org, ask: BankAsk, now: Date = new Date()): Promise<BankInvoiceResult> {
   const db = serviceClient();
@@ -433,7 +462,6 @@ export async function createBankInvoice(org: Org, ask: BankAsk, now: Date = new 
     console.error("callhelper: счёт юрлицу не записался", error?.code);
     return { error: "pay_failed" };
   }
-  void tellOwnerInvoices(now).catch(() => undefined);
   return { id, number: invoiceNumber(data.invoice_no as number), docUrl: invoiceDocPath(docToken), amountRub: row.amount_rub };
 }
 
@@ -537,37 +565,4 @@ export async function cancelBankInvoice(id: string): Promise<boolean> {
   if (!db) return false;
   const { data } = await db.from("callhelper_payments").update({ status: "failed" }).eq("id", id).eq("method", "invoice").eq("status", "pending").select("id");
   return !!data?.length;
-}
-
-/**
- * Строка владельцу (роль admin) о новом счёте юрлица, раз на счёт, с 08:00
- * до 21:00 по Ташкенту; попросили ночью — утром, свипом. Реквизитов в строке
- * нет: название компании, сумма и что куплено.
- */
-export async function tellOwnerInvoices(now: Date = new Date()): Promise<void> {
-  if (!messageWindow(now)) return;
-  const db = serviceClient();
-  if (!db) return;
-  const { data } = await db
-    .from("callhelper_payments")
-    .select(COLS)
-    .eq("method", "invoice")
-    .eq("status", "pending")
-    .is("invoice_told_at", null)
-    .order("created_at", { ascending: true })
-    .limit(10);
-  const rows = (data ?? []) as PayRow[];
-  if (!rows.length) return;
-  const { data: owners } = await db.from("staff").select("telegram_user_id").eq("is_active", true).eq("role", "admin");
-  for (const r of rows) {
-    // Отметка до сообщения: строка не повторится, даже если Telegram ответил ошибкой.
-    const { data: mine } = await db.from("callhelper_payments").update({ invoice_told_at: now.toISOString() }).eq("id", r.id).is("invoice_told_at", null).select("id");
-    if (!mine?.length) continue;
-    const company = readBuyer(r.buyer)?.company ?? "компания";
-    const text = `🧾 CallHelper: счёт ${invoiceNumber(r.invoice_no)} на ${r.amount_rub.toLocaleString("ru-RU")} ₽\n${esc(company)}\n${esc(purposeOf(r))}\nДеньги пришли: «Оплата пришла» в разделе ${absoluteUrl("admin/callhelper")}#invoices`;
-    for (const s of owners ?? []) {
-      const chat = Number(s.telegram_user_id);
-      if (chat) await sendMessage(chat, text);
-    }
-  }
 }

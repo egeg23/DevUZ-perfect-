@@ -1,7 +1,7 @@
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 
-import { parseInvoiceAsk, type InvoiceAsk } from "@/lib/callhelper/billing";
-import { countryOf, taxIdOf } from "@/lib/callhelper/countries";
+import { parseInvoiceAsk, payMethodOf, type InvoiceAsk, type PayMethod } from "@/lib/callhelper/billing";
+import { partyOf, type Party } from "@/lib/callhelper/party";
 import { normPhone } from "@/lib/callhelper/trial";
 
 /**
@@ -90,22 +90,21 @@ export function sessionCookie(token: string, secure = true): string {
 export const sessionCookieGone = (secure = true) => `${SESSION_COOKIE}=; Path=/api/callhelper; Max-Age=0; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`;
 
 /**
- * Покупка без кабинета: тариф и данные будущего кабинета. Пароль сразу
- * уходит в отпечаток, открытым видом не хранится нигде.
+ * Покупка без кабинета: тариф и данные будущего кабинета. Только физлицо:
+ * компания оформляет оплату через поддержку (party.ts). Пароль сразу уходит в
+ * отпечаток, открытым видом не хранится нигде.
  */
-export type BuyForm = InvoiceAsk & { company: string; country: string; inn: string; name: string; phone: string; login: string; password: string };
-export type BuyError = "bad_request" | "company" | "inn" | "phone" | "bad_login" | "short" | "weak" | "long" | "consent";
+export type BuyForm = InvoiceAsk & { method: PayMethod; name: string; phone: string; login: string; password: string };
+export type BuyError = "bad_request" | "company_support" | "name" | "phone" | "bad_login" | "short" | "weak" | "long" | "consent";
 
 export function parseBuy(raw: unknown): { ok: true; form: BuyForm } | { ok: false; error: BuyError } {
   const body = (raw ?? {}) as Record<string, unknown>;
   const ask = parseInvoiceAsk(body);
   if (!ask) return { ok: false, error: "bad_request" };
   const line = (v: unknown, max: number) => String(v ?? "").replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
-  const company = line(body.company, 160);
-  if (company.length < 2) return { ok: false, error: "company" };
-  const country = countryOf(body.country ?? "RU")?.code ?? "RU";
-  const inn = taxIdOf(country, body.inn);
-  if (!inn) return { ok: false, error: "inn" };
+  if (partyOf(body.party) !== "person") return { ok: false, error: "company_support" };
+  const name = line(body.name, 120);
+  if (name.length < 2) return { ok: false, error: "name" };
   const phone = normPhone(String(body.phone ?? ""));
   if (!phone) return { ok: false, error: "phone" };
   const login = normLogin(body.login);
@@ -114,18 +113,18 @@ export function parseBuy(raw: unknown): { ok: true; form: BuyForm } | { ok: fals
   const weak = passwordProblem(password, login);
   if (weak) return { ok: false, error: weak };
   if (body.consent !== true) return { ok: false, error: "consent" };
-  return { ok: true, form: { ...ask, company, country, inn, name: line(body.name, 120), phone, login, password } };
+  return { ok: true, form: { ...ask, method: payMethodOf(body.method), name, phone, login, password } };
 }
 
 /** Что лежит в счёте до оплаты: без открытого пароля. */
-export type BuySignup = { company: string; country: string; inn: string; name: string; phone: string; login: string; pass_hash: string };
+export type BuySignup = { party: Party; company: string; inn: string; name: string; phone: string; login: string; pass_hash: string };
 export function readSignup(raw: unknown): BuySignup | null {
   const s = (raw ?? {}) as Record<string, unknown>;
   const login = normLogin(s.login);
   if (!login || typeof s.pass_hash !== "string" || !s.pass_hash.startsWith("s1$")) return null;
   return {
+    party: partyOf(s.party),
     company: String(s.company ?? "").slice(0, 160) || login,
-    country: countryOf(s.country)?.code ?? "RU",
     inn: String(s.inn ?? "").replace(/[^0-9A-Z]/g, "").slice(0, 20),
     name: String(s.name ?? "").slice(0, 120),
     phone: normPhone(String(s.phone ?? "")),

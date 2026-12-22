@@ -7,9 +7,10 @@ import { checkUserPassword, createUser, listUsers, resetUserPassword, setUserAct
 import { CALLHELPER_PAY_ON } from "@/lib/callhelper/billing";
 import { crmSettings, saveCrm, sendCrm } from "@/lib/callhelper/crm-store";
 import { boxStatus } from "@/lib/callhelper/box-store";
-import { createBankInvoice, createInvoice, createPackInvoice, packMinutesOf, paymentStatus } from "@/lib/callhelper/billing-store";
+import { createInvoice, createPackInvoice, packMinutesOf, paymentStatus } from "@/lib/callhelper/billing-store";
 import { activeOperators, createOperator, listOperators, operatorByKeyHash, rotateOperatorKey, setOperatorActive } from "@/lib/callhelper/operators-store";
 import { AUDIO_RATE, usageMonth, type CallSummary, type Org, type OrgPlan } from "@/lib/callhelper/orgs";
+import { partyOf } from "@/lib/callhelper/party";
 import { cleanScript } from "@/lib/callhelper/script";
 import { importScriptFile } from "@/lib/callhelper/script-import-store";
 import { readCompanySite } from "@/lib/callhelper/site-facts-store";
@@ -62,8 +63,8 @@ export function forgetOrg(orgId: string): void {
   for (const k of packCache.keys()) if (k.startsWith(`${orgId}:`)) packCache.delete(k);
 }
 
-type OrgRow = { id: string; name: string; plan: string; operators: number; trial_started_at: string | null; paid_until: string | null; active: boolean; login?: string | null; learn_off?: boolean | null; minutes_cap?: number | null; record_local?: boolean | null; record_target?: string | null; record_days?: number | null; record_devuz_at?: string | null };
-export const ORG_COLS = "id, name, plan, operators, trial_started_at, paid_until, active, login, learn_off, minutes_cap, record_local, record_target, record_days, record_devuz_at";
+type OrgRow = { id: string; name: string; plan: string; operators: number; trial_started_at: string | null; paid_until: string | null; active: boolean; login?: string | null; party?: string | null; learn_off?: boolean | null; minutes_cap?: number | null; record_local?: boolean | null; record_target?: string | null; record_days?: number | null; record_devuz_at?: string | null };
+export const ORG_COLS = "id, name, plan, operators, trial_started_at, paid_until, active, login, party, learn_off, minutes_cap, record_local, record_target, record_days, record_devuz_at";
 export const orgOf = (r: OrgRow): Org => ({
   id: r.id,
   name: r.name,
@@ -74,6 +75,7 @@ export const orgOf = (r: OrgRow): Org => ({
   minutesCap: r.minutes_cap ?? null,
   active: r.active,
   login: r.login ?? null,
+  party: partyOf(r.party),
   learnOff: Boolean(r.learn_off),
   recordLocal: Boolean(r.record_local),
   recordTarget: isRecordTarget(r.record_target) ? r.record_target : "local",
@@ -222,7 +224,7 @@ export const apiStore: ApiStore = {
   },
   crm: { get: (orgId) => crmSettings(orgId), save: (orgId, url) => saveCrm(orgId, url), send: (orgId, event) => sendCrm(orgId, event) },
   // Лямбды: billing-store сам берёт forgetOrg отсюда.
-  billing: { on: CALLHELPER_PAY_ON, box: boxStatus, invoice: (org, ask, now) => createInvoice(org, ask, now), pack: (org, pack, now) => createPackInvoice(org, pack, now), payment: (orgId, id, now) => paymentStatus(orgId, id, now), bank: (org, ask, now) => createBankInvoice(org, ask, now) },
+  billing: { on: CALLHELPER_PAY_ON, box: boxStatus, invoice: (org, ask, method, now) => createInvoice(org, ask, method, now), pack: (org, pack, method, now) => createPackInvoice(org, pack, method, now), payment: (orgId, id, now) => paymentStatus(orgId, id, now) },
 
   async orgByKeyHash(hash) {
     const now = Date.now();

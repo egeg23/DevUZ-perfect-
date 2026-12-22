@@ -1,6 +1,7 @@
 import { boxKey } from "@/lib/callhelper/box-store";
 import { forgetOrg, orgOf } from "@/lib/callhelper/api-store";
 import { isOrgPlan, keyHash, keyHint, newOrgKey, orgGate, usageMonth, type Org, type OrgPlan } from "@/lib/callhelper/orgs";
+import type { Party } from "@/lib/callhelper/party";
 import { wowProgress } from "@/lib/callhelper/tariffs";
 import { serviceClient } from "@/lib/supabase";
 
@@ -68,7 +69,7 @@ export async function listOrgs(now: Date = new Date()): Promise<OrgRowView[]> {
 }
 
 /** Кабинет сразу с входом: регистрация кодом из бота (signup-store.ts). */
-export type OrgAccount = { login: string; passHash: string; phone: string; country: string; inn: string; ownerName: string };
+export type OrgAccount = { login: string; passHash: string; phone: string; party: Party; inn: string; ownerName: string };
 
 export async function createOrg(input: { name: string; contact: string; plan: OrgPlan; operators: number; staffId: string | null; account?: OrgAccount }): Promise<{ id: string; key: string } | null> {
   const db = serviceClient();
@@ -89,8 +90,8 @@ export async function createOrg(input: { name: string; contact: string; plan: Or
             login: input.account.login,
             pass_hash: input.account.passHash,
             phone: input.account.phone,
-            country: input.account.country,
-            inn: input.account.inn,
+            party: input.account.party,
+            inn: input.account.inn || null,
             owner_name: input.account.ownerName || null,
           }
         : {}),

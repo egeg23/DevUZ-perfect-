@@ -186,10 +186,6 @@ test("тарифы владельца: цены прежние, минут ме�
 test("пробный: 3 дня и 50 минут на компанию; ИНН, телефон, Telegram — один раз; адрес и браузер — раз в 30 дней", async () => {
   const t = await import("@/lib/callhelper/trial");
   assert.deepEqual({ ...t.TRIAL }, { days: 3, minutes: 50 });
-  assert.ok(t.innValid("7707083893"));
-  assert.ok(t.innValid("500100732259"));
-  assert.ok(!t.innValid("7707083894"), "выдуманный ИНН");
-  assert.ok(!t.innValid("0000000000"));
   assert.equal(t.normPhone("8 (912) 345-67-89"), t.normPhone("+79123456789"));
   const now = Date.UTC(2026, 10, 25);
   const ask = { inn: "7707083893", phone: "+79123456789", tg: "111", ipHash: t.ipPrint("1.2.3.4", "s"), device: "d1" };
@@ -209,6 +205,26 @@ test("пробный: 3 дня и 50 минут на компанию; ИНН, �
   assert.equal(t.trialLeft({ startedAt: now, minutes: 50 }, now).over, true);
   assert.equal(t.trialLeft({ startedAt: now, minutes: 0 }, now + 3 * 86_400_000).over, true);
   assert.equal(t.TRIAL_LIMITS.operators, 1);
+});
+
+// Прогон по 30 нишам 22.12.2026: «потом», «боюсь» и «с мужем» сами давали чужое возражение.
+test("общее слово само возражение не решает: сначала точные слова, потом ИИ, и только молчание ИИ оставляет его", async () => {
+  const script = (niche: string) => ({ ...nicheScript(NICHES.find((n) => n.key === niche)!, "Улыбка"), mode: "ours" as const, niche });
+  // Так реплику «с кукольным лицом» услышало распознавание.
+  const said = "Не хочу потом ходить с кухонным лицом как у некоторых в соцсетях";
+  assert.equal(objectionIn(said, script("plastic"))?.weak, true);
+  assert.equal(objectionIn("Я подумаю, потом решу", script("plastic"))?.weak, undefined, "рядом есть точное слово");
+  const run = async (answer: string | null) => {
+    const seen: (string | null)[] = [];
+    const words = async function* () {
+      yield "Понимаю вас. Приходите на консультацию, хирург покажет, как это выглядит у живых людей.";
+    };
+    for await (const e of suggestStream(script("plastic"), [{ who: "client", text: said }], words, async () => answer)) if ("hint" in e) seen.push(e.hint.objection?.name ?? null);
+    return seen;
+  };
+  assert.deepEqual(await run("Будет неестественно"), [null, "Будет неестественно"]);
+  assert.deepEqual(await run("нет"), [null]);
+  assert.deepEqual(await run(null), [null, "Подумаю"], "ИИ не ответил: остаётся слово");
 });
 
 test("ключ распознавания: форма, ответ Яндекса словом, пишется только после проверки и только владельцем", async () => {
