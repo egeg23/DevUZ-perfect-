@@ -75,5 +75,6 @@ test("CallHelper владельцу: единицы Яндекса и счётч
   assert.match(store, /noteStt\(pcmSeconds\(pcm\.byteLength\)\)/, "синхронное распознавание считается");
   assert.match(store, /bytes \+= chunk\.byteLength/, "потоковое — по байтам сессии");
   const page = readFileSync("app/admin/callhelper/page.tsx", "utf8");
-  assert.match(page, /owner \? <CallHelperStats/, "статистика — только владельцу");
+  assert.match(page, /owner && tab === "stats" \? <Stats/);
+  assert.match(page, /async function Stats\([\s\S]*?<CallHelperStats/, "статистика — только владельцу");
 });

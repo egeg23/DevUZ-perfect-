@@ -142,7 +142,8 @@ test("POST /v1/ext-errors: ключ, повтор за 10 минут не пиш
 
 test("блок «Сбои у клиентов» — только владельцу", () => {
   const page = readFileSync("app/admin/callhelper/page.tsx", "utf8");
-  assert.match(page, /owner \? <CallHelperExtErrors/);
+  assert.match(page, /owner && tab === "stats" \? <Stats/);
+  assert.match(page, /async function Stats\([\s\S]*?<CallHelperExtErrors/);
   assert.match(page, /const owner = staff\.role === "admin"/);
   assert.match(readFileSync("lib/callhelper/ext-errors-store.ts", "utf8"), /eq\("role", "admin"\)/);
   assert.match(readFileSync("lib/callhelper/ext-errors-store.ts", "utf8"), /messageWindow\(now\)/);
