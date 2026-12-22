@@ -244,7 +244,7 @@ test("одним запросом: первая строка — возраже�
     return out;
   };
   const phrase = "Понимаю вас. Приходите на консультацию, хирург всё покажет?";
-  const seen = await run("Не хочу ходить с кукольным лицом", ["#Будет неест", "ественно\nПонимаю вас. ", "Приходите на консультацию, хирург всё покажет?"]);
+  const seen = await run("Не хочу ходить с кухонным лицом", ["#Будет неест", "ественно\nПонимаю вас. ", "Приходите на консультацию, хирург всё покажет?"]);
   const hints = seen.flatMap((e) => ("hint" in e ? [e.hint.objection?.name ?? null] : []));
   assert.deepEqual([hints, labels, asked.length], [[null, "Будет неестественно"], 0, 1]);
   assert.deepEqual(seen.at(-1), { phrase, source: "model" });
@@ -259,7 +259,7 @@ test("одним запросом: первая строка — возраже�
   const strong = await run("Это дорого для меня", ["#нет\n", phrase]);
   assert.ok(strong.every((e) => !("hint" in e) || e.hint.objection));
   assert.doesNotMatch(asked[0].prompt, /определи сам/);
-  await run("Не хочу ходить с кукольным лицом", [phrase], async () => []);
+  await run("Не хочу ходить с кухонным лицом", [phrase], async () => []);
   assert.equal(labels, 1, "общему опыту ниши возражение нужно до запроса");
 });
 
