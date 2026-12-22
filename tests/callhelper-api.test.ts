@@ -30,7 +30,7 @@ function world(over: Partial<Org> = {}) {
   const calls: StoredCall[] = [];
   const rec = { link: null as { provider: "google" | "yandex"; account: string | null; connectedAt: string } | null, devuz: true, asks: [] as { name: string; origin: string | null; operator: string | null }[], done: [] as string[] };
   const replies: (ReplyRow & { callId?: string })[] = [];
-  const state = { used: 0, total: 0, ticks: 0, limited: false, trialStarted: false, session: "", password: "", heard: 0, aborted: 0, liveText: "это дорого", asked: 0, onPartial: null as ((text: string, fixed: boolean) => void) | null, eou: false, asksEou: 0, quiet: [] as (boolean | undefined)[], gaps: [] as (() => void | Promise<void>)[], words: ["Понимаю, ", "давайте ", "посчитаем ", "точно, ", "это ", "бесплатно?"] };
+  const state = { used: 0, total: 0, ticks: 0, limited: false, trialStarted: false, session: "", password: "", heard: 0, aborted: 0, liveText: "это дорого", asked: 0, onPartial: null as ((text: string, fixed: boolean) => void) | null, eou: false, keep: undefined as string | undefined, ended: "", asksEou: 0, quiet: [] as (boolean | undefined)[], gaps: [] as (() => void | Promise<void>)[], words: ["Понимаю, ", "давайте ", "посчитаем ", "точно, ", "это ", "бесплатно?"] };
   let n = 0;
   const ops: { id: string; name: string; hash: string; active: boolean; operatorId?: string }[] = [];
   const tr = { ready: true, asks: [] as Record<string, unknown>[], done: [] as { id: string; seconds: number | null }[], texts: [] as { callId: string; lines: number }[] };
@@ -117,7 +117,7 @@ function world(over: Partial<Org> = {}) {
     siteFacts: async (url) => ({ site: url, about: ["Замер бесплатно"] }),
     importScript: async () => ({ form: { product: "", goal: "", stages: "", objections: "", must: "", banned: "" }, found: { stages: 0, objections: 0, must: 0, banned: 0 }, dropped: [] }),
     live: async (opts) => ({
-      ...((state.onPartial = opts?.onPartial ?? null), (state.eou = opts?.eou === true), {}),
+      ...((state.onPartial = opts?.onPartial ?? null), (state.eou = opts?.eou === true), (state.keep = opts?.keep), {}),
       // Яндекс по просьбе сразу дописывает услышанное начисто.
       eou: () => {
         state.asksEou++;
@@ -132,6 +132,7 @@ function world(over: Partial<Org> = {}) {
       },
       end: async (quiet) => (state.quiet.push(quiet), { text: state.liveText }),
     }),
+    liveEnd: (callId) => void (state.ended = callId),
     suggestStream: (script, lines) =>
       suggestStream(script, (state.asked++, lines), async function* () {
         for (const word of state.words) yield word;
@@ -693,6 +694,37 @@ test("конец фразы сообщаем сами: заготовка идё
   // Без просьбы — прежний путь.
   await turn(32 * 340, "&eou=0");
   assert.deepEqual([w.state.eou, w.state.quiet.at(-1), w.state.asksEou], [false, false, 2]);
+});
+
+test("события звонка: слова клиента и ответ сценария приходят, пока он говорит; общее подключение — по просьбе", async () => {
+  const w = world({ plan: "work", operators: 2, paidUntil: new Date(NOW.getTime() + 86_400_000).toISOString() });
+  await w.ask("PUT", "scripts", { name: "С", script: EXAMPLE_SCRIPT });
+  const id = ((await w.ask("POST", "calls", { script_id: w.scripts[0].id })).body as { call: { id: string } }).call.id;
+  w.calls[0].startedAt = new Date().toISOString();
+  const listening = await w.ask("GET", `calls/${id}/events`);
+  assert.equal(listening.status, 200);
+  const heard = events(listening);
+  const lines = [{ who: "operator", text: EXAMPLE_SCRIPT.stages[0].say }];
+  const say = (words: string) => () => w.state.onPartial?.(words, false);
+  w.state.gaps = [say("это"), say("это дорого"), say("это дорого очень")];
+  const gap = new Uint8Array(0);
+  const stream = [...liveBody({ lines }, 0), gap, ...liveBody(null, 32_000), gap, gap, ...liveBody({ lines }, 0)];
+  await events(await w.ask("POST", `calls/${id}/live?who=client&turn=c-7&keep=1`, undefined, { stream }));
+  assert.equal(w.state.keep, id, "реплика идёт в подключении своего звонка");
+  // Без номера реплики событий нет: старое расширение их не ждёт.
+  w.state.gaps = [say("молчу")];
+  await events(await w.ask("POST", `calls/${id}/live?who=client`, undefined, { stream: [gap, ...liveBody({ lines }, 32_000)] }));
+  assert.equal(w.state.keep, undefined);
+  await w.ask("POST", `calls/${id}/end`, { lines });
+  const got = await heard;
+  assert.deepEqual(got.filter((e) => "words" in e).map((e) => [e.turn, e.who, e.words]), [["c-7", "client", "это"], ["c-7", "client", "это дорого"], ["c-7", "client", "это дорого очень"]]);
+  const early = got.filter((e) => "hint" in e);
+  assert.equal(early.length, 1, "одно возражение — один ответ, а не на каждое новое слово");
+  assert.deepEqual([early[0].early, early[0].source, (early[0].hint as { objection: { name: string } }).objection.name], [true, "code", "Дорого"]);
+  assert.equal(got.indexOf(early[0]), 2, "ответ приходит сразу за словом, до конца реплики");
+  assert.deepEqual(got.at(-1), { end: true });
+  assert.equal(w.state.ended, id, "подключения распознавания закрыты вместе со звонком");
+  assert.equal((await w.ask("GET", `calls/${id}/events`)).status, 409);
 });
 
 test("обучение: в конце звонка сохраняется ответ оператора на возражение, слова клиента не идут", async () => {

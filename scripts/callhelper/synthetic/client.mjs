@@ -6,6 +6,8 @@ export const B = process.env.BASE || "https://devuz.studio/api/callhelper/v1";
 const H = { Authorization: `Bearer ${KEY}` };
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const t0 = () => performance.now();
+// Сколько кадров тишины по 30 мс после `soon` до конца реплики: 11 — как у расширения (пауза 540 мс).
+const TAIL = Number(process.env.CH_TAIL ?? 11);
 
 export async function j(method, path, body, raw) {
   const r = await fetch(B + path, { method, headers: { ...H, ...(raw ? { "content-type": "application/octet-stream" } : body ? { "content-type": "application/json" } : {}) }, body: raw ?? (body ? JSON.stringify(body) : undefined) });
@@ -23,13 +25,38 @@ function frame(kind, data) {
   return out;
 }
 
+// События звонка вторым потоком (`calls/{id}/events`): слова, пока человек говорит, и ранний ответ сценария.
+export async function listen(callId) {
+  const r = await fetch(`${B}/calls/${callId}/events`, { headers: H });
+  if (r.status !== 200) return null;
+  const ear = { turns: new Map() };
+  (async () => {
+    const dec = new TextDecoder();
+    let buf = "";
+    for await (const chunk of r.body) {
+      buf += dec.decode(chunk, { stream: true });
+      let i;
+      while ((i = buf.indexOf("\n")) >= 0) {
+        const ev = JSON.parse(buf.slice(0, i) || "{}");
+        buf = buf.slice(i + 1);
+        if (ev.turn) ear.turns.get(ev.turn)?.at.push({ at: t0(), ev });
+      }
+    }
+  })().catch(() => {});
+  return ear;
+}
+
 // Реплика потоком: звук кусками по 100 мс в темпе речи, на конце — пауза 210 мс и кадр soon, потом итог.
-export async function live(callId, who, pcm, lines) {
+let turns = 0;
+export async function live(callId, who, pcm, lines, ear) {
+  const turn = ear ? `s${++turns}` : "";
+  if (ear) ear.turns.set(turn, { at: [] });
   const CH = 3200; // 100 мс
   let audioEnd = 0;
   const enc = new TextEncoder();
   const body = new ReadableStream({
     async start(ctl) {
+      if (turn) ctl.enqueue(frame(2, enc.encode(JSON.stringify({ lines }))));
       for (let at = 0; at < pcm.length; at += CH) {
         ctl.enqueue(frame(1, pcm.subarray(at, Math.min(at + CH, pcm.length))));
         await sleep(100);
@@ -38,12 +65,12 @@ export async function live(callId, who, pcm, lines) {
       // Тишина тоже уходит, как у расширения: распознаванию нужен её звук.
       for (let i = 0; i < 7; i++) { ctl.enqueue(frame(1, new Uint8Array(960))); await sleep(30); }
       ctl.enqueue(frame(2, enc.encode(JSON.stringify({ soon: true, lines }))));
-      for (let i = 0; i < 11; i++) { ctl.enqueue(frame(1, new Uint8Array(960))); await sleep(30); }
+      for (let i = 0; i < TAIL; i++) { ctl.enqueue(frame(1, new Uint8Array(960))); await sleep(30); }
       ctl.enqueue(frame(2, enc.encode(JSON.stringify({ lines }))));
       ctl.close();
     },
   });
-  const r = await fetch(`${B}/calls/${callId}/live?who=${who}${process.env.CH_EOU ? `&eou=${process.env.CH_EOU}` : ""}${process.env.CH_AI ? `&ai=${process.env.CH_AI}` : ""}`, { method: "POST", headers: { ...H, "content-type": "application/octet-stream" }, body, duplex: "half" });
+  const r = await fetch(`${B}/calls/${callId}/live?who=${who}${process.env.CH_EOU ? `&eou=${process.env.CH_EOU}` : ""}${process.env.CH_AI ? `&ai=${process.env.CH_AI}` : ""}${process.env.CH_KEEP ? `&keep=${process.env.CH_KEEP}` : ""}${turn ? `&turn=${turn}` : ""}`, { method: "POST", headers: { ...H, "content-type": "application/octet-stream" }, body, duplex: "half" });
   if (r.status !== 200) return { status: r.status, error: await r.text() };
   const out = { status: 200, events: [], t: {} };
   const dec = new TextDecoder();
@@ -73,6 +100,17 @@ export async function live(callId, who, pcm, lines) {
     }
   }
   out.phrase = phrase;
+  if (ear) {
+    const mine = ear.turns.get(turn).at;
+    // Когда на экране уже стояли все слова реплики и когда пришёл ответ сценария: до конца звука — с минусом.
+    const plain = (s) => (s ?? "").toLowerCase().replace(/ё/g, "е").replace(/[^a-zа-я]+/g, "");
+    const whole = mine.find((e) => "words" in e.ev && plain(e.ev.words) === plain(out.text));
+    const early = mine.find((e) => e.ev.early);
+    const first = mine.find((e) => "words" in e.ev);
+    if (first) out.t.first = Math.round(first.at - audioEnd);
+    if (whole) out.t.words = Math.round(whole.at - audioEnd);
+    if (early) (out.t.early = Math.round(early.at - audioEnd)), (out.early = early.ev.hint.objection.name);
+  }
   return out;
 }
 

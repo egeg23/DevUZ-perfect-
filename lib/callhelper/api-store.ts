@@ -15,6 +15,7 @@ import { cleanScript } from "@/lib/callhelper/script";
 import { importScriptFile } from "@/lib/callhelper/script-import-store";
 import { readCompanySite } from "@/lib/callhelper/site-facts-store";
 import { STT_FOLDER, STT_KEY } from "@/lib/callhelper/stt-keys";
+import { endKept, openKept } from "@/lib/callhelper/stt-keep";
 import { openStt } from "@/lib/callhelper/stt-stream";
 import { experienceFor } from "@/lib/callhelper/niche-experience-store";
 import { countryOf, openAiRegion, yandexCountry } from "@/lib/callhelper/openai-region";
@@ -458,6 +459,18 @@ export const apiStore: ApiStore = {
   async live(opts = {}) {
     const [key, folder] = await Promise.all([appSecret(STT_KEY), appSecret(STT_FOLDER)]);
     if (!key || !folder) return { error: "stt_off" };
+    // Общее подключение звонка считает свой звук само, когда закрывается: оплата за него одна.
+    const kept = opts.keep ? openKept(opts.keep, key, folder, { onPartial: opts.onPartial, meter: noteStt }) : null;
+    if (kept) {
+      return {
+        ...kept,
+        async end(quiet) {
+          const heard = await kept.end(quiet);
+          if ("error" in heard) noteSttTrouble(heard.detail);
+          return heard;
+        },
+      };
+    }
     const stt = openStt(key, folder, { onPartial: opts.onPartial, eou: opts.eou });
     let bytes = 0;
     let counted = false;
@@ -484,6 +497,8 @@ export const apiStore: ApiStore = {
       },
     };
   },
+
+  liveEnd: (callId) => endKept(callId),
 
   suggestStream: (script, lines, org) => suggestStream(script, lines, undefined, undefined, experienceFor(org)),
 

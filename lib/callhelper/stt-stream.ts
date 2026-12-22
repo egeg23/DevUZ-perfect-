@@ -23,7 +23,7 @@ import { AUDIO_RATE } from "@/lib/callhelper/orgs";
 export const STT_STREAM_HOST = "https://stt.api.cloud.yandex.net:443";
 const PATH = "/speechkit.stt.v3.Recognizer/RecognizeStreaming";
 /** Сколько ждём итог после конца звука. */
-const FINISH_MS = 4_000;
+export const FINISH_MS = 4_000;
 /** Звук режется на сообщения не крупнее этого. */
 const CHUNK_BYTES = 16_000;
 
@@ -63,6 +63,9 @@ export function sessionOptions(rate = AUDIO_RATE, eou = false): Uint8Array {
 
 /** «Фраза кончилась»: StreamingRequest.eou(4), пустой. Яндекс сразу дописывает всё, что услышал. */
 export const eouMessage = (): Uint8Array => Uint8Array.from(bytes(4, []));
+
+/** Тишина без звука: StreamingRequest.silence_chunk(3) → duration_ms(1). Держит поток, который Яндекс рвёт через 5 секунд молчания. */
+export const silenceMessage = (ms: number): Uint8Array => Uint8Array.from(bytes(3, num(1, ms)));
 
 /** Кусок звука. */
 export function audioChunk(pcm: Uint8Array): Uint8Array {
@@ -366,48 +369,43 @@ export function joinFinals(finals: readonly string[], refined: ReadonlyMap<numbe
     .slice(0, 2000);
 }
 
-/**
- * Открыть распознавание одной реплики. `onPartial` — слова на лету: по ним подсказка
- * начинает готовиться до конца реплики; `fixed` — всё услышанное до `eou()`
- * дописано начисто (числа цифрами) и больше не поменяется. `host` — для тестов.
- */
-export function openStt(key: string, folder: string, opts: { host?: string; onPartial?: (text: string, fixed: boolean) => void; finishMs?: number; eou?: boolean } = {}): LiveStt {
-  const finals: string[] = [];
-  const refined = new Map<number, string>();
-  let settled: SttResult | null = null;
-  let waiting: ((result: SttResult) => void) | null = null;
-  // Сколько раз просили итог и сколько раз его дали; `loose` — есть черновые слова после него.
-  let asked = 0;
-  let given = 0;
-  let loose = false;
-  let quietEnd = false;
-  const fixed = () => asked > 0 && given >= asked && !loose && finals.every((_, i) => refined.has(i));
-  const early = () => {
-    if (quietEnd && fixed()) settle({ text: joinFinals(finals, refined) });
-  };
-  const settle = (result: SttResult) => {
-    if (settled) return;
-    settled = result;
-    waiting?.(result);
-  };
+/** Поток к Яндексу: сообщения туда, события оттуда. */
+export type SttWire = {
+  write(message: Uint8Array): void;
+  /** Звука больше не будет. */
+  end(): void;
+  cancel(): void;
+  opened(): boolean;
+};
 
-  // Пока соединение поднимается (через прокси — до нескольких секунд), звук копится здесь.
+/**
+ * Открыть поток распознавания. Пока соединение поднимается (через прокси — до
+ * нескольких секунд), сообщения копятся. `onDone` — один раз: `null` — поток
+ * закрыт как положено, иначе причина словом.
+ */
+export function openStream(
+  key: string,
+  folder: string,
+  opts: { host?: string; eou?: boolean; onEvent: (event: SttEvent) => void; onDone: (why: string | null) => void; onOpen?: () => void },
+): SttWire {
   let stream: http2.ClientHttp2Stream | null = null;
   const queue: Uint8Array[] = [frame(sessionOptions(AUDIO_RATE, opts.eou))];
   let ending = false;
-  let aborted = false;
-  let finish: (() => void) | null = null;
-
+  let done = false;
+  const finish = (why: string | null) => {
+    if (done) return;
+    done = true;
+    opts.onDone(why);
+  };
   const grpcFail = (headers: http2.IncomingHttpHeaders) => {
     const status = headers["grpc-status"];
     if (status === undefined || status === "0") return false;
     // Сообщение Яндекса — не секрет: «UNAUTHENTICATED», «folder not found».
-    settle({ error: "stt_down", detail: `grpc ${String(status)}: ${safeDecode(String(headers["grpc-message"] ?? "")).slice(0, 200)}` });
+    finish(`grpc ${String(status)}: ${safeDecode(String(headers["grpc-message"] ?? "")).slice(0, 200)}`);
     return true;
   };
-
   const attach = (session: Session) => {
-    if (settled || aborted) return;
+    if (done) return;
     let s: http2.ClientHttp2Stream;
     try {
       s = session.request({
@@ -419,69 +417,152 @@ export function openStt(key: string, folder: string, opts: { host?: string; onPa
         "x-folder-id": folder,
       });
     } catch (error) {
-      settle({ error: "stt_down", detail: errText(error) });
+      finish(errText(error));
       return;
     }
     stream = s;
     s.on("response", (headers) => {
-      if (headers[":status"] !== 200) settle({ error: "stt_down", detail: `http ${String(headers[":status"])}` });
+      if (headers[":status"] !== 200) finish(`http ${String(headers[":status"])}`);
       else grpcFail(headers);
     });
     s.on("trailers", (headers) => {
-      if (!grpcFail(headers)) settle({ text: joinFinals(finals, refined) });
+      if (!grpcFail(headers)) finish(null);
     });
-    s.on(
-      "data",
-      frameReader((message) => {
-        const event = readResponse(message);
-        if (event.kind === "final") {
-          finals.push(event.text);
-          loose = false;
-          opts.onPartial?.(joinFinals(finals, refined), false);
-        } else if (event.kind === "refined" || event.kind === "eou") {
-          if (event.kind === "refined") refined.set(event.index, event.text);
-          else given++;
-          if (fixed()) opts.onPartial?.(joinFinals(finals, refined), true);
-        }
-        // Слова на лету: всё, что уже дописано в этой реплике, и текущая гипотеза.
-        else if (event.kind === "partial" && event.text) {
-          loose = true;
-          opts.onPartial?.([...finals, event.text].join(" "), false);
-        }
-        early();
-      }),
-    );
-    s.on("error", (error) => settle({ error: "stt_down", detail: [error.message, sessionErrors.get(session)].filter(Boolean).join(" · ").slice(0, 200) }));
-    s.on("close", () => settle(finals.length ? { text: joinFinals(finals, refined) } : { error: "stt_down", detail: "closed" }));
+    s.on("data", frameReader((message) => opts.onEvent(readResponse(message))));
+    s.on("error", (error) => finish([error.message, sessionErrors.get(session)].filter(Boolean).join(" · ").slice(0, 200)));
+    s.on("close", () => finish("closed"));
     for (const part of queue.splice(0)) s.write(part);
-    if (ending) {
-      s.end();
-      finish?.();
-    }
+    if (ending) s.end();
+    opts.onOpen?.();
   };
+  sessionTo(opts.host ?? STT_STREAM_HOST).then(attach, (error: unknown) => finish(errText(error)));
+  const alive = () => !!stream && !stream.closed && !stream.destroyed;
+  return {
+    write(message) {
+      if (done || ending) return;
+      const part = frame(message);
+      if (!stream) queue.push(part);
+      else if (alive()) stream.write(part);
+    },
+    end() {
+      ending = true;
+      if (alive()) stream!.end();
+    },
+    cancel() {
+      finish("aborted");
+      if (alive()) stream!.close(http2.constants.NGHTTP2_CANCEL);
+    },
+    opened: () => !!stream,
+  };
+}
 
-  sessionTo(opts.host ?? STT_STREAM_HOST).then(attach, (error: unknown) => settle({ error: "stt_down", detail: errText(error) }));
+/** Кусок звука сообщениями не крупнее `CHUNK_BYTES`. */
+export function audioMessages(pcm: Uint8Array): Uint8Array[] {
+  const out: Uint8Array[] = [];
+  for (let at = 0; at < pcm.length; at += CHUNK_BYTES) out.push(audioChunk(pcm.subarray(at, at + CHUNK_BYTES)));
+  return out;
+}
+
+/**
+ * Слова одной реплики: что уже дописано, что ещё черновик и всё ли, о чём
+ * просили (`eou`), Яндекс отдал. `base` — номер первой дописанной фразы этой
+ * реплики в потоке: в общем подключении перед ней были чужие.
+ */
+export class Heard {
+  private finals: string[] = [];
+  private refined = new Map<number, string>();
+  private asked = 0;
+  private given = 0;
+  private loose = false;
+  private base: number;
+  private onPartial?: (text: string, fixed: boolean) => void;
+  constructor(onPartial?: (text: string, fixed: boolean) => void, base = 0) {
+    this.onPartial = onPartial;
+    this.base = base;
+  }
+  ask(): void {
+    this.asked++;
+  }
+  /** Всё услышанное до последней просьбы дописано начисто и больше не поменяется. */
+  fixed(): boolean {
+    return this.asked > 0 && this.given >= this.asked && !this.loose && this.finals.every((_, i) => this.refined.has(i));
+  }
+  get count(): number {
+    return this.finals.length;
+  }
+  /** Черновых слов нет, всё услышанное уточнено, хотя на последнюю просьбу ответа не было. */
+  whole(): boolean {
+    return !this.loose && this.finals.every((_, i) => this.refined.has(i));
+  }
+  text(): string {
+    return joinFinals(this.finals, this.refined);
+  }
+  event(event: SttEvent): void {
+    if (event.kind === "final") {
+      this.finals.push(event.text);
+      this.loose = false;
+      this.onPartial?.(this.text(), false);
+    } else if (event.kind === "refined" || event.kind === "eou") {
+      if (event.kind === "eou") this.given++;
+      // Уточнение прошлой реплики в общем подключении — не наше.
+      else if (event.index >= this.base) this.refined.set(event.index - this.base, event.text);
+      if (this.fixed()) this.onPartial?.(this.text(), true);
+    }
+    // Слова на лету: всё, что уже дописано в этой реплике, и текущая гипотеза.
+    else if (event.kind === "partial" && event.text) {
+      this.loose = true;
+      this.onPartial?.([...this.finals, event.text].join(" "), false);
+    }
+  }
+}
+
+/**
+ * Открыть распознавание одной реплики. `onPartial` — слова на лету: по ним подсказка
+ * начинает готовиться до конца реплики; `fixed` — всё услышанное до `eou()`
+ * дописано начисто (числа цифрами) и больше не поменяется. `host` — для тестов.
+ */
+export function openStt(key: string, folder: string, opts: { host?: string; onPartial?: (text: string, fixed: boolean) => void; finishMs?: number; eou?: boolean } = {}): LiveStt {
+  const heard = new Heard(opts.onPartial);
+  let settled: SttResult | null = null;
+  let waiting: ((result: SttResult) => void) | null = null;
+  let quietEnd = false;
+  let ending = false;
+  let finish: (() => void) | null = null;
+  const settle = (result: SttResult) => {
+    if (settled) return;
+    settled = result;
+    waiting?.(result);
+  };
+  const early = () => {
+    if (quietEnd && heard.fixed()) settle({ text: heard.text() });
+  };
+  const down = (detail: string): SttResult => ({ error: "stt_down", detail });
+  const wire = openStream(key, folder, {
+    host: opts.host,
+    eou: opts.eou,
+    onEvent(event) {
+      heard.event(event);
+      early();
+    },
+    onDone: (why) => settle(why === null || (why === "closed" && heard.count) ? { text: heard.text() } : down(why)),
+    onOpen: () => finish?.(),
+  });
 
   return {
     write(pcm) {
       if (settled || ending) return;
-      const parts: Uint8Array[] = [];
-      for (let at = 0; at < pcm.length; at += CHUNK_BYTES) parts.push(frame(audioChunk(pcm.subarray(at, at + CHUNK_BYTES))));
-      if (!stream) queue.push(...parts);
-      else if (!stream.closed && !stream.destroyed) for (const part of parts) stream.write(part);
+      for (const message of audioMessages(pcm)) wire.write(message);
     },
     eou() {
       if (!opts.eou || settled || ending) return;
-      asked++;
-      const part = frame(eouMessage());
-      if (!stream) queue.push(part);
-      else if (!stream.closed && !stream.destroyed) stream.write(part);
+      heard.ask();
+      wire.write(eouMessage());
     },
     end(quiet = false) {
       if (settled) return Promise.resolve(settled);
       ending = true;
       quietEnd = quiet;
-      if (stream && !stream.closed && !stream.destroyed) stream.end();
+      wire.end();
       return new Promise<SttResult>((resolve) => {
         let timer: ReturnType<typeof setTimeout> | null = null;
         // Итог ждём от конца звука в потоке: пока соединения нет, его границы держит само соединение.
@@ -489,8 +570,8 @@ export function openStt(key: string, folder: string, opts: { host?: string; onPa
           if (timer || settled) return;
           timer = setTimeout(() => {
             // Яндекс молчит: отдаём, что успел, и закрываем поток.
-            settle(finals.length ? { text: joinFinals(finals, refined) } : { error: "stt_down", detail: "timeout" });
-            stream?.close(http2.constants.NGHTTP2_CANCEL);
+            settle(heard.count ? { text: heard.text() } : down("timeout"));
+            wire.cancel();
           }, opts.finishMs ?? FINISH_MS);
         };
         waiting = (result) => {
@@ -498,15 +579,14 @@ export function openStt(key: string, folder: string, opts: { host?: string; onPa
           resolve(result);
         };
         if (settled) waiting(settled);
-        else if (quietEnd && fixed()) early();
-        else if (stream) arm();
+        else if (quietEnd && heard.fixed()) early();
+        else if (wire.opened()) arm();
         else finish = arm;
       });
     },
     abort() {
-      aborted = true;
-      settle({ error: "stt_down", detail: "aborted" });
-      if (stream && !stream.closed && !stream.destroyed) stream.close(http2.constants.NGHTTP2_CANCEL);
+      settle(down("aborted"));
+      wire.cancel();
     },
   };
 }

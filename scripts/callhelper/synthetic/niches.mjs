@@ -3,7 +3,7 @@
 //   CH_KEY=chk_… CH_AUDIO_DIR=<папка> node niches.mjs [сколько разом] [ниша,ниша]
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
-import { B, j, live } from "./client.mjs";
+import { B, j, live, listen } from "./client.mjs";
 
 const here = new URL(".", import.meta.url).pathname;
 const dir = (process.env.CH_AUDIO_DIR || here).replace(/\/?$/, "/");
@@ -45,11 +45,12 @@ async function one(call) {
   const id = started.data?.call?.id;
   if (!id) return { ...out, error: `звонок: ${started.status} ${JSON.stringify(started.data).slice(0, 200)}` };
   const lines = [];
+  const ear = process.env.CH_EVENTS === "1" ? await listen(id) : null;
   try {
     for (const [i, [w, said, expected]] of call.turns.entries()) {
       const who = w === "o" ? "operator" : "client";
       const turn = { who, said, ...(who === "client" ? { expected: expected ?? null } : {}) };
-      const got = await live(id, who, new Uint8Array(readFileSync(pcmOf(call, i))), [...lines]);
+      const got = await live(id, who, new Uint8Array(readFileSync(pcmOf(call, i))), [...lines], ear);
       const { events: _, ...rest } = got;
       Object.assign(turn, rest, { wer: wer(said, got.text) });
       out.turns.push(turn);
