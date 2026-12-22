@@ -5,14 +5,15 @@ import { test } from "node:test";
 import { CALLHELPER_OFFER } from "@/content/callhelper-offer";
 import { CALLHELPER_CABINET } from "@/content/callhelper-page";
 import { handleApi, type ApiRequest, type ApiStore } from "@/lib/callhelper/api";
-import { actDocPath, billLine, invoiceDocPath, invoiceNumber, invoiceRub, parseBankAsk, parseBuyer, rubWords, type BankAsk } from "@/lib/callhelper/billing";
+import { actDocPath, billLine, invoiceDocPath, invoiceNumber, invoiceRub, parseBankAsk, parseBuyer, rubWords } from "@/lib/callhelper/billing";
 import { keyHash, newOrgKey, type Org } from "@/lib/callhelper/orgs";
 import { EXAMPLE_SCRIPT } from "@/lib/callhelper/script";
 
 /**
- * Оплата CallHelper по счёту для юрлиц и ИП (владелец, 03.12.2026, «Делай
- * все пункты»): реквизиты в кабинете → счёт с номером → «Оплата пришла» у
- * владельца → тот же settle, что после Platega → акт.
+ * Оплата CallHelper: физлицо платит само (СБП или крипта), компания и ИП — по
+ * счёту через поддержку (владелец, 22.12.2026: «Для физ лиц у нас есть платега
+ * и крипта, для юр лиц - через поддержку оплата»). Счёт выставляет владелец в
+ * панели → «Оплата пришла» → тот же settle, что после Platega → акт.
  */
 
 const read = (p: string) => readFileSync(p, "utf8");
@@ -21,13 +22,14 @@ const KEY = newOrgKey();
 // Выдуманная компания: ИНН с верной контрольной суммой, но не наш.
 const BUYER = { company: "ООО «Ромашка»", inn: "7707083893", kpp: "773601001", address: "г. Москва, ул. Примерная, д. 1" };
 
-test("реквизиты покупателя: название, ИНН с контрольной суммой и адрес обязательны", () => {
+test("реквизиты покупателя: название, налоговый номер и адрес обязательны, страну не спрашиваем", () => {
   assert.equal(parseBuyer(BUYER).ok, true);
-  assert.deepEqual(parseBuyer({ ...BUYER, inn: "7707083894" }), { ok: false, error: "bad_inn" });
+  assert.ok(parseBuyer({ ...BUYER, inn: "971240001315", kpp: "", account: "KZ86 125K ZT50 0410 0100", bik: "KCJBKZKX" }).ok, "компания другой страны: БИН, IBAN, SWIFT");
   assert.deepEqual(parseBuyer({ ...BUYER, inn: "123" }), { ok: false, error: "bad_inn" });
   assert.deepEqual(parseBuyer({ ...BUYER, company: "" }), { ok: false, error: "bad_company" });
   assert.deepEqual(parseBuyer({ ...BUYER, address: "" }), { ok: false, error: "bad_address" });
   assert.deepEqual(parseBuyer({ ...BUYER, kpp: "12" }), { ok: false, error: "bad_kpp" });
+  assert.deepEqual(parseBuyer({ ...BUYER, kpp: "773601001", inn: "971240001315" }), { ok: false, error: "bad_kpp" });
   assert.deepEqual(parseBuyer({ ...BUYER, account: "123" }), { ok: false, error: "bad_account" });
   assert.deepEqual(parseBuyer({ ...BUYER, bik: "1" }), { ok: false, error: "bad_bik" });
   assert.deepEqual(parseBuyer({ ...BUYER, email: "нет" }), { ok: false, error: "bad_email" });
@@ -36,13 +38,12 @@ test("реквизиты покупателя: название, ИНН с ко�
 });
 
 test("заказ счёта: тариф из списка или пакет минут, без реквизитов не проходит", () => {
-  const tariff = parseBankAsk({ method: "invoice", buyer: BUYER, plan: "work", operators: 2, months: 3 });
+  const tariff = parseBankAsk({ buyer: BUYER, plan: "work", operators: 2, months: 3 });
   assert.ok(tariff.ok && tariff.ask.order.kind === "tariff");
-  const pack = parseBankAsk({ method: "invoice", buyer: BUYER, kind: "pack", pack: "p500" });
+  const pack = parseBankAsk({ buyer: BUYER, kind: "pack", pack: "p500" });
   assert.ok(pack.ok && pack.ask.order.kind === "pack" && pack.ask.order.pack.minutes === 500);
-  assert.deepEqual(parseBankAsk({ method: "invoice", buyer: BUYER, plan: "trial", operators: 1, months: 1 }), { ok: false, error: "bad_request" });
-  assert.deepEqual(parseBankAsk({ method: "invoice", plan: "start", operators: 1, months: 1 }), { ok: false, error: "bad_company" });
-  assert.deepEqual(parseBankAsk({ plan: "start", operators: 1, months: 1 }), { ok: false, error: "bad_request" });
+  assert.deepEqual(parseBankAsk({ buyer: BUYER, plan: "trial", operators: 1, months: 1 }), { ok: false, error: "bad_request" });
+  assert.deepEqual(parseBankAsk({ plan: "start", operators: 1, months: 1 }), { ok: false, error: "bad_company" });
 });
 
 test("счёт: номер по порядку, строка тарифа и пакета, сумма прописью", () => {
@@ -67,7 +68,7 @@ test("счёт: номер по порядку, строка тарифа и п�
 
 function world(over: Partial<Org> = {}) {
   const org: Org = { id: "org-1", name: "Тест", plan: "start", operators: 2, trialStartedAt: null, paidUntil: "2027-01-01T00:00:00Z", active: true, ...over };
-  const banked: BankAsk[] = [];
+  const paid: { method: string; rub: number }[] = [];
   const store: ApiStore = {
     orgByKeyHash: async (hash) => (hash === keyHash(KEY) ? org : null),
     usedSeconds: async () => 0,
@@ -86,12 +87,15 @@ function world(over: Partial<Org> = {}) {
     limit: () => true,
     billing: {
       on: true,
-      invoice: async () => ({ error: "pay_failed" }),
-      payment: async () => null,
-      bank: async (_org, ask) => {
-        banked.push(ask);
-        return { id: "p1", number: "CH-0007", docUrl: invoiceDocPath("b".repeat(32)), amountRub: ask.order.kind === "pack" ? ask.order.pack.rub : invoiceRub(ask.order.ask) };
+      invoice: async (_org, order, method) => {
+        paid.push({ method, rub: invoiceRub(order) });
+        return { id: "p1", url: "https://pay.invalid/1", amountRub: invoiceRub(order) };
       },
+      pack: async (_org, pack, method) => {
+        paid.push({ method, rub: pack.rub });
+        return { id: "p2", url: "https://pay.invalid/2", amountRub: pack.rub };
+      },
+      payment: async () => null,
     },
   };
   const ask = (method: string, path: string, body?: unknown) => {
@@ -105,25 +109,33 @@ function world(over: Partial<Org> = {}) {
     };
     return handleApi(req, store, NOW);
   };
-  return { org, banked, ask, store };
+  return { org, paid, ask, store };
 }
 
-test("API: счёт юрлицу выставляется по реквизитам, ссылка на счёт в ответе", async () => {
-  const w = world();
-  assert.equal(((await w.ask("GET", "billing")).body as { invoice: boolean }).invoice, true);
-  const made = await w.ask("POST", "billing", { method: "invoice", buyer: BUYER, plan: "start", operators: 3, months: 1 });
-  assert.equal(made.status, 201);
-  const pay = (made.body as { payment: { number: string; invoice_url: string; amount_rub: number } }).payment;
-  assert.equal(pay.number, "CH-0007");
-  assert.match(pay.invoice_url, /^\/ru\/callhelper\/invoice\//);
-  assert.equal(pay.amount_rub, 14_700);
-  assert.equal(w.banked.length, 1);
-  assert.equal((await w.ask("POST", "billing", { method: "invoice", buyer: { ...BUYER, inn: "1" }, plan: "start", operators: 1, months: 1 })).status, 400);
-  const pack = await w.ask("POST", "billing", { method: "invoice", buyer: BUYER, kind: "pack", pack: "p1000" });
-  assert.equal(pack.status, 201);
-  // Пакет — только к действующему тарифу.
-  const trial = world({ plan: "trial", paidUntil: null });
-  assert.equal((await trial.ask("POST", "billing", { method: "invoice", buyer: BUYER, kind: "pack", pack: "p500" })).status, 409);
+test("API: физлицо платит само, СБП или криптой; компании — ответ «через поддержку»", async () => {
+  const w = world({ party: "person" });
+  const view = (await w.ask("GET", "billing")).body as { party: string; methods: string[] };
+  assert.deepEqual([view.party, view.methods], ["person", ["sbp", "crypto"]]);
+  assert.equal((await w.ask("POST", "billing", { plan: "start", operators: 3, months: 1 })).status, 201);
+  assert.equal((await w.ask("POST", "billing", { plan: "start", operators: 3, months: 1, method: "crypto" })).status, 201);
+  assert.equal((await w.ask("POST", "billing", { kind: "pack", pack: "p1000", method: "crypto" })).status, 201);
+  assert.equal((await w.ask("POST", "billing", { plan: "start", operators: 1, months: 1, method: "invoice" })).status, 201);
+  assert.deepEqual(w.paid, [{ method: "sbp", rub: 14_700 }, { method: "crypto", rub: 14_700 }, { method: "crypto", rub: 2_950 }, { method: "sbp", rub: 4_900 }]);
+  const firm = world({ party: "company" });
+  assert.deepEqual(((await firm.ask("GET", "billing")).body as { methods: string[] }).methods, []);
+  for (const body of [{ plan: "start", operators: 1, months: 1 }, { kind: "pack", pack: "p500" }]) {
+    const no = await firm.ask("POST", "billing", body);
+    assert.deepEqual([no.status, no.body], [409, { error: "company_support" }]);
+  }
+  assert.equal(firm.paid.length, 0);
+});
+
+test("крипта: способ 13 у Platega; не включена — «выберите СБП», а не сбой", () => {
+  const store = read("lib/callhelper/billing-store.ts");
+  assert.match(store, /paymentMethod: method === "crypto" \? PLATEGA_CRYPTO : PLATEGA_SBP/);
+  assert.match(store, /error: method === "crypto" \? "crypto_off" : "pay_failed"/);
+  assert.match(read("lib/platega.ts"), /PLATEGA_CRYPTO = 13/);
+  assert.match(read("supabase/migrations/0221_callhelper_party.sql"), /method in \('sbp', 'crypto', 'invoice'\)/);
 });
 
 test("счёт Platega не спрашивает; «Оплата пришла» идёт через тот же settle, только владелец, журнал без реквизитов", () => {
@@ -131,14 +143,14 @@ test("счёт Platega не спрашивает; «Оплата пришла» 
   assert.match(store, /if \(row\.method === "invoice"\) return view\("pending", null\);/, "статус счёта решает владелец, не Platega");
   assert.match(store, /export async function confirmBankInvoice[\s\S]*?const until = await settle\(row, now\);/, "общий settle");
   assert.match(store, /\.eq\("method", "invoice"\)\.eq\("status", "pending"\)/);
-  assert.match(store, /export async function tellOwnerInvoices[^{]*\{\s*if \(!messageWindow\(now\)\) return;/, "ночью строки нет");
   const actions = read("app/admin/callhelper/actions.ts");
-  for (const name of ["confirmInvoiceAction", "cancelInvoiceAction"]) {
-    assert.match(actions, new RegExp(`export async function ${name}[^{]*\\{\\s*const staff = await requireRole\\("admin"\\)`), name);
+  for (const name of ["issueInvoiceAction", "confirmInvoiceAction", "cancelInvoiceAction"]) {
+    assert.match(actions, new RegExp(`export async function ${name}[^\\n]*\\{\\n\\s*const staff = await requireRole\\("admin"\\)`), name);
   }
-  const paid = actions.slice(actions.indexOf("callhelper.invoice_paid"), actions.indexOf("callhelper.invoice_paid") + 300);
-  assert.doesNotMatch(paid, /buyer|inn|company|address/, "реквизиты в журнал не идут");
-  assert.match(read("app/api/reminders/sweep/route.ts"), /tellOwnerInvoices/);
+  for (const what of ["callhelper.invoice_paid", "callhelper.invoice_issued"]) {
+    const meta = actions.slice(actions.indexOf(what), actions.indexOf(what) + 200).split("\n")[0];
+    assert.doesNotMatch(meta, /buyer|inn\b|company|address/, "реквизиты в журнал не идут");
+  }
   assert.match(read("app/admin/callhelper/page.tsx"), /owner \? <CallHelperInvoices/);
 });
 
@@ -156,28 +168,21 @@ test("документы: реквизиты Исполнителя из хра�
 });
 
 test("тексты клиенту: без длинных тире и без имени сервиса распознавания", () => {
-  const texts = [JSON.stringify(CALLHELPER_CABINET.invoice, (_k, v) => (typeof v === "function" ? v("CH-0001", 1, 1, "1 ₽") : v)), CALLHELPER_OFFER.sections.flatMap((s) => s.items).join("\n"), read("components/callhelper/bill-doc.tsx").replace(/\/\*[\s\S]*?\*\//g, "")];
+  const texts = [JSON.stringify(CALLHELPER_CABINET.pay, (_k, v) => (typeof v === "function" ? v("Старт", 1, 1) : v)), CALLHELPER_OFFER.sections.flatMap((s) => s.items).join("\n"), read("components/callhelper/bill-doc.tsx").replace(/\/\*[\s\S]*?\*\//g, "")];
   for (const t of texts) {
     assert.doesNotMatch(t, /[—–]| - /, "без длинных тире");
     assert.doesNotMatch(t, /speechkit|яндекс(?! диск)/i);
   }
-  assert.match(CALLHELPER_OFFER.sections.flatMap((s) => s.items).join("\n"), /оплатить тариф или пакет минут по счёту безналичным переводом/);
+  assert.match(CALLHELPER_OFFER.sections.flatMap((s) => s.items).join("\n"), /оплачивает тариф или пакет минут по счёту безналичным переводом/);
 });
 
-test("DevUz Box: та же скидка в счёте и акте, пакет минут по полной цене", async () => {
-  const w = world();
-  w.store.billing!.box = async () => "eligible";
-  const ask = { method: "invoice", buyer: BUYER, plan: "start", operators: 11, months: 1 };
-  assert.deepEqual((await w.ask("POST", "billing", { ...ask, months: 12 })).body, { error: "box_monthly" });
-  const issued = await w.ask("POST", "billing", { ...ask, expected_rub: 35035 });
-  assert.equal((issued.body as { payment: { amount_rub: number } }).payment.amount_rub, 35035);
-  const line = billLine({ ...ask, amount_rub: 35035 });
+test("DevUz Box: та же скидка в счёте компании из панели, только на месяц", () => {
+  const line = billLine({ plan: "start", operators: 11, months: 1, amount_rub: 35035 });
   assert.equal(line.price, 3185);
   assert.equal(line.sum, 35035);
-  w.store.billing!.box = async () => "paused";
-  assert.equal((await w.ask("POST", "billing", { ...ask, expected_rub: 35035 })).status, 409);
-  w.store.billing!.box = async () => "eligible";
-  const pack = await w.ask("POST", "billing", { method: "invoice", buyer: BUYER, kind: "pack", pack: "p500" });
-  assert.equal((pack.body as { payment: { amount_rub: number } }).payment.amount_rub, 1490);
-  assert.equal(w.banked.length, 2);
+  const store = read("lib/callhelper/billing-store.ts");
+  const issue = store.slice(store.indexOf("export async function issueBankInvoice"), store.indexOf("export type BankInvoiceResult"));
+  assert.match(issue, /box === "unavailable"\) return \{ error: "pay_failed" \}/);
+  assert.match(issue, /order\.ask\.months !== 1\) return \{ error: "box_monthly" \}/);
+  assert.match(issue, /order\.ask\.box = true/);
 });

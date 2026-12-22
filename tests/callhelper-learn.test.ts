@@ -74,7 +74,7 @@ test("обучение: таблица закрыта, тексты честны
   assert.match(sql, /learn_off boolean not null default false/);
   assert.doesNotMatch(sql, /client|клиента текст/i);
 
-  assert.equal(CALLHELPER_PRIVACY_DATE, "21.12.2026");
+  assert.equal(CALLHELPER_PRIVACY_DATE, "22.12.2026");
   const privacy = JSON.stringify(CALLHELPER_PRIVACY);
   assert.match(privacy, /что оператор ответил на возражение/);
   assert.match(privacy, /без слов клиента/);
@@ -86,7 +86,9 @@ test("обучение: таблица закрыта, тексты честны
   const cabinet = { ...CALLHELPER_CABINET, access: { ...CALLHELPER_CABINET.access, plan: {} }, pay: { ...CALLHELPER_CABINET.pay, wow: "" } };
   assert.match(CALLHELPER_CABINET.pay.wow, /через поддержку/);
   const page = JSON.stringify(CALLHELPER_PAGE) + JSON.stringify(cabinet);
-  assert.match(page, /Слова клиента не сохраняются/);
+  // С 21.12.2026 звонок целиком идёт в архив обучения (оферта, раздел 6): страница говорит об этом прямо.
+  assert.match(page, /Звонок целиком, звук и текст, по умолчанию сохраняется/);
+  assert.doesNotMatch(page, /[Зз]апись звонка мы не храним|[Сс]лова клиента не сохраняются|за границу голос не уходит/);
   for (const text of [privacy, page]) {
     assert.doesNotMatch(text, /WOW|24 990|24990/, "тариф WOW только в оферте");
     assert.doesNotMatch(text, /[—–]/);

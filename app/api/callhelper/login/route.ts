@@ -1,4 +1,4 @@
-import { LOGIN_TRIES, normLogin, sessionCookie, sessionCookieGone, sessionFromCookie } from "@/lib/callhelper/account";
+import { LOGIN_TRIES, loginOf, sessionCookie, sessionCookieGone, sessionFromCookie } from "@/lib/callhelper/account";
 import { loginWithKey, loginWithPassword, logout } from "@/lib/callhelper/account-store";
 import { keyLooksRight } from "@/lib/callhelper/orgs";
 import { clientIp, rateLimit } from "@/lib/qualify/limiter";
@@ -7,7 +7,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * Вход в кабинет CallHelper (account.ts): почтой и паролем или, пока пароля
+ * Вход в кабинет CallHelper (account.ts): почтой или номером телефона и паролем или, пока пароля
  * нет, ключом колл-центра. В ответ — кука сессии, сам ключ в браузере не
  * хранится. DELETE — выход.
  */
@@ -31,7 +31,7 @@ export async function POST(request: Request) {
     if (!keyLooksRight(key)) return Response.json({ error: "wrong" }, { status: 401, headers: NO_STORE });
     result = await loginWithKey(key);
   } else {
-    const login = normLogin(body?.login);
+    const login = loginOf(body?.login);
     if (!login || typeof body?.password !== "string") return Response.json({ error: "wrong" }, { status: 401, headers: NO_STORE });
     if (!rateLimit(`ch-login:${login}`, { limit: LOGIN_TRIES, windowMs: 10 * 60_000 }).ok) {
       return Response.json({ error: "rate" }, { status: 429, headers: NO_STORE });

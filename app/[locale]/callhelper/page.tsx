@@ -5,7 +5,7 @@ import { notFound, redirect } from "next/navigation";
 import { CallHelperSignup } from "@/components/callhelper/signup";
 import { Container } from "@/components/ui/container";
 import { company } from "@/content/company";
-import { CALLHELPER_ANCHOR, CALLHELPER_COPY as C } from "@/content/callhelper";
+import { CALLHELPER_COPY as C } from "@/content/callhelper";
 import { CALLHELPER_API_PATH } from "@/content/callhelper-api";
 import { CALLHELPER_EXT_PATH, CALLHELPER_EXT_STORE } from "@/content/callhelper-extension";
 import { CALLHELPER_CABINET_PATH, CALLHELPER_OFFER_PATH, CALLHELPER_PAGE as P, CALLHELPER_PAGE_PATH } from "@/content/callhelper-page";
@@ -14,8 +14,7 @@ import { CALLHELPER_PRIVACY_PATH } from "@/content/callhelper-privacy";
 import { CALLHELPER_PAY_ON, CALLHELPER_SHOP_PATH } from "@/lib/callhelper/billing";
 import { NICHE_GROUPS, NICHES } from "@/lib/callhelper/niches";
 import { signupOpen } from "@/lib/callhelper/signup-store";
-import { CALLHELPER_TARIFFS, packsText, CALLHELPER_TRIAL, CALLHELPER_LAUNCH_AT, CALLHELPER_LAUNCH_HOUR, CALLHELPER_WOW, launchText } from "@/lib/callhelper/tariffs";
-import { LaunchCountdown } from "@/components/callhelper/launch-countdown";
+import { CALLHELPER_TARIFFS, packsText, CALLHELPER_TRIAL, CALLHELPER_WOW } from "@/lib/callhelper/tariffs";
 import { isLocale } from "@/lib/i18n";
 import { faqSchema, jsonLdGraph } from "@/lib/schema";
 import { buildMetadata } from "@/lib/seo";
@@ -26,8 +25,8 @@ export const dynamic = "force-dynamic";
 /**
  * Страница продукта DevUz CallHelper (владелец, 26.11.2026: «Делай пока все
  * остальное»): что это, как работает, тарифы, данные, вопросы и
- * регистрация с пробным периодом. Регистрацию открывает владелец в разделе
- * CallHelper; пока закрыта, страница ведёт в лист ожидания на главной.
+ * регистрация с пробным периодом. Регистрацию закрывает и открывает владелец
+ * в разделе CallHelper; закрыта, страница предлагает написать в Telegram.
  * Только по-русски, как сам продукт.
  */
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
@@ -57,8 +56,8 @@ export default async function CallHelperProductPage({ params }: { params: Promis
           <p className="mt-3 text-[clamp(1.05rem,2vw,1.35rem)] text-white/85">{P.sub}</p>
           <p className="mt-5 max-w-3xl text-[1.02rem] leading-relaxed text-white/75">{C.lead}</p>
           <div className="mt-7 flex flex-wrap items-center gap-3">
-            <a href="#start" className="box-cta inline-flex items-center rounded-full px-6 py-3 text-[0.95rem] font-semibold text-ink">
-              {open ? P.signup.title : "Лист ожидания"}
+            <a href={open ? "#start" : company.telegramUrl} className="box-cta inline-flex items-center rounded-full px-6 py-3 text-[0.95rem] font-semibold text-ink">
+              {open ? P.signup.title : P.buy.write}
             </a>
             <Link href={`/ru/${CALLHELPER_EXT_PATH}`} className="inline-flex items-center rounded-full border border-white/20 px-6 py-3 text-[0.95rem] font-semibold text-white hover:border-white/50">
               Как поставить расширение
@@ -232,7 +231,7 @@ export default async function CallHelperProductPage({ params }: { params: Promis
             </div>
           </div>
           <p className="mt-4 text-[0.9rem] text-white/60">
-            Оплатили, получили: сверх пакета ничего не начисляется. Минуты кончились, подсказки встают, пока не докупите пакет до конца месяца: {packsText()}. Подключение тарифов с {launchText()}.
+            Оплатили, получили: сверх пакета ничего не начисляется. Минуты кончились, подсказки встают, пока не докупите пакет до конца месяца: {packsText()}.
           </p>
         </section>
 
@@ -251,6 +250,12 @@ export default async function CallHelperProductPage({ params }: { params: Promis
               </a>
             </p>
           )}
+        </section>
+
+        <section id="countries" className="scroll-mt-28">
+          <h2 className={h2}>{P.where.title}</h2>
+          <p className="mt-4 max-w-3xl text-[1rem] leading-relaxed text-white/80">{P.where.text}</p>
+          <p className="mt-4 max-w-3xl rounded-2xl border border-gold/40 bg-gold/10 p-4 text-[0.95rem] leading-relaxed text-white/85">{P.where.scriptOnly}</p>
         </section>
 
         <section>
@@ -275,20 +280,14 @@ export default async function CallHelperProductPage({ params }: { params: Promis
                 <p className="mt-4 text-[1rem] leading-relaxed text-white/80">{P.signup.lead}</p>
                 <p className="mt-4 text-[0.9rem] text-white/60">{P.tariffs.trialNote}</p>
               </div>
-              <CallHelperSignup offerHref={offerHref} privacyHref={`/ru/${CALLHELPER_PRIVACY_PATH}`} />
+              <CallHelperSignup offerHref={offerHref} privacyHref={`/ru/${CALLHELPER_PRIVACY_PATH}`} cabinetHref={`/ru/${CALLHELPER_CABINET_PATH}`} extensionHref={`/ru/${CALLHELPER_EXT_PATH}`} />
             </div>
           ) : (
             <div>
-              <h2 className={h2}>
-                {P.signup.closedTitle} {launchText()}
-              </h2>
-              <p className="mt-3 text-[0.95rem] text-white/70">В {CALLHELPER_LAUNCH_HOUR}. Регистрация и пробный период откроются на этой странице сами.</p>
-              <div className="mt-5">
-                <LaunchCountdown at={CALLHELPER_LAUNCH_AT} refresh />
-              </div>
-              <p className="mt-6 max-w-2xl text-[1rem] leading-relaxed text-white/80">Оставьте контакт в листе ожидания: напишем первыми и дадим попробовать до запуска.</p>
-              <a href={`/ru#${CALLHELPER_ANCHOR}`} className="box-cta mt-6 inline-flex items-center rounded-full px-6 py-3 text-[0.95rem] font-semibold text-ink">
-                В лист ожидания
+              <h2 className={h2}>{P.signup.closedTitle}</h2>
+              <p className="mt-4 max-w-2xl text-[1rem] leading-relaxed text-white/80">{P.signup.closedText}</p>
+              <a href={company.telegramUrl} className="box-cta mt-6 inline-flex items-center rounded-full px-6 py-3 text-[0.95rem] font-semibold text-ink">
+                {P.buy.write}
               </a>
             </div>
           )}

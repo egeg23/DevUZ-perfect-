@@ -71,6 +71,7 @@ export const AUDIT_ACTIONS = [
   "callhelper.org_created",
   "callhelper.org_key_reissued",
   "callhelper.org_password_reset",
+  "callhelper.invoice_issued",
   "callhelper.invoice_paid",
   "callhelper.invoice_cancelled",
   "callhelper.password_self_reset",

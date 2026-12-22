@@ -16,6 +16,9 @@ const supported = new Set(`
   CH SD SJ TW TJ TZ TH TL TG TO TT TN TR TM TV UG AE GB US UY UZ VU VN WF YE ZM ZW
 `.trim().split(/\s+/));
 
+/** Разрешён ли OpenAI в стране: то же, что решает openAiRegion, но по коду страны. */
+export const openAiCountry = (code: string): boolean => supported.has(code);
+
 let countries: Reader<CountryResponse> | undefined;
 
 /** nginx перезаписывает X-Real-IP адресом соединения. Заголовки XFF и страны клиента не используем. */

@@ -1016,7 +1016,7 @@ export const uz: HelpCopy = {
     },
 
     "/admin/callhelper": {
-      what: "Qo‘ng‘iroqlar uchun suflyor: operatorga keyin nima deyishni ko‘rsatadi, mijoz e’tirozlarini taniydi va taqiqlangan so‘zlarni kuzatadi. Tez orada qo‘ng‘iroq markazlari uchun obunali alohida mahsulotga aylanadi, ishga tushirish 2026-yil 14-dekabr. Hozircha bo‘lim faqat egasiga ochiq.",
+      what: "Qo‘ng‘iroqlar uchun suflyor: operatorga keyin nima deyishni ko‘rsatadi, mijoz e’tirozlarini taniydi va taqiqlangan so‘zlarni kuzatadi. Bu qo‘ng‘iroq markazlari uchun obunali alohida mahsulot, saytda ro‘yxatdan o‘tish ochiq. Bo‘limni faqat ega ko‘radi.",
       items: [
         {
           id: "stats",
@@ -1105,9 +1105,8 @@ export const uz: HelpCopy = {
           id: "wait",
           title: "Kutish ro‘yxati",
           body: [
-            "Bo‘limdagi «Kutish ro‘yxati» bloki. Bu yerga saytning rus bosh sahifasidagi CallHelper blokidagi formadan arizalar tushadi: ism, kompaniya, kontakt, nechta operator va odam nima yozgani. Yangilari tepada, vaqt Toshkent bo‘yicha.",
-            "Bular lid emas. Ariza «Lidlar», issiq lidlar navbati, «Kiruvchi» va jamoa botiga tushmaydi, uni birorta menejer ham, rahbar ham ko‘rmaydi: blok va arizaning o‘zi faqat sizda. Bir xil kontakt qayta yozsa, yangi qator ochilmaydi: eskisi yangilanadi va vaqt ostida odam necha marta yozgani ko‘rinadi.",
-            "Kunduzi, Toshkent bo‘yicha 08:00 dan 21:00 gacha bot yangi ariza haqida faqat sizga shu yerga havolali qator yozadi. Kechasi qator yo‘q, ariza ro‘yxatda kutib turadi. Forma haqiqiyga o‘xshash telefon, Telegram’dagi @nik yoki pochtani qabul qiladi; bitta manzildan 10 daqiqada uchtadan ortiq ariza bo‘lmaydi.",
+            "Bo‘limdagi «Kutish ro‘yxati» bloki. Saytda bu forma endi yo‘q: 2026-yil 22-dekabrdan koll-markaz o‘zi ro‘yxatdan o‘tadi. Bu yerda oldinroq yozilib qolganlarning kontaktlari qoldi: ism, kompaniya, kontakt, nechta operator va odam nima yozgani. Ularga ro‘yxatdan o‘tish ochilganini yozing.",
+            "Bular lid emas: ularni birorta menejer ham, rahbar ham ko‘rmaydi, blok faqat sizda. Kontaktlar qolmasa, blok o‘zi yo‘qoladi.",
           ],
         },
         {
@@ -1133,8 +1132,8 @@ export const uz: HelpCopy = {
           id: "invoices",
           title: "Yuridik shaxslar hisoblari",
           body: [
-            "Bo‘limdagi «Yuridik shaxslar hisoblari» bloki. Kompaniya yoki YaTT sifatida ishlaydigan koll-markaz ko‘pincha SBP orqali to‘lay olmaydi: buxgalteriyaga hisob, keyin dalolatnoma kerak. Shuning uchun kabinetning to‘lov bo‘limida «Оплатить по счёту (для юрлиц)» bor: rahbar nomi, INN (nazorat yig‘indisi tekshiriladi), KPP, manzil va xohlasa bankni yozadi, joylar va muddat bilan tarifni yoki daqiqalar paketini tanlaydi va darhol CH-0001 ko‘rinishidagi raqamli hisobni oladi. Hisob taxmin qilib bo‘lmaydigan havola orqali ochiladi, uni chop etish yoki PDF qilib saqlash mumkin. Bizning rekvizitlarimiz hisobga xotiradan qo‘yiladi, kodda ular yo‘q; hisobda avvalgi hisoblardagidek «НДС не облагается» deb yozilgan.",
-            "Kunduzi, Toshkent vaqti bilan 08:00 dan 21:00 gacha, bot sizga har bir yangi hisob haqida qator yozadi: raqam, summa, kompaniya. Kechasi qator kelmaydi, u ertalab keladi. Hisob jadvalda birinchi bo‘lib «to‘lov kutilmoqda» so‘zlari bilan turadi. Pul hisob raqamiga tushganda «To‘lov keldi» tugmasini bosing: tarif, joylar va to‘langan muddat yoki paket daqiqalari SBP orqali to‘lovdan keyingi yo‘l bilan yoqiladi, kabinetdagi to‘lovlar tarixida esa imzolash uchun dalolatnoma paydo bo‘ladi. Bir marta bosish mumkin, ikkinchi marta hech narsa uzaytirilmaydi. Mijoz fikridan qaytdi yoki noto‘g‘ri rekvizit yubordi: «Hisobni bekor qilish», koll-markaz kirishi o‘zgarmaydi, u yangisini chiqaradi.",
+            "Bo‘limdagi «Yuridik shaxslar hisoblari» bloki. Jismoniy shaxs kabinetda o‘zi to‘laydi: SBP yoki kriptovalyuta orqali. Kompaniya va YaTTga hisob va dalolatnoma kerak, shuning uchun saytda va kabinetda ularda tayyor buyurtma matnli «Написать в поддержку» tugmasi bor, u sizga botga keladi. «Hisob chiqarish»ni oching, koll-markazni, joylar va muddat bilan tarifni yoki daqiqalar paketini tanlang, rekvizitlarni yozing. Hisob CH-0001 ko‘rinishidagi raqam va taxmin qilib bo‘lmaydigan havola oladi: uni mijozga yuboring, u hisobni chop etadi yoki PDF qilib saqlaydi. Bizning rekvizitlarimiz xotiradan qo‘yiladi, hisobda avvalgidek «НДС не облагается» deb yozilgan.",
+            "Hisob jadvalda birinchi bo‘lib «to‘lov kutilmoqda» so‘zlari bilan turadi. Pul hisob raqamiga tushganda «To‘lov keldi» tugmasini bosing: tarif, joylar va to‘langan muddat yoki paket daqiqalari kabinetdagi to‘lovdan keyingi yo‘l bilan yoqiladi, mijozning to‘lovlar tarixida esa imzolash uchun dalolatnoma paydo bo‘ladi. Bir marta bosish mumkin, ikkinchi marta hech narsa uzaytirilmaydi. Mijoz fikridan qaytdi yoki noto‘g‘ri rekvizit yubordi: «Hisobni bekor qilish» va yangisini chiqaring, koll-markaz kirishi o‘zgarmaydi.",
             "Pul tushganini o‘zimiz ko‘rmaymiz: bank bu haqda bizga xabar bermaydi, shuning uchun siz bosmasangiz tarif yoqilmaydi. Jurnalga to‘lov raqami, koll-markaz va summa yoziladi, xaridor rekvizitlari u yerga tushmaydi.",
           ],
         },
@@ -1142,8 +1141,9 @@ export const uz: HelpCopy = {
           id: "signup",
           title: "Koll-markazlarni ro‘yxatdan o‘tkazish",
           body: [
-            "Bo‘limdagi «Koll-markazlarni ro‘yxatdan o‘tkazish» bloki. Ro‘yxatdan o‘tish yopiq bo‘lsa, saytdagi CallHelper sahifasida forma o‘rniga kutish ro‘yxati turadi, kalitlarni esa faqat siz «Koll-markazlar va kalitlar» blokida berasiz. «Ro‘yxatdan o‘tishni ochish» tugmasini bosing, shunda koll-markaz sinov davrini o‘zi oladi: kompaniya nomi va INN ni yozadi, studiya botiga o‘tadi va u yerda «Подтвердить мой номер» tugmasini bosadi. Telegram uning raqamini bizga o‘zi uzatadi, shuning uchun SMS kerak emas. Bot kalitni bir marta, o‘sha chatga yuboradi, sizga esa yangi koll-markaz paydo bo‘lgani haqida xabar keladi. U darhol «Koll-markazlar va kalitlar» bloki jadvalida ko‘rinadi.",
-            "Sinov davri kompaniyaga bir marta beriladi: INN, telefon raqami va Telegram akkaunti bo‘yicha butunlay, bitta brauzer va bitta tarmoqdan 30 kunda bir marta. Ikkinchi marta urinib ko‘rganga bot sinov davri allaqachon bo‘lganini aytadi va bizga yozishni taklif qiladi. Koll-markaz o‘chirilsa ham sinov haqidagi yozuv qoladi. «Ro‘yxatdan o‘tishni yopish» sahifaga kutish ro‘yxatini qaytaradi; berilgan kalitlar ishlashda davom etadi. «Saytdagi CallHelper sahifasi» va «Koll-markaz kabineti» havolalari mijoz ko‘radigan narsani ochadi: kabinetga u kalit bilan kiradi, ssenariylarni tahrirlaydi va qo‘ng‘iroqlar yakunini ko‘radi. Ro‘yxatdan o‘tish o‘zi ham ochiladi: 2026-yil 14-dekabr kuni Moskva vaqti bilan 10:00 da, shu daqiqagacha sahifada teskari sanoq ketadi. Hech narsa bosish shart emas. «Ro‘yxatdan o‘tishni ochish» uni oldinroq ochadi, ishga tushgandan keyin bosilgan «Ro‘yxatdan o‘tishni yopish» esa yopiq holda qoldiradi.",
+            "Bo‘limdagi «Koll-markazlarni ro‘yxatdan o‘tkazish» bloki. Ro‘yxatdan o‘tish ochiq, koll-markaz sinov davrini o‘zi oladi. CallHelper sahifasida odam kimligini tanlaydi: jismoniy shaxs faqat ismini, kompaniya va YaTT esa nomi va soliq raqamini ham yozadi. Keyin u studiya botiga o‘tadi. U yerda «Подтвердить мой номер» tugmasini bosadi, bot olti raqamli kod yuboradi. Kod saytga kiritiladi va parol o‘ylab topiladi: kabinet ochiq, login bu telefon raqami. Kengaytma kaliti saytda bir marta ko‘rsatiladi va o‘sha chatga ham keladi. Sizga yangi koll-markaz paydo bo‘lgani haqida xabar keladi, u darhol «Koll-markazlar va kalitlar» bloki jadvalida ko‘rinadi.",
+            "Sinov davri bir marta beriladi: telefon raqami va Telegram akkaunti, kompaniyaga esa soliq raqami bo‘yicha ham, butunlay, bitta brauzer va bitta tarmoqdan 30 kunda bir marta. Ikkinchi marta urinib ko‘rganga bot sinov davri allaqachon bo‘lganini aytadi va bizga yozishni taklif qiladi. Koll-markaz o‘chirilsa ham sinov haqidagi yozuv qoladi.",
+            "AI iboralari operatorlarga hamma mamlakatda ham kelavermaydi: AI yetkazib beruvchisi Rossiya va Belarusga xizmat ko‘rsatmaydi. U yerda suflyor faqat ssenariy javoblarini ko‘rsatadi, bu haqda sahifada ro‘yxatdan o‘tishdan oldin aytilgan. «Ro‘yxatdan o‘tishni yopish» formani olib tashlaydi, sahifada Telegram’ga yozish taklifi qoladi; ochilgan kabinetlar ishlashda davom etadi. «Ro‘yxatdan o‘tishni ochish» formani qaytaradi. «Saytdagi CallHelper sahifasi» va «Koll-markaz kabineti» havolalari mijoz ko‘radigan narsani ochadi.",
           ],
         },
       ],

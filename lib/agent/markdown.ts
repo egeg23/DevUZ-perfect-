@@ -1,6 +1,6 @@
 import { agentCopy } from "@/content/agent-copy";
 import { BOX_NAME, BOX_PATH, named } from "@/content/box";
-import { CALLHELPER_ANCHOR, CALLHELPER_COPY, CALLHELPER_WAIT } from "@/content/callhelper";
+import { CALLHELPER_COPY } from "@/content/callhelper";
 import { CALLHELPER_API_PATH } from "@/content/callhelper-api";
 import { CALLHELPER_AGENT } from "@/content/callhelper-agent";
 import { CALLHELPER_ARTICLES, CALLHELPER_ARTICLES_COPY, articleBySlug, articlePath, fillArticle, type ArticleBlock } from "@/content/callhelper-articles";
@@ -21,7 +21,7 @@ import { serviceBySlug, services, type Service } from "@/content/services";
 import { QUIET_FROM_HOUR, QUIET_TO_HOUR } from "@/lib/admin/tasks";
 import { NICHES } from "@/lib/callhelper/niches";
 import { CALLHELPER_SHOP_PATH } from "@/lib/callhelper/billing";
-import { CALLHELPER_PACKS, CALLHELPER_TARIFFS, packsText, CALLHELPER_TRIAL, CALLHELPER_WOW, launchMs, launchText } from "@/lib/callhelper/tariffs";
+import { CALLHELPER_PACKS, CALLHELPER_TARIFFS, packsText, CALLHELPER_TRIAL, CALLHELPER_WOW } from "@/lib/callhelper/tariffs";
 import {
   AGENT_LEAD_PATH,
   AGENT_LOCALES,
@@ -180,7 +180,7 @@ export function productsBlock(locale: Locale): string {
     const tariffs = CALLHELPER_TARIFFS.map((x) => `«${x.name}» ${rub(x.rub)} ${CALLHELPER_COPY.per}, ${x.minutes.toLocaleString("ru-RU").replace(/\s/g, " ")} ${CALLHELPER_COPY.minutes}`).join("; ") +
       `; «${CALLHELPER_WOW.name}» ${rub(CALLHELPER_WOW.rub)} ${CALLHELPER_COPY.per}, ${CALLHELPER_WOW.minutes.toLocaleString("ru-RU").replace(/\s/g, " ")} ${CALLHELPER_COPY.minutes}, подсказки с опытом операторов ниши, подключается через поддержку после ${CALLHELPER_WOW.afterMinutes.toLocaleString("ru-RU").replace(/\s/g, " ")} минут разговоров компании`;
     lines.push(
-      `- ${CALLHELPER_COPY.title.replace("\u2011", "-")} (${htmlUrl("ru")}#${CALLHELPER_ANCHOR}), запуск ${launchText().replace("\u00a0", " ")}: ${CALLHELPER_COPY.lead.charAt(0).toLowerCase()}${CALLHELPER_COPY.lead.slice(1)} Кому: ${CALLHELPER_COPY.who.join(", ").toLowerCase()}. Тарифы: ${tariffs}; сверх пакета ничего не начисляется; минуты кончились: докупается пакет до конца месяца (${packsText()}); пробный период ${CALLHELPER_TRIAL.days} дня и ${CALLHELPER_TRIAL.minutes} минут на компанию. ${CALLHELPER_COPY.privacy} Готовые сценарии звонка для ${NICHES.length} ниш (${NICHES.map((n) => n.name.toLowerCase()).join("; ")}) и три режима подсказок: «Наш скрипт» (готовый сценарий ниши), «Автоматический» (сценарий колл-центра, пробелы из ниши), «Ручной» (только сценарий колл-центра). До запуска открыт ${CALLHELPER_WAIT.title.toLowerCase()}: форма в этом блоке на главной, контакт клиент оставляет сам, первыми напишем тем, кто в листе. Для сервисов набора, телефонии и CRM есть API: ${absoluteUrl(`ru/${CALLHELPER_API_PATH}`)}. Оператору суфлёр ставится расширением для Chrome: ${absoluteUrl(`ru/${CALLHELPER_EXT_PATH}`)}. Страница продукта с регистрацией, пробным периодом и покупкой тарифа: ${absoluteUrl(`ru/${CALLHELPER_PAGE_PATH}`)}; личный кабинет руководителя (статистика звонков, ошибки операторов, минуты, оплата; вход по почте и паролю, после покупки заводится сам): ${absoluteUrl(`ru/${CALLHELPER_CABINET_PATH}`)}; оферта и условия обработки данных: ${absoluteUrl(`ru/${CALLHELPER_OFFER_PATH}`)}; политика конфиденциальности сервиса и расширения: ${absoluteUrl(`ru/${CALLHELPER_PRIVACY_PATH}`)}; договор поручения на обработку персональных данных для подписи: ${absoluteUrl(`ru/${CALLHELPER_DPA_PATH}`)}. Статьи: ${CALLHELPER_ARTICLES.map((a) => `«${a.h1}» ${absoluteUrl(`ru/${articlePath(a.slug)}`)}`).join("; ")}`,
+      `- ${CALLHELPER_COPY.title.replace("\u2011", "-")} (${absoluteUrl(`ru/${CALLHELPER_PAGE_PATH}`)}): ${CALLHELPER_COPY.lead.charAt(0).toLowerCase()}${CALLHELPER_COPY.lead.slice(1)} Кому: ${CALLHELPER_COPY.who.join(", ").toLowerCase()}. Тарифы: ${tariffs}; сверх пакета ничего не начисляется; минуты кончились: докупается пакет до конца месяца (${packsText()}); пробный период ${CALLHELPER_TRIAL.days} дня и ${CALLHELPER_TRIAL.minutes} минут на компанию. ${CALLHELPER_COPY.where} ${CALLHELPER_PAGE.where.scriptOnly} ${CALLHELPER_COPY.privacy} Готовые сценарии звонка для ${NICHES.length} ниш (${NICHES.map((n) => n.name.toLowerCase()).join("; ")}) и три режима подсказок: «Наш скрипт» (готовый сценарий ниши), «Автоматический» (сценарий колл-центра, пробелы из ниши), «Ручной» (только сценарий колл-центра). ${CALLHELPER_COPY.open}: ${CALLHELPER_PAGE.signup.lead} Для сервисов набора, телефонии и CRM есть API: ${absoluteUrl(`ru/${CALLHELPER_API_PATH}`)}. Оператору суфлёр ставится расширением для Chrome: ${absoluteUrl(`ru/${CALLHELPER_EXT_PATH}`)}. Страница продукта с регистрацией, пробным периодом и покупкой тарифа: ${absoluteUrl(`ru/${CALLHELPER_PAGE_PATH}`)}; личный кабинет руководителя (статистика звонков, ошибки операторов, минуты, оплата; вход по номеру телефона или почте и паролю, заводится при регистрации или после покупки): ${absoluteUrl(`ru/${CALLHELPER_CABINET_PATH}`)}; оферта и условия обработки данных: ${absoluteUrl(`ru/${CALLHELPER_OFFER_PATH}`)}; политика конфиденциальности сервиса и расширения: ${absoluteUrl(`ru/${CALLHELPER_PRIVACY_PATH}`)}; договор поручения на обработку персональных данных для подписи: ${absoluteUrl(`ru/${CALLHELPER_DPA_PATH}`)}. Статьи: ${CALLHELPER_ARTICLES.map((a) => `«${a.h1}» ${absoluteUrl(`ru/${articlePath(a.slug)}`)}`).join("; ")}`,
     );
   } else {
     lines.push(`- ${agentCopy[locale].ruProducts}: ${mdUrl("ru")}`);
@@ -418,14 +418,13 @@ function callhelperTariffs(): string {
 
 function callhelperDoc(): AgentDoc {
   const P = CALLHELPER_PAGE;
-  const launched = Date.now() >= launchMs();
   return {
     title: P.metaTitle,
     body: join([
       `# ${P.h1}`,
       note("ru", [CALLHELPER_PAGE_PATH]),
       `${P.sub}. ${CALLHELPER_COPY.lead}`,
-      launched ? null : `Запуск ${launchText().replace(" ", " ")}. До запуска на странице открыт лист ожидания.`,
+      `${CALLHELPER_COPY.open}. ${P.signup.lead} ${absoluteUrl(`ru/${CALLHELPER_PAGE_PATH}`)}#start`,
       `## Кому подходит`,
       CALLHELPER_COPY.who.map((w) => `- ${w}`).join("\n"),
       `## ${P.how.title}`,
@@ -438,6 +437,8 @@ function callhelperDoc(): AgentDoc {
       [P.niches.lead, NICHES.map((n) => `- ${n.name}`).join("\n"), `${P.niches.modesTitle}:`, P.niches.modes.map((m) => `- ${m.t}. ${m.d}`).join("\n")].join("\n\n"),
       `## ${P.tariffs.title}`,
       callhelperTariffs(),
+      `## ${P.where.title}`,
+      `${P.where.text}\n\n${P.where.scriptOnly}`,
       `## ${P.data.title}`,
       P.data.items.map((x) => `- ${x}`).join("\n"),
       `## ${P.faq.title}`,
@@ -523,12 +524,10 @@ export function callhelperSegments(): string[][] {
 }
 
 /** Раздел CallHelper в /llms.txt: по-английски, те же факты, что на странице продукта. */
-export function callhelperLlms(now: number = Date.now()): string {
+export function callhelperLlms(): string {
   const A = CALLHELPER_AGENT;
   const [start, work] = CALLHELPER_TARIFFS;
   const en = (n: number) => n.toLocaleString("en-US");
-  const [y, m, d] = "".concat(new Date(launchMs()).toISOString().slice(0, 10)).split("-");
-  const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
   const md = (segments: string[]) => abs(agentMdHref("ru", segments));
   return join([
     `## ${A.title}`,
@@ -539,6 +538,8 @@ export function callhelperLlms(now: number = Date.now()): string {
     A.fit.map((x) => `- ${x}`).join("\n"),
     `### ${A.notFitTitle}`,
     A.notFit.map((x) => `- ${x}`).join("\n"),
+    `### ${A.whereTitle}`,
+    A.where,
     `### ${A.vsTitle}`,
     A.vs,
     `### ${A.setupTitle}`,
@@ -547,7 +548,8 @@ export function callhelperLlms(now: number = Date.now()): string {
     [
       `- ${A.pricing(en(start.rub), en(start.minutes), en(work.rub), en(work.minutes), CALLHELPER_PACKS.map((p) => `${en(p.minutes)} min for ${en(p.rub)} RUB`).join(", "))}`,
       `- ${A.trial(String(CALLHELPER_TRIAL.days), String(CALLHELPER_TRIAL.minutes))}`,
-      `- ${now >= launchMs() ? A.launchAfter : A.launchBefore(`${Number(d)} ${months[Number(m) - 1]} ${y}`)}`,
+      `- ${A.payment}`,
+      `- ${A.signup}`,
     ].join("\n"),
     `### ${A.dataTitle}`,
     A.data,

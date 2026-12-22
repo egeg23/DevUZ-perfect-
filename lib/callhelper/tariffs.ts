@@ -82,18 +82,17 @@ export function studioNet(rub: number, minutes: number, minuteCost: number): num
 
 /**
  * Дата запуска для клиентов (владелец, 25.11.2026: «напиши что запуск будет
- * 14.12.26 года»). Блок на главной говорит «запуск 14 декабря 2026».
+ * 14.12.26 года»). Запуск прошёл, отсчёт с сайта снят 22.12.2026.
  */
 export const CALLHELPER_LAUNCH = "2026-12-14";
 
 /**
  * Минута запуска (владелец, 02.12.2026: «Регистрацию открываем по плану,
  * сделай таймер обратного отчета а и после таймера все должно заработал.
- * Само»): 14 декабря в 10:00 по Москве. До неё на сайте обратный отсчёт, с
- * неё регистрация открыта сама (signupOpenAt), нажимать ничего не нужно.
+ * Само»): 14 декабря в 10:00 по Москве, с неё регистрация открыта сама
+ * (signupOpenAt), нажимать ничего не нужно.
  */
 export const CALLHELPER_LAUNCH_AT = `${CALLHELPER_LAUNCH}T10:00:00+03:00`;
-export const CALLHELPER_LAUNCH_HOUR = "10:00 по Москве";
 
 export const launchMs = (): number => Date.parse(CALLHELPER_LAUNCH_AT);
 
@@ -110,11 +109,4 @@ export function signupOpenAt(now: number, owner: { open?: unknown; at?: string |
     if (Number.isFinite(at) && at >= launchMs()) return false;
   }
   return launched;
-}
-
-/** «14 декабря 2026» из CALLHELPER_LAUNCH, с неразрывным пробелом после числа. */
-export function launchText(iso = CALLHELPER_LAUNCH): string {
-  const [y, m, d] = iso.split("-").map(Number);
-  const months = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
-  return `${d}\u00a0${months[m - 1]} ${y}`;
 }

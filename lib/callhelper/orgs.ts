@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 
 import { analyzeResolved, objectionOfLine, type CallLine } from "@/lib/callhelper/engine";
 import { resolveScript } from "@/lib/callhelper/modes";
+import type { Party } from "@/lib/callhelper/party";
 import type { CallScript } from "@/lib/callhelper/script";
 import { CALLHELPER_TARIFFS, CALLHELPER_WOW } from "@/lib/callhelper/tariffs";
 import { TRIAL, TRIAL_LIMITS, trialLeft } from "@/lib/callhelper/trial";
@@ -68,6 +69,8 @@ export type Org = {
   trialStartedAt: string | null;
   paidUntil: string | null;
   active: boolean;
+  /** Компания платит через поддержку, физлицо — само (party.ts). Не задано — не ограничиваем. */
+  party?: Party;
   /** Почта входа в кабинет; нет — кабинет открывается ключом, пока её не задали. */
   login?: string | null;
   /** Реплики операторов не сохраняются: только тариф WOW и только по просьбе (оферта, раздел 6). */

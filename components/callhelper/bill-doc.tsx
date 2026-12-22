@@ -3,6 +3,7 @@ import { Container } from "@/components/ui/container";
 import { CALLHELPER_OFFER_DATE } from "@/content/callhelper-offer";
 import { rubWords, type BillLine, type Buyer } from "@/lib/callhelper/billing";
 import type { BillDoc } from "@/lib/callhelper/billing-store";
+import { taxLabel } from "@/lib/callhelper/party";
 import { appSecret } from "@/lib/secrets";
 
 /**
@@ -10,8 +11,8 @@ import { appSecret } from "@/lib/secrets";
  * (/ru/callhelper/dpa), печать — правила #dpa в app/globals.css. Исполнитель
  * и его банк — из хранилища при показе (`app.INVOICE_RU_*`), в репозитории
  * их нет. «НДС не облагается» — как в прежних счетах этого ИП (хранилище,
- * `app.INVOICE_RU_DOCS`). Покупатель — реквизиты, которые вписал
- * руководитель кабинета (React экранирует, длина ограничена parseBuyer).
+ * `app.INVOICE_RU_DOCS`). Покупатель — реквизиты, которые вписал владелец
+ * в панели (React экранирует, длина ограничена parseBuyer).
  */
 
 const BLANK = "________________________";
@@ -26,7 +27,7 @@ async function seller() {
 }
 
 function buyerLine(b: Buyer): string {
-  return [b.company, `ИНН ${b.inn}`, b.kpp ? `КПП ${b.kpp}` : "", b.address, b.account ? `р/с ${b.account}` : "", b.bank, b.bik ? `БИК ${b.bik}` : ""].filter(Boolean).join(", ");
+  return [b.company, `${taxLabel(b.inn)} ${b.inn}`, b.kpp ? `КПП ${b.kpp}` : "", b.address, b.account ? `р/с ${b.account}` : "", b.bank, b.bik ? `${/^\d{9}$/.test(b.bik) ? "БИК" : "Код банка"} ${b.bik}` : ""].filter(Boolean).join(", ");
 }
 
 function LineTable({ line }: { line: BillLine }) {

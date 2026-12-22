@@ -124,7 +124,7 @@ import { contactAsk, contactReply, seesContacts } from "@/lib/admin/contact-find
 import { RESET_BOT, resetTokenOf } from "@/lib/callhelper/reset";
 import { bindResetChat, finishReset, resetWaits } from "@/lib/callhelper/reset-store";
 import { SIGNUP_BOT, signupTokenOf } from "@/lib/callhelper/signup";
-import { bindSignupChat, doneText, finishSignup, signupWaits, tellOwnerSignup } from "@/lib/callhelper/signup-store";
+import { bindSignupChat, sendSignupCode, signupWaits } from "@/lib/callhelper/signup-store";
 import { findContacts } from "@/lib/admin/contact-find-store";
 import { answerStaff, claimsStaff, helperLang, notStaffText } from "@/lib/admin/staff-helper";
 import { alertStaffClaim, claimedBefore } from "@/lib/admin/staff-helper-store";
@@ -566,15 +566,14 @@ async function handleCallhelperContact(chatId: number, fromId: number | undefine
     await sendMessage(chatId, SIGNUP_BOT.foreign, { mirror: false });
     return true;
   }
-  const done = await finishSignup(chatId, fromId, contact.phone_number);
-  if (!done.ok) {
-    const text = done.reason === "stale" || done.reason === "closed" || done.reason === "failed" ? SIGNUP_BOT[done.reason] : SIGNUP_BOT.refused(done.reason);
-    await sendMessage(chatId, text, { mirror: false });
-    return true;
-  }
-  // Ключ — секрет: без пуша и колокольчика, если регистрируется сотрудник.
-  await sendMessage(chatId, doneText(done.key), { mirror: false });
-  await tellOwnerSignup(done.company).catch((error) => console.error("callhelper: строка владельцу о регистрации", error));
+  const sent = await sendSignupCode(chatId, fromId, contact.phone_number);
+  const text = sent.ok
+    ? SIGNUP_BOT.code(sent.code, sent.phone, sent.url)
+    : sent.reason === "stale" || sent.reason === "closed" || sent.reason === "many" || sent.reason === "failed"
+      ? SIGNUP_BOT[sent.reason]
+      : SIGNUP_BOT.refused(sent.reason);
+  // Код — секрет: без пуша и колокольчика, если регистрируется сотрудник.
+  await sendMessage(chatId, text, { mirror: false });
   return true;
 }
 

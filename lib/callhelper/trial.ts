@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
 
+import { taxIdOf, type Party } from "@/lib/callhelper/party";
+
 /**
  * DevUz CallHelper — пробный период и защита от «вечного пробного».
  *
@@ -10,8 +12,8 @@ import { createHash } from "node:crypto";
  *
  * Пробный даётся компании, а не аккаунту: новый аккаунт той же компании
  * пробного не получает. Компанию узнаём по тому, что дорого подделать:
- * - ИНН с верной контрольной суммой (выдуманный не пройдёт) — один ИНН,
- *   один пробный, навсегда;
+ * - налоговый номер компании (party.ts; у физлица его нет) — один номер, один
+ *   пробный, навсегда;
  * - телефон, подтверждённый кодом, и Telegram — один номер, один пробный;
  * - отпечаток браузера (кука) и адрес — один пробный в 30 дней; адрес
  *   храним отпечатком, не открытым видом.
@@ -39,18 +41,6 @@ export const TRIAL_LIMITS = {
 /** Адрес и браузер — один пробный в столько дней. */
 export const TRIAL_REPEAT_DAYS = 30;
 
-/** Контрольная сумма ИНН России: 10 цифр — организация, 12 — ИП. */
-export function innValid(raw: string): boolean {
-  const d = String(raw ?? "").replace(/\D/g, "");
-  const n = [...d].map(Number);
-  const check = (weights: number[]) => (weights.reduce((s, w, i) => s + w * n[i], 0) % 11) % 10;
-  if (d.length === 10 && !/^0{10}$/.test(d)) return check([2, 4, 10, 3, 5, 9, 4, 6, 8]) === n[9];
-  if (d.length === 12 && !/^0{12}$/.test(d)) {
-    return check([7, 2, 4, 10, 3, 5, 9, 4, 6, 8]) === n[10] && check([3, 7, 2, 4, 10, 3, 5, 9, 4, 6, 8]) === n[11];
-  }
-  return false;
-}
-
 /** Телефон в одном виде: +7, 8 и пробелы — одно и то же. */
 export function normPhone(raw: string): string {
   let d = String(raw ?? "").replace(/\D/g, "");
@@ -65,6 +55,8 @@ export function ipPrint(ip: string, salt: string): string {
 }
 
 export type TrialAsk = {
+  /** Физлицо налоговый номер не пишет: его узнаём по телефону и Telegram. */
+  party?: Party;
   inn: string;
   /** Номер, который подтвердили кодом. Не подтверждён — пусто. */
   phone: string;
@@ -82,11 +74,11 @@ const DAY = 86_400_000;
 
 /** Можно ли дать пробный. Отказ — сразу предложение тарифа, без «попробуйте позже». */
 export function trialVerdict(ask: TrialAsk, seen: readonly TrialSeen[], now: number): TrialVerdict {
-  if (!innValid(ask.inn)) return { ok: false, reason: "inn" };
+  const inn = ask.party === "person" ? "" : taxIdOf(ask.inn);
+  if (!inn && ask.party !== "person") return { ok: false, reason: "inn" };
   const phone = normPhone(ask.phone);
   if (!phone) return { ok: false, reason: "phone" };
-  const inn = ask.inn.replace(/\D/g, "");
-  if (seen.some((s) => s.inn.replace(/\D/g, "") === inn || normPhone(s.phone) === phone || (!!ask.tg && s.tg === ask.tg))) {
+  if (seen.some((s) => (!!inn && s.inn === inn) || normPhone(s.phone) === phone || (!!ask.tg && s.tg === ask.tg))) {
     return { ok: false, reason: "used" };
   }
   const recent = seen.filter((s) => now - s.at < TRIAL_REPEAT_DAYS * DAY);

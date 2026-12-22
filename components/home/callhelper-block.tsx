@@ -2,11 +2,8 @@ import { CALLHELPER_ANCHOR, CALLHELPER_COPY as C } from "@/content/callhelper";
 import { CALLHELPER_PAGE_PATH } from "@/content/callhelper-page";
 import { company } from "@/content/company";
 import { cn } from "@/lib/cn";
-import { CALLHELPER_TARIFFS, packsText, CALLHELPER_LAUNCH_AT, CALLHELPER_TRIAL, launchText } from "@/lib/callhelper/tariffs";
-import { LaunchCountdown } from "@/components/callhelper/launch-countdown";
-import { localeHref } from "@/lib/i18n";
+import { CALLHELPER_TARIFFS, packsText, CALLHELPER_TRIAL } from "@/lib/callhelper/tariffs";
 
-import { CallHelperWait } from "./callhelper-wait";
 import g from "./glass.module.css";
 import s from "./callhelper-block.module.css";
 
@@ -15,9 +12,10 @@ const nb = (n: number) => n.toLocaleString("ru-RU").replace(/\s/g, " ");
 /**
  * DevUz CallHelper на главной (владелец, 25.11.2026: «На главной тоже
  * размести информацию что у нас есть такой функционал, напиши что запуск
- * будет 14.12.26 года. И распиши что это, кому надо, тарифы»). Только на
- * русской главной: суфлёр говорит по-русски, цены в рублях. Цены и дата берутся
- * из lib/callhelper/tariffs.ts, своих чисел здесь нет.
+ * будет 14.12.26 года. И распиши что это, кому надо, тарифы»; 22.12.2026:
+ * «открываем регистрацию»). Только на русской
+ * главной: суфлёр говорит по-русски, цены в рублях. Цены берутся из
+ * lib/callhelper/tariffs.ts, своих чисел здесь нет.
  */
 export function CallHelperBlock() {
   return (
@@ -28,11 +26,8 @@ export function CallHelperBlock() {
             <div>
               <span className={s.tag}>
                 <i aria-hidden="true" />
-                Запуск {launchText()}
+                {C.open}
               </span>
-              <div className={s.timer}>
-                <LaunchCountdown at={CALLHELPER_LAUNCH_AT} compact after={{ href: `/ru/${CALLHELPER_PAGE_PATH}#start`, label: "Уже работает: попробовать бесплатно" }} />
-              </div>
               <h2 id="callhelper-home-title" className={cn(g.serif, g.h2, s.title)}>
                 {C.title}
               </h2>
@@ -50,7 +45,7 @@ export function CallHelperBlock() {
                 ))}
               </ol>
               <p className={s.small}>
-                {C.privacy}
+                {C.where} {C.privacy}
               </p>
             </div>
 
@@ -82,9 +77,14 @@ export function CallHelperBlock() {
                 </p>
               </div>
 
-              <CallHelperWait privacyHref={localeHref("ru", "privacy")} />
+              <div className={s.start}>
+                <a href={`/ru/${CALLHELPER_PAGE_PATH}#start`} className={cn(g.btn, g.primary, s.startBtn)}>
+                  {C.start}
+                </a>
+                <p className={s.small}>{C.startNote}</p>
+              </div>
               <div className={s.actions}>
-                <a href="/ru/callhelper" className={cn(g.btn, g.ghost)}>
+                <a href={`/ru/${CALLHELPER_PAGE_PATH}`} className={cn(g.btn, g.ghost)}>
                   Подробнее о CallHelper
                 </a>
                 <a href={company.telegramUrl} target="_blank" rel="noopener noreferrer" className={cn(g.btn, g.ghost)}>

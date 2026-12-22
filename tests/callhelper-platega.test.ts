@@ -61,9 +61,9 @@ test("Platega: сумма со скидкой, повтор ссылки и од
     }
     return Response.json(row ? [row] : []);
   });
-  const first = await createInvoice(org, ask, now);
+  const first = await createInvoice(org, ask, "sbp", now);
   assert.ok("id" in first);
-  assert.deepEqual(await createInvoice(org, ask, now), first);
+  assert.deepEqual(await createInvoice(org, ask, "sbp", now), first);
   assert.equal(creates, 1);
   assert.equal((await paymentStatus(org.id, first.id, now))?.status, "pending");
   assert.equal(activations, 0);
