@@ -85,12 +85,14 @@ function wowSource(resolved: Resolved, hint: CallHint, shared: string[], experie
 /**
  * Просить ли фразу начать с предупреждения о записи: только пока оператор
  * сказал не больше трёх реплик. Синтетика 21.12.2026: без этого предела фраза
- * начиналась с «разговор записывается» до самого прощания. Плашка в панели и
- * ошибка в итоге звонка остаются до конца — их считает engine.ts.
+ * начиналась с «разговор записывается» до самого прощания. На возражение не
+ * просим вовсе: первым идёт довод (22.12.2026 предупреждение съедало первые
+ * слова подсказки). Плашка в панели и ошибка в итоге звонка остаются до конца
+ * — их считает engine.ts.
  */
 export const RECORD_REMINDER_LINES = 3;
 export const recordReminder = (hint: Pick<CallHint, "noRecordNotice">, lines: readonly CallLine[]): boolean =>
-  hint.noRecordNotice && lines.filter((l) => l.who === "operator").length <= RECORD_REMINDER_LINES;
+  hint.noRecordNotice && !hint.objection && lines.filter((l) => l.who === "operator").length <= RECORD_REMINDER_LINES;
 
 /**
  * Сначала то, что у сценария одно на весь звонок, потом разговор: одинаковое
@@ -121,7 +123,7 @@ function promptOf(resolved: Resolved, lines: readonly CallLine[], hint: CallHint
     stage ? `Текущий этап: ${stage.name}.` : "Все этапы пройдены: закрепи договорённость и попрощайся.",
     hint.objection ? `Клиент возразил: «${hint.objection.name}». Ответ сценария: ${hint.objection.answer}` : "",
     one && !hint.objection ? "Возражение клиента определи сам: первая строка «#название», вторая строка фраза." : "",
-    recordReminder(hint, lines) ? "Оператор ещё не предупредил о записи разговора: начни с этого." : "",
+    recordReminder(hint, lines) ? "Оператор ещё не предупредил о записи разговора: начни с этого. Но если клиент возражает, о записи не говори: первым идёт довод, о записи напомнит панель." : "",
     guide && resolved.niche ? `Редакционный приём для ниши «${resolved.niche.name}». Свяжи возражение с одной особенностью этой ниши из <niche>. Уточни критерий выбора одним вопросом, без новых обещаний и повторения сценария дословно.` : "",
     experience.length ? ["<niche_experience>", ...experience.map((t) => `- ${maskPersonal(t)}`), "</niche_experience>"].join("\n") : "",
   ]

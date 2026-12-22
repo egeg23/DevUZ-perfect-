@@ -332,6 +332,9 @@ test("о записи разговора фраза напоминает тол�
   const late = [...lines, op("Записать вас на субботу"), cl("давайте")];
   assert.equal(analyze(script, late).noRecordNotice, true, "плашка и ошибка в итоге остаются");
   assert.equal(recordReminder(analyze(script, late), late), false);
+  const dear = [op("Добрый день, клиника"), cl("это дорого")];
+  assert.equal(analyze(script, dear).noRecordNotice, true);
+  assert.equal(recordReminder(analyze(script, dear), dear), false, "на возражение первым идёт довод");
   const told = [op("Добрый день, разговор записывается"), cl("да")];
   assert.equal(recordReminder(analyze(script, told), told), false);
 });
