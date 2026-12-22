@@ -125,7 +125,10 @@ test("смена: звонок начинается по слову клиент
   const panel = readFileSync(`${EXT}/panel.mjs`, "utf8");
   assert.match(panel, /api\("POST", "\/stt\?who=client"/, "между звонками проверяется только голос клиента");
   assert.match(panel, /if \(who === "operator"\) rig\.held = keepHeld/, "оператор между звонками на сервер не уходит");
-  assert.doesNotMatch(panel, /\/events|webhook|whk_/, "события от сервисов набора не нужны: расширение слушает само");
+  assert.doesNotMatch(panel, /webhook|whk_/, "события от сервисов набора не нужны: расширение слушает само");
+  assert.deepEqual(panel.match(/\S*\/events/g), ["API_PATH}/calls/${mine.id}/events"], "второй поток — только слова своего звонка");
+  // Кнопка с display из .btn иначе видна и с hidden: «Завершить смену» стояла в обычном звонке.
+  assert.match(readFileSync(`${EXT}/panel.css`, "utf8"), /\[hidden\] \{ display: none !important; \}/);
   const html = readFileSync(`${EXT}/panel.html`, "utf8");
   for (const id of ["shift", "stop-shift", "last-box"]) assert.ok(html.includes(`id="${id}"`), id);
 });

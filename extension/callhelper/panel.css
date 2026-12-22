@@ -1,5 +1,6 @@
 :root { --bg: #03100f; --bg1: #06272a; --ink: #defaf4; --soft: #a9cfc9; --muted: #6f9a94; --acc: #3fd6c8; --gold: #e9c77f; --line: rgb(222 250 244 / 0.14); --red: #ff8f7a; }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body { margin: 0; }
 body { background: linear-gradient(180deg, var(--bg1), var(--bg) 320px); background-color: var(--bg); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; min-height: 100vh; padding: 0 14px 24px; }
 body.page { display: grid; place-items: center; padding: 24px; }
@@ -40,7 +41,8 @@ form .btn.primary { margin-top: 12px; }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--red); animation: pulse 1.4s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: 0.35; transform: scale(0.8); } }
 .ears { font-size: 12px; color: var(--muted); }
-.hintbox { margin-top: 12px; padding: 14px; border-radius: 16px; border: 1px solid rgb(233 199 127 / 0.4); background: rgb(233 199 127 / 0.08); }
+.said { height: 2.7em; margin: 10px 0 0; overflow: hidden; font-size: 13px; line-height: 1.35; color: var(--soft); }
+.hintbox { margin-top: 8px; padding: 14px; border-radius: 16px; border: 1px solid rgb(233 199 127 / 0.4); background: rgb(233 199 127 / 0.08); }
 .phrase { margin: 0; font-size: 14px; line-height: 1.4; color: var(--ink); }
 .phrase .more { opacity: 0.78; }
 .phrase .opener { display: block; margin-bottom: 4px; opacity: 0.85; }

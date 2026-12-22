@@ -194,8 +194,10 @@ export function cleanPhrase(raw: string): string {
 }
 
 const INTRO = /меня\s+зовут\s+([а-яё]{2,})/gi;
-/** «Здравствуйте, Камилла»: имя сразу после приветствия. */
-const GREETED = /^(?:здравствуйте|добрый\s+(?:день|вечер)|доброе\s+утро)[,\s]+([А-ЯЁ][а-яё]+)/i;
+/** Обращение: «Спасибо, Камилла, понимаю», «Здравствуйте, Камилла.» */
+const CALLED = /,\s*([А-ЯЁ][а-яё]{2,})(?=[,.!?])/g;
+/** Клиент представился: «меня Ирина зовут», «это Ирина». Обращение к оператору («Камилла, я боюсь») — не представление. */
+const NAMED = /(?:зовут|это|я)\s+(?:тоже\s+)?([а-яё]{2,})|([а-яё]{2,})\s+зовут/gi;
 
 /**
  * Имена, которыми представился оператор и которых не называл клиент. Модель на живом
@@ -237,8 +239,8 @@ export function phraseProblems(phrase: string, script: CallScript, lines: readon
   if ((phrase.match(/\d+/g) ?? []).some((n) => !known.has(n))) out.push("число, которого нет в сценарии");
   if (aiMarkers(phrase).length) out.push("штамп");
   // Оператор мог представиться без «меня зовут» («клиника Ясный взгляд, Камилла»): имя из его реплик клиенту не говорим.
-  const greeted = GREETED.exec(phrase)?.[1] ?? "";
-  const own = /^[А-ЯЁ]/.test(greeted) && lines.some((l) => l.who === "operator" && hasWord(l.text, greeted)) && !lines.some((l) => l.who === "client" && hasWord(l.text, greeted));
+  const client = lines.filter((l) => l.who === "client").flatMap((l) => [...l.text.matchAll(NAMED)].map((m) => (m[1] ?? m[2]).toLowerCase()));
+  const own = [...phrase.matchAll(CALLED)].some(([, name]) => !client.includes(name.toLowerCase()) && lines.some((l) => l.who === "operator" && hasWord(l.text, name)));
   if (own || operatorNames(lines).some((name) => hasWord(phrase.replace(INTRO, " "), name))) out.push("клиента назвали именем оператора");
   return out;
 }
