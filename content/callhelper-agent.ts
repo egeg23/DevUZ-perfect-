@@ -34,7 +34,7 @@ export const CALLHELPER_AGENT = {
   notFitTitle: "When it is not the right tool",
   notFit: [
     "You need a robot that calls customers by itself: CallHelper only prompts a human agent.",
-    "Your agents work from Russia or Belarus and you need AI-written phrases: only scripted prompts work there.",
+    "You need the same AI model in every country: agents in Russia and Belarus get phrases from a separate model located in Russia, and fall back to scripted prompts when it is unavailable.",
     "Your calls are not in Russian.",
   ],
   setupTitle: "Setup",
@@ -51,7 +51,7 @@ export const CALLHELPER_AGENT = {
   signup: "Sign-up is open on the product page: fill in the form, share your phone number with the DevUz bot in Telegram, enter the code it sends and choose a password.",
   payment: "Individuals pay online: SBP (needs an account in a Russian bank) or cryptocurrency. Companies pay by invoice through support.",
   whereTitle: "Where it works",
-  where: "Made for Russian-speaking call centers outside Russia: Kazakhstan, Uzbekistan, Kyrgyzstan, Armenia, Georgia, Azerbaijan, Moldova, Israel, European countries and others. In Russia and Belarus there are no AI-written phrases, because the AI provider does not serve these countries; agents there see only the answers, stages and warnings from their own script.",
+  where: "Made for Russian-speaking call centers outside Russia: Kazakhstan, Uzbekistan, Kyrgyzstan, Armenia, Georgia, Azerbaijan, Moldova, Israel, European countries and others. In Russia and Belarus phrases are written by a separate AI model located in Russia, because the main AI provider does not serve these countries; when it is unavailable, agents there see the answers, stages and warnings from their own script.",
   dataTitle: "Data",
   data: "Speech is recognized by a service located in Russia. By default each call (audio and text) is kept for up to 180 days in the DevUz training archive on Google Drive, under a call number without the company name; it can be switched off only on the top plan through support. Phone numbers, emails and document numbers are removed from the text before it reaches the AI. The customer company remains the data controller; DevUz processes data on its instruction (see the offer).",
   linksTitle: "Pages",

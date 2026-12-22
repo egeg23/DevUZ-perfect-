@@ -17,7 +17,8 @@ import { readCompanySite } from "@/lib/callhelper/site-facts-store";
 import { STT_FOLDER, STT_KEY } from "@/lib/callhelper/stt-keys";
 import { openStt } from "@/lib/callhelper/stt-stream";
 import { experienceFor } from "@/lib/callhelper/niche-experience-store";
-import { openAiRegion } from "@/lib/callhelper/openai-region";
+import { countryOf, openAiRegion, yandexCountry } from "@/lib/callhelper/openai-region";
+import { askYandexAi, collectYandexAi, yandexAiReady } from "@/lib/callhelper/yandex-ai";
 import { askOpenAi, collectOpenAi } from "@/lib/callhelper/openai";
 import { IMPORT_SYSTEM } from "@/lib/callhelper/script-import";
 import { SITE_SYSTEM } from "@/lib/callhelper/site-facts";
@@ -500,8 +501,8 @@ function makeOpenAiStore(reserve: boolean): ApiStore {
   return {
     ...apiStore,
     suggest: (script, lines, org) => suggest(script, lines, phrase, label, experienceFor(org)),
-  suggestStream: (script, lines, org, tune) =>
-      suggestStream(script, lines, tune?.fast ? (s, p) => askOpenAi(s, p, PHRASE_TOKENS, 3500, "phrase", reserve, true) : stream, label, experienceFor(org), tune?.one),
+    suggestStream: (script, lines, org, tune) =>
+      tune?.yandex ? yandexStore.suggestStream!(script, lines, org) : suggestStream(script, lines, tune?.fast ? (s, p) => askOpenAi(s, p, PHRASE_TOKENS, 3500, "phrase", reserve, true) : stream, label, experienceFor(org), tune?.one),
     siteFacts: (url) => readCompanySite(url, (p) => collectOpenAi(SITE_SYSTEM, p, 4500, 60_000, "site", reserve)),
     importScript: (bytes, kind, name) => importScriptFile(bytes, kind, name, (p) => collectOpenAi(IMPORT_SYSTEM, p, 8000, 60_000, "file", reserve)),
   };
@@ -512,6 +513,10 @@ const withReserve = makeOpenAiStore(true);
 // Только проверенные страны использования и сервер в Нидерландах.
 const reserveRegions = new Set(["KZ", "UZ", "GE", "AM", "NL"]);
 
+const yandexPhrase: AskPhrase = (s, p) => collectYandexAi(s, p, PHRASE_TOKENS, 4000);
+const yandexLabel: AskLabel = (s, p) => collectYandexAi(s, p, 64, 1400);
+const yandexStream: AskStream = (s, p) => askYandexAi(s, p, PHRASE_TOKENS, 4000);
+
 const scriptOnlyStore: ApiStore = {
   ...apiStore,
   suggest: async (script, lines) => quickSuggest(script, lines),
@@ -520,10 +525,22 @@ const scriptOnlyStore: ApiStore = {
   importScript: async () => ({ error: "ai_region" }),
 };
 
+/** Россия и Беларусь: OpenAI их не обслуживает, фразы пишет модель Яндекса (yandex-ai.ts), а пока её нет — только сценарий. */
+const yandexStore: ApiStore = {
+  ...scriptOnlyStore,
+  suggest: async (script, lines, org) => ((await yandexAiReady()) ? suggest(script, lines, yandexPhrase, yandexLabel, experienceFor(org)) : quickSuggest(script, lines)),
+  async *suggestStream(script, lines, org) {
+    if (await yandexAiReady()) yield* suggestStream(script, lines, yandexStream, yandexLabel, experienceFor(org));
+    else yield quickSuggest(script, lines);
+  },
+  siteFacts: async (url) => ((await yandexAiReady()) ? readCompanySite(url, (p) => collectYandexAi(SITE_SYSTEM, p, 4500, 60_000)) : { error: "ai_region" }),
+  importScript: async (bytes, kind, name) => ((await yandexAiReady()) ? importScriptFile(bytes, kind, name, (p) => collectYandexAi(IMPORT_SYSTEM, p, 8000, 60_000)) : { error: "ai_region" }),
+};
+
 // Выбираем один раз до начала потока. Параллельные звонки не меняют провайдера друг другу.
 export function apiStoreFor(headers: Headers): ApiStore {
   if (process.env.CALLHELPER_PROVIDER !== "openai") return apiStore;
   const region = openAiRegion(headers);
-  if (!region) return scriptOnlyStore;
+  if (!region) return yandexCountry(countryOf(headers)) ? yandexStore : scriptOnlyStore;
   return process.env.CALLHELPER_RESERVE === "claude" && reserveRegions.has(region) ? withReserve : openAiStore;
 }

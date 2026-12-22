@@ -134,6 +134,8 @@ const PRICES: Array<{ match: RegExp; input: number; output: number }> = [
   { match: /gpt-5\.4-mini/i, input: 0.75, output: 4.5 },
   { match: /gpt-5\.4-nano/i, input: 0.2, output: 1.25 },
   { match: /gpt/i, input: 2.5, output: 15 },
+  // Модель Яндекса для подсказок CallHelper в России: 0,1 и 0,2 ₽ за тысячу токенов по курсу PER_USD.
+  { match: /aliceai-llm-flash/i, input: 1.25, output: 2.5 },
   // Qwen по API у облачного провайдера; на своём сервере за токен не
   // платим, платим за сервер в месяц (docs/ai-staff/qwen.md). Цена своего
   // провайдера — QWEN_PRICE_IN / QWEN_PRICE_OUT в .env.

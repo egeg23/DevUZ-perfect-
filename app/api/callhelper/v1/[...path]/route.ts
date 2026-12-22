@@ -2,6 +2,7 @@ import { sessionFromCookie } from "@/lib/callhelper/account";
 import { handleApi } from "@/lib/callhelper/api";
 import { IMPORT_MAX_BYTES } from "@/lib/callhelper/script";
 import { apiStoreFor } from "@/lib/callhelper/api-store";
+import { regionOpen } from "@/lib/callhelper/regions-store";
 import { clientIp, rateLimit } from "@/lib/qualify/limiter";
 
 export const runtime = "nodejs";
@@ -59,6 +60,7 @@ async function run(request: Request, { params }: { params: Promise<{ path: strin
       path,
       query: url.searchParams,
       auth,
+      regionOpen: () => regionOpen(request.headers),
       async json() {
         const text = await request.text();
         if (text.length > MAX_JSON) throw new Error("too_big");

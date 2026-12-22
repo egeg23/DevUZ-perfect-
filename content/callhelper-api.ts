@@ -347,6 +347,7 @@ export const CALLHELPER_API_ERRORS: readonly { code: string; status: number; wha
   { code: "login_taken", status: 409, what: "Эта почта уже у другого кабинета." },
   { code: "objection_gone", status: 409, what: "В выбранном сценарии такого возражения уже нет." },
   { code: "operator_off", status: 403, what: "Руководитель отключил этот личный ключ оператора." },
+  { code: "region_closed", status: 403, what: "В этой стране CallHelper пока закрыт: новые звонки не начинаются, кабинет и итоги доступны." },
   { code: "use_operator_key", status: 403, what: "У колл-центра есть операторы с личными ключами: звонок начинают их ключи cho_, общий ключ только читает." },
   { code: "record_local", status: 409, what: "Запись в облако выключена: руководитель не включил запись звонков или выбрал компьютер оператора." },
   { code: "bad_file", status: 400, what: "Имя файла записи не подходит (дата, оператор, .webm или .txt) или размер больше 200 МБ." },

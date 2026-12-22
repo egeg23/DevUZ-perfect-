@@ -257,12 +257,21 @@ export const prospectSections: Record<string, HelpEntry> = {
         ],
       },
       {
+        id: "regions",
+        title: "Regiony z dostępem",
+        body: [
+          "Blok «Regiony z dostępem» w sekcji. Teraz otwarte są wszystkie kraje, żeby przetestować usługę wszędzie. Chcesz ograniczyć dostęp: odznacz kraj i kliknij «Zapisz regiony». Nie da się stamtąd zarejestrować, kupić taryfy ani zacząć nowej rozmowy, ale panel, wyniki poprzednich rozmów i płatności call center z tego kraju zostają widoczne. «Otwórz wszystkie» przywraca dostęp wszystkim. Zmiana działa w ciągu minuty i trafia do dziennika.",
+          "Kraj poznajemy po adresie, z którego łączy się operator. Jeśli korzysta z VPN, krajem będzie miejsce serwera VPN. Kraje spoza listy i te, których nie udało się ustalić, trafiają do «Pozostałe kraje».",
+          "Pod nazwą kraju widać, kto pisze tam frazy. OpenAI obsługuje prawie wszystkie kraje, ale nie Rosję i Białoruś: za zapytania stamtąd wyłącza całe konto i podpowiedzi zniknęłyby u wszystkich klientów. Dlatego w tych dwóch krajach frazy pisze model Yandex, tym samym kluczem, który rozpoznaje mowę. Czy działa, pokazuje przycisk «Sprawdź model». Odpowiedź «nie ma praw» oznacza, że konto serwisowe w Yandex Cloud potrzebuje roli ai.languageModels.user. Dopóki model nie działa, operatorzy widzą tam odpowiedzi ze scenariusza.",
+        ],
+      },
+      {
         id: "signup",
         title: "Rejestracja call center",
         body: [
           "Blok «Rejestracja call center» w sekcji. Rejestracja jest otwarta i call center samo bierze okres próbny. Na stronie CallHelper człowiek wybiera, kim jest: osoba prywatna wpisuje tylko imię, firma i przedsiębiorca także nazwę i numer podatkowy. Potem przechodzi do bota studia. Tam klika «Подтвердить мой номер», a bot wysyła sześciocyfrowy kod. Kod wpisuje się na stronie i wymyśla hasło: panel jest otwarty, loginem jest numer telefonu. Klucz do rozszerzenia pokazujemy raz na stronie, przychodzi też do tego samego czatu. Ty dostajesz wiadomość, że pojawiło się nowe call center, od razu widać je w tabeli bloku «Call center i klucze».",
           "Okres próbny można dostać raz: po numerze telefonu i koncie Telegram, a firma także po numerze podatkowym, na zawsze, z jednej przeglądarki i jednej sieci raz na 30 dni. Temu, kto próbuje drugi raz, bot odpowiada, że okres próbny już był, i proponuje napisać do nas. Zapis o okresie próbnym zostaje, nawet jeśli call center zostanie usunięte.",
-          "Frazy AI nie przychodzą do operatorów ze wszystkich krajów: dostawca AI nie obsługuje Rosji i Białorusi. Tam suflerka pokazuje tylko odpowiedzi ze scenariusza i strona mówi o tym przed rejestracją. «Zamknij rejestrację» zdejmuje formularz, na stronie zostaje propozycja, by napisać na Telegramie; otwarte panele działają dalej. «Otwórz rejestrację» przywraca formularz. Linki «Strona CallHelper w serwisie» i «Panel call center» otwierają to, co widzi klient.",
+          "Z których krajów można korzystać i kto gdzie pisze frazy, ustawiasz w bloku [«Regiony z dostępem»](#callhelper-regions). «Zamknij rejestrację» zdejmuje formularz, na stronie zostaje propozycja, by napisać na Telegramie; otwarte panele działają dalej. «Otwórz rejestrację» przywraca formularz. Linki «Strona CallHelper w serwisie» i «Panel call center» otwierają to, co widzi klient.",
         ],
       },
     ],

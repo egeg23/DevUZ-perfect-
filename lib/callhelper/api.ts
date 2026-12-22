@@ -221,6 +221,8 @@ export type ApiRequest = {
   /** Часть адреса после `/api/callhelper/v1/`. */
   path: string[];
   query: URLSearchParams;
+  /** Открыта ли страна запроса владельцем (regions.ts). Нет — ограничений нет. */
+  regionOpen?(): Promise<boolean>;
   auth: string | null;
   /** Токен сессии кабинета из куки (только запросы с нашего сайта). */
   session?: string | null;
@@ -267,8 +269,8 @@ const LIVE_AUDIO_MAX = 64_000;
  * фразу, не дожидаясь конца реплики. Итоговый текст совпал — подсказка уже в
  * пути; клиент договорил иначе — заготовка выбрасывается, всё идёт заново.
  */
-/** Как просить фразу у OpenAI: `one` — возражение и фраза одним запросом, `fast` — быстрая очередь. */
-export type HintTune = { one?: boolean; fast?: boolean };
+/** Как просить фразу у OpenAI: `one` — возражение и фраза одним запросом, `fast` — быстрая очередь; `yandex` — модель, которая пишет фразы для России. */
+export type HintTune = { one?: boolean; fast?: boolean; yandex?: boolean };
 
 export type LivePartial = { text: string; at: number; /** Дописано начисто: конец фразы сообщили мы. */ fixed?: boolean };
 
@@ -1211,6 +1213,7 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
   }
 
   if (route === "POST calls") {
+    if (req.regionOpen && !(await req.regionOpen())) return fail(403, "region_closed");
     const { gate } = await balanceOf();
     if (!gate.ok) return fail(402, gate.reason);
     if (await sharedBlocked()) return fail(403, "use_operator_key");
@@ -1274,7 +1277,7 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
       const partial: LivePartial = { text: "", at: 0 };
       // Замер скорости: синтетика сравнивает варианты на одних и тех же звонках.
       const ai = req.query.get("ai");
-      const tune: HintTune = { one: ai === "one" || ai === "one-fast", fast: ai === "fast" || ai === "one-fast" };
+      const tune: HintTune = { one: ai === "one" || ai === "one-fast", fast: ai === "fast" || ai === "one-fast", yandex: ai === "yandex" };
       const eou = req.query.has("eou") ? req.query.get("eou") === "1" : EOU_DEFAULT;
       const stt = await store.live({
         eou,
