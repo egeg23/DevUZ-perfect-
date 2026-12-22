@@ -1069,7 +1069,7 @@ export const uz: HelpCopy = {
           title: "Nutqni tanish kaliti",
           body: [
             "Bo‘lim pastida «Nutqni tanish kaliti» bloki. Suflyordagi ovozni Rossiyada Yandex SpeechKit taniydi: mijoz ovozi chet elga ketmaydi, shaxsiy ma’lumotlar haqidagi qonun shuni talab qiladi. Sun’iy intellekt modeli ovozni eshitmaydi, u suhbatning tayyor matnini oladi.",
-            "Yandex Cloud’dan ai.speechkit-stt.user rolli servis akkauntining API kalitini va katalog raqamini oling (qadamlar blokning o‘zida yozilgan), ularni kiriting va «Saqlash va tekshirish» tugmasini bosing. Server Yandex’ga 0,1 soniya sukunat yuboradi (bir rubldan arzon): kalit qabul qilinsa, uni maxfiy omborga yozadi, qabul qilinmasa, hech narsa yozmaydi va nima noto‘g‘riligini aytadi.",
+            "Yandex Cloud’dan ai.speechkit-stt.user va ai.languageModels.user rolli servis akkauntining API kalitini va katalog raqamini oling (qadamlar blokning o‘zida yozilgan), ularni kiriting va «Saqlash va tekshirish» tugmasini bosing. Server Yandex’ga 0,1 soniya sukunat yuboradi (bir rubldan arzon): kalit qabul qilinsa, uni maxfiy omborga yozadi, qabul qilinmasa, hech narsa yozmaydi va nima noto‘g‘riligini aytadi.",
             "Panel faqat «berilgan» yoki «bo‘sh» deb ko‘rsatadi, kalitning o‘zini hech kim ko‘rmaydi. «Yana tekshirish» omborda turgan kalit bilan Yandex’dan so‘raydi. Jurnalda kalitni kim kiritgani yoziladi, kalitning o‘zisiz. Kalitni chatga yubormang va GitHub’ga qo‘ymang: repozitoriy ochiq.",
           ],
         },
