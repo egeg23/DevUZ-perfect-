@@ -33,6 +33,7 @@ function world(over: Partial<Org> = {}) {
   const state = { used: 0, total: 0, ticks: 0, limited: false, trialStarted: false, session: "", password: "", heard: 0, aborted: 0, liveText: "это дорого", asked: 0, onPartial: null as ((text: string) => void) | null, gaps: [] as (() => void | Promise<void>)[], words: ["Понимаю, ", "давайте ", "посчитаем ", "точно, ", "это ", "бесплатно?"] };
   let n = 0;
   const ops: { id: string; name: string; hash: string; active: boolean; operatorId?: string }[] = [];
+  const tr = { ready: true, asks: [] as Record<string, unknown>[], done: [] as { id: string; seconds: number | null }[], texts: [] as { callId: string; lines: number }[] };
   const store: ApiStore = {
     orgByKeyHash: async (hash) => (hash === keyHash(KEY) ? org : null),
     operators: {
@@ -177,6 +178,21 @@ function world(over: Partial<Org> = {}) {
       list: async () => [{ id: RID, callId: null, operator: "Анна", name: "2026-12-15_10-00-00_Анна.webm", kind: "audio", size: 1000, createdAt: NOW.toISOString(), deleteAfter: NOW.toISOString() }],
       fileLink: async (_o, id) => (id === RID ? "https://downloader.example/file" : null),
     },
+    train: {
+      ready: async () => tr.ready,
+      upload: async (call, size, origin) => {
+        tr.asks.push({ ...call, size, origin });
+        return { url: "https://www.googleapis.com/upload/drive/v3/files?upload_id=x", id: RID };
+      },
+      uploaded: async (_o, id, seconds) => {
+        tr.done.push({ id, seconds });
+        return true;
+      },
+      text: async (call, lines) => {
+        tr.texts.push({ callId: call.callId, lines: lines.length });
+        return true;
+      },
+    },
     crm: {
       get: async () => ({ url: null, mode: null, last: null }),
       save: async (_o, url) => ({ secret: url ? "a".repeat(64) : null }),
@@ -210,7 +226,7 @@ function world(over: Partial<Org> = {}) {
     };
     return handleApi(req, store, opts.now ?? NOW);
   };
-  return { org, scripts, calls, replies, state, ops, ask, rec };
+  return { org, scripts, calls, replies, state, ops, ask, rec, tr };
 }
 
 test("ключ колл-центра: вид, отпечаток, заголовок", () => {
@@ -779,4 +795,41 @@ test("записи в облако: диск компании, хранилищ�
   // Запись выключена — ссылки нет.
   await w.ask("PUT", "recording", { on: false });
   assert.equal((await w.ask("POST", "rec-upload", { name: "2026-12-15_10-00-00_Анна.webm", size: 1000 })).status, 409);
+});
+
+test("архив обучения: /me говорит train, звук — по одноразовой ссылке, текст — в конце звонка, WOW с отключением — ничего", async () => {
+  const w = world({ plan: "work", operators: 3 });
+  assert.equal((((await w.ask("GET", "me")).body) as { train: boolean }).train, true);
+  await w.ask("PUT", "scripts", { name: "Кухни", script: EXAMPLE_SCRIPT });
+  await w.ask("POST", "calls", { operator: "Анна" });
+  const id = w.calls[0].id;
+  const lines = [{ who: "operator", text: "Здравствуйте" }, { who: "client", text: "Дорого" }];
+  assert.equal((await w.ask("POST", `calls/${id}/end`, { lines })).status, 200);
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(w.tr.texts, [{ callId: id, lines: 2 }], "текст разговора ушёл в архив сам");
+
+  const asked = await w.ask("POST", `calls/${id}/train`, { size: 50_000, origin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop" });
+  assert.equal(asked.status, 200);
+  assert.match((asked.body as { url: string }).url, /^https:\/\/www\.googleapis\.com\//);
+  assert.equal(w.tr.asks[0].origin, "chrome-extension://abcdefghijklmnopabcdefghijklmnop");
+  assert.equal(w.tr.asks[0].size, 50_000);
+  assert.equal((await w.ask("POST", `calls/${id}/train`, { size: 0 })).status, 400);
+  assert.equal((await w.ask("POST", `calls/${id}/train`, { size: 300 * 1024 * 1024 })).status, 400, "больше 200 МБ не берём");
+  assert.equal((await w.ask("POST", `calls/${id}/train-done`, { id: RID, seconds: 61 })).status, 200);
+  assert.deepEqual(w.tr.done, [{ id: RID, seconds: 61 }]);
+  assert.equal((await w.ask("POST", `calls/${id}/train`, { size: 1000 }, { now: new Date(NOW.getTime() + 25 * 3600_000) })).status, 409, "через сутки ссылку не даём");
+
+  // Диск не подключён — расширение не пишет.
+  w.tr.ready = false;
+  assert.equal((((await w.ask("GET", "me")).body) as { train: boolean }).train, false);
+
+  // Отключено (только WOW, по просьбе): ни флага, ни адреса, ни текста.
+  const off = world({ plan: "work", learnOff: true });
+  assert.equal((((await off.ask("GET", "me")).body) as { train: boolean }).train, false);
+  await off.ask("PUT", "scripts", { name: "Кухни", script: EXAMPLE_SCRIPT });
+  await off.ask("POST", "calls", {});
+  const offId = off.calls[0].id;
+  await off.ask("POST", `calls/${offId}/end`, { lines });
+  assert.equal(off.tr.texts.length, 0);
+  assert.equal((await off.ask("POST", `calls/${offId}/train`, { size: 1000 })).status, 404);
 });

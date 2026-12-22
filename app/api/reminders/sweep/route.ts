@@ -23,6 +23,7 @@ import { deliverFriendGifts } from "@/lib/partners/friend-store";
 import { checkCallhelperPayments, tellOwnerInvoices } from "@/lib/callhelper/billing-store";
 import { sweepBox } from "@/lib/callhelper/box-archive-store";
 import { sweepRecordings } from "@/lib/callhelper/rec-storage-store";
+import { sweepTrain } from "@/lib/callhelper/train-store";
 import { checkYandexBalance } from "@/lib/callhelper/yandex-balance-store";
 import { checkClauderyPayments } from "@/lib/claudery/store";
 import { checkSellerAiPayments } from "@/lib/seller-ai/shop-store";
@@ -232,6 +233,7 @@ async function sweep(): Promise<Response> {
     await checkCallhelperPayments(new Date()).catch((error) => console.error("callhelper, оплаты:", error));
     // Записи в хранилище DevUz: удалить те, у которых вышел срок хранения колл-центра.
     await sweepRecordings(new Date()).catch((error) => console.error("callhelper, срок записей:", error));
+    await sweepTrain(new Date()).catch((error) => console.error("callhelper, архив обучения:", error));
     // Счёт юрлица попросили ночью — строка владельцу утром (lib/callhelper/billing-store).
     await tellOwnerInvoices(new Date()).catch((error) => console.error("callhelper, счета юрлиц:", error));
     // Остаток Яндекс Облака раз в день, днём; денег на 3 дня — строка владельцу

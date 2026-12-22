@@ -213,6 +213,14 @@ export const prospectSections: Record<string, HelpEntry> = {
         ],
       },
       {
+        id: "train",
+        title: "Archiwum nauki: rozmowy z rozszerzenia",
+        body: [
+          "Każdą rozmowę call center, które nie ma wyłączonej nauki (wyłącza się ją tylko w taryfie WOW, przez wsparcie), rozszerzenie nagrywa w całości: głos operatora po lewej, klienta po prawej. Dźwięk rozszerzenie samo wgrywa do archiwum DevUz na Dysku Google przez jednorazowy link, nie przechodzi on przez nasz serwer; tekst rozmowy serwer zapisuje tam sam po końcu rozmowy, zamieniając w nim numery telefonów, e-maile i numery dokumentów na znaczniki. Foldery są według nisz, pliki nazywają się numerem rozmowy. Po 180 dniach pliki usuwają się same.",
+          "Działa tylko wtedy, gdy Dysk Google jest podłączony: blok «DevUz Box · Archiwum programu» w tej sekcji, przycisk «Połącz Dysk Google». Dopóki Dysk nie jest podłączony, rozszerzenie nie nagrywa rozmów. W tym samym bloku widać, ile rozmów z dźwiękiem i z tekstem oraz ile godzin dźwięku jest w archiwum. Operator widzi, że rozmowy są nagrywane do nauki. Call center musi uprzedzać klientów, że rozmowa jest nagrywana i używana do ulepszania usługi: tak mówi oferta, sekcja 6.",
+        ],
+      },
+      {
         id: "wait",
         title: "Lista oczekujących",
         body: [

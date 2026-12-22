@@ -39,6 +39,8 @@ import { TRIAL, TRIAL_LIMITS } from "@/lib/callhelper/trial";
 import { CALLHELPER_EXT_VERSION } from "@/content/callhelper-extension";
 import { extOriginOf, isRecordTarget, providerOf, recFileOf, recordDaysOf, type DiskProvider, type RecordTarget, type StoredRecording } from "@/lib/callhelper/rec-storage";
 import type { UploadAsk, UploadTarget } from "@/lib/callhelper/rec-storage-store";
+import { TRAIN_AUDIO_MAX, trainSizeOf, trainUploadOpen, type TrainSummary } from "@/lib/callhelper/train";
+import type { TrainCall } from "@/lib/callhelper/train-store";
 
 /**
  * DevUz CallHelper API v1 — разбор запроса без Next и без базы: всё, что
@@ -191,6 +193,16 @@ export type ApiStore = {
     uploaded?(orgId: string, id: string): Promise<boolean>;
     list?(orgId: string, since: Date): Promise<StoredRecording[]>;
     fileLink?(orgId: string, id: string): Promise<string | null>;
+  };
+  /**
+   * Звонки для обучения: звук и текст в архив DevUz на Google Диске
+   * (train-store.ts). Нет или Диск не подключён — расширение звонки не пишет.
+   */
+  train?: {
+    ready(): Promise<boolean>;
+    upload(call: TrainCall, size: number, origin: string | null, now: Date): Promise<{ url: string; id: string } | "done" | null>;
+    uploaded(orgId: string, id: string, seconds: number | null): Promise<boolean>;
+    text(call: TrainCall, lines: readonly CallLine[], summary: TrainSummary | null, now: Date): Promise<boolean>;
   };
   /** Оплата тарифа (billing-store.ts). Нет — оплаты нет, как при выключенной. */
   billing?: {
@@ -546,6 +558,8 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
       record_local: Boolean(org.recordLocal),
       // Куда класть записи: компьютер оператора или облако (rec-storage.ts).
       record_target: org.recordLocal ? (org.recordTarget ?? "local") : "local",
+      // Звонок целиком (звук и текст) — в архив обучения DevUz: оферта, раздел 6. Выключено только у `learn_off`.
+      train: !org.learnOff && Boolean(store.train) && (await store.train!.ready()),
       wow,
       // Версия расширения на сайте: старое расширение показывает оператору «вышла новая версия».
       ext_latest: CALLHELPER_EXT_VERSION,
@@ -1289,6 +1303,10 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
         const booked = bookedOf(summary) === true;
         await store.learn.save(org.id, call.id, { operator: call.operator, niche: script.niche ?? null, booked }, repliesOf(script, lines)).catch(() => {});
       }
+      // Текст разговора целиком — в архив обучения на Google Диске. Ответ звонку запись не ждёт.
+      if (store.train && !org.learnOff) {
+        void store.train.text({ orgId: org.id, callId: call.id, niche: script.niche ?? null, startedAt: call.startedAt }, lines, summary, now).catch(() => false);
+      }
       const ended: StoredCall = { ...call, endedAt: now.toISOString(), seconds: summary.seconds, summary };
       const shown = shownCall(ended, await trialSummaryOwner(store, org));
       // Итог — в CRM колл-центра, если адрес задан. Ответ звонку отправку не ждёт.
@@ -1297,6 +1315,31 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
         void store.crm.send(org.id, event).catch(() => null);
       }
       return ok({ call: callOut(shown) });
+    }
+
+    // Звук звонка в архив обучения: расширение просит одноразовую ссылку Google и кладёт файл само.
+    if (route === "POST calls/:id/train" || route === "POST calls/:id/train-done") {
+      if (!store.train || org.learnOff) return fail(404, "not_found");
+      let body: Record<string, unknown> = {};
+      try {
+        body = ((await req.json()) ?? {}) as Record<string, unknown>;
+      } catch {
+        return fail(400, "bad_json");
+      }
+      if (!store.limit(`train:${org.id}`, 60 * seatsOf(org))) return fail(429, "rate");
+      if (action === "train-done") {
+        const fileId = typeof body.id === "string" && UUID.test(body.id) ? body.id : null;
+        if (!fileId) return fail(400, "bad_file");
+        const secs = typeof body.seconds === "number" && Number.isFinite(body.seconds) && body.seconds >= 0 ? Math.round(body.seconds) : call.seconds || null;
+        return (await store.train.uploaded(org.id, fileId, secs)) ? ok({ ok: true }) : fail(409, "not_uploaded");
+      }
+      if (!trainUploadOpen(call, now)) return fail(409, "too_late");
+      const size = trainSizeOf(body.size);
+      if (!size) return fail(400, "bad_file", { max_bytes: TRAIN_AUDIO_MAX });
+      const script = await scriptFor(store, org.id, call.scriptId);
+      const target = await store.train.upload({ orgId: org.id, callId: call.id, niche: script.niche ?? null, startedAt: call.startedAt }, size, extOriginOf(body.origin), now).catch(() => null);
+      if (!target) return fail(502, "storage_failed");
+      return target === "done" ? ok({ done: true }) : ok({ url: target.url, id: target.id });
     }
 
     // Итог оператора после звонка: смена закрыла звонок сама или кнопку не успели нажать.

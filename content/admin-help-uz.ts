@@ -1094,6 +1094,14 @@ export const uz: HelpCopy = {
           ],
         },
         {
+          id: "train",
+          title: "O‘qitish arxivi: kengaytmadan qo‘ng‘iroqlar",
+          body: [
+            "O‘qitish o‘chirilmagan har bir koll-markaz qo‘ng‘irog‘ini (faqat WOW tarifida, qo‘llab-quvvatlash orqali o‘chiriladi) kengaytma to‘liq yozadi: chapda operator ovozi, o‘ngda mijoz. Ovozni kengaytma o‘zi bir martalik havola orqali Google Diskdagi DevUz arxiviga qo‘yadi, u serverimiz orqali o‘tmaydi; suhbat matnini server qo‘ng‘iroq tugagach o‘zi yozadi, undagi telefon raqamlari, pochta va hujjat raqamlarini belgilar bilan almashtiradi. Papkalar nishalar bo‘yicha, fayllar qo‘ng‘iroq raqami bilan nomlanadi. 180 kundan keyin fayllar o‘zi o‘chadi.",
+            "Faqat Google Disk ulanganda ishlaydi: shu bo‘limdagi «DevUz Box · Dastur arxivi» bloki, «Google Drive ulash» tugmasi. Disk ulanmaguncha kengaytma qo‘ng‘iroqlarni yozmaydi. O‘sha blokda arxivda nechta ovozli va matnli qo‘ng‘iroq va necha soat ovoz borligi ko‘rinadi. Operator qo‘ng‘iroqlar o‘qitish uchun yozilayotganini ko‘radi. Koll-markaz mijozlarni suhbat yozilayotgani va xizmatni yaxshilash uchun ishlatilishi haqida ogohlantirishi shart: bu ofertaning 6-bo‘limida yozilgan.",
+          ],
+        },
+        {
           id: "wait",
           title: "Kutish ro‘yxati",
           body: [

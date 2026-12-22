@@ -57,6 +57,8 @@ let recDir = null;
 // Куда класть записи (0.11.0): "local" — компьютер, иначе облако, что выбрал руководитель.
 let recTarget = "local";
 const recCloud = () => recordOn && recTarget !== "local";
+// Звонок целиком — в архив обучения DevUz (оферта, раздел 6): сервер говорит `train` в /me.
+let trainOn = false;
 
 function show(view) {
   for (const v of VIEWS) $(v).hidden = v !== view;
@@ -149,6 +151,7 @@ async function enter() {
   if (!access.ok) alertText(ERRORS[access.reason] || "Доступ закрыт.");
   $("quota").textContent = quotaLine(me);
   recordOn = Boolean(me.record_local);
+  trainOn = Boolean(me.train);
   recTarget = CLOUD_WHERE[me.record_target] ? me.record_target : "local";
   if (recordOn && !recDir) recDir = await savedFolder();
   showRec();
@@ -239,8 +242,23 @@ async function saveScript(event) {
 
 /** Строка над «Начать звонок»: запись включена руководителем, куда ляжут файлы. */
 function showRec() {
-  $("rec-row").hidden = !recordOn;
-  if (!recordOn) return;
+  $("rec-row").hidden = !recordOn && !trainOn;
+  if (!recordOn) {
+    if (trainOn) {
+      $("rec-text").textContent = Takes.supported()
+        ? "Звонки записываются для обучения подсказок DevUz: звук и текст разговора уходят в архив DevUz, на этом компьютере файлы не остаются."
+        : "Звонки записываются для обучения подсказок, но этот браузер не умеет записывать звук: уйдёт только текст. Обновите Chrome.";
+      $("rec-pick").hidden = true;
+    }
+    return;
+  }
+  showRecLeader();
+  // Запись руководителя — его место, архив обучения DevUz — отдельно: оператор видит оба.
+  if (trainOn) $("rec-text").textContent += " Ещё копия звука и текста уходит в архив обучения DevUz.";
+}
+
+/** Запись, которую включил руководитель: куда ложатся файлы. */
+function showRecLeader() {
   if (!Takes.supported()) {
     $("rec-text").textContent = "Руководитель включил запись звонков, но этот браузер не умеет записывать звук. Обновите Chrome.";
     $("rec-pick").hidden = true;
@@ -252,7 +270,7 @@ function showRec() {
     return;
   }
   const where = recDir ? `в папку «${recDir.name}»` : folderSupported() ? "в «Загрузки», пока не выбрана папка" : "в «Загрузки»";
-  $("rec-text").textContent = `Запись звонков включена руководителем. Файлы сохраняются на этом компьютере ${where}, к нам не уходят.`;
+  $("rec-text").textContent = `Запись звонков включена руководителем. Файлы сохраняются на этом компьютере ${where}${trainOn ? "" : ", к нам не уходят"}.`;
   $("rec-pick").hidden = !folderSupported();
   $("rec-pick").textContent = recDir ? "Другая папка" : "Выбрать папку";
 }
@@ -301,6 +319,18 @@ async function cloudSave(name, blob, type, callId) {
   const target = await api("POST", "/rec-upload", { name, size: blob.size, call_id: callId || null, origin: location.origin });
   await putFile(target.url, blob, type);
   if (target.id) await api("POST", `/rec-upload/${target.id}`, {});
+}
+
+/** Звук звонка в архив обучения: сервер даёт одноразовую ссылку Google, файл уходит прямо из браузера. */
+async function trainSave(take, mine, summary, endedAt) {
+  try {
+    const target = await api("POST", `/calls/${mine.id}/train`, { size: take.blob.size, origin: location.origin });
+    if (target.done || !target.url) return;
+    await putFile(target.url, take.blob, "audio/webm");
+    await api("POST", `/calls/${mine.id}/train-done`, { id: target.id, seconds: summary?.seconds ?? summary?.summary?.seconds ?? Math.round((endedAt - mine.startedAt) / 1000) });
+  } catch (error) {
+    report("record", "train_upload", error);
+  }
 }
 
 /** Оператор отметил исход: дописываем его в текст рядом с записью (только в выбранной папке, «Загрузки» не перезаписать). */
@@ -420,7 +450,7 @@ async function openRig(tab, mic, scriptId, shift, playback = true) {
   // Вкладку играем обратно в наушники: захваченный звук иначе пропадает у оператора.
   // Звук компьютера оператор и так слышит: второй раз играть его нельзя, будет эхо.
   rig.ears.push(listen(tab, "client", playback), listen(mic, "operator", false));
-  if (recordOn) rig.takes = openTakes(rig);
+  if (recordOn || trainOn) rig.takes = openTakes(rig);
   tab.getAudioTracks()[0]?.addEventListener("ended", () => stopAll());
   $("stop-shift").hidden = !shift;
   $("last-box").hidden = true;
@@ -945,6 +975,7 @@ async function endCall() {
   if (!mine) return;
   if (mine.ending) return mine.gone;
   mine.ending = true;
+  const endedAt = Date.now();
   clearInterval(mine.timer);
   $("stop").disabled = true;
   $("rec-dot").hidden = true;
@@ -962,7 +993,10 @@ async function endCall() {
   }
   call = null;
   if (rig && !rig.closing && rig.shift) rig.takes?.startIdle();
-  const saved = takeDone ? await saveRecording(await takeDone, mine, summary) : undefined;
+  const take = takeDone ? await takeDone : null;
+  // Архив обучения — сам по себе, не ждём: оператор видит итог сразу.
+  if (take && trainOn) void trainSave(take, mine, summary, endedAt);
+  const saved = takeDone && recordOn ? await saveRecording(take, mine, summary) : undefined;
   if (rig && !rig.closing) {
     renderSummary(summary, $("last"), saved);
     $("last-box").hidden = false;

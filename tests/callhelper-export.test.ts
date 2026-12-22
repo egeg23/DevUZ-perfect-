@@ -238,8 +238,8 @@ test("safePost: внутренние адреса и http не пускает", 
 });
 
 test("тексты: документы с новой датой, без имени распознавания и без длинных тире", () => {
-  assert.equal(CALLHELPER_PRIVACY_DATE, "20.12.2026");
-  assert.equal(CALLHELPER_OFFER_DATE, "20.12.2026");
+  assert.equal(CALLHELPER_PRIVACY_DATE, "21.12.2026");
+  assert.equal(CALLHELPER_OFFER_DATE, "21.12.2026");
   const privacy = JSON.stringify(CALLHELPER_PRIVACY);
   assert.match(privacy, /адрес для итогов/);
   const offer = JSON.stringify(CALLHELPER_OFFER);
