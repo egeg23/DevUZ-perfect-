@@ -114,3 +114,17 @@ test("модель: в «Автоматическом» знает нишу, в 
   assert.doesNotMatch(prompts[1], /\n<niche>\n/);
   assert.match(prompts[1], /Режим сценария: Ручной/);
 });
+
+test("возражение разворачивается доводом, а не «понимаю» (владелец, 22.12.2026)", () => {
+  // Панель крупно показывает первое предложение: там должен стоять довод.
+  const soothe = /^(Понимаю|Конечно|Понятн|Опасение понятн|Правильно[,.])/;
+  const care = new Set(["ivf", "rehab", "bankruptcy"]);
+  for (const n of NICHES) {
+    if (care.has(n.key)) continue;
+    for (const o of n.objections) if (/^(Дорого|Подумаю)/.test(o.name)) assert.doesNotMatch(o.answer, soothe, `${n.key}: ${o.name}`);
+  }
+  const winter = NICHES.find((n) => n.key === "windows")?.objections.find((o) => o.name === "Зима, сейчас не время");
+  assert.match(winter?.answer ?? "", /^А летом сезон/);
+  // Рост цен обещать нельзя: только «обычно».
+  for (const n of NICHES) for (const o of n.objections) assert.doesNotMatch(o.answer, /цен[аы] (точно )?вырастет/i, `${n.key}: ${o.name}`);
+});
