@@ -151,7 +151,9 @@ test("счёт Platega не спрашивает; «Оплата пришла» 
     const meta = actions.slice(actions.indexOf(what), actions.indexOf(what) + 200).split("\n")[0];
     assert.doesNotMatch(meta, /buyer|inn\b|company|address/, "реквизиты в журнал не идут");
   }
-  assert.match(read("app/admin/callhelper/page.tsx"), /owner \? <CallHelperInvoices/);
+  const page = read("app/admin/callhelper/page.tsx");
+  assert.match(page, /owner && tab === "plans" \? <Plans/);
+  assert.match(page, /async function Plans\([\s\S]*?<CallHelperInvoices/);
 });
 
 test("документы: реквизиты Исполнителя из хранилища, акт только после оплаты, поисковикам закрыты", () => {

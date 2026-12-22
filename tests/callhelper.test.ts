@@ -317,8 +317,8 @@ test("собранные контакты листа ожидания остаю
   assert.equal(row("2026-12-18").first_at, "2026-12-18");
   assert.deepEqual(sortWait([row("2026-12-18"), row("2026-12-22")]).map((r) => r.at), ["2026-12-22", "2026-12-18"]);
   const page = readFileSync("app/admin/callhelper/page.tsx", "utf8");
-  assert.match(page, /owner && wait\.length \? <CallHelperWaitlist/);
-  assert.match(page, /owner\s*\? await Promise\.all\(\[sttState\(\), listWait\(\), listOrgs\(\), signupOpen\(\), loadOwnerStats\(\), loadExtErrors\(\)[^\]]*\]\)/);
+  assert.match(page, /owner && tab === "plans" \? <Plans/);
+  assert.match(page, /async function Plans\([\s\S]*?<CallHelperWaitlist/);
   assert.doesNotMatch(readFileSync("lib/callhelper/waitlist-store.ts", "utf8"), /insert|upsert|update|delete/);
 });
 
@@ -332,6 +332,9 @@ test("о записи разговора фраза напоминает тол�
   const late = [...lines, op("Записать вас на субботу"), cl("давайте")];
   assert.equal(analyze(script, late).noRecordNotice, true, "плашка и ошибка в итоге остаются");
   assert.equal(recordReminder(analyze(script, late), late), false);
+  const dear = [op("Добрый день, клиника"), cl("это дорого")];
+  assert.equal(analyze(script, dear).noRecordNotice, true);
+  assert.equal(recordReminder(analyze(script, dear), dear), false, "на возражение первым идёт довод");
   const told = [op("Добрый день, разговор записывается"), cl("да")];
   assert.equal(recordReminder(analyze(script, told), told), false);
 });

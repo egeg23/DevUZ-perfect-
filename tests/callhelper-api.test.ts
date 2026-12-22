@@ -430,7 +430,8 @@ test("ключ не хранится, таблицы закрыты, блок к
   }
   assert.doesNotMatch(actions, /meta: \{[^}]*key[:,]/, "ключ в журнал не пишется");
   const page = readFileSync("app/admin/callhelper/page.tsx", "utf8");
-  assert.match(page, /owner \? <CallHelperOrgs/);
+  assert.match(page, /owner && tab === "plans" \? <Plans/);
+  assert.match(page, /async function Plans\([\s\S]*?<CallHelperOrgs/);
   const route = readFileSync("app/api/callhelper/v1/[...path]/route.ts", "utf8");
   assert.doesNotMatch(route, /cookies\(|currentStaff/, "API ходит по ключу, не по куке панели");
   assert.equal(parseOrgPatch({ plan: "gold", operators: "1", paidUntil: "", active: "1" }), null);
@@ -696,7 +697,7 @@ test("конец фразы сообщаем сами: заготовка идё
   assert.deepEqual([w.state.eou, w.state.quiet.at(-1), w.state.asksEou], [false, false, 2]);
 });
 
-test("события звонка: слова клиента и ответ сценария приходят, пока он говорит; общее подключение — по просьбе", async () => {
+test("события звонка: слова клиента и ответ сценария приходят, пока он говорит; общее подключение — у всех", async () => {
   const w = world({ plan: "work", operators: 2, paidUntil: new Date(NOW.getTime() + 86_400_000).toISOString() });
   await w.ask("PUT", "scripts", { name: "С", script: EXAMPLE_SCRIPT });
   const id = ((await w.ask("POST", "calls", { script_id: w.scripts[0].id })).body as { call: { id: string } }).call.id;
@@ -709,12 +710,12 @@ test("события звонка: слова клиента и ответ сц�
   w.state.gaps = [say("это"), say("это дорого"), say("это дорого очень")];
   const gap = new Uint8Array(0);
   const stream = [...liveBody({ lines }, 0), gap, ...liveBody(null, 32_000), gap, gap, ...liveBody({ lines }, 0)];
-  await events(await w.ask("POST", `calls/${id}/live?who=client&turn=c-7&keep=1`, undefined, { stream }));
+  await events(await w.ask("POST", `calls/${id}/live?who=client&turn=c-7`, undefined, { stream }));
   assert.equal(w.state.keep, id, "реплика идёт в подключении своего звонка");
   // Без номера реплики событий нет: старое расширение их не ждёт.
   w.state.gaps = [say("молчу")];
-  await events(await w.ask("POST", `calls/${id}/live?who=client`, undefined, { stream: [gap, ...liveBody({ lines }, 32_000)] }));
-  assert.equal(w.state.keep, undefined);
+  await events(await w.ask("POST", `calls/${id}/live?who=client&keep=0`, undefined, { stream: [gap, ...liveBody({ lines }, 32_000)] }));
+  assert.equal(w.state.keep, undefined, "keep=0 — своё подключение на реплику");
   await w.ask("POST", `calls/${id}/end`, { lines });
   const got = await heard;
   assert.deepEqual(got.filter((e) => "words" in e).map((e) => [e.turn, e.who, e.words]), [["c-7", "client", "это"], ["c-7", "client", "это дорого"], ["c-7", "client", "это дорого очень"]]);

@@ -1019,10 +1019,20 @@ export const uz: HelpCopy = {
       what: "Qo‘ng‘iroqlar uchun suflyor: operatorga keyin nima deyishni ko‘rsatadi, mijoz e’tirozlarini taniydi va taqiqlangan so‘zlarni kuzatadi. Bu qo‘ng‘iroq markazlari uchun obunali alohida mahsulot, saytda ro‘yxatdan o‘tish ochiq. Bo‘limni faqat ega ko‘radi.",
       items: [
         {
+          id: "clients",
+          title: "Bo‘lim ichidagi bo‘limlar va mijozlar",
+          body: [
+            "Bo‘lim ichki bo‘limlarga ajratilgan, ularni faqat siz ko‘rasiz. «Mijozlar»: kim ro‘yxatdan o‘tgan va foydalanyaptimi. «Tariflar va hisoblar»: koll-markazlarning kalitlari, tariflari va kompaniyalarga hisoblar. «Statistika»: daqiqalar, pul, nishalar bo‘yicha umumiy tajriba va mijozlardagi nosozliklar. «Suflyor»: ssenariyni matn bilan tekshirish. «Qo‘ng‘iroq yozuvlari»: arxivning Google Diski va yozuvlar ombori. «Sozlamalar»: ro‘yxatdan o‘tish, hududlar, ovozni tanish kaliti va balans. Bloklarga eski havolalar kerakli bo‘limni o‘zi ochadi.",
+            "«Mijozlar»da har bir koll-markazning ro‘yxatdan o‘tgan sanasi, ssenariylari nishasi, butun davr va 7 kunlik qo‘ng‘iroqlar soni, oxirgi qo‘ng‘iroq, tarif va to‘langan summa ko‘rinadi. Nisha ssenariydan olinadi: koll-markaz tayyor nisha ssenariysini tanlamagan bo‘lsa, «tanlanmagan» deb yoziladi.",
+            "Holat qo‘ng‘iroqlar bo‘yicha o‘zi hisoblanadi. «Yangi»: ko‘pi bilan 7 kun oldin ro‘yxatdan o‘tgan va hali qo‘ng‘iroq qilmagan. «Sinab ko‘ryapti»: sinovda qo‘ng‘iroq qilyapti. «Foydalanyapti»: amaldagi tarifda qo‘ng‘iroq qilyapti. «Jim bo‘lib qoldi»: qo‘ng‘iroq qilgan, lekin 14 kundan ortiq jim. «Boshlamagan»: 7 kundan ortiq o‘tgan, qo‘ng‘iroq yo‘q. «O‘chirilgan»: kirish yopiq. Yangi, jim qolgan va boshlamagan mijozga birinchi bo‘lib yozgan ma’qul: odatda odam kengaytmani o‘rnatmagan yoki nimadan boshlashni tushunmagan.",
+            "Jadval ustidagi tugmalar bitta holatni qoldiradi, «Hammasi»da o‘chirilganlar yo‘q. «Tarif amalda» siz to‘lovsiz qo‘ygan tariflarni ham sanaydi: haqiqiy to‘lovlar mijoz qatorida «to‘lagan» so‘zi bilan turadi. «Tarif va kalit» bularni o‘zgartiradigan bo‘limga olib boradi.",
+          ],
+        },
+        {
           id: "stats",
           title: "CallHelper statistikasi",
           body: [
-            "Bo‘limning birinchi bloki, «CallHelper statistikasi», faqat sizga ko‘rinadi. «Suhbat daqiqalari» — barcha kol-markazlarning shu oy (Moskva vaqti bilan) va butun davr bo‘yicha qo‘ng‘iroq daqiqalari, tarif paketlari shu hisob bilan yechiladi. «Mijozlar» — nechta kol-markazda to‘lov amal qilmoqda, nechtasi sinovda va nechtasi 7 hamda 30 kunda qo‘ng‘iroq qilgan.",
+            "«Statistika» ichki bo‘limidagi «CallHelper statistikasi» bloki faqat sizga ko‘rinadi. «Suhbat daqiqalari» — barcha kol-markazlarning shu oy (Moskva vaqti bilan) va butun davr bo‘yicha qo‘ng‘iroq daqiqalari, tarif paketlari shu hisob bilan yechiladi. «Mijozlar» — nechta kol-markazda to‘lov amal qilmoqda, nechtasi sinovda va nechtasi 7 hamda 30 kunda qo‘ng‘iroq qilgan.",
             "Jadvaldagi pul rublda, oy va butun davr uchun. «Mijozlar to‘lagan» — tariflarning tasdiqlangan to‘lovlari. «Yandex: ovozni tanish» — tanishga yuborilgan ovozning har boshlangan 15 soniyasi uchun 0,16 ₽: 2026-yil 1-dekabrdan bu haqiqiy hisob, undan oldin — qo‘ng‘iroq daqiqalari bo‘yicha taxmin (ikkala ovoz to‘liq, bu yuqori chegara), summa ostidagi qator qanchasi taxmin ekanini aytadi. «Sun’iy intellekt maslahatlari» — model so‘rovlari xarajati. «Sof» — to‘lovlardan Yandex, model va ekvayring hamda soliq uchun 9% ayirilgan; menejer ulushi bu yerda ayirilmaydi.",
             "«Nishalar bo‘yicha umumiy tajriba» — qo‘ng‘iroqlardan keyin saqlanadigan operatorlarning e’tirozlarga javoblari, nishalar bo‘yicha: jami, o‘z so‘zlari bilan va muvaffaqiyatlisi (o‘z so‘zlari bilan va qo‘ng‘iroq maqsadga yetgan). Chiziq nisha uchun 50 chegarasigacha qancha muvaffaqiyatli javob yig‘ilganini ko‘rsatadi. Bu tajriba WOW tarifidagi koll-markazlarning maslahatlariga qo‘shiladi. Pastda — kompaniyalarning 5 000 gacha daqiqalari: shu chegaradan kompaniyaga WOW qo‘yish mumkin. «Sinovda» yonida hozir nechta koll-markaz WOW tarifida ekani ko‘rinadi.",
           ],
@@ -1098,7 +1108,7 @@ export const uz: HelpCopy = {
           title: "O‘qitish arxivi: kengaytmadan qo‘ng‘iroqlar",
           body: [
             "O‘qitish o‘chirilmagan har bir koll-markaz qo‘ng‘irog‘ini (faqat WOW tarifida, qo‘llab-quvvatlash orqali o‘chiriladi) kengaytma to‘liq yozadi: chapda operator ovozi, o‘ngda mijoz. Ovozni kengaytma o‘zi bir martalik havola orqali Google Diskdagi DevUz arxiviga qo‘yadi, u serverimiz orqali o‘tmaydi; suhbat matnini server qo‘ng‘iroq tugagach o‘zi yozadi, undagi telefon raqamlari, pochta va hujjat raqamlarini belgilar bilan almashtiradi. Papkalar nishalar bo‘yicha, fayllar qo‘ng‘iroq raqami bilan nomlanadi. 180 kundan keyin fayllar o‘zi o‘chadi.",
-            "Faqat Google Disk ulanganda ishlaydi: shu bo‘limdagi «DevUz Box · Dastur arxivi» bloki, «Google Drive ulash» tugmasi. Disk ulanmaguncha kengaytma qo‘ng‘iroqlarni yozmaydi. O‘sha blokda arxivda nechta ovozli va matnli qo‘ng‘iroq va necha soat ovoz borligi ko‘rinadi. Operator qo‘ng‘iroqlar o‘qitish uchun yozilayotganini ko‘radi. Koll-markaz mijozlarni suhbat yozilayotgani va xizmatni yaxshilash uchun ishlatilishi haqida ogohlantirishi shart: bu ofertaning 6-bo‘limida yozilgan.",
+            "Faqat Google Disk ulanganda ishlaydi: «Qo‘ng‘iroq yozuvlari» ichki bo‘limi, «DevUz Box · Dastur arxivi» bloki, «Google Drive ulash» tugmasi. Disk ulanmaguncha o‘sha yerda Google loyihasiga havolalar bilan qadamlar turadi. Disk ulanmaguncha kengaytma qo‘ng‘iroqlarni yozmaydi. O‘sha blokda arxivda nechta ovozli va matnli qo‘ng‘iroq va necha soat ovoz borligi ko‘rinadi. Operator qo‘ng‘iroqlar o‘qitish uchun yozilayotganini ko‘radi. Koll-markaz mijozlarni suhbat yozilayotgani va xizmatni yaxshilash uchun ishlatilishi haqida ogohlantirishi shart: bu ofertaning 6-bo‘limida yozilgan.",
           ],
         },
         {

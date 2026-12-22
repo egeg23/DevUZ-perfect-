@@ -229,7 +229,7 @@ export async function tellOwnerSignup(company: string, now: Date = new Date()): 
   const db = serviceClient();
   if (!db) return;
   const { data } = await db.from("staff").select("telegram_user_id").eq("is_active", true).eq("role", "admin");
-  const text = `📞 CallHelper: новый колл-центр на пробном\n${esc(company)}\nСписок: ${absoluteUrl("admin/callhelper")}#orgs`;
+  const text = `📞 CallHelper: новый колл-центр на пробном\n${esc(company)}\nСписок: ${absoluteUrl("admin/callhelper")}?tab=clients`;
   for (const s of data ?? []) {
     const chat = Number(s.telegram_user_id);
     if (chat) await sendMessage(chat, text);

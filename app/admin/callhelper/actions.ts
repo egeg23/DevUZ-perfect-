@@ -12,6 +12,7 @@ import { requestIp, requireRole } from "@/lib/admin/guard";
 import { resetPassword } from "@/lib/callhelper/account-store";
 import { cancelBankInvoice, confirmBankInvoice, issueBankInvoice } from "@/lib/callhelper/billing-store";
 import { BOX_OAUTH } from "@/lib/callhelper/box-oauth";
+import { blockHref } from "@/lib/callhelper/owner-tabs";
 import { setBoxEnrollment } from "@/lib/callhelper/box-store";
 import { createOrg, parseOrgPatch, reissueKey, updateOrg } from "@/lib/callhelper/orgs-admin";
 import { setSignupOpen } from "@/lib/callhelper/signup-store";
@@ -33,21 +34,21 @@ const str = (form: FormData, name: string, max: number) => String(form.get(name)
 export async function saveSttKey(form: FormData): Promise<void> {
   const staff = await requireRole("admin");
   const parsed = parseSttForm({ key: str(form, "key", 300), folder: str(form, "folder", 60) });
-  if (!parsed.ok) redirect(`${PAGE}?k=bad-${parsed.field}#stt`);
+  if (!parsed.ok) redirect(blockHref("stt", { k: `bad-${parsed.field}` }));
   const check = await checkStt(parsed.key, parsed.folder);
-  if (check !== "ok") redirect(`${PAGE}?k=${check}#stt`);
+  if (check !== "ok") redirect(blockHref("stt", { k: check }));
   const saved = (await saveAppSecret(STT_KEY, parsed.key)) && (await saveAppSecret(STT_FOLDER, parsed.folder));
-  if (!saved) redirect(`${PAGE}?k=failed#stt`);
+  if (!saved) redirect(blockHref("stt", { k: "failed" }));
   await record("callhelper.stt_key_saved", { actorStaffId: staff.id, ip: await requestIp(), meta: { keys: [STT_KEY, STT_FOLDER] } });
-  redirect(`${PAGE}?k=ok#stt`);
+  redirect(blockHref("stt", { k: "ok" }));
 }
 
 /** «Проверить ещё раз» — то, что уже лежит в хранилище. */
 export async function recheckSttKey(): Promise<void> {
   await requireRole("admin");
   const [key, folder] = await Promise.all([appSecret(STT_KEY), appSecret(STT_FOLDER)]);
-  if (!key || !folder) redirect(`${PAGE}?k=empty#stt`);
-  redirect(`${PAGE}?k=${await checkStt(key, folder)}#stt`);
+  if (!key || !folder) redirect(blockHref("stt", { k: "empty" }));
+  redirect(blockHref("stt", { k: await checkStt(key, folder) }));
 }
 
 /**
@@ -60,22 +61,22 @@ export async function recheckSttKey(): Promise<void> {
 export async function saveBillingKey(form: FormData): Promise<void> {
   const staff = await requireRole("admin");
   const parsed = parseBillingForm({ account: str(form, "account", 60), key: String(form.get("sakey") ?? "").slice(0, 10_000) });
-  if (!parsed.ok) redirect(`${PAGE}?b=bad-${parsed.field}#balance`);
+  if (!parsed.ok) redirect(blockHref("balance", { b: `bad-${parsed.field}` }));
   const check = await fetchBalance(parsed.account, parsed.key);
-  if (!check.ok) redirect(`${PAGE}?b=${check.error}#balance`);
+  if (!check.ok) redirect(blockHref("balance", { b: check.error }));
   const saved = (await saveAppSecret(BILLING_ACCOUNT, parsed.account)) && (await saveAppSecret(BILLING_SA_KEY, parsed.json));
-  if (!saved) redirect(`${PAGE}?b=failed#balance`);
+  if (!saved) redirect(blockHref("balance", { b: "failed" }));
   await record("callhelper.billing_key_saved", { actorStaffId: staff.id, ip: await requestIp(), meta: { keys: [BILLING_ACCOUNT, BILLING_SA_KEY] } });
   await refreshWith(parsed.account, parsed.key);
-  redirect(`${PAGE}?b=ok#balance`);
+  redirect(blockHref("balance", { b: "ok" }));
 }
 
 /** «Проверить сейчас» — тем ключом, что в хранилище; строки в бот нет. */
 export async function recheckBalance(): Promise<void> {
   await requireRole("admin");
   const snap = await refreshStored();
-  if (!snap) redirect(`${PAGE}?b=empty#balance`);
-  redirect(`${PAGE}?b=${snap.error ?? "fresh"}#balance`);
+  if (!snap) redirect(blockHref("balance", { b: "empty" }));
+  redirect(blockHref("balance", { b: snap.error ?? "fresh" }));
 }
 
 /** Открыть или закрыть регистрацию колл-центров на странице продукта. Только владелец. */
@@ -84,7 +85,7 @@ export async function switchSignup(form: FormData): Promise<void> {
   const open = str(form, "open", 1) === "1";
   if (await setSignupOpen(open)) await record("callhelper.signup_switched", { actorStaffId: staff.id, ip: await requestIp(), meta: { open } });
   revalidatePath(PAGE);
-  redirect(`${PAGE}#signup`);
+  redirect(blockHref("signup"));
 }
 
 /** «Регионы с доступом»: отмеченные открыты, остальные закрыты. Только владелец. */
@@ -94,7 +95,7 @@ export async function saveRegions(form: FormData): Promise<void> {
   const saved = await saveClosedRegions(closed);
   if (saved) await record("callhelper.regions_saved", { actorStaffId: staff.id, ip: await requestIp(), meta: { closed } });
   revalidatePath(PAGE);
-  redirect(`${PAGE}?r=${saved ? "saved" : "failed"}#regions`);
+  redirect(blockHref("regions", { r: saved ? "saved" : "failed" }));
 }
 
 /** «Проверить модель»: пишет ли Яндекс фразы для стран без OpenAI тем ключом, что в хранилище. */
@@ -102,7 +103,7 @@ export async function checkRegionsAi(): Promise<void> {
   await requireRole("admin");
   await checkYandexAi();
   revalidatePath(PAGE);
-  redirect(`${PAGE}#regions`);
+  redirect(blockHref("regions"));
 }
 
 export type OrgKeyState = { ok: true; key: string; name: string } | { ok: false; error: "name" | "plan" | "failed" } | null;
@@ -161,12 +162,12 @@ export async function boxEnrollmentAction(form: FormData): Promise<void> {
   const staff = await requireRole("admin");
   const id = str(form, "org", 40);
   const value = form.get("enrolled");
-  if (!UUID.test(id) || (value !== "1" && value !== "0")) redirect(`${PAGE}?o=bad#orgs`);
+  if (!UUID.test(id) || (value !== "1" && value !== "0")) redirect(blockHref("orgs", { o: "bad" }));
   const enrolled = value === "1";
   const saved = await setBoxEnrollment(id, enrolled);
   if (saved === "saved") await record("callhelper.box_enrollment", { actorStaffId: staff.id, ip: await requestIp(), meta: { org: id, enrolled } });
   revalidatePath(PAGE);
-  redirect(`${PAGE}?o=${saved}#orgs`);
+  redirect(blockHref("orgs", { o: saved }));
 }
 
 /** Тариф, места, «оплачено до» и «включён» у колл-центра. */
@@ -179,10 +180,10 @@ export async function updateOrgAction(form: FormData): Promise<void> {
     paidUntil: str(form, "paid_until", 10),
     active: form.get("active") ? "1" : "0",
   });
-  if (!UUID.test(id) || !patch) redirect(`${PAGE}?o=bad#orgs`);
+  if (!UUID.test(id) || !patch) redirect(blockHref("orgs", { o: "bad" }));
   const saved = await updateOrg(id, patch);
   if (saved === "saved") await record("callhelper.org_updated", { actorStaffId: staff.id, ip: await requestIp(), meta: { org: id, ...patch } });
-  redirect(`${PAGE}?o=${saved}#orgs`);
+  redirect(blockHref("orgs", { o: saved }));
 }
 
 /**
@@ -213,20 +214,20 @@ export async function issueInvoiceAction(form: FormData): Promise<{ error: strin
 export async function confirmInvoiceAction(form: FormData): Promise<void> {
   const staff = await requireRole("admin");
   const id = str(form, "payment", 40);
-  if (!UUID.test(id)) redirect(`${PAGE}?i=bad#invoices`);
+  if (!UUID.test(id)) redirect(blockHref("invoices", { i: "bad" }));
   const done = await confirmBankInvoice(id);
   if (done.ok) await record("callhelper.invoice_paid", { actorStaffId: staff.id, ip: await requestIp(), meta: { payment: id, org: done.orgId, amount_rub: done.amountRub, paid_until: done.paidUntil } });
-  redirect(`${PAGE}?i=${done.ok ? "paid" : "failed"}#invoices`);
+  redirect(blockHref("invoices", { i: done.ok ? "paid" : "failed" }));
 }
 
 /** «Отменить счёт»: ждущий оплаты счёт — «не прошла», доступ не меняется. Только владелец. */
 export async function cancelInvoiceAction(form: FormData): Promise<void> {
   const staff = await requireRole("admin");
   const id = str(form, "payment", 40);
-  if (!UUID.test(id)) redirect(`${PAGE}?i=bad#invoices`);
+  if (!UUID.test(id)) redirect(blockHref("invoices", { i: "bad" }));
   const done = await cancelBankInvoice(id);
   if (done) await record("callhelper.invoice_cancelled", { actorStaffId: staff.id, ip: await requestIp(), meta: { payment: id } });
-  redirect(`${PAGE}?i=${done ? "cancelled" : "failed"}#invoices`);
+  redirect(blockHref("invoices", { i: done ? "cancelled" : "failed" }));
 }
 
 /**
@@ -237,31 +238,31 @@ export async function saveDiskKeys(form: FormData): Promise<void> {
   const staff = await requireRole("admin");
   const id = str(form, "client_id", 64).toLowerCase();
   const secret = str(form, "client_secret", 64).toLowerCase();
-  if (!YANDEX_CLIENT.test(id) || !YANDEX_CLIENT.test(secret)) redirect(`${PAGE}?d=bad#storage`);
+  if (!YANDEX_CLIENT.test(id) || !YANDEX_CLIENT.test(secret)) redirect(blockHref("storage", { d: "bad" }));
   const saved = (await saveAppSecret(YANDEX_ID, id)) && (await saveAppSecret(YANDEX_SECRET, secret));
-  if (!saved) redirect(`${PAGE}?d=failed#storage`);
+  if (!saved) redirect(blockHref("storage", { d: "failed" }));
   await record("callhelper.disk_keys_saved", { actorStaffId: staff.id, ip: await requestIp(), meta: { keys: [YANDEX_ID, YANDEX_SECRET] } });
-  redirect(`${PAGE}?d=saved#storage`);
+  redirect(blockHref("storage", { d: "saved" }));
 }
 
 export async function connectDevuzDisk(): Promise<void> {
   const staff = await requireRole("admin");
   const url = await linkUrl("yandex", { kind: "devuz", staffId: staff.id });
-  if (!url) redirect(`${PAGE}?d=nokeys#storage`);
+  if (!url) redirect(blockHref("storage", { d: "nokeys" }));
   redirect(url);
 }
 
 export async function dropDevuzDisk(): Promise<void> {
   const staff = await requireRole("admin");
-  if (!(await saveAppSecret(DEVUZ_TOKEN, null))) redirect(`${PAGE}?d=failed#storage`);
+  if (!(await saveAppSecret(DEVUZ_TOKEN, null))) redirect(blockHref("storage", { d: "failed" }));
   await record("callhelper.disk_dropped", { actorStaffId: staff.id, ip: await requestIp(), meta: {} });
-  redirect(`${PAGE}?d=dropped#storage`);
+  redirect(blockHref("storage", { d: "dropped" }));
 }
 
 export async function connectBoxDrive(): Promise<void> {
   const staff = await requireRole("admin");
   const url = await linkUrl("google", { kind: "box", staffId: staff.id });
-  if (!url) redirect(`${PAGE}?box=failed#box`);
+  if (!url) redirect(blockHref("box", { box: "failed" }));
   (await cookies()).set(BOX_OAUTH.state, new URL(url).searchParams.get("state")!, {
     httpOnly: true, secure: true, sameSite: "lax", maxAge: 1800, path: BOX_OAUTH.callback,
   });
