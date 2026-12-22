@@ -138,7 +138,7 @@ test("подсказка потоком тоже берёт опыт ниши", 
   // Подсказки api.ts передают колл-центр, хранилище решает по тарифу.
   const api = readFileSync("lib/callhelper/api.ts", "utf8");
   assert.match(api, /store\.suggest\(script, cleanLines\(body\?\.lines\), org\)/);
-  assert.match(api, /store\.suggestStream!\(s, l, org\)/);
+  assert.match(api, /store\.suggestStream!\(s, l, org, tune\)/);
   const store = readFileSync("lib/callhelper/api-store.ts", "utf8");
   assert.match(store, /experienceFor\(org\)/);
   const sql = readFileSync("lib/callhelper/niche-experience-store.ts", "utf8");

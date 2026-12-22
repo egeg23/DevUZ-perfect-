@@ -500,7 +500,8 @@ function makeOpenAiStore(reserve: boolean): ApiStore {
   return {
     ...apiStore,
     suggest: (script, lines, org) => suggest(script, lines, phrase, label, experienceFor(org)),
-    suggestStream: (script, lines, org) => suggestStream(script, lines, stream, label, experienceFor(org)),
+  suggestStream: (script, lines, org, tune) =>
+      suggestStream(script, lines, tune?.fast ? (s, p) => askOpenAi(s, p, PHRASE_TOKENS, 3500, "phrase", reserve, true) : stream, label, experienceFor(org), tune?.one),
     siteFacts: (url) => readCompanySite(url, (p) => collectOpenAi(SITE_SYSTEM, p, 4500, 60_000, "site", reserve)),
     importScript: (bytes, kind, name) => importScriptFile(bytes, kind, name, (p) => collectOpenAi(IMPORT_SYSTEM, p, 8000, 60_000, "file", reserve)),
   };

@@ -105,7 +105,7 @@ export type ApiStore = {
   /** Открыть потоковое распознавание одной реплики. Нет — работает только `stt` целым куском. */
   live?(opts?: { onPartial?: (text: string, fixed: boolean) => void; eou?: boolean }): Promise<LiveStt | { error: string }>;
   /** Подсказка потоком: ответ сценария, потом фраза ИИ по словам. */
-  suggestStream?(script: CallScript, lines: CallLine[], org?: Org): AsyncIterable<HintEvent>;
+  suggestStream?(script: CallScript, lines: CallLine[], org?: Org, tune?: HintTune): AsyncIterable<HintEvent>;
   /** Окно лимита — минута, если не сказано иное. */
   limit(key: string, max: number, windowMs?: number): boolean;
   /**
@@ -267,6 +267,9 @@ const LIVE_AUDIO_MAX = 64_000;
  * фразу, не дожидаясь конца реплики. Итоговый текст совпал — подсказка уже в
  * пути; клиент договорил иначе — заготовка выбрасывается, всё идёт заново.
  */
+/** Как просить фразу у OpenAI: `one` — возражение и фраза одним запросом, `fast` — быстрая очередь. */
+export type HintTune = { one?: boolean; fast?: boolean };
+
 export type LivePartial = { text: string; at: number; /** Дописано начисто: конец фразы сообщили мы. */ fixed?: boolean };
 
 /** Сколько заготовок на одну реплику: клиент делает паузы, а запрос к модели платный. */
@@ -278,11 +281,11 @@ const SPEC_WAIT_MS = 700;
 /**
  * Конец фразы сообщаем распознаванию сами, по паузе из расширения (кадр `soon`,
  * 210 мс тишины). Разведка скорости 22.12.2026: заготовка писалась по черновым
- * словам, последние слова реплики приходили позже, и совпадала она с итогом у
- * одной реплики из десяти. По просьбе Яндекс сразу дописывает услышанное:
- * заготовка идёт по итоговому тексту, а в конце реплики ждать нечего.
+ * словам, последние слова реплики приходили позже, и с итогом она совпадала у
+ * половины реплик (63 из 120). По просьбе Яндекс сразу дописывает услышанное:
+ * заготовка совпала у всех 120, текст на экране через 0,65 с вместо 0,85.
  */
-const EOU_DEFAULT = false;
+const EOU_DEFAULT = true;
 /** Столько звука после паузы — ещё тишина до конца реплики (550 − 210 мс с запасом), больше — человек договорил. */
 const QUIET_TAIL_BYTES = 32 * 420;
 /** Реплика упёрлась в предел длины: её режут на полуслове, а не по тишине. */
@@ -1269,6 +1272,9 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
       const who = req.query.get("who") === "operator" ? "operator" : "client";
       const script = who === "client" ? await scriptFor(store, org.id, call.scriptId) : null;
       const partial: LivePartial = { text: "", at: 0 };
+      // Замер скорости: синтетика сравнивает варианты на одних и тех же звонках.
+      const ai = req.query.get("ai");
+      const tune: HintTune = { one: ai === "one" || ai === "one-fast", fast: ai === "fast" || ai === "one-fast" };
       const eou = req.query.has("eou") ? req.query.get("eou") === "1" : EOU_DEFAULT;
       const stt = await store.live({
         eou,
@@ -1281,7 +1287,7 @@ export async function handleApi(req: ApiRequest, store: ApiStore, now: Date = ne
       if ("error" in stt) return fail(503, stt.error);
       await store.tick(org.id, call.id, now);
       const hintAllowed = () => store.limit(`hint:${org.id}`, 60 * seatsOf(org));
-      return { status: 200, body: null, stream: liveTurn(req.stream(), stt, who, script, (s, l) => store.suggestStream!(s, l, org), hintAllowed, partial, eou) };
+      return { status: 200, body: null, stream: liveTurn(req.stream(), stt, who, script, (s, l) => store.suggestStream!(s, l, org, tune), hintAllowed, partial, eou) };
     }
 
     if (route === "POST calls/:id/hint") {

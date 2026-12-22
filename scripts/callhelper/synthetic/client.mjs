@@ -43,7 +43,7 @@ export async function live(callId, who, pcm, lines) {
       ctl.close();
     },
   });
-  const r = await fetch(`${B}/calls/${callId}/live?who=${who}${process.env.CH_EOU ? `&eou=${process.env.CH_EOU}` : ""}`, { method: "POST", headers: { ...H, "content-type": "application/octet-stream" }, body, duplex: "half" });
+  const r = await fetch(`${B}/calls/${callId}/live?who=${who}${process.env.CH_EOU ? `&eou=${process.env.CH_EOU}` : ""}${process.env.CH_AI ? `&ai=${process.env.CH_AI}` : ""}`, { method: "POST", headers: { ...H, "content-type": "application/octet-stream" }, body, duplex: "half" });
   if (r.status !== 200) return { status: r.status, error: await r.text() };
   const out = { status: 200, events: [], t: {} };
   const dec = new TextDecoder();
@@ -61,6 +61,7 @@ export async function live(callId, who, pcm, lines) {
       out.events.push(ev);
       if ("text" in ev && out.t.text === undefined) { out.t.text = dt; out.text = ev.text; out.ready = ev.ready; }
       if (ev.hint && out.t.hint === undefined) { out.t.hint = dt; out.objection = ev.hint.objection?.name ?? ev.hint.objection?.title ?? null; out.scriptAnswer = ev.phrase; }
+      if (ev.hint?.objection && out.t.answer === undefined) out.t.answer = dt;
       if (ev.hint && out.objection == null && ev.hint.objection) out.objection = ev.hint.objection.name ?? ev.hint.objection.title;
       if ("delta" in ev) { if (out.t.word === undefined) out.t.word = dt; phrase += ev.delta; }
       if (ev.source === "model" && ev.phrase) { out.t.phrase = dt; phrase = ev.phrase; }

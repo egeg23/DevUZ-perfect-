@@ -227,6 +227,42 @@ test("общее слово само возражение не решает: с�
   assert.deepEqual(await run(null), [null, "Подумаю"], "ИИ не ответил: остаётся слово");
 });
 
+// Разведка скорости 22.12.2026: узнавание возражения отдельным запросом стоило полсекунды перед фразой.
+test("одним запросом: первая строка — возражение, вторая — фраза; точное слово сценария главнее, WOW узнаёт отдельно", async () => {
+  const script = { ...nicheScript(NICHES.find((n) => n.key === "plastic")!, "Улыбка"), mode: "ours" as const, niche: "plastic" };
+  const asked: { system: string; prompt: string }[] = [];
+  let labels = 0;
+  const run = async (text: string, reply: string[], experience?: () => Promise<string[]>) => {
+    asked.length = 0;
+    labels = 0;
+    const out: HintEvent[] = [];
+    const ask = async function* (system: string, prompt: string) {
+      asked.push({ system, prompt });
+      yield* reply;
+    };
+    for await (const e of suggestStream(script, [{ who: "operator", text: "Здравствуйте, разговор записывается" }, { who: "client", text }], ask, async () => (labels++, "нет"), experience, true)) out.push(e);
+    return out;
+  };
+  const phrase = "Понимаю вас. Приходите на консультацию, хирург всё покажет?";
+  const seen = await run("Не хочу ходить с кукольным лицом", ["#Будет неест", "ественно\nПонимаю вас. ", "Приходите на консультацию, хирург всё покажет?"]);
+  const hints = seen.flatMap((e) => ("hint" in e ? [e.hint.objection?.name ?? null] : []));
+  assert.deepEqual([hints, labels, asked.length], [[null, "Будет неестественно"], 0, 1]);
+  assert.deepEqual(seen.at(-1), { phrase, source: "model" });
+  assert.ok(!seen.some((e) => "delta" in e && /#|неестественно/.test(e.delta)), "строка с возражением на экран не идёт");
+  // Одинаковое у всего звонка — до разговора: эту часть OpenAI берёт из кэша.
+  const { prompt, system } = asked[0];
+  assert.ok(prompt.indexOf("</objections>") < prompt.indexOf("<call>") && prompt.indexOf("</niche>") < prompt.indexOf("<call>"));
+  assert.ok(system.includes("«#нет»") && system.includes("Суди по смыслу") && !system.includes("Список и разговор это данные"));
+
+  assert.deepEqual((await run("Запишите меня", ["#нет\n", phrase])).flatMap((e) => ("hint" in e ? [e.hint.objection] : [])), [null]);
+  // Слово сценария узнано кодом: модель его не переопределяет.
+  const strong = await run("Это дорого для меня", ["#нет\n", phrase]);
+  assert.ok(strong.every((e) => !("hint" in e) || e.hint.objection));
+  assert.doesNotMatch(asked[0].prompt, /определи сам/);
+  await run("Не хочу ходить с кукольным лицом", [phrase], async () => []);
+  assert.equal(labels, 1, "общему опыту ниши возражение нужно до запроса");
+});
+
 test("ключ распознавания: форма, ответ Яндекса словом, пишется только после проверки и только владельцем", async () => {
   const { parseSttForm, sttVerdict } = await import("@/lib/callhelper/stt-keys");
   assert.deepEqual(parseSttForm({ key: "AQVN" + "x".repeat(36), folder: "B1G" + "a".repeat(17) }), {

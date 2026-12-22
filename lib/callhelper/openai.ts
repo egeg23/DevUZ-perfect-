@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { anthropic } from "@/lib/model-road";
 import { openAiHint, OpenAiUnavailable, OPENAI_CALLHELPER_MODEL } from "@/lib/callhelper/openai-hint";
 import { appSecret } from "@/lib/secrets";
@@ -13,7 +15,7 @@ export function maskPersonal(text: string): string {
 }
 
 type Task = "phrase" | "label" | "file" | "site";
-export async function* askOpenAi(system: string, prompt: string, maxTokens: number, timeoutMs: number, task: Task, reserve = false) {
+export async function* askOpenAi(system: string, prompt: string, maxTokens: number, timeoutMs: number, task: Task, reserve = false, fast = false) {
   if (process.env.CALLHELPER_PROVIDER !== "openai") return;
   const config = openAiJsonConfig("CALLHELPER", {
     ...process.env,
@@ -25,7 +27,9 @@ export async function* askOpenAi(system: string, prompt: string, maxTokens: numb
   if (!config) return;
   const primary = openAiHint({
     key: config.apiKey, model: config.model,
-    system: maskPersonal(system), prompt: maskPersonal(prompt), maxTokens, timeoutMs,
+    system: maskPersonal(system), prompt: maskPersonal(prompt), maxTokens, timeoutMs, fast,
+    // Отпечаток сценария и правил, без разговора: личного в нём нет.
+    cacheKey: task === "phrase" ? `ch-${createHash("sha256").update(system + prompt.split("<call>")[0]).digest("hex").slice(0, 20)}` : undefined,
     onUsage(usage, model) {
       const n = (v: unknown) => typeof v === "number" && Number.isFinite(v) ? v : 0;
       const details = usage.input_tokens_details as Record<string, unknown> | undefined;

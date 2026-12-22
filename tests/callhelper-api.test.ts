@@ -641,10 +641,10 @@ test("подсказка готовится на паузе: слова на л�
     const gap = new Uint8Array(0);
     // Звук, слова на лету устоялись, расширение заметило паузу, сервер успел начать, конец реплики.
     w.state.gaps = [async () => (w.state.onPartial?.(heard, false), wait(140)), () => wait(60)];
-    return events(await w.ask("POST", `calls/${id}/live?who=client`, undefined, { stream: [...audio, gap, framed({ lines, soon: true }), gap, framed({ lines })] }));
+    return events(await w.ask("POST", `calls/${id}/live?who=client&eou=0`, undefined, { stream: [...audio, gap, framed({ lines, soon: true }), gap, framed({ lines })] }));
   };
 
-  // Яндекс на лету пишет без заглавной и точки, итог — с ними: это те же слова.
+  // Прежний путь (eou=0): заготовка по черновым словам. Яндекс на лету пишет без заглавной и точки, итог — с ними: это те же слова.
   w.state.liveText = "Это дорого.";
   const same = await turn("это дорого");
   assert.equal(w.state.asked, 1, "подсказка писалась один раз, заранее");
@@ -663,7 +663,7 @@ test("подсказка готовится на паузе: слова на л�
   // Старое расширение паузу не сообщает: всё как раньше, одним запросом после конца реплики.
   w.state.asked = 0;
   w.state.gaps = [];
-  await events(await w.ask("POST", `calls/${id}/live?who=client`, undefined, { stream: liveBody({ lines }, 32_000) }));
+  await events(await w.ask("POST", `calls/${id}/live?who=client&eou=0`, undefined, { stream: liveBody({ lines }, 32_000) }));
   assert.equal(w.state.asked, 1);
   assert.equal(specKey("Да, Ёлки-палки… 5 000?"), "да елки палки 5 000");
 });
