@@ -42,7 +42,7 @@ export function CallHelperStorage({
         <div className="text-muted">{t.diskStored(usage.files, gb(usage.bytes))}</div>
         {full ? <p className="text-gold">{t.diskFull}</p> : null}
       </div>
-      <ol className="mt-3 list-decimal space-y-1 pl-5 text-xs text-muted">
+      <ol className="mt-3 list-decimal space-y-1 pl-5 text-xs text-muted [overflow-wrap:anywhere]">
         <li>{t.diskStep1}</li>
         <li>{t.diskStep2}</li>
         <li>{t.diskStep3}</li>

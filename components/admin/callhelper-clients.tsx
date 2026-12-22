@@ -97,40 +97,58 @@ export function CallHelperClients({ rows, summary }: { rows: ClientRow[] | null;
                   {shown.map((r) => (
                     <tr key={r.id} className="border-t border-line align-top">
                       <td data-label={t.colClient} className="py-2 pr-3">
-                        <span className="font-medium">{r.name}</span>
-                        <span className="block text-xs text-muted">
-                          {[t[r.party], r.contact].filter(Boolean).join(" · ")}
-                        </span>
+                        <div className="min-w-0 flex-1">
+                          <span className="font-medium">{r.name}</span>
+                          <span className="block text-xs text-muted">
+                            {[t[r.party], r.contact].filter(Boolean).join(" · ")}
+                          </span>
+                        </div>
                       </td>
                       <td data-label={t.colState} className="py-2 pr-3">
-                        <span className={`inline-block whitespace-nowrap rounded-full border px-2 py-0.5 text-xs ${TONE[r.state]}`}>{name(r.state)}</span>
-                        <span className="mt-1 block text-xs text-muted">{t[`hint_${r.state}`]}</span>
+                        <div className="min-w-0 flex-1">
+                          <span className={`inline-block whitespace-nowrap rounded-full border px-2 py-0.5 text-xs ${TONE[r.state]}`}>{name(r.state)}</span>
+                          <span className="mt-1 block text-xs text-muted">{t[`hint_${r.state}`]}</span>
+                        </div>
                       </td>
                       <td data-label={t.colRegistered} className="whitespace-nowrap py-2 pr-3 tabular-nums">
                         {date(r.registeredAt)}
                       </td>
                       <td data-label={t.colNiche} className="py-2 pr-3">
-                        {r.niches.length ? r.niches.join(", ") : <span className="text-muted">{t.noNiche}</span>}
+                        <div className="min-w-0 flex-1">
+                          {r.niches.length ? (
+                            r.niches.map((n) => (
+                              <span key={n} className="block">
+                                {n}
+                              </span>
+                            ))
+                          ) : (
+                            <span className="text-muted">{t.noNiche}</span>
+                          )}
+                        </div>
                       </td>
-                      <td data-label={t.colCalls} className="py-2 pr-3">
-                        {r.calls === 0 ? (
-                          <span className="text-muted">{t.noCalls}</span>
-                        ) : (
-                          <>
-                            <span className="tabular-nums">{r.calls}</span>
-                            <span className="block text-xs text-muted">{t.callsSub(r.calls7, r.minutes)}</span>
-                            {r.lastCallAt ? <span className="block text-xs text-muted">{t.last(date(r.lastCallAt))}</span> : null}
-                          </>
-                        )}
-                        {r.operators ? <span className="block text-xs text-muted">{t.operators(r.operators)}</span> : null}
+                      <td data-label={t.colCalls} className="py-2 pr-3 sm:min-w-[170px]">
+                        <div className="min-w-0 flex-1">
+                          {r.calls === 0 ? (
+                            <span className="text-muted">{t.noCalls}</span>
+                          ) : (
+                            <>
+                              <span className="tabular-nums">{r.calls}</span>
+                              <span className="block text-xs text-muted">{t.callsSub(r.calls7, r.minutes)}</span>
+                              {r.lastCallAt ? <span className="block text-xs text-muted">{t.last(date(r.lastCallAt))}</span> : null}
+                            </>
+                          )}
+                          {r.operators ? <span className="block text-xs text-muted">{t.operators(r.operators)}</span> : null}
+                        </div>
                       </td>
-                      <td data-label={t.colPlan} className="py-2">
-                        {plans.orgPlanName(r.plan)}
-                        {r.plan !== "trial" && r.paidUntil ? <span className={`block text-xs ${r.paidNow ? "text-muted" : "text-gold"}`}>{t.until(date(r.paidUntil))}</span> : null}
-                        {r.paidRub ? <span className="block text-xs text-muted">{t.paidSum(rub(r.paidRub))}</span> : null}
-                        <Link href={blockHref("orgs")} className="text-xs text-green underline-offset-2 hover:underline">
-                          {t.manage}
-                        </Link>
+                      <td data-label={t.colPlan} className="py-2 sm:min-w-[130px]">
+                        <div className="min-w-0 flex-1">
+                          {plans.orgPlanName(r.plan)}
+                          {r.plan !== "trial" && r.paidUntil ? <span className={`block text-xs ${r.paidNow ? "text-muted" : "text-gold"}`}>{t.until(date(r.paidUntil))}</span> : null}
+                          {r.paidRub ? <span className="block text-xs text-muted">{t.paidSum(rub(r.paidRub))}</span> : null}
+                          <Link href={blockHref("orgs")} className="block text-xs text-green underline-offset-2 hover:underline">
+                            {t.manage}
+                          </Link>
+                        </div>
                       </td>
                     </tr>
                   ))}
