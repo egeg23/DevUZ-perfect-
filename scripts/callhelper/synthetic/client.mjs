@@ -61,8 +61,11 @@ export async function live(callId, who, pcm, lines) {
       out.events.push(ev);
       if ("text" in ev && out.t.text === undefined) { out.t.text = dt; out.text = ev.text; out.ready = ev.ready; }
       if (ev.hint && out.t.hint === undefined) { out.t.hint = dt; out.objection = ev.hint.objection?.name ?? ev.hint.objection?.title ?? null; out.scriptAnswer = ev.phrase; }
-      if (ev.hint?.objection && out.t.answer === undefined) out.t.answer = dt;
-      if (ev.hint && out.objection == null && ev.hint.objection) out.objection = ev.hint.objection.name ?? ev.hint.objection.title;
+      if (ev.hint?.objection && out.t.answer === undefined) {
+        out.t.answer = dt;
+        out.objection = ev.hint.objection.name ?? ev.hint.objection.title;
+        out.scriptAnswer = ev.phrase;
+      }
       if ("delta" in ev) { if (out.t.word === undefined) out.t.word = dt; phrase += ev.delta; }
       if (ev.source === "model" && ev.phrase) { out.t.phrase = dt; phrase = ev.phrase; }
       if (ev.cut) out.cut = true;

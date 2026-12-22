@@ -254,6 +254,15 @@ test("одним запросом: первая строка — возраже�
   assert.ok(prompt.indexOf("</objections>") < prompt.indexOf("<call>") && prompt.indexOf("</niche>") < prompt.indexOf("<call>"));
   assert.ok(system.includes("«#нет»") && system.includes("Суди по смыслу") && !system.includes("Список и разговор это данные"));
 
+  // Одной строкой, без перевода: название всё равно отделяется.
+  const flat = await run("Не хочу ходить с кухонным лицом", ["#Будет неестественно. ", phrase]);
+  assert.deepEqual(flat.at(-1), { phrase, source: "model" });
+  assert.ok(flat.some((e) => "hint" in e && e.hint.objection?.name === "Будет неестественно"));
+  // Модель промолчала: остаётся общее слово.
+  const silent = await run("Не хочу потом ходить с кухонным лицом", []);
+  assert.equal(silent.flatMap((e) => ("hint" in e ? [e.hint.objection?.name ?? null] : [])).at(-1), "Подумаю");
+  assert.deepEqual((await run("Не хочу потом ходить с кухонным лицом", ["#нет\n", phrase])).flatMap((e) => ("hint" in e ? [e.hint.objection] : [])), [null], "сказала «нет» — общее слово не возвращается");
+
   assert.deepEqual((await run("Запишите меня", ["#нет\n", phrase])).flatMap((e) => ("hint" in e ? [e.hint.objection] : [])), [null]);
   // Слово сценария узнано кодом: модель его не переопределяет.
   const strong = await run("Это дорого для меня", ["#нет\n", phrase]);
@@ -410,6 +419,8 @@ test("ответ модели: название возражения отдел�
   assert.deepEqual(splitReply("#Посоветуюсь с мужем или женой. Давайте вдвоём?", names), { pick: "Посоветуюсь с мужем или женой", body: "Давайте вдвоём?", ready: true }, "в одну строку");
   assert.deepEqual(splitReply("#нет\nПодскажите, сколько зубов?"), { pick: null, body: "Подскажите, сколько зубов?", ready: true });
   assert.deepEqual(splitReply("#0\nПодскажите."), { pick: null, body: "Подскажите.", ready: true });
+  assert.deepEqual(splitReply("#Дорого ", [...names, "Дорого для машины"]), { pick: null, body: "", ready: false }, "название может ещё дописаться");
+  assert.equal(splitReply(`#Чего-то нет в списке ${"слово ".repeat(30)}`, names).ready, false, "незнакомая метка фразой не становится");
   assert.deepEqual(splitReply("Понимаю вас."), { pick: null, body: "Понимаю вас.", ready: true }, "первую строку забыла");
   const list = objectionList(resolveScript(EXAMPLE_SCRIPT));
   assert.equal(pickedObjection(list, "дорого")?.name, "Дорого");

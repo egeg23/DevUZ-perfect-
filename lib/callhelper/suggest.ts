@@ -161,13 +161,16 @@ export function splitReply(raw: string, names: readonly string[] = []): { pick: 
   if (nl >= 0) return { pick: label(text.slice(0, nl)), body: text.slice(nl + 1).replace(/^\s+/, ""), ready: true };
   const rest = text.replace(/^#+\s*/, "");
   const low = norm(rest).replace(/[«»"]/g, "");
+  // «#Дорого » может ещё дописаться до «Дорого для машины с пробегом».
+  if (names.some((name) => norm(name).length > low.length && norm(name).startsWith(low))) return { pick: null, body: "", ready: false };
   for (const name of [...names, "нет"].sort((a, b) => b.length - a.length)) {
     const n = norm(name);
     if (low.startsWith(n) && /^[\s.:;,!)»"]/.test(low.slice(n.length))) {
       return { pick: label(name), body: rest.slice(name.length).replace(/^[\s.:;,!)»"]+/, ""), ready: true };
     }
   }
-  if (rest.length > 120) return { pick: null, body: rest, ready: true };
+  // Со списком названий незнакомая метка фразой не становится: оператор не должен её прочесть.
+  if (!names.length && rest.length > 120) return { pick: null, body: rest, ready: true };
   return { pick: null, body: "", ready: false };
 }
 
@@ -441,12 +444,13 @@ export async function* suggestStream(
   const problems = (text: string) => phraseProblems(text, resolved.script, lines, knownFacts(resolved));
   const shared = await nicheExperience(resolved, hint, experience);
   const info = wowSource(resolved, hint, shared, experience);
+  const names = single ? objectionList(resolved).map((o) => o.name) : [];
   let raw = "";
   let shown = "";
   try {
     for await (const piece of ask(single ? SYSTEM_ONE : SYSTEM, promptOf(resolved, lines, hint, shared, info.wow === "guide", single))) {
       raw += piece;
-      const reply = splitReply(raw);
+      const reply = splitReply(raw, names);
       if (!reply.ready) continue;
       if (open) {
         open = false;
@@ -468,12 +472,13 @@ export async function* suggestStream(
     }
   } catch (error) {
     console.error("CallHelper: модель не ответила —", modelTroubleSays(error));
-    // ИИ не успел назвать возражение: общее слово («потом», «боюсь») лучше, чем ничего.
     if (open && heard.objection) yield { hint: heard, phrase: heard.next, source: "code" };
     yield { cut: true };
     return;
   }
-  const phrase = fitPhrase(cleanPhrase(splitReply(raw).body));
+  // ИИ не назвал возражение (пустой ответ или обрыв выше): общее слово («потом», «боюсь») лучше, чем ничего.
+  if (open && heard.objection) yield { hint: heard, phrase: heard.next, source: "code" };
+  const phrase = fitPhrase(cleanPhrase(splitReply(raw, names).body));
   if (phrase && !problems(phrase).length) yield { phrase, source: "model", ...info };
   else yield { cut: true };
 }
