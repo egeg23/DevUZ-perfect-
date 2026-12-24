@@ -1,3 +1,4 @@
+import { SITE_PRICES } from "@/content/prices";
 import type { LocalizedList, LocalizedText } from "@/lib/i18n";
 
 export type Service = {
@@ -128,7 +129,7 @@ export const services: Service[] = [
       ],
     },
     tech: ["Next.js", "TypeScript", "Tailwind CSS", "Supabase", "PostgreSQL"],
-    priceFromUsd: 1000,
+    priceFromUsd: SITE_PRICES.corporate,
     weeksFrom: 3,
     weeksTo: 8,
   },

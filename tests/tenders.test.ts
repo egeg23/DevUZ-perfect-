@@ -205,5 +205,6 @@ test("страница тендерного разбора: свои подпи�
   }
   const page = read("app/[locale]/razbor/[slug]/page.tsx");
   assert.match(page, /const copy = tender \? \{ \.\.\.razborCopy\[locale\], \.\.\.tenderCopy\[locale\] \}/);
-  assert.match(page, /href=\{tender \? `\/\$\{locale\}\/contact` : `\/\$\{locale\}\/audit`\}/);
+  // Призыв — заявкой прямо в статье, у тендера свои слова (24.12.2026).
+  assert.match(page, /kind=\{tender \? "tender" : "site"\}/);
 });

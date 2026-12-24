@@ -25,12 +25,12 @@ import {
   foreignProblems,
   foreignQuery,
   foreignSlug,
-  plWeeks,
   cleanName,
   ruNumberWords,
   validSubject,
   validTenderQuery,
 } from "@/lib/razbor/foreign";
+import { plWeeks, razborOffer } from "@/lib/razbor/price";
 import { TENDER_NICHE } from "@/lib/razbor/tender";
 import type { RazborArticle } from "@/lib/razbor/store";
 
@@ -166,9 +166,9 @@ test("польский без диакритики не проходит", () =>
 });
 
 test("цена — та же услуга и те же числа, что в русской версии", () => {
-  const market = services.find((s) => s.slug === "marketplace-delivery")!;
-  assert.equal(foreignPrice("en", "restoran"), `from $${market.priceFromUsd}, ${market.weeksFrom}-${market.weeksTo} weeks`);
-  assert.equal(foreignPrice("pl", "restoran"), `od $${market.priceFromUsd}, ${market.weeksFrom}-${market.weeksTo} ${plWeeks(market.weeksTo)}`);
+  const shop = razborOffer("internet-magazin");
+  assert.equal(foreignPrice("en", "internet-magazin"), `from $${shop.usd}, ${shop.from}-${shop.to} weeks`);
+  assert.equal(foreignPrice("pl", "internet-magazin"), `od $${shop.usd}, ${shop.from}-${shop.to} ${plWeeks(shop.to)}`);
   const web = services.find((s) => s.slug === "web-development")!;
   assert.equal(foreignPrice("en", "kozhevennoe-proizvodstvo"), `from $${web.priceFromUsd}, ${web.weeksFrom}-${web.weeksTo} weeks`);
   const tender = services.find((s) => s.slug === "it-tenders")!;
@@ -213,7 +213,7 @@ test("число, написанное по-русски словами, мож�
   const ru = { ...RU, intro: ["Сайт из шести страниц и четырёх шрифтов.", ...RU.intro.slice(1)] };
   const en = { ...EN, intro: [`${EN.intro[0]} The site has 6 pages and 4 fonts.`, ...EN.intro.slice(1)] };
   assert.deepEqual(foreignProblems("en", en, { ...ru, intro: [...ru.intro, ...RU.intro] }), []);
-  assert.ok(foreignProblems("en", { ...EN, outcome: ["The site has 7 pages."] }, RU).some((p) => p.code === "invented"));
+  assert.ok(foreignProblems("en", { ...EN, outcome: ["The site has 9 pages."] }, RU).some((p) => p.code === "invented"));
 });
 
 test("строка базы → статья: пустая и битая не берутся", () => {

@@ -76,6 +76,15 @@ export type UxSnapshot = {
    * нажатием, и отключить лишние площадки дешевле, чем переделывать сайт.
    */
   directPlaces?: Row[];
+  /**
+   * Входы на статьи и разборы: страница · откуда пришли. Владелец,
+   * 24.12.2026, на разбор «статьи приводят людей, а заявку оставить негде»:
+   * в общем списке страниц входа статьи не видны (40 строк на весь сайт),
+   * и приводят ли они кого-то, спросить было не у чего.
+   */
+  articles?: Row[];
+  /** Страницы входа из поиска — все, не только статьи. */
+  searchLanding?: Row[];
 };
 
 function isoDay(d: Date): string {
@@ -141,6 +150,26 @@ export async function buildUxSnapshot(now: Date = new Date()): Promise<UxSnapsho
     return {} as MetrikaResponse;
   });
 
+  const optional = async (what: string, params: Record<string, string>) =>
+    ask(params).catch((error: unknown) => {
+      console.error(`снимок Метрики, ${what}:`, error);
+      return {} as MetrikaResponse;
+    });
+  const articles = await optional("статьи", {
+    metrics: VISIT,
+    dimensions: "ym:s:startURLPath,ym:s:lastTrafficSource",
+    filters: "ym:s:startURLPath=~'/(razbor|articles)/'",
+    sort: "-ym:s:visits",
+    limit: "100",
+  });
+  const searchLanding = await optional("входы из поиска", {
+    metrics: VISIT,
+    dimensions: "ym:s:startURLPath",
+    filters: "ym:s:lastTrafficSource=='organic'",
+    sort: "-ym:s:visits",
+    limit: "100",
+  });
+
   const t = totals.totals ?? [];
   return {
     from,
@@ -162,6 +191,8 @@ export async function buildUxSnapshot(now: Date = new Date()): Promise<UxSnapsho
     goalsByDevice: counts(goalsByDevice, 2),
     ads: rows(ads, 4),
     directPlaces: rows(directPlaces, 2),
+    articles: rows(articles, 2),
+    searchLanding: rows(searchLanding),
   };
 }
 
@@ -169,8 +200,9 @@ export async function buildUxSnapshot(now: Date = new Date()): Promise<UxSnapsho
 export async function refreshUxSnapshot(now: Date = new Date()): Promise<"fresh" | "saved" | "no_key" | "offline"> {
   const db = serviceClient();
   if (!db) return "offline";
-  const { data } = await db.from("stats_snapshots").select("computed_at").eq("key", KEY).maybeSingle();
-  if (data && now.getTime() - Date.parse(String(data.computed_at)) < FRESH_MS) return "fresh";
+  const { data } = await db.from("stats_snapshots").select("computed_at, articles:payload->articles").eq("key", KEY).maybeSingle();
+  // Снимок прежнего вида, без статей, пересчитываем сразу, не ждём суток.
+  if (data?.articles && now.getTime() - Date.parse(String(data.computed_at)) < FRESH_MS) return "fresh";
   const snapshot = await buildUxSnapshot(now);
   if (!snapshot) return "no_key";
   await db

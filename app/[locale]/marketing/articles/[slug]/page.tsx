@@ -5,7 +5,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
+import { ArticleBar, ArticleLead } from "@/components/article/lead";
 import { Container } from "@/components/ui/container";
+import { Fragment } from "react";
 import { MARKETING_PATH, marketingCopy } from "@/content/marketing";
 import { isLocale } from "@/lib/i18n";
 import {
@@ -104,8 +106,11 @@ export default async function MarketingArticlePage({
         )}
 
         <div className="mt-8 space-y-5 text-[1.05rem] leading-relaxed text-muted">
-          {article.text.paragraphs.map((paragraph) => (
-            <p key={paragraph}>{paragraph}</p>
+          {article.text.paragraphs.map((paragraph, index) => (
+            <Fragment key={paragraph}>
+              <p>{paragraph}</p>
+              {index === 1 ? <ArticleLead locale={locale} article={article.text.title} kind="site" /> : null}
+            </Fragment>
           ))}
         </div>
 
@@ -153,6 +158,11 @@ export default async function MarketingArticlePage({
           {copy.articleCtaButton}
         </Link>
       </section>
+
+      <div className="mt-8 max-w-3xl">
+        <ArticleLead id="zayavka" locale={locale} article={article.text.title} kind="site" />
+      </div>
+      <ArticleBar locale={locale} kind="site" />
 
       {others.length ? (
         <section className="mt-14 max-w-3xl">

@@ -127,7 +127,7 @@ export const categories: CalcCategory[] = [
       uk: "Каталог, послуги, новини, кейси",
       pl: "Katalog, usługi, aktualności, realizacje",
     },
-    baseUzs: 9_500_000,
+    baseUzs: SITE_PRICES.corporate * USD_RATE,
     baseWeeks: 4,
     tech: {
       ru: ["До 8 типовых страниц", "Каталог или блог", "Схема Schema.org", "Карта сайта и robots.txt"],

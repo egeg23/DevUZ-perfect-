@@ -153,9 +153,9 @@ test("ниша выбирает услугу, а не одна на всех", (
   assert.equal(serviceFor("stomatologiya"), "web-development");
   assert.equal(serviceFor("avtoservis"), "web-development");
   // Магазину и доставке нужен не сайт-визитка, а торговля.
-  assert.equal(serviceFor("internet-magazin"), "marketplace-delivery");
-  assert.equal(serviceFor("dostavka-edy"), "marketplace-delivery");
-  assert.equal(serviceFor("logistika"), "integrations-automation");
+  assert.equal(serviceFor("internet-magazin"), "online-store");
+  assert.equal(serviceFor("dostavka-edy"), "online-store");
+  assert.equal(serviceFor("logistika"), "web-development");
   // Незнакомая ниша не роняет страницу.
   assert.equal(serviceFor("чего-нет"), "web-development");
 });

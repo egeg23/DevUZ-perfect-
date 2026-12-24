@@ -5,7 +5,9 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
+import { ArticleBar, ArticleLead } from "@/components/article/lead";
 import { Container } from "@/components/ui/container";
+import { Fragment } from "react";
 import { razborCopy, tenderCopy } from "@/content/razbor/page-copy";
 import type { RazborFinding, RazborShot } from "@/content/razbor/items";
 import { evidenceFor } from "@/lib/razbor/evidence";
@@ -136,8 +138,9 @@ export default async function RazborPage({
       <section className="mt-14">
         <h2 className="text-2xl font-semibold tracking-tight">{copy.whatBreaks}</h2>
         <div className="mt-6 flex flex-col gap-6">
-          {item.findings.map((finding) => (
-            <article key={finding.title} className="rounded-2xl border border-line bg-surface p-6">
+          {item.findings.map((finding, index) => (
+            <Fragment key={finding.title}>
+            <article className="rounded-2xl border border-line bg-surface p-6">
               <h3 className="text-lg font-semibold leading-snug">{finding.title}</h3>
               <p className="mt-3 text-sm leading-relaxed text-muted">
                 <span className="text-faint">{copy.whatItCosts}. </span>
@@ -149,6 +152,10 @@ export default async function RazborPage({
               </p>
               <Evidence finding={finding} shots={item.shots.findings} locale={locale} />
             </article>
+            {/* Заявка — сразу после первой находки: до неё от верха статьи
+                было девять экранов телефона (24.12.2026). */}
+            {index === 0 ? <ArticleLead locale={locale} article={item.title} kind={tender ? "tender" : "site"} /> : null}
+            </Fragment>
           ))}
         </div>
       </section>
@@ -221,15 +228,17 @@ export default async function RazborPage({
 
       <p className="mt-8 max-w-3xl text-xs leading-relaxed text-faint">{copy.anonymous}</p>
 
-      <section className="mt-12 flex flex-wrap items-center gap-4 rounded-2xl border border-green/30 bg-green/5 px-6 py-5">
-        <p className="flex-1 text-lg font-semibold">{copy.cta}</p>
-        <Link
-          href={tender ? `/${locale}/contact` : `/${locale}/audit`}
-          className="rounded-xl bg-green px-5 py-2.5 text-sm font-semibold text-ink transition-colors hover:bg-white"
-        >
-          {copy.ctaButton}
-        </Link>
-      </section>
+      <div className="mt-12 max-w-3xl">
+        <ArticleLead id="zayavka" locale={locale} article={item.title} kind={tender ? "tender" : "site"} />
+      </div>
+      {tender ? null : (
+        <p className="mt-5 text-sm text-muted">
+          {copy.cta}{" "}
+          <Link href={`/${locale}/audit`} className="text-green underline underline-offset-4 transition-colors hover:text-white">
+            {copy.ctaButton}
+          </Link>
+        </p>
+      )}
 
       {near.length ? (
         <section className="mt-14">
@@ -250,6 +259,8 @@ export default async function RazborPage({
           </ul>
         </section>
       ) : null}
+
+      <ArticleBar locale={locale} kind={tender ? "tender" : "site"} />
 
       {/* Хлебные крошки отдельным блоком, а не полем внутри Article:
           Google читает BreadcrumbList как самостоятельную сущность и

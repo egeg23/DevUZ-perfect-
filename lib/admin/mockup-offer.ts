@@ -41,7 +41,7 @@ export const OFFER_MS = OFFER_HOURS * 3600_000;
  */
 export const PROMO = {
   landing: { price: SITE_PRICES.landing, regular: 1700, addons: 3 },
-  corporate: { price: 1000, regular: 2500 },
+  corporate: { price: SITE_PRICES.corporate, regular: 2500 },
 } as const;
 
 /**

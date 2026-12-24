@@ -5,6 +5,9 @@ import { razborBySlug as staticBySlug, razborsFor as staticFor } from "@/content
 import type { Niche } from "@/content/razbor/catalog";
 import type { RazborLocale, RazborReadLocale } from "@/lib/razbor/model";
 import { parseNiche } from "@/lib/razbor/niche-words";
+import { razborPrice, withCurrentPrice } from "@/lib/razbor/price";
+import { serviceFor } from "@/lib/razbor/service-link";
+import { reviewedShot } from "@/lib/razbor/shot-review";
 import { forget, memo } from "@/lib/memo";
 import { serviceClient } from "@/lib/supabase";
 
@@ -107,7 +110,7 @@ function findingShots(value: unknown): Record<string, RazborShot> {
   for (const [code, raw] of Object.entries(value as Record<string, unknown>)) {
     if (!raw || typeof raw !== "object") continue;
     const shot = raw as { path?: unknown; width?: unknown; height?: unknown };
-    const src = shotUrl(shot.path);
+    const src = shotUrl(reviewedShot(shot.path));
     const width = Number(shot.width);
     const height = Number(shot.height);
     if (!src || !Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) continue;
@@ -135,29 +138,34 @@ export function toItem(row: Record<string, unknown>, locale: RazborReadLocale): 
   const slug = String(row[`slug_${locale}`] ?? "");
   if (!article || !slug) return null;
 
+  // Цена — из нынешнего прайса, а не та, что была в день статьи (price.ts).
+  const niche = String(row.category ?? "");
+  const tender = serviceFor(niche) === "it-tenders";
+  const now = (text: string) => (tender ? text : withCurrentPrice(text, niche));
+
   return {
     slug,
     locale,
     alts: versionsOf(row).filter((v) => v.locale !== locale),
-    niche: String(row.category ?? ""),
+    niche,
     city: String(row.city ?? ""),
     publishedAt: String(row.published_at ?? row.created_at ?? "").slice(0, 10),
     shotTakenAt: String(row.shot_taken_at ?? row.created_at ?? "").slice(0, 10),
     title: String(article.title ?? row[`title_${locale}`] ?? ""),
-    description: String(article.description ?? row[`description_${locale}`] ?? ""),
+    description: now(String(article.description ?? row[`description_${locale}`] ?? "")),
     label: String(article.label ?? row[`label_${locale}`] ?? ""),
     query: String(article.query ?? row[`query_${locale}`] ?? ""),
     shots: {
-      beforeDesktop: shotUrl(row.shot_before),
-      beforeMobile: shotUrl(row.shot_before_mobile),
-      afterDesktop: shotUrl(row.shot_after),
-      afterMobile: shotUrl(row.shot_after_mobile),
+      beforeDesktop: shotUrl(reviewedShot(row.shot_before)),
+      beforeMobile: shotUrl(reviewedShot(row.shot_before_mobile)),
+      afterDesktop: shotUrl(reviewedShot(row.shot_after)),
+      afterMobile: shotUrl(reviewedShot(row.shot_after_mobile)),
       findings: findingShots(row.shot_findings),
     },
-    intro: strings(article.intro),
-    findings: findings(article.findings),
-    outcome: strings(article.outcome),
-    price: String(article.price ?? ""),
+    intro: strings(article.intro).map(now),
+    findings: findings(article.findings).map((f) => ({ ...f, impact: now(f.impact), fix: now(f.fix) })),
+    outcome: strings(article.outcome).map(now),
+    price: tender ? String(article.price ?? "") : razborPrice(niche, locale),
     lostPer100: lostBand(row.lost_per_100),
   };
 }

@@ -2,7 +2,7 @@ import { services } from "@/content/services";
 import { CITIES, type City } from "@/content/razbor/catalog";
 import { missingStems } from "@/lib/marketing/article-check";
 import { slugify, type ForeignLocale } from "@/lib/razbor/model";
-import { serviceFor } from "@/lib/razbor/service-link";
+import { plWeeks, razborPrice } from "@/lib/razbor/price";
 import { numbersIn, pricePool, unsupportedNumbers, type ArticleProblem } from "@/lib/razbor/shift";
 import { TENDER_SERVICE, isTender } from "@/lib/razbor/tender";
 import type { RazborArticle } from "@/lib/razbor/store";
@@ -182,14 +182,6 @@ export function foreignSlug(locale: ForeignLocale, query: string): string {
   return slugify(plain);
 }
 
-/** «tydzień», «tygodnie», «tygodni» — по последнему числу промежутка. */
-export function plWeeks(n: number): string {
-  if (n === 1) return "tydzień";
-  const last = n % 10;
-  const tens = n % 100;
-  return last >= 2 && last <= 4 && (tens < 12 || tens > 14) ? "tygodnie" : "tygodni";
-}
-
 /**
  * Цена — из той же услуги, что и в русской версии, на языке версии.
  *
@@ -205,10 +197,7 @@ export function foreignPrice(locale: ForeignLocale, niche: string): string {
       ? `Technical specification: from $${p}, ${a}-${b} weeks; the price depends on the system's complexity, architecture, stack and integrations. Subcontracted development: priced by contract scope, estimated before the bid is filed.`
       : `Specyfikacja techniczna: od $${p}, ${a}-${b} ${plWeeks(b)}; cena zależy od złożoności systemu, architektury, stosu technologicznego i integracji. Realizacja w podwykonawstwie: wycena według zakresu kontraktu, przed złożeniem oferty.`;
   }
-  const slug = serviceFor(niche);
-  const service = services.find((s) => s.slug === slug) ?? services[0];
-  const { priceFromUsd: p, weeksFrom: a, weeksTo: b } = service;
-  return locale === "en" ? `from $${p}, ${a}-${b} weeks` : `od $${p}, ${a}-${b} ${plWeeks(b)}`;
+  return razborPrice(niche, locale);
 }
 
 const CYRILLIC = /[Ѐ-ӿ]/;
