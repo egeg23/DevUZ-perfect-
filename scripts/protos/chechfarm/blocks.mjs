@@ -72,21 +72,21 @@ const NEEDS = [
 
 withAr(BLOCKS); withAr(AUD_POINTS); withAr(CAPS);
 
-export function makeBlocks({ T, href, ICON, IMG, L3, CHAIN, pad, BASE_URL, VIDEO = false }) {
+export function makeBlocks({ T, href, ICON, IMG, L3, CHAIN, pad, BASE_URL, VIDEO = false, CLIPS = false }) {
   const usd = (n) => `${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ")} $`;
 
   /* ── Сцена первого экрана ──────────────────────────────────────────── */
   function heroScene(l, inner) {
     const t = T(l);
     const P = (i, m) => `${IMG}/seq/p-${m ? "m" : "d"}-${i}.webp`;
-    return `<section class="hs${VIDEO ? " hs-vid" : ""}" id="hero" aria-label="CZECHFARM"><div class="hs-stick">
+    return `<section class="hs${VIDEO ? " hs-vid" : CLIPS ? " hs-clips" : ""}" id="hero" aria-label="CZECHFARM"><div class="hs-stick">
 <div class="hs-media" aria-hidden="true">
 ${[0, 1, 2, 3, 4, 5].map((i) => `<picture class="hs-p"><source media="(max-width: 899px), (orientation: portrait)" srcset="${P(i, 1)}"><img src="${P(i)}" alt="" ${i ? 'loading="lazy"' : 'fetchpriority="high"'}></picture>`).join("")}
-${VIDEO ? "" : '<canvas class="hs-cv"></canvas>'}<video muted playsinline preload="none" disablepictureinpicture></video><span class="hs-veil"></span></div>
+${CLIPS ? `<div class="hs-vs">${'<video muted playsinline preload="none" disablepictureinpicture></video>'.repeat(3)}</div>` : `${VIDEO ? "" : '<canvas class="hs-cv"></canvas>'}<video muted playsinline preload="none" disablepictureinpicture></video>`}<span class="hs-veil"></span></div>
 <div class="hs-intro">${inner}</div>
 ${CAPS.map((c, i) => `<div class="hs-cap"><p class="hs-no">${pad(i + 1)} / ${pad(CAPS.length)}</p><h2>${c[l][0]}</h2><p>${c[l][1]}</p>${i === CAPS.length - 1 ? `<a class="btn btn-pri" href="${href(l, "partners")}"><span>${t("Запустить бренд", "Brendni ishga tushirish", "Launch a brand")}</span>${ICON.arrow}</a>` : ""}</div>`).join("\n")}
 <div class="hs-steps" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
-<div class="hs-load" id="hs-load" aria-hidden="true"><span><b id="hs-n">0</b>%</span><i><u id="hs-b"></u></i><small>${t("сцена загружается", "sahna yuklanmoqda", "scene loading")}</small></div>
+${CLIPS ? "" : `<div class="hs-load" id="hs-load" aria-hidden="true"><span><b id="hs-n">0</b>%</span><i><u id="hs-b"></u></i><small>${t("сцена загружается", "sahna yuklanmoqda", "scene loading")}</small></div>`}
 ${VIDEO ? heroControls(l) : `<p class="hs-hint" aria-hidden="true"><span></span>${t("Листайте: путь препарата", "Aylantiring: preparat yo‘li", "Scroll: the product’s journey")}</p>
 <a class="hs-skip" href="#launch">${t("Пропустить сцену", "Sahnani o‘tkazib yuborish", "Skip the scene")}</a>`}
 </div></section>`;

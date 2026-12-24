@@ -1121,25 +1121,30 @@ test("czechfarm: «Наши партнёры» — настоящие логот
   assert.ok(readFileSync(join(site(), "ar/index.html"), "utf8").includes("شركاؤنا"));
 });
 
-test("czechfarm: главная закрыта заставкой, пока сцена не загрузилась целиком, — с настоящим ходом загрузки", () => {
+/** Архивная сборка первого экрана: CF_HERO=scroll (кадры) или video (ролик сам). */
+const archives: Record<string, string> = {};
+function heroSite(kind: "scroll" | "video") {
+  if (!archives[kind]) {
+    archives[kind] = mkdtempSync(join(tmpdir(), "cf-" + kind + "-")) + "/";
+    execFileSync(process.execPath, [new URL("gen.mjs", ROOT).pathname], { env: { ...process.env, CF_PROD: "1", CF_HERO: kind, CF_SITE: archives[kind] }, stdio: "pipe" });
+  }
+  return archives[kind];
+}
+
+test("czechfarm: архивная сцена закрыта заставкой, пока не загрузилась целиком, — с настоящим ходом загрузки", () => {
   /* Владелец DevUz, 23.11.2026: «Пока не прогрузится эта сцена целиком, сайт не показывается… сделать реальный индикатор прогресса загрузки этого блока». */
-  const home = readFileSync(join(site(), "index.html"), "utf8"), about = readFileSync(join(site(), "about/index.html"), "utf8");
+  const old = heroSite("scroll"), home = readFileSync(join(old, "index.html"), "utf8"), about = readFileSync(join(old, "about/index.html"), "utf8");
   assert.ok(home.includes('id="cf-pre"') && home.includes('role="progressbar"'), "на главной нет заставки");
   assert.ok(!about.includes('id="cf-pre"'), "заставка только на главной");
   /* Число даёт движок сцены (кадры или байты видео), конец — тоже он; отказ закрывает заставку. */
-  if (home.includes('class="hs hs-vid"')) {
-    assert.match(home, /if\(W\.cfPre\)W\.cfPre\(k\)/);
-    assert.match(home, /if\(W\.cfPreEnd\)W\.cfPreEnd\(ok\)/);
-  } else {
-    assert.equal(home.split("w.cfPre&&w.cfPre(k)").length - 1, 2);
-    assert.equal(home.split("w.cfPreEnd&&w.cfPreEnd(ready)").length - 1, 4);
-    assert.match(home, /if\(done>=F&&!ready\)/);
-  }
+  assert.equal(home.split("w.cfPre&&w.cfPre(k)").length - 1, 2);
+  assert.equal(home.split("w.cfPreEnd&&w.cfPreEnd(ready)").length - 1, 4);
+  assert.match(home, /if\(done>=F&&!ready\)/);
   /* Без скрипта, при «меньше движения» и без шифра — сайт сразу: класс ставит только скрипт заставки. */
   assert.match(home, /html\.cf-wait \.cf-pre\{display:grid\}/);
   assert.match(home, /classList\.contains\('rm'\)\|\|!w\.crypto/);
   assert.match(home, /setTimeout\(close,120000\)/);
-  assert.ok(readFileSync(join(site(), "ar/index.html"), "utf8").includes("جارٍ تحميل المشهد"));
+  assert.ok(readFileSync(join(old, "ar/index.html"), "utf8").includes("جارٍ تحميل المشهد"));
 });
 
 test("czechfarm: электронные визитки — страница по QR, звонок, сайт, контакт, вид из готовых, права", async () => {
@@ -1436,19 +1441,18 @@ test("«Пока пусто» в «Новостях» прячется, когд
   assert.match(css, /\.empty\[hidden\]\{display:none\}/);
 });
 
-test("czechfarm: на главной сцена по прокрутке, отдельная сборка с видео", () => {
+test("czechfarm: прежние первые экраны — в архиве: сцена по прокрутке и видео", () => {
   const pub = new URL("../../../public/protos/chechfarm/", ROOT).pathname;
   /* Архив: кадры сцены, видео телефона и движок прокрутки на месте; CF_HERO=scroll собирает прежнюю сцену. */
   for (const f of ["seq/m.bin", "seq/d/f000.bin", "seq/m/f000.bin", "seq/p-d-0.webp"]) assert.ok(existsSync(pub + f), "архив сцены: нет " + f);
   assert.ok(existsSync(new URL("scene.py", ROOT)) && existsSync(new URL("../nek/land.js", ROOT)));
-  const scroll = readFileSync(join(site(), "index.html"), "utf8");
+  const scroll = readFileSync(join(heroSite("scroll"), "index.html"), "utf8");
   assert.ok(scroll.includes('<section class="hs" id="hero"') && scroll.includes("/seq/m.bin") && /if\(done>=F&&!ready\)/.test(scroll), "архивная сцена не собирается");
   assert.ok(!scroll.includes('class="hs-pp"'));
   /* Видео: оба ролика шифром, 40-50 к/с; есть — главная на видео, нет — на архивной сцене. */
   const meta = existsSync(new URL("video.json", ROOT)) ? JSON.parse(readFileSync(new URL("video.json", ROOT), "utf8")) : null;
   if (!meta) return;
-  const videoSite = mkdtempSync(join(tmpdir(), "cf-video-")) + "/";
-  execFileSync(process.execPath, [new URL("gen.mjs", ROOT).pathname], { env: { ...process.env, CF_PROD: "1", CF_HERO: "video", CF_SITE: videoSite }, stdio: "pipe" });
+  const videoSite = heroSite("video");
   const home = readFileSync(join(videoSite, "index.html"), "utf8");
   assert.ok(meta.fps >= 40 && meta.fps <= 50, "видео не 40-50 к/с");
   assert.ok(meta.dur >= 20 && meta.dur <= 40);
@@ -1463,7 +1467,7 @@ test("czechfarm: на главной сцена по прокрутке, отд�
   /* Ролик идёт сам, но его можно остановить (WCAG 2.2.2), высота — один экран. */
   assert.match(home, /class="hs-pp" data-st="pause" aria-label="Пауза"/);
   assert.match(home, /\.hs\.hs-vid\{height:100vh;height:100svh\}/);
-  assert.ok(readFileSync(join(site(), "ar/index.html"), "utf8").includes("رحلة المنتج"));
+  assert.ok(readFileSync(join(videoSite, "ar/index.html"), "utf8").includes("رحلة المنتج"));
 });
 
 test("czechfarm: один жест проигрывает ровно один ролик до плавной остановки", () => {
@@ -1533,4 +1537,77 @@ test("czechfarm: один жест проигрывает ровно один р
   assert.ok(wheel(-24000));
   for (let i = 0; i < 200; i++) tick();
   assert.equal(scene.cur, 0.8);
+});
+
+test("czechfarm: первый экран — ролик 60 к/с на этап, качается с первой строки страницы, без «0%»", () => {
+  /* Владелец DevUz, 24.12.2026: «Анимация скрола должна начинать грузиться на этапе заставки чехфарм, чтобы без
+     этого прогруза было. И сделай плавную скролл анимацию а не как сейчас». */
+  const pub = new URL("../../../public/protos/chechfarm/clips/", ROOT).pathname;
+  const meta = JSON.parse(readFileSync(new URL("clips.json", ROOT), "utf8"));
+  assert.equal(meta.fps, 60);
+  const names = ["d", "m"].flatMap((k) => [1, 2, 3, 4, 5].flatMap((n) => [`${k}${n}f`, `${k}${n}r`]));
+  assert.deepEqual(Object.keys(meta.bytes).sort(), names.sort());
+  for (const n of names) {
+    const b = readFileSync(pub + n + ".bin");
+    assert.equal(b.length, meta.bytes[n], n + ": размер не сходится с clips.json");
+    assert.ok(b.length < 5 * 1048576, n + ": ролик тяжелее 5 МБ");
+    assert.notEqual(b.subarray(4, 8).toString("latin1"), "ftyp", n + ": ролик лежит открытым");
+  }
+  for (const [file, about] of [["index.html", false], ["ar/index.html", false], ["about/index.html", true]] as const) {
+    const html = readFileSync(join(site(), file), "utf8");
+    if (about) { assert.ok(!html.includes("cfClips={"), "ролики качает не главная"); continue; }
+    assert.ok(html.includes('<section class="hs hs-clips" id="hero"'), file + ": первый экран не на роликах");
+    assert.ok(!html.includes('id="cf-pre"') && !html.includes('id="hs-load"'), file + ": остался экран загрузки");
+    /* Загрузка — в <head>, раньше 3D-заставки, и не ждёт load страницы. */
+    const at = html.indexOf("w.cfClips={");
+    assert.ok(at > 0 && at < html.indexOf("<style>") && at < html.indexOf('id="cfi"'), file + ": ролики качаются после заставки");
+    assert.match(html, /\/protos\/chechfarm\/clips\/'\+set\+k\+'\.bin\?v=[0-9a-f]{10}'/);
+    assert.ok(!html.includes("__IMG__") && !html.includes("__V__") && !html.includes("__ROOT__"));
+    assert.equal(html.split("<video muted playsinline").length - 1, 3);
+  }
+});
+
+test("czechfarm: свайп играет один ролик, страница под ним не едет, отказ play() — постеры", async () => {
+  const span = 2400;
+  function stage(refuse = false) {
+    const on: Record<string, ((e: any) => void)[]> = {};
+    let now = 0, frame: ((t: number) => void) | null = null, scrolls = 0, shown = 0;
+    const cls = () => { const set = new Set<string>(); return { contains: (c: string) => set.has(c), toggle: (c: string, v: boolean) => { if (v) set.add(c); else set.delete(c); }, set }; };
+    const videos = [0, 1, 2].map(() => ({ classList: cls(), src: "", currentTime: 0, duration: 3.4, ended: false, playing: false, load() { this.currentTime = 0; this.ended = false; }, pause() { this.playing = false; }, play() { if (refuse) return Promise.reject(new Error("NotAllowed")); this.playing = true; return Promise.resolve(); } }));
+    const W: any = { scrollY: 0, scrollTo({ top }: { top: number }) { this.scrollY = top; scrolls++; }, cfHs(p: number) { shown = p; }, cfClips: { url: Object.fromEntries([1, 2, 3, 4, 5].flatMap((n) => [[n + "f", "blob:" + n + "f"], [n + "r", "blob:" + n + "r"]])), on: null } };
+    const hc = cls(); hc.set.add("hs-clips");
+    const hs = { classList: hc, getBoundingClientRect: () => ({ top: -W.scrollY, height: span + 800 }) };
+    runInNewContext(readFileSync(new URL("hero-clips.js", ROOT), "utf8"), { W, hs, K: {}, REDUCED: false, innerHeight: 800, innerWidth: 390, root: { classList: { contains: () => false } }, d: { body: { style: {} } }, $$: () => videos, cl: (x: number) => Math.min(1, Math.max(0, x)), performance: { now: () => now }, requestAnimationFrame: (f: any) => { frame = f; return 1; }, setTimeout: () => 0, clearTimeout() {}, addEventListener: (n: string, f: any) => { (on[n] ||= []).push(f); } });
+    const fire = (n: string, e: any) => { let stopped = false; for (const f of on[n]) f({ cancelable: true, defaultPrevented: false, timeStamp: now, preventDefault() { stopped = true; }, ...e }); return stopped; };
+    const run = (sec: number) => { for (let i = 0; i < sec * 50; i++) { now += 20; for (const v of videos) if (v.playing) { v.currentTime = Math.min(v.duration, v.currentTime + 0.02); if (v.currentTime === v.duration) { v.ended = true; v.playing = false; } } const f = frame; frame = null; f?.(now); } };
+    const swipe = (dy: number) => { fire("touchstart", { touches: [{ clientX: 100, clientY: 400 }] }); const first = fire("touchmove", { touches: [{ clientX: 100, clientY: 400 - Math.sign(dy) * 2 }] }); fire("touchmove", { touches: [{ clientX: 100, clientY: 400 - dy }] }); fire("touchend", { touches: [] }); return first; };
+    return { W, videos, fire, run, swipe, chapter: () => +(shown * 5).toFixed(3), scrolls: () => scrolls, live: () => videos.filter((v) => v.playing) };
+  }
+  const s = stage();
+  assert.ok(s.swipe(200), "Safari забирает жест, если первое движение не отменено");
+  assert.deepEqual(s.live().map((v) => v.src), ["blob:1f"]);
+  s.run(2);
+  assert.equal(s.scrolls(), 0, "страница едет, пока идёт ролик");
+  assert.ok(s.chapter() > 0.4 && s.chapter() < 0.8);
+  s.run(2);
+  assert.equal(s.chapter(), 1);
+  assert.equal(s.W.scrollY, span / 5);
+  s.run(3);
+  assert.equal(s.chapter(), 1, "один жест — один этап");
+  /* Второй свайп под конец этапа не теряется. */
+  s.swipe(200); s.run(2.5); s.swipe(200); s.run(5);
+  assert.equal(s.chapter(), 3);
+  s.swipe(-200);
+  assert.deepEqual(s.live().map((v) => v.src), ["blob:3r"]);
+  s.run(4);
+  assert.equal(s.chapter(), 2);
+  for (const to of [3, 4, 5]) { s.swipe(200); s.run(4); assert.equal(s.chapter(), to); }
+  assert.equal(s.swipe(200), false, "после последнего этапа страница листается сама");
+  /* Телефон не дал играть без нажатия: этап всё равно доходит, постерами. */
+  const r = stage(true);
+  r.swipe(200);
+  await new Promise((ok) => setImmediate(ok));
+  r.run(2);
+  assert.equal(r.chapter(), 1);
+  assert.equal(r.live().length, 0);
 });
