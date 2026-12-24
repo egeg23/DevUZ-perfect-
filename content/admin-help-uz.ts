@@ -442,6 +442,16 @@ export const uz: HelpCopy = {
             ],
           },
         },
+        {
+          id: "devuz-work",
+          roles: ["admin"],
+          title: "devuz.work arizalari",
+          body: [
+            "«Kiruvchi» pastida «devuz.work arizalari» bloki bor: kompaniya, aloqa, qaysi o‘yin kerak va qaysi davlatlar uchun. Bu onlayn kazino o‘yinlari sayti, arizalarni faqat siz ko‘rasiz. «Lidlar»ga, navbatga va menejerlarga ular tushmaydi.",
+            "Yangi ariza haqida bot sizga darhol yozadi, tungisi haqida ertalab, soat 08:00 dan keyin. Mijozga arizadagi aloqa orqali o‘zingiz javob bering. Shartnomadan oldin litsenziyasini tekshiring.",
+            "Arizani ko‘rib chiqdingizmi? «Olib tashlash» ni bosing. U butunlay o‘chadi.",
+          ],
+        },
       ],
     },
     "/admin/tasks": {

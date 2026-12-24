@@ -1,10 +1,12 @@
 import { AdminShell } from "@/components/admin/shell";
+import { IgamingBriefs } from "@/components/admin/igaming-briefs";
 import { InboxView, inboxKey } from "@/components/admin/inbox-view";
 import { requireSection } from "@/lib/admin/guard";
 import { loadInbox } from "@/lib/admin/inbox-store";
 import { STAFF_REPLY_MAX, talkForProspect } from "@/lib/admin/outreach-talk-store";
 import { dealForLead } from "@/lib/admin/sales-stages-store";
 import { activeStaff } from "@/lib/admin/team";
+import { listBriefs } from "@/lib/igaming/briefs";
 import { BOT_WRITE_MAX } from "@/lib/qualify/bot-inbox-store";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +22,11 @@ export const dynamic = "force-dynamic";
 export default async function InboxPage({ searchParams }: { searchParams: Promise<{ c?: string }> }) {
   const staff = await requireSection("/admin/inbox");
   const { c } = await searchParams;
-  const [inbox, people] = await Promise.all([loadInbox(staff), activeStaff().catch(() => [])]);
+  const [inbox, people, briefs] = await Promise.all([
+    loadInbox(staff),
+    activeStaff().catch(() => []),
+    listBriefs(staff).catch(() => []),
+  ]);
   const picked = c ? (inbox.items.find((i) => inboxKey(i) === c) ?? null) : null;
   const current = picked ?? inbox.items[0] ?? null;
   const [talk, deal] =
@@ -44,6 +50,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
         limits={{ touch: STAFF_REPLY_MAX, bot: BOT_WRITE_MAX }}
         me={staff.id}
       />
+      {staff.role === "admin" ? <IgamingBriefs locale={staff.panel_locale} rows={briefs} /> : null}
     </AdminShell>
   );
 }

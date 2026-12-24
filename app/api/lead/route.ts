@@ -7,6 +7,7 @@ import { pathFromClient, refFromClient } from "@/lib/qualify/origin";
 import { saveLead } from "@/lib/qualify/store";
 import { detectContactKind } from "@/lib/contact";
 import { routeNewLead } from "@/lib/admin/lead-queue-store";
+import { isIgamingBrief, saveBrief, tellBriefs } from "@/lib/igaming/briefs";
 import { salesRecipients } from "@/lib/qualify/brief";
 import { sendLead } from "@/lib/qualify/telegram";
 import { newRequestNo } from "@/lib/qualify/engine";
@@ -63,6 +64,16 @@ export async function POST(request: Request) {
 
   if (!contact) {
     return Response.json({ error: "contact_required" }, { status: 400 });
+  }
+
+  // devuz.work ведёт только владелец: мимо лидов, очереди и менеджеров
+  // (lib/igaming/briefs). Не записалось — 502, сайт пришлёт ещё раз.
+  if (isIgamingBrief(body.source, message)) {
+    if (!(await saveBrief({ company: companyName, contact, message }))) {
+      return Response.json({ error: "delivery_failed" }, { status: 502 });
+    }
+    await tellBriefs().catch((error) => console.error("devuz.work: карточка", error));
+    return Response.json({ ok: true });
   }
 
   const unqualified = "не выяснено — лид пришёл через форму, без диалога";

@@ -99,4 +99,14 @@ export const inboxDict = defineDict({
   },
   site: { ru: "Сайт", uz: "Sayt", pl: "Strona" },
   account: { ru: "Пишем с", uz: "Qayerdan yozamiz", pl: "Piszemy z" },
+  briefsTitle: { ru: "Заявки с devuz.work", uz: "devuz.work arizalari", pl: "Zgłoszenia z devuz.work" },
+  briefsIntro: {
+    ru: "Игры для онлайн-казино. Видите только вы: в «Лиды» и к менеджерам эти заявки не идут.",
+    uz: "Onlayn kazino uchun o‘yinlar. Faqat siz ko‘rasiz: bu arizalar «Lidlar»ga va menejerlarga bormaydi.",
+    pl: "Gry dla kasyn online. Widzisz tylko Ty: te zgłoszenia nie trafiają do «Leadów» ani do menedżerów.",
+  },
+  briefsEmpty: { ru: "Заявок пока нет.", uz: "Hozircha arizalar yo‘q.", pl: "Na razie nie ma zgłoszeń." },
+  briefContact: { ru: "Контакт:", uz: "Aloqa:", pl: "Kontakt:" },
+  briefDrop: { ru: "Убрать", uz: "Olib tashlash", pl: "Usuń" },
+  briefDropping: { ru: "Убираю…", uz: "Olib tashlanmoqda…", pl: "Usuwam…" },
 });

@@ -2,8 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 
-import { requireStaff } from "@/lib/admin/global-guard";
+import { requestIp, requireStaff } from "@/lib/admin/global-guard";
 import { seesBotInbox } from "@/lib/admin/inbox";
+import { dropBrief } from "@/lib/igaming/briefs";
 import { writeToBotChat } from "@/lib/qualify/bot-inbox-store";
 
 /**
@@ -18,4 +19,11 @@ export async function replyBotAction(chatId: number, body: string): Promise<{ ok
   const result = await writeToBotChat({ chat: Number(chatId), staff, text: String(body ?? "") });
   revalidatePath("/admin/inbox");
   return result === "bot_sent" ? { ok: true } : { ok: false, reason: result };
+}
+
+/** Убрать заявку с devuz.work: только владелец (проверка роли — в dropBrief). */
+export async function dropBriefAction(formData: FormData): Promise<void> {
+  const staff = await requireStaff();
+  await dropBrief(String(formData.get("brief") ?? ""), staff, await requestIp());
+  revalidatePath("/admin/inbox");
 }
