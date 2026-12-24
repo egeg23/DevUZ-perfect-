@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { LEADGEN_NICHES, LEADGEN_TARIFFS } from "@/content/leadgen";
+import { checkContact } from "@/lib/contact-input";
 import { readRef } from "@/lib/partners/client";
 import { currentPage, readVisit } from "@/lib/visit/client";
 import { goal } from "@/lib/visit/goal";
@@ -20,6 +21,7 @@ export function LeadgenForm() {
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (state === "sending") return;
+    if (!checkContact(event.currentTarget, "ru")) return;
     const form = event.currentTarget;
     const data = new FormData(form);
     const niche = String(data.get("niche") ?? "");

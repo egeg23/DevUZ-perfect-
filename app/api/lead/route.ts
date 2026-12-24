@@ -6,6 +6,7 @@ import { isLocale, type Locale } from "@/lib/i18n";
 import { pathFromClient, refFromClient } from "@/lib/qualify/origin";
 import { saveLead } from "@/lib/qualify/store";
 import { detectContactKind } from "@/lib/contact";
+import { contactReachable } from "@/lib/contact-input";
 import { routeNewLead } from "@/lib/admin/lead-queue-store";
 import { salesRecipients } from "@/lib/qualify/brief";
 import { sendLead } from "@/lib/qualify/telegram";
@@ -63,6 +64,9 @@ export async function POST(request: Request) {
 
   if (!contact) {
     return Response.json({ error: "contact_required" }, { status: 400 });
+  }
+  if (!contactReachable(contact)) {
+    return Response.json({ error: "contact_invalid" }, { status: 400 });
   }
 
   const unqualified = "не выяснено — лид пришёл через форму, без диалога";

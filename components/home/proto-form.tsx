@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 
+import { checkContact } from "@/lib/contact-input";
 import { readRef } from "@/lib/partners/client";
 import { currentPage, readVisit } from "@/lib/visit/client";
 import { goal } from "@/lib/visit/goal";
@@ -43,6 +44,7 @@ export function ProtoForm({
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (state === "sending") return;
+    if (!checkContact(event.currentTarget, locale)) return;
     const form = event.currentTarget;
     const data = new FormData(form);
     const site = String(data.get("site") ?? "").trim().slice(0, 300);

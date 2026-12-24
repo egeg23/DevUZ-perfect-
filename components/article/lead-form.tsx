@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import type { ArticleLeadCopy } from "@/content/article-lead";
+import { checkContact } from "@/lib/contact-input";
 import { readRef } from "@/lib/partners/client";
 import type { Locale } from "@/lib/i18n";
 import { currentPage, readVisit } from "@/lib/visit/client";
@@ -17,6 +18,7 @@ export function ArticleLeadForm({ locale, copy, message, telegramUrl }: { locale
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (state === "sending") return;
+    if (!checkContact(event.currentTarget, locale)) return;
     const data = new FormData(event.currentTarget);
     setState("sending");
     try {
