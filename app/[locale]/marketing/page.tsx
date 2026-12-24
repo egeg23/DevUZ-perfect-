@@ -189,7 +189,6 @@ export default async function MarketingPage({
                   <div>
                     <dt className="font-mono text-[0.62rem] uppercase tracking-[0.16em] text-faint">{copy.monthlyCol}</dt>
                     <dd className="mt-1 font-mono text-[0.9rem] text-green">
-                      {channel.from ? `${copy.from} ` : ""}
                       {priceText(channel.monthly, locale)}
                     </dd>
                   </div>
@@ -209,7 +208,6 @@ export default async function MarketingPage({
                 <h4 className="font-semibold">{t(project.title, locale)}</h4>
                 <p className="mt-1.5 text-[0.84rem] leading-snug text-muted">{t(project.note, locale)}</p>
                 <p className="mt-3 font-mono text-[0.88rem] text-green">
-                  {project.from ? `${copy.from} ` : ""}
                   {priceText(project.price, locale)}
                   {project.perHour ? ` ${copy.perHour}` : ""}
                 </p>

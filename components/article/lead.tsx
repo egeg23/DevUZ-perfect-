@@ -1,23 +1,23 @@
 import Link from "next/link";
 
 import { ArticleLeadForm, ChatButton } from "@/components/article/lead-form";
-import { articleLeadCopy, type ArticleLeadKind } from "@/content/article-lead";
+import { articleLeadCopy, leadMessage, type ArticleLeadKind, type ArticleLeadPage } from "@/content/article-lead";
 import { company } from "@/content/company";
 import { PROTOTYPE_HOURS } from "@/lib/admin/outreach";
-import type { RazborReadLocale } from "@/lib/razbor/model";
+import type { Locale } from "@/lib/i18n";
 
 /**
  * Заявка прямо в статье. До 24.12.2026 ни в разборах, ни в статьях о
  * маркетинге формы не было: кнопка заказа стояла на девятом экране телефона
  * и вела на страницу услуги, где форма на двадцать втором.
  */
-export function ArticleLead({ locale, article, kind, id }: { locale: RazborReadLocale; article: string; kind: ArticleLeadKind; id?: string }) {
+export function ArticleLead({ locale, article, kind, page = "article", id }: { locale: Locale; article: string; kind: ArticleLeadKind; page?: ArticleLeadPage; id?: string }) {
   const copy = articleLeadCopy(locale, kind);
   return (
     <aside id={id} className="scroll-mt-28 rounded-2xl border border-green/40 bg-green/[0.07] p-5 sm:p-7">
       <p className="text-xl font-semibold leading-snug text-text sm:text-2xl">{copy.title}</p>
       <p className="mt-2 text-base leading-relaxed text-muted">{copy.text.replace("{hours}", String(PROTOTYPE_HOURS))}</p>
-      <ArticleLeadForm locale={locale} copy={copy} message={copy.message.replace("{article}", article)} telegramUrl={company.telegramUrl} />
+      <ArticleLeadForm locale={locale} copy={copy} message={leadMessage(kind, page, article)} telegramUrl={company.telegramUrl} />
       <p className="mt-4 text-sm leading-relaxed text-muted">
         {kind === "site" ? (
           <>
@@ -41,7 +41,7 @@ export function ArticleLead({ locale, article, kind, id }: { locale: RazborReadL
 }
 
 /** Полоса внизу экрана на телефоне: чат, Telegram и заявка. Стили — `.article-bar` в app/globals.css. */
-export function ArticleBar({ locale, kind }: { locale: RazborReadLocale; kind: ArticleLeadKind }) {
+export function ArticleBar({ locale, kind }: { locale: Locale; kind: ArticleLeadKind }) {
   const copy = articleLeadCopy(locale, kind);
   const side = "flex min-h-11 items-center justify-center rounded-xl border border-line px-3 text-sm font-semibold text-text";
   return (

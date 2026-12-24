@@ -1,16 +1,19 @@
 import Link from "next/link";
 
 import { CaseCard } from "@/components/sections/cases";
+import { ArticleBar, ArticleLead } from "@/components/article/lead";
 import { ClientsSection } from "@/components/sections/clients";
 import { ContactSection } from "@/components/sections/contact";
 import { Container } from "@/components/ui/container";
 import { Icon } from "@/components/ui/icon";
 import { Reveal } from "@/components/ui/reveal";
+import { serviceLeadKind } from "@/content/article-lead";
 import { caseBySlug } from "@/content/cases";
 import { proof } from "@/content/company";
 import type { Dictionary } from "@/content/dictionaries";
 import { LANDING_TEXT, landingBySlug, type LandingMeta } from "@/content/service-landings";
 import { calcPrice, landingMoney, landingText, weeksRange } from "@/content/service-landings/fill";
+import { fromPrice } from "@/lib/calculator";
 import { localeHref, type Locale } from "@/lib/i18n";
 
 /**
@@ -51,7 +54,7 @@ export function ServiceLanding({ meta, locale, dict }: { meta: LandingMeta; loca
         <div className="mt-9 grid grid-cols-2 gap-4 rounded-2xl border border-line bg-surface px-6 py-6 lg:grid-cols-5">
           <div className="col-span-2">
             <p className="font-mono text-[0.65rem] uppercase tracking-[0.16em] text-faint">{ui.from}</p>
-            <p className="mt-1.5 font-display text-2xl font-bold text-green">{head.main}</p>
+            <p className="mt-1.5 font-display text-2xl font-bold text-green">{fromPrice(head.main, locale)}</p>
             {head.sub ? <p className="text-[0.85rem] text-faint">≈ {head.sub}</p> : null}
           </div>
           <div>
@@ -85,6 +88,10 @@ export function ServiceLanding({ meta, locale, dict }: { meta: LandingMeta; loca
             {ui.talkCta}
           </Link>
         </div>
+
+        <div className="mb-12 mt-10">
+          <ArticleLead id="zayavka" locale={locale} article={text.title} kind={serviceLeadKind(meta.slug)} page="service" />
+        </div>
       </Container>
 
       <ClientsSection dict={dict} />
@@ -102,7 +109,7 @@ export function ServiceLanding({ meta, locale, dict }: { meta: LandingMeta; loca
                     <h3 className="text-lg font-bold">{kind.title}</h3>
                     <p className="mt-2 flex-1 text-[0.94rem] leading-relaxed text-muted">{kind.text}</p>
                     <p className="mt-5 font-display text-xl font-bold text-green">
-                      {ui.from.toLowerCase()} {m.main}
+                      {fromPrice(m.main, locale)}
                     </p>
                     <p className="text-[0.82rem] text-faint">
                       {m.sub ? `≈ ${m.sub} · ` : ""}
@@ -175,7 +182,7 @@ export function ServiceLanding({ meta, locale, dict }: { meta: LandingMeta; loca
                     <tr key={kind.title} className="border-t border-line">
                       <td className="px-5 py-3.5 font-semibold">{kind.title}</td>
                       <td className="px-5 py-3.5 text-green">
-                        {m.main} {m.sub ? <span className="text-faint">≈ {m.sub}</span> : null}
+                        {fromPrice(m.main, locale)} {m.sub ? <span className="text-faint">≈ {m.sub}</span> : null}
                       </td>
                       <td className="px-5 py-3.5 text-muted">
                         {weeksRange(p)} {ui.weeksUnit}
@@ -300,6 +307,7 @@ export function ServiceLanding({ meta, locale, dict }: { meta: LandingMeta; loca
       </Container>
 
       <ContactSection locale={locale} dict={dict} />
+      <ArticleBar locale={locale} kind={serviceLeadKind(meta.slug)} />
     </>
   );
 }

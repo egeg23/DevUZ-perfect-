@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
+import { ArticleBar, ArticleLead } from "@/components/article/lead";
 import { BeforeAfter } from "@/components/cases/before-after";
 import { PlayablePhone } from "@/components/cases/playable-phone";
 import { CaseShots } from "@/components/cases/shots";
@@ -297,6 +298,10 @@ export default async function CasePage({
           </div>
         </section>
 
+        <div className="mt-6">
+          <ArticleLead id="zayavka" locale={locale} article={item.name} kind="site" page="case" />
+        </div>
+
         <div className="mt-14 grid gap-10 lg:grid-cols-[1.7fr_1fr]">
           <div>
             <h2 className="text-2xl font-bold">{dict.cases.challenge}</h2>
@@ -343,6 +348,8 @@ export default async function CasePage({
       </Container>
 
       <ContactSection locale={locale} dict={dict} />
+      {/* У кейса с игрой полоса закрыла бы низ телефона, в котором играют. */}
+      {item.playable ? null : <ArticleBar locale={locale} kind="site" />}
 
       <script
         type="application/ld+json"

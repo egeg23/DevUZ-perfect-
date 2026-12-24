@@ -13,6 +13,7 @@ import {
   CURRENCY_CODE,
   LOCALE_CURRENCIES,
   formatIn,
+  fromPrice,
   type Currency,
   type Selection,
 } from "@/lib/calculator";
@@ -130,7 +131,7 @@ export function PriceCalculator({
                     active ? "text-green" : "text-faint",
                   )}
                 >
-                  {money(basePriceUzs(item.slug))}
+                  {fromPrice(money(basePriceUzs(item.slug)), locale)}
                 </span>
               </button>
             );
@@ -276,7 +277,7 @@ export function PriceCalculator({
           {result ? (
             <div className="px-6 py-6">
               <p className="font-display text-[1.75rem] font-extrabold leading-tight text-green">
-                {money(result.priceUzs)}
+                {fromPrice(money(result.priceUzs), locale)}
               </p>
 
               <p className="mt-5 border-t border-line pt-5 font-mono text-[0.8rem] text-muted">

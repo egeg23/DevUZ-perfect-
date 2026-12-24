@@ -9,6 +9,7 @@ import { OrderForm } from "@/components/products/order-form";
 import { Container } from "@/components/ui/container";
 import { Reveal } from "@/components/ui/reveal";
 import { getDictionary } from "@/content/dictionaries";
+import { fromPrice } from "@/lib/calculator";
 import { OFFER_RETURNS_ANCHOR, productTerms } from "@/content/product-terms";
 import { productBySlug, products } from "@/content/products";
 import { isLocale, locales, localeHref, t, tList, type Locale } from "@/lib/i18n";
@@ -93,7 +94,7 @@ export default async function ProductPage({
           <span className="font-mono text-4xl font-bold text-green">
             {product.priceToUsd
               ? `${money(product.priceUsd)} – ${money(product.priceToUsd)}`
-              : money(product.priceUsd)}
+              : fromPrice(money(product.priceUsd), locale)}
           </span>
           <span className="text-muted">{p.price}</span>
         </div>
@@ -245,7 +246,7 @@ export default async function ProductPage({
             price={
               product.priceToUsd
                 ? `${money(product.priceUsd)} – ${money(product.priceToUsd)}`
-                : money(product.priceUsd)
+                : fromPrice(money(product.priceUsd), locale)
             }
           />
         </div>

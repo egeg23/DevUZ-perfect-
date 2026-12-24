@@ -53,7 +53,6 @@ const ru = {
     title: "Шесть направлений",
     description:
       "От сайта, который собирается за три недели, до маркетплейса с интеграциями в кассовые системы и трекингом курьеров на карте. И отдельно — тендеры: ТЗ для заказчиков и субподряд для генподрядчиков.",
-    from: "от",
     weeks: "недель",
     stack: "Стек",
     included: "Что входит",
@@ -174,7 +173,7 @@ const ru = {
     kicker: "вопросы",
     title: "Отвечаем заранее",
     items: [
-      { q: "Сколько стоит разработка сайта?", a: `Разработка сайта у DevUz Studio начинается от ${SITE_PRICES.landing} $ за лендинг, от ${SITE_PRICES.corporate.toLocaleString("en-US").replace(",", " ")} $ за корпоративный сайт, от ${SITE_PRICES.mobile.toLocaleString("en-US").replace(",", " ")} $ за мобильное приложение и от ${SITE_PRICES.platform.toLocaleString("en-US").replace(",", " ")} $ за маркетплейс. Цена зависит от четырёх вещей: количества языков, числа ролей пользователей, глубины интеграций со сторонними системами и того, нужен ли отдельный дизайн или подойдёт адаптация готовой сетки. Сайт на четырёх языках с админкой обойдётся дороже одноязычного лендинга примерно в полтора раза. Точную цену за выбранный состав можно посчитать самому калькулятором на сайте: за минуту он покажет фиксированную сумму и срок в неделях, без разговора с менеджером.` },
+      { q: "Сколько стоит разработка сайта?", a: `Разработка сайта у DevUz Studio начинается от ${SITE_PRICES.landing} $ за лендинг, от ${SITE_PRICES.corporate.toLocaleString("en-US").replace(",", " ")} $ за корпоративный сайт, от ${SITE_PRICES.mobile.toLocaleString("en-US").replace(",", " ")} $ за мобильное приложение и от ${SITE_PRICES.platform.toLocaleString("en-US").replace(",", " ")} $ за маркетплейс. Цена зависит от четырёх вещей: количества языков, числа ролей пользователей, глубины интеграций со сторонними системами и того, нужен ли отдельный дизайн или подойдёт адаптация готовой сетки. Сайт на четырёх языках с админкой обойдётся дороже одноязычного лендинга примерно в полтора раза. Цену «от» за выбранный состав можно посчитать самому калькулятором на сайте: за минуту он покажет сумму и срок в неделях, без разговора с менеджером.` },
       { q: "Сколько времени занимает разработка сайта или приложения?", a: "Корпоративный сайт или лендинг DevUz Studio собирает за 3–8 недель, мобильное приложение на Flutter — за 9–14 недель, маркетплейс или сервис доставки — за 14–21 недель. Отсчёт идёт с момента, когда согласован объём работ и получены доступы, а не с первого письма. На срок сильнее всего влияют три фактора: готовность контента со стороны заказчика, количество внешних интеграций и скорость согласований внутри компании. Проект на четыре языка добавляет к сроку примерно 15% — переводы и проверка вёрстки на каждом языке занимают время. Мы работаем недельными итерациями: каждую пятницу заказчик видит работающую сборку на тестовом домене, а не отчёт о проделанной работе." },
       { q: "Что входит в разработку сайта под ключ?", a: "Под ключ у DevUz Studio означает, что заказчик получает работающий сайт, а не набор файлов. В объём входят: дизайн под ваш бренд, вёрстка и программирование, админка, где контент правит менеджер без разработчика, мультиязычность с hreflang-разметкой, техническое SEO — sitemap, Schema.org, скорость в зелёной зоне Core Web Vitals, подключение домена и SSL, настройка аналитики и перенос существующего контента. Отдельно оплачиваются только хостинг и покупка домена — обычно 5–15 $ в месяц. После запуска действует месяц бесплатной поддержки: правим то, что всплыло на боевом трафике. Исходный код передаётся заказчику полностью, включая репозиторий и историю коммитов." },
       { q: "Сколько стоит внедрение ИИ в бизнес?", a: "Внедрение ИИ в бизнес в DevUz Studio начинается от 2 200 $ и занимает 5–8 недель. За эти деньги получается работающий продукт, а не эксперимент: чаще всего это ассистент первой линии, который отвечает клиентам круглосуточно, разбирается в задаче и передаёт менеджеру готовую сводку, либо поиск по базе знаний компании на технологии RAG. Стоимость складывается из объёма данных, которые нужно подготовить, количества интеграций с вашими системами и того, нужна ли дообученная модель или достаточно готовой. Отдельная статья — расходы на сами запросы к модели: для среднего потока обращений это 30–150 $ в месяц. Окупаемость мы считаем до старта: если по цифрам не сходится, честно об этом говорим." },
@@ -259,7 +258,6 @@ const ru = {
     title: "Готовые продукты",
     lead: "Работающий код, который можно забрать и запустить у себя. Не заготовки и не демо: каждый продукт написан для реального заказчика и работал в проде.",
     price: "Цена",
-    priceFrom: "от",
     scratch: "С нуля обошлось бы",
     looks: "Как это выглядит",
     included: "Что входит",
@@ -451,11 +449,10 @@ const ru = {
     kicker: "разработка · расчёт стоимости",
     title: "Посчитайте проект за минуту",
     description:
-      "Выберите тип проекта и отметьте, что нужно. Калькулятор покажет точную цену и состав работ: тот же расчёт, который делает менеджер, только без ожидания.",
+      "Выберите тип проекта и отметьте, что нужно. Калькулятор покажет цену «от» и состав работ: тот же расчёт, который делает менеджер, только без ожидания.",
     chooseType: "Что делаем",
     configure: "Настройте под себя",
     result: "Стоимость проекта",
-    from: "от",
     weeksLabel: "недель работы",
     techTitle: "Что получите технически",
     workTitle: "Какие работы входят",
@@ -463,7 +460,7 @@ const ru = {
     discuss: "Обсудить расчёт",
     handoff: "Расчёт подставлен в чат. Опишите детали — менеджер получит его вместе с вашим запросом.",
     disclaimer:
-      "Цена фиксированная: за выбранный состав вы платите эту сумму. Добавите функции после разбора задачи, пересчитаем по тем же ценам.",
+      "Это цена «от» за выбранный состав. Точную сумму назовём после разбора задачи и зафиксируем в договоре до начала работ.",
     none: "не нужно",
     included: "уже входит",
     prefill:
@@ -508,7 +505,6 @@ const en: Dictionary = {
     title: "Six directions",
     description:
       "From a site that ships in three weeks to a marketplace with POS integrations and couriers tracked on a live map. And separately — tenders: specs for clients and subcontracting for prime contractors.",
-    from: "from",
     weeks: "weeks",
     stack: "Stack",
     included: "What's included",
@@ -619,7 +615,7 @@ const en: Dictionary = {
     kicker: "questions",
     title: "Answered upfront",
     items: [
-      { q: "How much does website development cost?", a: `Website development at DevUz Studio starts at $${SITE_PRICES.landing} for a landing page, $${SITE_PRICES.corporate.toLocaleString("en-US")} for a corporate site, $${SITE_PRICES.mobile.toLocaleString("en-US")} for a mobile app and $${SITE_PRICES.platform.toLocaleString("en-US")} for a marketplace. The price depends on four things: how many languages you need, how many user roles the system has, how deep the integrations with third-party systems go, and whether you want original design or an adaptation of an existing grid. A four-language site with an admin panel costs roughly one and a half times more than a single-language landing page. You can get the exact price for the scope you pick yourself with the calculator on the site: in about a minute it shows a fixed amount and a timeline in weeks.` },
+      { q: "How much does website development cost?", a: `Website development at DevUz Studio starts at $${SITE_PRICES.landing} for a landing page, $${SITE_PRICES.corporate.toLocaleString("en-US")} for a corporate site, $${SITE_PRICES.mobile.toLocaleString("en-US")} for a mobile app and $${SITE_PRICES.platform.toLocaleString("en-US")} for a marketplace. The price depends on four things: how many languages you need, how many user roles the system has, how deep the integrations with third-party systems go, and whether you want original design or an adaptation of an existing grid. A four-language site with an admin panel costs roughly one and a half times more than a single-language landing page. You can get the starting price for the scope you pick yourself with the calculator on the site: in about a minute it shows the amount and a timeline in weeks.` },
       { q: "How long does it take to build a website or an app?", a: "DevUz Studio builds a corporate site or landing page in 3–8 weeks, a Flutter mobile app in 9–14 weeks, and a marketplace or delivery service in 14–21 weeks. The clock starts when scope is agreed and access is granted, not at the first email. Three things drive the timeline most: how ready your content is, how many external integrations are involved, and how fast approvals move inside your company. A four-language project adds roughly 15% — translation and layout checks in every language take time. We work in weekly iterations: every Friday you see a working build on a staging domain, not a progress report." },
       { q: "What is included in turnkey website development?", a: "Turnkey at DevUz Studio means you get a working website, not a folder of files. The scope includes design for your brand, front-end and back-end development, an admin panel where a manager edits content without a developer, multilingual support with hreflang markup, technical SEO — sitemap, Schema.org, Core Web Vitals in the green zone — domain and SSL setup, analytics, and migration of existing content. Only hosting and the domain are billed separately, typically $5–15 a month. After launch you get a month of free support for whatever surfaces under real traffic. The source code is handed over in full, including the repository and its commit history." },
       { q: "How much does AI implementation for business cost?", a: "AI implementation at DevUz Studio starts at $2,200 and takes 5–8 weeks. That budget buys a working product, not an experiment: most often a first-line assistant that answers customers around the clock, works out the task and hands a finished summary to a human manager, or a RAG-based search across the company knowledge base. The cost depends on how much data needs preparing, how many integrations with your systems are required, and whether a fine-tuned model is needed or an off-the-shelf one will do. Model usage is a separate line: for an average flow of enquiries that is $30–150 a month. We size the payback before the start — if the numbers do not work, we say so." },
@@ -692,7 +688,6 @@ const en: Dictionary = {
     title: "Ready-made products",
     lead: "Working code you can take and run yourself. Not skeletons and not demos: every product was written for a real client and ran in production.",
     price: "Price",
-    priceFrom: "from",
     scratch: "From scratch it would cost",
     looks: "What it looks like",
     included: "What is included",
@@ -827,7 +822,7 @@ const en: Dictionary = {
     calculator: {
       title: "How Much Does a Website Cost? Website Cost Calculator | DevUz",
       description:
-        "How much does a website cost? Estimate the website cost or app development cost in a minute: pick the options you need and get the exact price and a timeline in weeks.",
+        "How much does a website cost? Estimate the website cost or app development cost in a minute: pick the options you need and get a starting price and a timeline in weeks.",
     },
     products: {
       title: "Buy Ready-Made Projects and Services — Source Code | DevUz",
@@ -881,11 +876,10 @@ const en: Dictionary = {
     kicker: "development · price estimate",
     title: "Price your project in a minute",
     description:
-      "Pick a project type and tick what you need. The calculator shows the exact price and the scope of work: the same calculation a manager would make, without the wait.",
+      "Pick a project type and tick what you need. The calculator shows the starting price and the scope of work: the same calculation a manager would make, without the wait.",
     chooseType: "What we build",
     configure: "Tailor it",
     result: "Project price",
-    from: "from",
     weeksLabel: "weeks of work",
     techTitle: "What you get technically",
     workTitle: "What the work covers",
@@ -893,7 +887,7 @@ const en: Dictionary = {
     discuss: "Discuss this estimate",
     handoff: "The estimate is loaded into the chat. Add the details and the manager will receive it with your request.",
     disclaimer:
-      "The price is fixed: for the scope you picked you pay exactly this amount. If you add features after the brief, we recalculate at the same rates.",
+      "This is the starting price for the scope you picked. We name the exact amount after a brief and fix it in the contract before work starts.",
     none: "not needed",
     included: "already included",
     prefill: "Hello. I priced a project with the calculator on your site:",
@@ -934,7 +928,6 @@ const uz: Dictionary = {
     title: "Oltita yo‘nalish",
     description:
       "Uch haftada yig‘iladigan saytdan tortib, kassa tizimlariga integratsiya va xaritada kuryer kuzatuvi bilan marketpleysgacha. Alohida — tenderlar: buyurtmachilar uchun texnik topshiriq va bosh pudratchilar uchun subpudrat.",
-    from: "dan",
     weeks: "hafta",
     stack: "Stek",
     included: "Nimalar kiradi",
@@ -1045,7 +1038,7 @@ const uz: Dictionary = {
     kicker: "savollar",
     title: "Oldindan javob beramiz",
     items: [
-      { q: "Toshkentda sayt yaratish qancha turadi?", a: `DevUz Studio’da Toshkentda sayt yaratish lending uchun ${SITE_PRICES.landing} $ dan, korporativ sayt uchun ${SITE_PRICES.corporate.toLocaleString("en-US").replace(",", " ")} $ dan, mobil ilova uchun ${SITE_PRICES.mobile.toLocaleString("en-US").replace(",", " ")} $ dan, marketpleys uchun ${SITE_PRICES.platform.toLocaleString("en-US").replace(",", " ")} $ dan boshlanadi. Narx to‘rt narsaga bog‘liq: tillar soni, foydalanuvchi rollari soni, tashqi tizimlar bilan integratsiya chuqurligi va alohida dizayn kerakmi yoki tayyor setkani moslash yetarlimi. To‘rt tilli, admin paneli bo‘lgan sayt bir tilli lendingdan taxminan bir yarim baravar qimmatroq chiqadi. Tanlangan tarkibning aniq narxini saytdagi kalkulyator orqali o‘zingiz hisoblashingiz mumkin: u bir daqiqada qat’iy summani va haftadagi muddatni ko‘rsatadi.` },
+      { q: "Toshkentda sayt yaratish qancha turadi?", a: `DevUz Studio’da Toshkentda sayt yaratish lending uchun ${SITE_PRICES.landing} $ dan, korporativ sayt uchun ${SITE_PRICES.corporate.toLocaleString("en-US").replace(",", " ")} $ dan, mobil ilova uchun ${SITE_PRICES.mobile.toLocaleString("en-US").replace(",", " ")} $ dan, marketpleys uchun ${SITE_PRICES.platform.toLocaleString("en-US").replace(",", " ")} $ dan boshlanadi. Narx to‘rt narsaga bog‘liq: tillar soni, foydalanuvchi rollari soni, tashqi tizimlar bilan integratsiya chuqurligi va alohida dizayn kerakmi yoki tayyor setkani moslash yetarlimi. To‘rt tilli, admin paneli bo‘lgan sayt bir tilli lendingdan taxminan bir yarim baravar qimmatroq chiqadi. Tanlangan tarkibning boshlang‘ich narxini saytdagi kalkulyator orqali o‘zingiz hisoblashingiz mumkin: u bir daqiqada summani va haftadagi muddatni ko‘rsatadi.` },
       { q: "Sayt yoki ilova yaratish qancha vaqt oladi?", a: "DevUz Studio korporativ sayt yoki lendingni 3–8 haftada, Flutter’dagi mobil ilovani 9–14 haftada, marketpleys yoki yetkazib berish servisini 14–21 haftada yig‘adi. Hisob birinchi xatdan emas, ish hajmi kelishilgan va kirish huquqlari olingan paytdan boshlanadi. Muddatga eng ko‘p uch narsa ta’sir qiladi: buyurtmachi tomonidagi kontent tayyorligi, tashqi integratsiyalar soni va kompaniya ichidagi kelishuvlar tezligi. To‘rt tilli loyiha muddatga taxminan 15% qo‘shadi — tarjima va har bir tilda verstkani tekshirish vaqt oladi. Biz haftalik iteratsiyalarda ishlaymiz: har juma buyurtmachi test domenida ishlayotgan yig‘mani ko‘radi, bajarilgan ish haqidagi hisobotni emas." },
       { q: "Kalit topshirish sharti bilan sayt yaratishga nima kiradi?", a: "DevUz Studio’da kalit topshirish sharti buyurtmachi fayllar to‘plamini emas, ishlayotgan saytni olishini bildiradi. Hajmga quyidagilar kiradi: brendingiz uchun dizayn, verstka va dasturlash, menejer dasturchisiz kontent tahrirlaydigan admin panel, hreflang bilan ko‘p tillilik, texnik SEO — sitemap, Schema.org, Core Web Vitals yashil zonada, domen va SSL ulash, analitika sozlash va mavjud kontentni ko‘chirish. Alohida faqat hosting va domen to‘lanadi — odatda oyiga 5–15 $. Ishga tushgandan keyin bir oy bepul qo‘llab-quvvatlash amal qiladi. Manba kodi to‘liq, repozitoriy va kommitlar tarixi bilan topshiriladi." },
       { q: "Biznesga AI joriy etish qancha turadi?", a: "DevUz Studio’da biznesga AI joriy etish 2 200 $ dan boshlanadi va 5–8 hafta oladi. Bu pulga tajriba emas, ishlaydigan mahsulot chiqadi: ko‘pincha bu mijozlarga kunu tun javob beradigan, vazifani tushunadigan va menejerga tayyor xulosani uzatadigan birinchi liniya yordamchisi yoki RAG texnologiyasida kompaniya bilimlar bazasi bo‘yicha qidiruv. Narx tayyorlanishi kerak bo‘lgan ma’lumot hajmiga, tizimlaringiz bilan integratsiyalar soniga va tayyor model yetarlimi yoki qo‘shimcha o‘qitilgani kerakmi — shunga bog‘liq. Modelga so‘rovlar alohida xarajat: o‘rtacha oqim uchun bu oyiga 30–150 $. Qoplanishni boshlashdan oldin hisoblaymiz." },
@@ -1118,7 +1111,6 @@ const uz: Dictionary = {
     title: "Tayyor mahsulotlar",
     lead: "Olib, o'zingizda ishga tushiradigan ishlaydigan kod. Andoza ham, demo ham emas: har bir mahsulot haqiqiy buyurtmachi uchun yozilgan va prodda ishlagan.",
     price: "Narx",
-    priceFrom: "dan",
     scratch: "Noldan qilinsa",
     looks: "Qanday ko‘rinadi",
     included: "Nimalar kiradi",
@@ -1253,7 +1245,7 @@ const uz: Dictionary = {
     calculator: {
       title: "Sayt yaratish narxi — onlayn kalkulyator | DevUz",
       description:
-        "Sayt, ilova yoki marketpleys narxini bir daqiqada hisoblang. Kerakli variantlarni belgilang — kalkulyator so‘m va dollardagi aniq narxni va muddatni ko‘rsatadi.",
+        "Sayt, ilova yoki marketpleys narxini bir daqiqada hisoblang. Kerakli variantlarni belgilang — kalkulyator so‘m va dollardagi boshlang‘ich narxni va muddatni ko‘rsatadi.",
     },
     products: {
       title: "Tayyor loyiha va xizmatlarni sotib olish — manba kodi | DevUz",
@@ -1307,11 +1299,10 @@ const uz: Dictionary = {
     kicker: "ishlab chiqish · narxni hisoblash",
     title: "Loyihani bir daqiqada hisoblang",
     description:
-      "Loyiha turini tanlang va kerakli narsalarni belgilang. Kalkulyator aniq narx va ish tarkibini ko‘rsatadi: menejer qiladigan hisobning aynan o‘zi, faqat kutishsiz.",
+      "Loyiha turini tanlang va kerakli narsalarni belgilang. Kalkulyator boshlang‘ich narx va ish tarkibini ko‘rsatadi: menejer qiladigan hisobning aynan o‘zi, faqat kutishsiz.",
     chooseType: "Nima qilamiz",
     configure: "O‘zingizga moslang",
     result: "Loyiha narxi",
-    from: "dan",
     weeksLabel: "hafta ish",
     techTitle: "Texnik jihatdan nima olasiz",
     workTitle: "Qanday ishlar kiradi",
@@ -1319,7 +1310,7 @@ const uz: Dictionary = {
     discuss: "Hisobni muhokama qilish",
     handoff: "Hisob chatga qo‘yildi. Tafsilotlarni yozing — menejer uni so‘rovingiz bilan birga oladi.",
     disclaimer:
-      "Narx qat’iy: tanlangan tarkib uchun aynan shu summani to‘laysiz. Vazifani tahlil qilgandan keyin funksiya qo‘shsangiz, xuddi shu narxlar bo‘yicha qayta hisoblaymiz.",
+      "Bu tanlangan tarkib uchun boshlang‘ich narx. Aniq summani vazifani tahlil qilgandan keyin aytamiz va ish boshlanishidan oldin shartnomada qayd etamiz.",
     none: "kerak emas",
     included: "allaqachon kiradi",
     prefill: "Assalomu alaykum! Saytdagi kalkulyatorda loyihani hisobladim:",
@@ -1360,7 +1351,6 @@ const zh: Dictionary = {
     title: "六大方向",
     description:
       "小到三周即可上线的网站，大到对接收银系统、在地图上实时追踪骑手的电商配送平台。另有招标业务：为招标方编写技术规格书，为总包方做分包。",
-    from: "起价",
     weeks: "周",
     stack: "技术栈",
     included: "服务内容",
@@ -1471,7 +1461,7 @@ const zh: Dictionary = {
     kicker: "常见问题",
     title: "先把话说清楚",
     items: [
-      { q: "做一个网站要多少钱？", a: `DevUz Studio 的网站开发起价为：落地页 ${SITE_PRICES.landing} 美元，企业官网 ${SITE_PRICES.corporate} 美元，移动应用 ${SITE_PRICES.mobile} 美元，电商平台 ${SITE_PRICES.platform} 美元。价格取决于四个因素：需要多少种语言、系统有多少种用户角色、与第三方系统的对接有多深，以及需要原创设计还是沿用现成栅格进行适配。一个带后台、支持四种语言的网站，价格约为单语言落地页的一点五倍。所选内容的确切价格可以用网站上的计算器自己算：一分钟即可得到固定金额和以周计的周期。` },
+      { q: "做一个网站要多少钱？", a: `DevUz Studio 的网站开发起价为：落地页 ${SITE_PRICES.landing} 美元，企业官网 ${SITE_PRICES.corporate} 美元，移动应用 ${SITE_PRICES.mobile} 美元，电商平台 ${SITE_PRICES.platform} 美元。价格取决于四个因素：需要多少种语言、系统有多少种用户角色、与第三方系统的对接有多深，以及需要原创设计还是沿用现成栅格进行适配。一个带后台、支持四种语言的网站，价格约为单语言落地页的一点五倍。所选内容的起步价格可以用网站上的计算器自己算：一分钟即可得到金额和以周计的周期。` },
       { q: "做一个网站或应用需要多长时间？", a: "DevUz Studio 完成企业官网或落地页需要 3–8 周，Flutter 移动应用 9–14 周，电商平台或配送服务 14–21 周。计时从需求范围确认、账号权限到位那一刻开始，而不是从第一封邮件开始。影响周期最大的有三点：客户方内容的准备程度、外部对接的数量，以及公司内部审批的速度。四语言项目会让周期增加约 15%——翻译和逐语言的版面检查都需要时间。我们按周迭代：每周五客户都能在测试域名上看到可运行的版本，而不是一份工作汇报。" },
       { q: "交钥匙的网站开发包含哪些内容？", a: "在 DevUz Studio，交钥匙意味着客户拿到的是一个可运行的网站，而不是一堆文件。范围包括：契合品牌的设计、前后端开发、让运营人员无需开发者即可修改内容的后台、带 hreflang 标注的多语言支持、技术 SEO（sitemap、Schema.org、Core Web Vitals 保持绿色区间）、域名与 SSL 配置、统计分析接入，以及既有内容的迁移。单独计费的只有主机和域名，通常每月 5–15 美元。上线后享有一个月的免费维护，用于修复真实流量下暴露的问题。源代码全部交付，包含代码仓库及其提交历史。" },
       { q: "企业落地 AI 需要多少预算？", a: "DevUz Studio 的 AI 落地起价 2200 美元，周期 5–8 周。这笔预算买到的是可用的产品，而不是一次实验：最常见的是全天候接待客户、厘清需求并把整理好的摘要交给真人经理的第一线助手，或者基于 RAG 技术的企业知识库检索。成本取决于需要整理的数据量、与贵方系统对接的数量，以及是需要微调模型还是现成模型即可。模型调用是另一项开支：按平均咨询量计算，每月约 30–150 美元。投入产出我们在启动前就算清楚——如果账算不过来，我们会直说。" },
@@ -1543,7 +1533,6 @@ const zh: Dictionary = {
     title: "成品产品",
     lead: "可直接取用并自行运行的可用代码。既非骨架也非演示：每个产品都是为真实客户编写并在生产环境运行过的。",
     price: "价格",
-    priceFrom: "起",
     scratch: "从零开发需要",
     looks: "实际界面",
     included: "包含内容",
@@ -1675,7 +1664,7 @@ const zh: Dictionary = {
     },
     calculator: {
       title: "网站与应用开发报价计算器 | DevUz",
-      description: "一分钟估算网站、应用或电商平台的价格。勾选所需选项，即可得到确切价格与以周计的周期。",
+      description: "一分钟估算网站、应用或电商平台的价格。勾选所需选项，即可得到起步价格与以周计的周期。",
     },
     products: {
       title: "购买成品项目与服务 — 源代码 | DevUz",
@@ -1727,11 +1716,10 @@ const zh: Dictionary = {
     kicker: "开发 · 报价计算器",
     title: "一分钟估算项目费用",
     description:
-      "选择项目类型并勾选所需功能。计算器会给出确切价格与工作范围：与客户经理所做的计算一致，只是无需等待。",
+      "选择项目类型并勾选所需功能。计算器会给出起步价格与工作范围：与客户经理所做的计算一致，只是无需等待。",
     chooseType: "做什么",
     configure: "按需配置",
     result: "项目价格",
-    from: "起价",
     weeksLabel: "周工期",
     techTitle: "技术上你将获得",
     workTitle: "工作内容包含",
@@ -1739,7 +1727,7 @@ const zh: Dictionary = {
     discuss: "就此估算沟通",
     handoff: "估算结果已填入聊天。补充细节后，客户经理会连同您的需求一并收到。",
     disclaimer:
-      "价格固定：所选内容就按这个金额支付。梳理需求后如需增加功能，我们按同样的价格重新计算。",
+      "这是所选内容的起步价格。梳理需求后我们会报出准确金额，并在开工前写入合同。",
     none: "不需要",
     included: "已包含",
     prefill: "您好！我用贵司网站的计算器估算了一个项目：",
@@ -1793,7 +1781,6 @@ const uk: Dictionary = {
     title: "Шість напрямів",
     description:
       "Від сайту, який збираємо за три тижні, до маркетплейсу з інтеграціями в касові системи та відстеженням кур'єрів на карті. І окремо — тендери: ТЗ для замовників і субпідряд для генпідрядників.",
-    from: "від",
     weeks: "тижнів",
     stack: "Стек",
     included: "Що входить",
@@ -1907,7 +1894,7 @@ const uk: Dictionary = {
     kicker: "питання",
     title: "Відповідаємо заздалегідь",
     items: [
-      { q: "Скільки коштує розробка сайту?", a: `Розробка сайту в DevUz Studio коштує від ${SITE_PRICES.landing} $ за лендинг, від ${SITE_PRICES.corporate.toLocaleString("en-US").replace(",", " ")} $ за корпоративний сайт, від ${SITE_PRICES.mobile.toLocaleString("en-US").replace(",", " ")} $ за мобільний застосунок і від ${SITE_PRICES.platform.toLocaleString("en-US").replace(",", " ")} $ за маркетплейс. Ціна залежить від чотирьох речей: кількості мов, кількості ролей користувачів, глибини інтеграцій зі сторонніми системами і того, чи потрібен окремий дизайн, чи підійде адаптація готової сітки. Сайт чотирма мовами з адмінкою коштуватиме приблизно в півтора раза дорожче, ніж одномовний лендинг. Точну ціну за обраний склад можна порахувати самому калькулятором на сайті: за хвилину він покаже фіксовану суму і термін у тижнях, без розмови з менеджером.` },
+      { q: "Скільки коштує розробка сайту?", a: `Розробка сайту в DevUz Studio коштує від ${SITE_PRICES.landing} $ за лендинг, від ${SITE_PRICES.corporate.toLocaleString("en-US").replace(",", " ")} $ за корпоративний сайт, від ${SITE_PRICES.mobile.toLocaleString("en-US").replace(",", " ")} $ за мобільний застосунок і від ${SITE_PRICES.platform.toLocaleString("en-US").replace(",", " ")} $ за маркетплейс. Ціна залежить від чотирьох речей: кількості мов, кількості ролей користувачів, глибини інтеграцій зі сторонніми системами і того, чи потрібен окремий дизайн, чи підійде адаптація готової сітки. Сайт чотирма мовами з адмінкою коштуватиме приблизно в півтора раза дорожче, ніж одномовний лендинг. Ціну «від» за обраний склад можна порахувати самому калькулятором на сайті: за хвилину він покаже суму і термін у тижнях, без розмови з менеджером.` },
       { q: "Скільки часу займає розробка сайту або застосунку?", a: "Корпоративний сайт або лендинг DevUz Studio збирає за 3–8 тижнів, мобільний застосунок на Flutter — за 9–14 тижнів, маркетплейс або сервіс доставки — за 14–21 тижнів. Відлік іде з моменту, коли погоджено обсяг робіт і отримано доступи, а не з першого листа. Найбільше на термін впливають три чинники: готовність контенту з боку замовника, кількість зовнішніх інтеграцій і швидкість погоджень усередині компанії. Проєкт чотирма мовами додає до терміну приблизно 15% — переклади й перевірка верстки кожною мовою потребують часу. Ми працюємо тижневими ітераціями: щоп'ятниці замовник бачить робочу збірку на тестовому домені, а не звіт про виконану роботу." },
       { q: "Що входить у розробку сайту під ключ?", a: "Під ключ у DevUz Studio означає, що замовник отримує робочий сайт, а не набір файлів. В обсяг входять: дизайн під ваш бренд, верстка й програмування, адмінка, де контент редагує менеджер без розробника, багатомовність із розміткою hreflang, технічне SEO — sitemap, Schema.org, швидкість у зеленій зоні Core Web Vitals, підключення домену та SSL, налаштування аналітики й перенесення наявного контенту. Окремо оплачуються тільки хостинг і купівля домену — зазвичай 5–15 $ на місяць. Після запуску діє місяць безкоштовної підтримки: виправляємо те, що виявилося на бойовому трафіку. Вихідний код передається замовникові повністю, разом із репозиторієм та історією комітів." },
       { q: "Скільки коштує впровадження ШІ в бізнес?", a: "Впровадження ШІ в бізнес у DevUz Studio коштує від 2 200 $ і займає 5–8 тижнів. За ці гроші ви отримуєте робочий продукт, а не експеримент: найчастіше це асистент першої лінії, який цілодобово відповідає клієнтам, розбирається в завданні й передає менеджерові готове зведення, або пошук базою знань компанії на технології RAG. Вартість складається з обсягу даних, які треба підготувати, кількості інтеграцій з вашими системами і того, чи потрібна донавчена модель, чи вистачить готової. Окрема стаття — витрати на самі запити до моделі: для середнього потоку звернень це 30–150 $ на місяць. Окупність ми рахуємо до старту: якщо за цифрами не сходиться, чесно про це кажемо." },
@@ -1980,7 +1967,6 @@ const uk: Dictionary = {
     title: "Готові продукти",
     lead: "Робочий код, який можна забрати й запустити у себе. Не заготовки й не демо: кожен продукт написано для реального замовника, і він працював у продакшені.",
     price: "Ціна",
-    priceFrom: "від",
     scratch: "З нуля коштувало б",
     looks: "Як це виглядає",
     included: "Що входить",
@@ -2115,7 +2101,7 @@ const uk: Dictionary = {
     calculator: {
       title: "Скільки коштує сайт: калькулятор вартості розробки | DevUz",
       description:
-        "Скільки коштує сайт? Порахуйте вартість розробки сайту, застосунку чи маркетплейсу за хвилину: калькулятор покаже точну ціну в доларах і гривнях та термін у тижнях.",
+        "Скільки коштує сайт? Порахуйте вартість розробки сайту, застосунку чи маркетплейсу за хвилину: калькулятор покаже ціну в доларах і гривнях та термін у тижнях.",
     },
     products: {
       title: "Купити готові проєкти й сервіси — вихідний код | DevUz",
@@ -2172,11 +2158,10 @@ const uk: Dictionary = {
     kicker: "розробка · розрахунок вартості",
     title: "Порахуйте проєкт за хвилину",
     description:
-      "Оберіть тип проєкту й позначте, що потрібно. Калькулятор покаже точну ціну і склад робіт: той самий розрахунок, який робить менеджер, тільки без очікування.",
+      "Оберіть тип проєкту й позначте, що потрібно. Калькулятор покаже ціну «від» і склад робіт: той самий розрахунок, який робить менеджер, тільки без очікування.",
     chooseType: "Що робимо",
     configure: "Налаштуйте під себе",
     result: "Вартість проєкту",
-    from: "від",
     weeksLabel: "тижнів роботи",
     techTitle: "Що отримаєте технічно",
     workTitle: "Які роботи входять",
@@ -2184,7 +2169,7 @@ const uk: Dictionary = {
     discuss: "Обговорити розрахунок",
     handoff: "Розрахунок підставлено в чат. Опишіть деталі — менеджер отримає його разом із вашим запитом.",
     disclaimer:
-      "Ціна фіксована: за обраний склад ви платите саме цю суму. Додасте функції після розбору завдання, перерахуємо за тими самими цінами.",
+      "Це ціна «від» за обраний склад. Точну суму назвемо після розбору завдання й зафіксуємо в договорі до початку робіт.",
     none: "не потрібно",
     included: "уже входить",
     prefill:
@@ -2239,7 +2224,6 @@ const pl: Dictionary = {
     title: "Sześć specjalizacji",
     description:
       "Od strony, którą składamy w trzy tygodnie, po marketplace z integracją z systemami kasowymi i śledzeniem kurierów na mapie. Osobno — przetargi: specyfikacje dla zamawiających i podwykonawstwo dla generalnych wykonawców.",
-    from: "od",
     weeks: "tygodni",
     stack: "Stack",
     included: "Co obejmuje",
@@ -2353,7 +2337,7 @@ const pl: Dictionary = {
     kicker: "pytania",
     title: "Odpowiadamy z wyprzedzeniem",
     items: [
-      { q: "Ile kosztuje stworzenie strony internetowej?", a: `Tworzenie strony w DevUz Studio zaczyna się od ${SITE_PRICES.landing} $ za landing page, od ${SITE_PRICES.corporate.toLocaleString("en-US").replace(",", " ")} $ za stronę firmową, od ${SITE_PRICES.mobile.toLocaleString("en-US").replace(",", " ")} $ za aplikację mobilną i od ${SITE_PRICES.platform.toLocaleString("en-US").replace(",", " ")} $ za marketplace. Cena zależy od czterech rzeczy: liczby języków, liczby ról użytkowników, zakresu integracji z zewnętrznymi systemami oraz tego, czy potrzebny jest indywidualny projekt graficzny, czy wystarczy adaptacja gotowego układu. Strona w czterech językach z panelem administracyjnym kosztuje mniej więcej półtora raza więcej niż jednojęzyczny landing page. Dokładną cenę za wybrany zakres policzysz sam kalkulatorem na stronie: w minutę pokaże stałą kwotę i termin w tygodniach, bez rozmowy z menedżerem.` },
+      { q: "Ile kosztuje stworzenie strony internetowej?", a: `Tworzenie strony w DevUz Studio zaczyna się od ${SITE_PRICES.landing} $ za landing page, od ${SITE_PRICES.corporate.toLocaleString("en-US").replace(",", " ")} $ za stronę firmową, od ${SITE_PRICES.mobile.toLocaleString("en-US").replace(",", " ")} $ za aplikację mobilną i od ${SITE_PRICES.platform.toLocaleString("en-US").replace(",", " ")} $ za marketplace. Cena zależy od czterech rzeczy: liczby języków, liczby ról użytkowników, zakresu integracji z zewnętrznymi systemami oraz tego, czy potrzebny jest indywidualny projekt graficzny, czy wystarczy adaptacja gotowego układu. Strona w czterech językach z panelem administracyjnym kosztuje mniej więcej półtora raza więcej niż jednojęzyczny landing page. Cenę początkową za wybrany zakres policzysz sam kalkulatorem na stronie: w minutę pokaże kwotę i termin w tygodniach, bez rozmowy z menedżerem.` },
       { q: "Ile trwa stworzenie strony lub aplikacji?", a: "Stronę firmową lub landing page DevUz Studio przygotowuje w 3–8 tygodni, aplikację mobilną we Flutterze — w 9–14 tygodni, marketplace lub serwis dostaw — w 14–21 tygodni. Czas liczymy od momentu uzgodnienia zakresu prac i otrzymania dostępów, a nie od pierwszego maila. Na termin najmocniej wpływają trzy czynniki: gotowość treści po stronie klienta, liczba zewnętrznych integracji i tempo akceptacji wewnątrz firmy. Projekt w czterech językach wydłuża termin o około 15% — tłumaczenia i sprawdzenie układu w każdym języku wymagają czasu. Pracujemy w tygodniowych iteracjach: w każdy piątek klient widzi działającą wersję na domenie testowej, a nie raport z wykonanych prac." },
       { q: "Co obejmuje stworzenie strony pod klucz?", a: "„Pod klucz” w DevUz Studio oznacza, że klient dostaje działającą stronę, a nie zestaw plików. Zakres obejmuje: projekt graficzny pod Twoją markę, kodowanie i programowanie, panel administracyjny, w którym treści edytuje menedżer bez udziału programisty, wielojęzyczność ze znacznikami hreflang, techniczne SEO — sitemap, Schema.org, szybkość w zielonej strefie Core Web Vitals, podpięcie domeny i SSL, konfigurację analityki oraz przeniesienie istniejących treści. Osobno płatny jest tylko hosting i zakup domeny — zwykle 5–15 $ miesięcznie. Po uruchomieniu przez miesiąc obowiązuje bezpłatne wsparcie: poprawiamy to, co wyszło przy prawdziwym ruchu. Kod źródłowy przekazujemy klientowi w całości, razem z repozytorium i historią commitów." },
       { q: "Ile kosztuje wdrożenie AI w firmie?", a: "Wdrożenie AI w firmie w DevUz Studio zaczyna się od 2 200 $ i trwa 5–8 tygodni. Za te pieniądze dostajesz działający produkt, a nie eksperyment: najczęściej jest to asystent pierwszej linii, który odpowiada klientom całą dobę, rozpracowuje zadanie i przekazuje menedżerowi gotowe podsumowanie, albo wyszukiwarka w firmowej bazie wiedzy oparta na technologii RAG. Koszt zależy od ilości danych do przygotowania, liczby integracji z Twoimi systemami i tego, czy potrzebny jest douczony model, czy wystarczy gotowy. Osobna pozycja to koszt samych zapytań do modelu: przy średnim natężeniu zgłoszeń to 30–150 $ miesięcznie. Zwrot z inwestycji liczymy przed startem: jeśli liczby się nie spinają, uczciwie o tym mówimy." },
@@ -2426,7 +2410,6 @@ const pl: Dictionary = {
     title: "Gotowe produkty",
     lead: "Działający kod, który możesz przejąć i uruchomić u siebie. Nie półprodukty ani dema: każdy produkt powstał dla prawdziwego klienta i działał na produkcji.",
     price: "Cena",
-    priceFrom: "od",
     scratch: "Od zera kosztowałoby",
     looks: "Jak to wygląda",
     included: "Co obejmuje",
@@ -2618,11 +2601,10 @@ const pl: Dictionary = {
     kicker: "tworzenie · wycena",
     title: "Wyceń projekt w minutę",
     description:
-      "Wybierz typ projektu i zaznacz, czego potrzebujesz. Kalkulator pokaże dokładną cenę i zakres prac: ten sam rachunek, który robi menedżer, tylko bez czekania.",
+      "Wybierz typ projektu i zaznacz, czego potrzebujesz. Kalkulator pokaże cenę początkową i zakres prac: ten sam rachunek, który robi menedżer, tylko bez czekania.",
     chooseType: "Co robimy",
     configure: "Dopasuj do siebie",
     result: "Cena projektu",
-    from: "od",
     weeksLabel: "tygodni pracy",
     techTitle: "Co dostajesz od strony technicznej",
     workTitle: "Jakie prace obejmuje",
@@ -2630,7 +2612,7 @@ const pl: Dictionary = {
     discuss: "Omów wycenę",
     handoff: "Wycena trafiła do czatu. Opisz szczegóły — menedżer otrzyma ją razem z Twoim zapytaniem.",
     disclaimer:
-      "Cena jest stała: za wybrany zakres płacisz dokładnie tę kwotę. Jeśli po analizie zadania dodasz funkcje, przeliczymy według tych samych stawek.",
+      "To cena początkowa za wybrany zakres. Dokładną kwotę podamy po analizie zadania i zapiszemy w umowie przed startem prac.",
     none: "niepotrzebne",
     included: "w cenie",
     prefill:

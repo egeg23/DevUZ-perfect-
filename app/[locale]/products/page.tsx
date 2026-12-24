@@ -7,6 +7,7 @@ import { ContactSection } from "@/components/sections/contact";
 import { Container } from "@/components/ui/container";
 import { Reveal } from "@/components/ui/reveal";
 import { getDictionary } from "@/content/dictionaries";
+import { fromPrice } from "@/lib/calculator";
 import { products } from "@/content/products";
 import { isLocale, localeHref, t, type Locale } from "@/lib/i18n";
 import { breadcrumbSchema, jsonLdGraph, productSchema } from "@/lib/schema";
@@ -30,9 +31,9 @@ export async function generateMetadata({
 }
 
 /** Цена одной строкой: точная или вилка, если она есть. */
-function priceLabel(from: number, to: number | undefined, fromWord: string): string {
+function priceLabel(from: number, to: number | undefined, locale: Locale): string {
   const money = (n: number) => `$${n.toLocaleString("en-US")}`;
-  return to ? `${money(from)} – ${money(to)}` : `${fromWord} ${money(from)}`;
+  return to ? `${money(from)} – ${money(to)}` : fromPrice(money(from), locale);
 }
 
 export default async function ProductsPage({
@@ -77,7 +78,7 @@ export default async function ProductsPage({
                 <div className="flex items-start justify-between gap-4">
                   <h2 className="min-w-0 text-xl font-bold">{t(product.title, locale)}</h2>
                   <span className="shrink-0 font-mono text-lg font-bold text-green">
-                    {priceLabel(product.priceUsd, product.priceToUsd, dict.products.priceFrom)}
+                    {priceLabel(product.priceUsd, product.priceToUsd, locale)}
                   </span>
                 </div>
                 <p className="mt-3 text-muted">{t(product.tagline, locale)}</p>

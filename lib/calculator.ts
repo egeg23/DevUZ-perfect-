@@ -20,8 +20,8 @@ export type Estimate = {
    */
   exactUzs: number;
   /**
-   * Цена на сайте — одна, без «от» и вилки (владелец, 09.11.2026: «цены
-   * указываем не „от“ в калькуляторе, а фиксированную»). Та же, что lowUzs:
+   * Цена на сайте — одна, без вилки, со словом «от» (владелец, 24.12.2026:
+   * «Везде пиши „от“»; с 09.11.2026 была фиксированной). Та же, что lowUzs:
    * вилка lowUzs–highUzs осталась только порогом менеджера (lib/admin/quote.ts).
    */
   priceUzs: number;
@@ -96,9 +96,32 @@ export function formatIn(uzs: number, currency: Currency, locale: Locale): strin
 
 export const CURRENCY_CODE: Record<Currency, string> = { uzs: "UZS", usd: "USD", rub: "RUB", pln: "PLN", uah: "UAH" };
 
-/** Цена в долларах (priceFromUsd услуг) строкой на языке — тем же правилом, что priceLine. */
+/**
+ * «От» у цены на языке. Владелец, 24.12.2026: «Везде пиши „от“». Любая цена
+ * работ на сайте идёт через эту функцию или `fromLine`: по-узбекски и
+ * по-китайски слово стоит после числа, поэтому приставкой его не пишем.
+ */
+export function fromPrice(price: string, locale: Locale): string {
+  switch (locale) {
+    case "uz":
+      return `${price} dan`;
+    case "zh":
+      return `${price} 起`;
+    default:
+      return `${{ ru: "от", en: "from", uk: "від", pl: "od" }[locale]} ${price}`;
+  }
+}
+
+/** Цена «от» с «≈» рядом: «от $500 (≈ 41 000 ₽)», «6 000 000 so‘m dan (≈ $500)». */
+export function fromLine(uzs: number, locale: Locale): string {
+  const [main, sub] = LOCALE_CURRENCIES[locale];
+  const from = fromPrice(formatIn(uzs, main, locale), locale);
+  return sub ? `${from} (≈ ${formatIn(uzs, sub, locale)})` : from;
+}
+
+/** Цена в долларах (priceFromUsd услуг) строкой на языке — тем же правилом, что fromLine. */
 export function usdLine(usd: number, locale: Locale): string {
-  return priceLine(usd * USD_RATE, locale);
+  return fromLine(usd * USD_RATE, locale);
 }
 
 /** Цена строкой на языке: «$500 (≈ 41 000 ₽)», «5 925 000 so‘m ($500)», «$500». */
@@ -220,7 +243,7 @@ export function estimateToMessage(
     prefix,
     "",
     `• ${categoryTitle}`,
-    `• ${priceLine(result.priceUzs, locale)}`,
+    `• ${fromLine(result.priceUzs, locale)}`,
     `• ${result.weeksLow}–${result.weeksHigh} ${weeksLabel}`,
   ];
 

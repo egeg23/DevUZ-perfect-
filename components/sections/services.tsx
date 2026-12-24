@@ -67,7 +67,7 @@ export function ServicesSection({ locale, dict }: { locale: Locale; dict: Dictio
                 )}
 
                 <p className="mt-5 border-t border-line pt-4 font-mono text-[0.72rem] text-faint">
-                  {dict.services.from} {usdLine(service.priceFromUsd, locale)}
+                  {usdLine(service.priceFromUsd, locale)}
                   <span className="mx-2 text-line">·</span>
                   {service.weeksFrom}–{service.weeksTo} {dict.services.weeks}
                   <span className="ml-3 inline-block text-green transition-transform duration-300 group-hover:translate-x-1">

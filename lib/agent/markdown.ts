@@ -34,6 +34,7 @@ import {
 } from "@/lib/agent/paths";
 import { CLAUDERY_ABOUT } from "@/lib/claudery/scenario";
 import { localeLabel, t, tList, type Locale } from "@/lib/i18n";
+import { fromPrice } from "@/lib/calculator";
 import { priceText } from "@/lib/marketing/estimate";
 import { SELLER_AI_SHOP_PATH, SELLER_AI_URL } from "@/lib/seller-ai/shop";
 import { absoluteUrl } from "@/lib/seo";
@@ -78,14 +79,14 @@ function otherServices(): Service[] {
 
 function servicePrice(service: Service, locale: Locale): string {
   const dict = getDictionary(locale);
-  return `${dict.services.from} $${service.priceFromUsd.toLocaleString("en-US")}, ${service.weeksFrom}–${service.weeksTo} ${dict.services.weeks}`;
+  return `${fromPrice(`$${service.priceFromUsd.toLocaleString("en-US")}`, locale)}, ${service.weeksFrom}–${service.weeksTo} ${dict.services.weeks}`;
 }
 
 function landingPrice(meta: LandingMeta, locale: Locale): string {
   const ui = LANDING_TEXT[locale].ui;
   const price = calcPrice(meta.calc);
   const money = landingMoney(price.uzs, locale);
-  return `${ui.from} ${money.main}${money.sub ? ` (≈ ${money.sub})` : ""}, ${ui.weeks.toLowerCase()} ${weeksRange(price)} ${ui.weeksUnit}`;
+  return `${fromPrice(money.main, locale)}${money.sub ? ` (≈ ${money.sub})` : ""}, ${ui.weeks.toLowerCase()} ${weeksRange(price)} ${ui.weeksUnit}`;
 }
 
 function contactsBlock(locale: Locale): string {
@@ -203,7 +204,7 @@ export function productsBlock(locale: Locale): string {
   const marketing = marketingCopy[locale];
   lines.push(
     `- ${check.title}: ${check.text} ${check.free}${check.tail}. ${htmlUrl(locale, ["audit"])}`,
-    `- ${marketing.kicker} (${marketing.monthlyCol.toLowerCase()}): ${channels.map((c) => `${t(c.title, locale)} ${c.from ? `${marketing.from} ` : ""}${priceText(c.monthly, locale)}${c.ads ? ` ${marketing.plusCommission}` : ""}`).join("; ")}. ${htmlUrl(locale, [MARKETING_PATH])}`,
+    `- ${marketing.kicker} (${marketing.monthlyCol.toLowerCase()}): ${channels.map((c) => `${t(c.title, locale)} ${priceText(c.monthly, locale)}${c.ads ? ` ${marketing.plusCommission}` : ""}`).join("; ")}. ${htmlUrl(locale, [MARKETING_PATH])}`,
   );
   return join([
     `## ${homeCopy[locale].products.title}`,
@@ -225,13 +226,13 @@ function ruProductsInEnglish(): string[] {
   ];
 }
 
-function productMoney(p: Product): string {
+function productMoney(p: Product, locale: Locale): string {
   const usd = (n: number) => `$${n.toLocaleString("en-US")}`;
-  return p.priceToUsd ? `${usd(p.priceUsd)}–${usd(p.priceToUsd)}` : usd(p.priceUsd);
+  return p.priceToUsd ? `${usd(p.priceUsd)}–${usd(p.priceToUsd)}` : fromPrice(usd(p.priceUsd), locale);
 }
 
 function productLine(p: Product, locale: Locale): string {
-  return `- [${t(p.title, locale)}](${mdUrl(locale, ["products", p.slug])}): ${productMoney(p)}. ${cell(t(p.tagline, locale))}`;
+  return `- [${t(p.title, locale)}](${mdUrl(locale, ["products", p.slug])}): ${productMoney(p, locale)}. ${cell(t(p.tagline, locale))}`;
 }
 
 function productsDoc(locale: Locale): AgentDoc {
@@ -254,7 +255,7 @@ function productDoc(p: Product, locale: Locale): AgentDoc {
       `# ${title}`,
       note(locale, ["products", p.slug]),
       t(p.tagline, locale),
-      `- ${d.price}: ${productMoney(p)}`,
+      `- ${d.price}: ${productMoney(p, locale)}`,
       t(p.description, locale),
       t(p.savings, locale),
       p.shots?.length ? `## ${d.looks}` : null,
@@ -332,7 +333,7 @@ function landingDoc(meta: LandingMeta, locale: Locale): AgentDoc {
   const priceOf = (calc: string) => {
     const p = calcPrice(calc);
     const money = landingMoney(p.uzs, locale);
-    return { money: `${money.main}${money.sub ? ` (≈ ${money.sub})` : ""}`, weeks: `${weeksRange(p)} ${ui.weeksUnit}` };
+    return { money: `${fromPrice(money.main, locale)}${money.sub ? ` (≈ ${money.sub})` : ""}`, weeks: `${weeksRange(p)} ${ui.weeksUnit}` };
   };
   const head = priceOf(meta.calc);
   const caseItems = meta.cases.map(caseBySlug).filter((c): c is Case => c !== undefined);

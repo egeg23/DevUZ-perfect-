@@ -17,7 +17,7 @@ import type { LandingLocale } from "@/content/service-landings";
 export const pl: LandingLocale = {
   ui: {
     breadcrumb: "Usługi",
-    from: "Cena od",
+    from: "Cena",
     weeks: "Termin",
     weeksUnit: "tyg.",
     mockupTitle: "Zobacz swoją przyszłą stronę w 2 minuty",
@@ -32,7 +32,7 @@ export const pl: LandingLocale = {
     pricesNote:
       "Cenę zapisujemy w umowie przed rozpoczęciem prac. Płatność w częściach: połowa na start, połowa po uruchomieniu. Ceny podajemy w dolarach amerykańskich, sposób płatności uzgadniamy w umowie.",
     colType: "Co robimy",
-    colPrice: "Cena od",
+    colPrice: "Cena",
     colTerm: "Termin",
     localTitle: "Jak pracujemy z firmami z Polski",
     compareTitle: "Agencja, freelancer czy kreator stron",

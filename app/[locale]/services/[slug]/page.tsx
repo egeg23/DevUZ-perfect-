@@ -2,11 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
+import { ArticleBar, ArticleLead } from "@/components/article/lead";
 import { ContactSection } from "@/components/sections/contact";
 import { ServiceLanding } from "@/components/services/landing";
 import { Container } from "@/components/ui/container";
 import { Icon } from "@/components/ui/icon";
 import { Reveal } from "@/components/ui/reveal";
+import { serviceLeadKind } from "@/content/article-lead";
 import { getDictionary } from "@/content/dictionaries";
 import { LANDING_AREA, LANDING_SLUGS, LANDING_TEXT, landingBySlug } from "@/content/service-landings";
 import { calcPrice, LANDING_MONEY, landingText } from "@/content/service-landings/fill";
@@ -144,7 +146,7 @@ export default async function ServicePage({
         <div className="mt-10 flex flex-wrap gap-x-10 gap-y-4 rounded-2xl border border-line bg-surface px-7 py-6">
           <div>
             <p className="font-mono text-[0.65rem] uppercase tracking-[0.16em] text-faint">
-              {dict.services.from}
+              {LANDING_TEXT[locale].ui.from}
             </p>
             <p className="mt-1.5 font-display text-2xl font-bold text-green">
               {usdLine(service.priceFromUsd, locale)}
@@ -173,6 +175,10 @@ export default async function ServicePage({
               ))}
             </div>
           </div>
+        </div>
+
+        <div className="mt-6">
+          <ArticleLead id="zayavka" locale={locale} article={t(service.title, locale)} kind={serviceLeadKind(slug)} page="service" />
         </div>
 
         {service.priceFactors ? (
@@ -221,6 +227,7 @@ export default async function ServicePage({
       </Container>
 
       <ContactSection locale={locale} dict={dict} />
+      <ArticleBar locale={locale} kind={serviceLeadKind(slug)} />
 
       <script
         type="application/ld+json"

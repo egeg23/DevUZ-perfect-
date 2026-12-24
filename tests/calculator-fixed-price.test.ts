@@ -7,15 +7,16 @@ import { getDictionary } from "@/content/dictionaries";
 import { locales } from "@/lib/i18n";
 import { basePriceUzs, defaultSelection, estimate, estimateToMessage } from "@/lib/calculator";
 
-// Владелец, 09.11.2026: «цены указываем не „от“ в калькуляторе, а фиксированную».
+// Владелец, 24.12.2026: «Везде пиши „от“» — вместо фиксированной цены от 09.11.2026.
+// Вилки по-прежнему нет.
 
-test("калькулятор: одна цена, без «от» и вилки", () => {
+test("калькулятор: одна цена «от», без вилки", () => {
   const ui = readFileSync("components/calculator/price-calculator.tsx", "utf8");
-  assert.doesNotMatch(ui, /calculator\.from/, "в калькуляторе нет «от»");
+  assert.match(ui, /fromPrice\(money\(result\.priceUzs\)/, "итог — «от»");
   assert.doesNotMatch(ui, /highUzs/, "в калькуляторе нет верхней границы вилки");
   assert.match(ui, /result\.priceUzs/);
   const mk = readFileSync("components/marketing/marketing-calculator.tsx", "utf8");
-  assert.doesNotMatch(mk, /copy\.from/, "в калькуляторе маркетинга нет «от»");
+  assert.match(mk, /from\(result\.firstTotal\)/, "и в калькуляторе маркетинга");
 });
 
 test("калькулятор: цена на карточке типа = цене расчёта без допов", () => {
@@ -36,15 +37,17 @@ test("калькулятор: в чат уходит одна цена", () => {
   // По-русски цена — в долларах и рублях (владелец, 26.11.2026).
   const priceLine = text.split("\n").find((l) => l.includes("$"));
   assert.ok(priceLine);
-  assert.match(priceLine, /₽/);
+  assert.match(priceLine, /от \$.*₽/);
   assert.doesNotMatch(priceLine, /[–—]/, "без вилки");
 });
 
-test("калькулятор: подпись — цена фиксированная, на всех языках сайта", () => {
+test("калькулятор: подпись — точная сумма в договоре, на всех языках сайта", () => {
   for (const locale of locales) {
     const d = getDictionary(locale).calculator;
     assert.doesNotMatch(d.result, /оценк|estimate|baholash|估算|оцінк|wycena/i, `${locale}: не «оценка»`);
     assert.doesNotMatch(d.disclaimer, /ориентир|guide|mo‘ljal|参考|орієнтир|orientac/i, `${locale}: не «ориентир»`);
+    assert.match(d.disclaimer, /договор|contract|shartnoma|合同|umow/i, `${locale}: точная сумма — в договоре`);
+    assert.doesNotMatch(d.disclaimer + d.description, /фиксированная|price is fixed|qat’iy|固定|фіксована|stała/i, `${locale}: не спорит с «от»`);
     assert.doesNotMatch(d.disclaimer, /—/, `${locale}: без длинного тире`);
   }
 });
