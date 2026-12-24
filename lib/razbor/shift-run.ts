@@ -1,10 +1,9 @@
 import Anthropic from "@anthropic-ai/sdk";
 
-import { services } from "@/content/services";
 import { auditDeep } from "@/lib/audit/batch";
 import { forecast } from "@/lib/razbor/forecast";
 import { labelFor, pickFindings, queryFor, slugFor, worthWriting } from "@/lib/razbor/model";
-import { serviceFor } from "@/lib/razbor/service-link";
+import { razborPrice } from "@/lib/razbor/price";
 import {
   LOOK_AT,
   OFF_LIMITS,
@@ -379,12 +378,7 @@ export async function writeArticle(
   // И услуга берётся под нишу, а не первая из списка: интернет-магазину
   // называть цену обычного сайта значит занизить её на глазах у человека,
   // который потом придёт с этой цифрой.
-  const slug = serviceFor(niche.key);
-  const service = services.find((item) => item.slug === slug) ?? services[0];
-  const price =
-    locale === "ru"
-      ? `от $${service.priceFromUsd}, ${service.weeksFrom}–${service.weeksTo} недель`
-      : `$${service.priceFromUsd} dan, ${service.weeksFrom}–${service.weeksTo} hafta`;
+  const price = razborPrice(niche.key, locale);
 
   const prompt = [
     `Язык статьи: ${locale === "ru" ? "русский" : "узбекский (латиница)"}.`,

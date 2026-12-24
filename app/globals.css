@@ -2079,6 +2079,21 @@ html[data-menu="open"] .chat-launch {
   pointer-events: none;
 }
 
+/* Кнопки внизу экрана в статьях на телефоне (components/article/lead.tsx).
+   Кнопка чата на это время — в той же полосе: две плашки друг над другом
+   закрывали бы треть экрана. Открытое окно чата остаётся как было. */
+@media (max-width: 639px) {
+  body:has(.article-bar) .chat-launch > button[aria-expanded="false"] {
+    display: none;
+  }
+  body:has(.article-bar) footer {
+    padding-bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+html[data-menu="open"] .article-bar {
+  visibility: hidden;
+}
+
 /* Лидогенерация (/ru/leadgen): мягкое свечение первого экрана, без движения. */
 .leadgen-glow {
   background:

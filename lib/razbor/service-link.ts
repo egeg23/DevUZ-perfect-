@@ -11,27 +11,23 @@
  * бизнес, а это — наш прайс. Услуги переименуются, ниши останутся.
  */
 
-/** Слаг услуги из content/services.ts. */
+/** Адрес страницы услуги: /{язык}/services/<slug>. */
 export type ServiceSlug =
   | "web-development"
-  | "marketplace-delivery"
-  | "integrations-automation"
+  | "online-store"
   | "it-tenders";
 
 /**
- * Ниши, которым нужен не сайт-визитка, а торговля: каталог, корзина,
- * оплата, доставка. Отправлять их на «разработку сайтов» — продавать не то,
- * за чем они пришли.
+ * Ниши, которым нужен не сайт-визитка, а торговля: каталог, корзина, оплата.
+ *
+ * Страница — «интернет-магазин», а не «маркетплейс и доставка»: до
+ * 24.12.2026 хозяин кафе из статьи «сайт для ресторана» видел «от $15000,
+ * 12–32 недели», цену маркетплейса. Ресторану и логистике нужен обычный сайт
+ * с меню или расчётом — за ним в поиск и приходят.
  */
 const COMMERCE: Record<string, ServiceSlug> = {
-  "internet-magazin": "marketplace-delivery",
-  "dostavka-edy": "marketplace-delivery",
-  restoran: "marketplace-delivery",
-};
-
-/** Ниши, где боль обычно не в сайте, а в учёте и заявках. */
-const AUTOMATION: Record<string, ServiceSlug> = {
-  logistika: "integrations-automation",
+  "internet-magazin": "online-store",
+  "dostavka-edy": "online-store",
 };
 
 /**
@@ -45,5 +41,5 @@ const TENDERS: Record<string, ServiceSlug> = {
 };
 
 export function serviceFor(niche: string): ServiceSlug {
-  return COMMERCE[niche] ?? AUTOMATION[niche] ?? TENDERS[niche] ?? "web-development";
+  return COMMERCE[niche] ?? TENDERS[niche] ?? "web-development";
 }

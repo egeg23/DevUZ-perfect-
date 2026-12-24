@@ -191,7 +191,7 @@ test("испорченная запись снимка отбрасываетс�
       slug_uz: "b",
       article_ru: { title: "t", findings: [{ code: "tiny_text", title: "x", impact: "y", fix: "z" }] },
       shot_findings: {
-        tiny_text: { path: "id/f-tiny_text.png", width: 2880, height: 640 },
+        tiny_text: { path: "a32bbf21-1fc6-43e2-bb0e-1e5dde7899d7/before-desktop.png", width: 2880, height: 640 },
         // Без размеров рисовать нечем: высота выреза у каждого своя, и
         // подставленные наугад числа растянули бы доказательство.
         no_phone: { path: "id/f-no_phone.png" },

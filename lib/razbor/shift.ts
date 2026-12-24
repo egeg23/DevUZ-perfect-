@@ -1,6 +1,7 @@
 import { services } from "@/content/services";
 import { CITIES, NICHES, type City, type Niche } from "@/content/razbor/catalog";
 import { TASHKENT_OFFSET_MS, todayInTashkent } from "@/lib/admin/pulse";
+import { razborOffer } from "@/lib/razbor/price";
 import { domainTokens, titleTokens } from "@/lib/razbor/anonymize";
 import type { AuditReport } from "@/lib/audit/checks";
 import type { RazborArticle } from "@/lib/razbor/store";
@@ -129,7 +130,8 @@ export function commonWord(token: string, common: readonly string[]): boolean {
  * законные «0,4 секунды» — выдуманное время ответа проходило проверку.
  */
 export function pricePool(): string {
-  return services.map((s) => `${s.priceFromUsd} ${s.weeksFrom} ${s.weeksTo}`).join(" ");
+  const shop = razborOffer("internet-magazin");
+  return [...services.map((s) => `${s.priceFromUsd} ${s.weeksFrom} ${s.weeksTo}`), `${shop.usd} ${shop.from} ${shop.to}`].join(" ");
 }
 
 /** Числа из текста, в том виде, в каком их читает человек. */
