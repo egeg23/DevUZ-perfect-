@@ -16,7 +16,7 @@
 (function(){
 var C=W.cfClips;if(!hs||!hs.classList.contains('hs-clips')||!C)return;
 if(REDUCED)return;
-var N=5,GLIDE=1500,pos=0,busy=null,front=null,raf=0,refused=false,settleT=0,free=false,touching=false,after=0;
+var N=5,GLIDE=1500,pos=0,busy=null,front=null,raf=0,refused=false,settleT=0,free=false,touching=false,after=0,run=0;
 var vs=$$('.hs-vs video',hs).map(function(el){return{el:el,name:''}});
 function box(){var r=hs.getBoundingClientRect();return{off:-r.top,span:r.height-innerHeight,top:W.scrollY+r.top}}
 function locked(){return d.body.style.overflow==='hidden'||root.classList.contains('cfi')}
@@ -57,6 +57,8 @@ function park(){var x=box();if(x.off<-1||x.off>x.span+1)return;var y=Math.round(
 function mine(way,px){if(locked())return false;var x=box();
   if(x.span<=0||x.off<-1&&x.off+px<0||x.off>x.span+1&&x.off+px>x.span)return false;
   if(x.off<-1||x.off>x.span+1){pos=x.off<0?0:N;W.scrollTo({top:Math.round(x.top+(x.off<0?0:x.span)),behavior:'instant'})}
+  /* Листали полосой и сразу жест: идём от места, где страница, а не от прошлого этапа. */
+  if(free)pos=Math.round(cl(x.off/x.span)*N);
   return !!busy||pos+way>=0&&pos+way<=N}
 /* Прокрутка не нашим жестом (ссылка «Пропустить», полоса, инерция снизу):
    постеры идут за ней, встала — доводим до ближайшего этапа. */
@@ -64,11 +66,11 @@ function scrolled(){var x=box(),y=x.top+pos/N*x.span;
   if(x.off>=x.span-1||x.off<=1){var e=x.off<=1?0:N;if(busy&&Math.abs(W.scrollY-y)<40)return;clearTimeout(settleT);
     if(busy||free||pos!==e){if(busy||pos!==e||!front){busy=null;pos=e;raise(null)}free=false;show(e/N);prep()}return}
   if(!free&&Math.abs(W.scrollY-y)<(busy?40:2))return;
-  busy=null;if(!free){free=true;raise(null)}
+  busy=null;run++;if(!free){free=true;raise(null)}
   show(cl(x.off/x.span));clearTimeout(settleT);settleT=setTimeout(settle,160)}
 function settle(){if(!free)return;if(touching){settleT=setTimeout(settle,160);return}
-  var x=box(),a=cl(x.off/x.span),t0=performance.now();pos=Math.round(a*N);
-  (function f(now){if(!free)return;var u=cl((now-t0)/420);show(a+(pos/N-a)*u*u*(3-2*u));if(u<1)requestAnimationFrame(f);else{free=false;park();prep()}})(t0)}
+  var x=box(),a=cl(x.off/x.span),t0=performance.now(),me=++run;pos=Math.round(a*N);
+  (function f(now){if(!free||me!==run)return;var u=cl((now-t0)/420);show(a+(pos/N-a)*u*u*(3-2*u));if(u<1)requestAnimationFrame(f);else{free=false;park();prep()}})(t0)}
 addEventListener('scroll',scrolled,{passive:true});
 var wide=innerWidth;addEventListener('resize',function(){if(innerWidth===wide)return;wide=innerWidth;if(!busy)park()});
 

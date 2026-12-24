@@ -135,6 +135,7 @@ a.nw{color:inherit;text-decoration:none}
    десяти: меньше листать полосой и по инерции. Три ролика стопкой: .on —
    сверху, .was — прошлый под ним, пока новый не показал первый кадр. */
 .hs.hs-clips{height:400vh;height:400svh}
+.rm .hs.hs-clips{height:auto}
 .hs-vs{position:absolute;inset:0;isolation:isolate}
 .hs-clips .hs-vs video{display:block;z-index:0;opacity:0}
 .hs-clips .hs-vs video.was{z-index:1;opacity:1}

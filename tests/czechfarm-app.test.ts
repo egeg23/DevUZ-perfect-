@@ -1567,6 +1567,25 @@ test("czechfarm: первый экран — ролик 60 к/с на этап, 
   }
 });
 
+test("czechfarm: ролики качаются по одному; без ключа — ни одного; «меньше движения» — без пустой прокрутки", async () => {
+  async function load(keyOk: boolean) {
+    const asked: string[] = [];
+    const w: any = { crypto: {}, Blob, fetch: true };
+    runInNewContext(readFileSync(new URL("hero-load.js", ROOT), "utf8"), { window: w, document: { documentElement: { classList: { contains: () => false } } }, navigator: {}, matchMedia: () => ({ matches: true }), Blob, Uint8Array, Promise, URL: { createObjectURL: () => "blob:x" }, setTimeout: (f: () => void) => setImmediate(f),
+      crypto: { subtle: { importKey: async () => 1, decrypt: async () => new ArrayBuffer(1) } },
+      fetch: async (u: string) => { asked.push(u); return { ok: keyOk || !u.endsWith("/promo/scene"), arrayBuffer: async () => new ArrayBuffer(32) }; } });
+    w.crypto.subtle = 1;
+    for (let i = 0; i < 300; i++) await new Promise((ok) => setImmediate(ok));
+    return { asked: asked.filter((u) => u.includes("/clips/")).map((u) => u.match(/m\d[fr]/)![0]), ready: Object.keys(w.cfClips.url) };
+  }
+  const good = await load(true);
+  assert.deepEqual(good.asked, ["m1f", "m2f", "m3f", "m4f", "m5f", "m1r", "m2r", "m3r", "m4r", "m5r"]);
+  assert.equal(good.ready.length, 10);
+  assert.deepEqual((await load(false)).asked, []);
+  const css = readFileSync(new URL("prod.css", ROOT), "utf8");
+  assert.ok(css.indexOf(".rm .hs.hs-clips{height:auto}") > css.indexOf(".hs.hs-clips{height:400vh"));
+});
+
 test("czechfarm: свайп играет один ролик, страница под ним не едет, отказ play() — постеры", async () => {
   const span = 2400;
   function stage(refuse = false) {
@@ -1577,11 +1596,14 @@ test("czechfarm: свайп играет один ролик, страница �
     const W: any = { scrollY: 0, scrollTo({ top }: { top: number }) { this.scrollY = top; scrolls++; }, cfHs(p: number) { shown = p; }, cfClips: { url: Object.fromEntries([1, 2, 3, 4, 5].flatMap((n) => [[n + "f", "blob:" + n + "f"], [n + "r", "blob:" + n + "r"]])), on: null } };
     const hc = cls(); hc.set.add("hs-clips");
     const hs = { classList: hc, getBoundingClientRect: () => ({ top: -W.scrollY, height: span + 800 }) };
-    runInNewContext(readFileSync(new URL("hero-clips.js", ROOT), "utf8"), { W, hs, K: {}, REDUCED: false, innerHeight: 800, innerWidth: 390, root: { classList: { contains: () => false } }, d: { body: { style: {} } }, $$: () => videos, cl: (x: number) => Math.min(1, Math.max(0, x)), performance: { now: () => now }, requestAnimationFrame: (f: any) => { frame = f; return 1; }, setTimeout: () => 0, clearTimeout() {}, addEventListener: (n: string, f: any) => { (on[n] ||= []).push(f); } });
+    const timers: (() => void)[] = [];
+    runInNewContext(readFileSync(new URL("hero-clips.js", ROOT), "utf8"), { W, hs, K: {}, REDUCED: false, innerHeight: 800, innerWidth: 390, root: { classList: { contains: () => false } }, d: { body: { style: {} } }, $$: () => videos, cl: (x: number) => Math.min(1, Math.max(0, x)), performance: { now: () => now }, requestAnimationFrame: (f: any) => { frame = f; return 1; }, setTimeout: (f: () => void) => timers.push(f), clearTimeout(i: number) { delete timers[i - 1]; }, addEventListener: (n: string, f: any) => { (on[n] ||= []).push(f); } });
+    const drag = (y: number) => { W.scrollY = y; fire("scroll", {}); };
+    const settle = () => { for (const f of timers.splice(0)) f?.(); };
     const fire = (n: string, e: any) => { let stopped = false; for (const f of on[n]) f({ cancelable: true, defaultPrevented: false, timeStamp: now, preventDefault() { stopped = true; }, ...e }); return stopped; };
     const run = (sec: number) => { for (let i = 0; i < sec * 50; i++) { now += 20; for (const v of videos) if (v.playing) { v.currentTime = Math.min(v.duration, v.currentTime + 0.02); if (v.currentTime === v.duration) { v.ended = true; v.playing = false; } } const f = frame; frame = null; f?.(now); } };
     const swipe = (dy: number) => { fire("touchstart", { touches: [{ clientX: 100, clientY: 400 }] }); const first = fire("touchmove", { touches: [{ clientX: 100, clientY: 400 - Math.sign(dy) * 2 }] }); fire("touchmove", { touches: [{ clientX: 100, clientY: 400 - dy }] }); fire("touchend", { touches: [] }); return first; };
-    return { W, videos, fire, run, swipe, chapter: () => +(shown * 5).toFixed(3), scrolls: () => scrolls, live: () => videos.filter((v) => v.playing) };
+    return { drag, settle, W, videos, fire, run, swipe, chapter: () => +(shown * 5).toFixed(3), scrolls: () => scrolls, live: () => videos.filter((v) => v.playing) };
   }
   const s = stage();
   assert.ok(s.swipe(200), "Safari забирает жест, если первое движение не отменено");
@@ -1603,6 +1625,21 @@ test("czechfarm: свайп играет один ролик, страница �
   assert.equal(s.chapter(), 2);
   for (const to of [3, 4, 5]) { s.swipe(200); s.run(4); assert.equal(s.chapter(), to); }
   assert.equal(s.swipe(200), false, "после последнего этапа страница листается сама");
+  /* Прокрутили полосой и сразу жест: дальше от этого места, а не от прошлого этапа. */
+  const g = stage();
+  g.drag(span * 0.6);
+  g.swipe(200);
+  assert.equal(g.W.scrollY, span * 0.6);
+  g.run(4);
+  assert.equal(g.chapter(), 4);
+  /* Новая прокрутка отменяет идущую доводку: страница не прыгает обратно. */
+  const h = stage();
+  h.drag(span * 0.22); h.settle(); h.run(0.3);
+  h.drag(span * 0.78); h.run(1);
+  assert.equal(h.W.scrollY, span * 0.78);
+  h.settle(); h.run(1);
+  assert.equal(h.chapter(), 4);
+  assert.equal(h.W.scrollY, span * 0.8);
   /* Телефон не дал играть без нажатия: этап всё равно доходит, постерами. */
   const r = stage(true);
   r.swipe(200);
