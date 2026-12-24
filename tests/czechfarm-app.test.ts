@@ -1651,7 +1651,7 @@ test("czechfarm: свайп играет один ролик, страница �
 
 test("czechfarm: резервная копия раз в день, 14 дней, из неё поднимается сайт", async () => {
   const { openDb } = await load("lib/db.mjs");
-  const { makeCare, KEEP_DAYS } = await load("lib/care.mjs");
+  const { makeCare, KEEP_DAYS, BOT_MISSES } = await load("lib/care.mjs");
   const dataDir = mkdtempSync(join(tmpdir(), "cf-care-")), at = (p: string) => join(dataDir, p);
   const db = openDb(at("czechfarm.db"));
   try {
@@ -1686,7 +1686,20 @@ test("czechfarm: резервная копия раз в день, 14 дней, 
       [{ url: "https://czechfarm.test/api/tg/hook", pending_update_count: 0, last_error_date: now / 1000 }, "ok"],
       [{ url: "https://czechfarm.test/api/tg/hook", pending_update_count: 4, last_error_date: now / 1000 - 60 }, "error"],
       [{ url: "", pending_update_count: 0 }, "error"],
-    ] as const) { hook = h; await care.checkBot(); assert.equal(care.status().bot, want); }
+    ] as const) { hook = h; for (let i = 0; i < BOT_MISSES; i += 1) await care.checkBot(); assert.equal(care.status().bot, want); }
+  // Одна оборванная связь с Telegram — не беда: 25.12.2026 она держала «не работает» целый час.
+  let broken = false;
+  const flaky = makeCare({ db, dataDir, botHook: async () => { if (broken) throw new Error("fetch failed"); return { url: "https://czechfarm.test/api/tg/hook", pending_update_count: 0 }; }, publicUrl: "https://czechfarm.test", now: () => now });
+  await flaky.checkBot();
+  broken = true;
+  for (let i = 1; i < BOT_MISSES; i += 1) await flaky.checkBot();
+  assert.equal(flaky.status().bot, "ok");
+  await flaky.checkBot();
+  assert.equal(flaky.status().bot, "error");
+  assert.equal(flaky.status().botWhy, "telegram");
+  broken = false;
+  await flaky.checkBot();
+  assert.equal(flaky.status().bot, "ok");
   } finally { db.close(); }
 });
 
