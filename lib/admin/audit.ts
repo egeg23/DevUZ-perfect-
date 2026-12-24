@@ -154,6 +154,7 @@ export const AUDIT_ACTIONS = [
   "candidate.reviewed",
   "candidate.dropped",
   "candidate.application_dropped",
+  "igaming.brief_dropped",
   "prospect.queued",
   // Касание, сделанное руками: по ручному маршруту его не видно ниоткуда
   // больше, а знать, кто и когда написал, нужно так же, как и по телеграму.

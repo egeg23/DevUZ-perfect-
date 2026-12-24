@@ -34,6 +34,7 @@ import { sendStaffWeek } from "@/lib/admin/staff-week-store";
 import { runTraceMonth } from "@/lib/proto/trace-month-store";
 import { sendNightReplies } from "@/lib/admin/night-replies-store";
 import { sendPendingJobs } from "@/lib/careers/store";
+import { tellBriefs } from "@/lib/igaming/briefs";
 import { sendNightInbox } from "@/lib/qualify/bot-inbox-store";
 import { sendClientOutbox } from "@/lib/admin/client-outbox";
 import { runMockupOffers } from "@/lib/admin/mockup-offer-run";
@@ -307,6 +308,8 @@ async function sweep(): Promise<Response> {
     // Отклики «Работа у нас», пришедшие ночью, — владельцу и руководителю
     // (lib/careers/store).
     await sendPendingJobs(new Date()).catch((error) => console.error("отклики на работу:", error));
+    // Ночные заявки с devuz.work — только владельцу (lib/igaming/briefs).
+    await tellBriefs(new Date()).catch((error) => console.error("заявки devuz.work:", error));
   });
   // Понедельник 10:00 — владельцу и руководителю недельный отчёт по
   // сотрудникам с рекомендациями (lib/admin/staff-week-store).

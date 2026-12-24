@@ -441,6 +441,16 @@ export const leadsSections: Record<string, HelpEntry> = {
           ],
         },
       },
+      {
+        id: "devuz-work",
+        roles: ["admin"],
+        title: "Zgłoszenia z devuz.work",
+        body: [
+          "Na dole «Skrzynki» jest blok «Zgłoszenia z devuz.work»: firma, kontakt, jaka gra jest potrzebna i na jakie kraje. To strona o grach dla kasyn online, a zgłoszenia widzisz tylko Ty. Do «Leadów», kolejki i menedżerów nie trafiają.",
+          "O nowym zgłoszeniu bot pisze od razu, o nocnym rano, po 08:00. Odpowiedz klientowi sam, na kontakt ze zgłoszenia. Przed umową sprawdź jego licencję.",
+          "Zgłoszenie załatwione? Kliknij «Usuń». Zniknie na stałe.",
+        ],
+      },
     ],
   },
   "/admin/tasks": {
