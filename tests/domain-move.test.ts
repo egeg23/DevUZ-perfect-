@@ -26,7 +26,7 @@ const ROOT = new URL("../", import.meta.url);
 const read = (file: string) => readFileSync(new URL(file, ROOT), "utf8");
 
 const CANONICAL = "devuz.studio";
-const ALIASES = ["www.devuz.studio", "devuz.work", "www.devuz.work", "devuz.maximov-tech.ru"];
+const ALIASES = ["www.devuz.studio", "devuz.maximov-tech.ru"];
 
 /** Тела server-блоков конфига — по балансу скобок, а не по разрыву строк. */
 function serverBlocks(conf: string): string[] {
@@ -90,7 +90,7 @@ test("неканонические имена отвечают редирект�
 });
 
 test("редирект постраничный и постоянный", () => {
-  const block = secureBlockFor("devuz.work");
+  const block = secureBlockFor("www.devuz.studio");
   assert.ok(block);
 
   // $request_uri сохраняет путь. Свалить всё на главную значит сказать
@@ -173,4 +173,14 @@ test("скрипт снимает старую ссылку и просит се
       `${name} не попадёт в сертификат`,
     );
   }
+});
+
+test("devuz.work — свой сайт, а не редирект на devuz.studio", () => {
+  // Владелец, 24.12.2026: домен отдан направлению iGaming (репозиторий
+  // egeg23/devuz-work, выкладка — .github/workflows/devuz-work.yml). Имя в
+  // этом конфиге спорило бы с его собственным файлом nginx.
+  assert.ok(!blocks.some((b) => /server_name[^;]*devuz\.work/.test(b)));
+  const flow = read(".github/workflows/devuz-work.yml");
+  assert.match(flow, /undo\(\)/);
+  assert.match(flow, /127\.0\.0\.1:\$PORT:3000/);
 });

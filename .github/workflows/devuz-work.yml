@@ -1,0 +1,185 @@
+# Сайт devuz.work (игры для онлайн-казино): выкладка на наш сервер.
+#
+# Владелец, 24.12.2026: «Давай выложим на сервер наш на devuz.work», «И
+# репозиторий в гит делаем отдельный под этот проект». Код и сборка образа —
+# в закрытом egeg23/devuz-work, сервер образ только скачивает. Пакету образа
+# нужен доступ «Read» для этого репозитория (Manage Actions access).
+#
+# Контейнер devuz-work, 127.0.0.1:3320, 160 МБ. Не поднялся — прошлый образ
+# обратно. Домен: свой файл nginx; имена devuz.work уходят из редиректа на
+# devuz.studio, как только A-записи смотрят на этот сервер и выпущен
+# сертификат. До этого шаг с доменом пропускается, сайт devuz.studio не
+# трогается.
+name: "devuz.work: выкладка"
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: devuz-work
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Выложить
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
+        env:
+          DEPLOY_TOKEN: ${{ github.token }}
+          DEPLOY_ACTOR: ${{ github.actor }}
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          fingerprint: ${{ secrets.VPS_HOST_FP }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          envs: DEPLOY_TOKEN,DEPLOY_ACTOR
+          command_timeout: 12m
+          script: |
+            set -euo pipefail
+            unset HTTPS_PROXY HTTP_PROXY ALL_PROXY https_proxy http_proxy all_proxy
+            [ "$(id -u)" -eq 0 ] || { echo "✗ нужен root"; exit 1; }
+            IMAGE=ghcr.io/egeg23/devuz-work:main
+            NAME=devuz-work
+            PORT=3320
+            D=/opt/devuz-work
+
+            echo "════ Образ ════"
+            DC="$(mktemp -d)"
+            printf '%s' "$DEPLOY_TOKEN" | DOCKER_CONFIG="$DC" docker login ghcr.io -u "$DEPLOY_ACTOR" --password-stdin >/dev/null 2>&1
+            unset DEPLOY_TOKEN
+            if ! DOCKER_CONFIG="$DC" timeout 400 docker pull -q "$IMAGE" >/dev/null 2>&1; then
+              rm -rf "$DC"
+              echo "✗ образ не скачался: пакету devuz-work нужен доступ Read для DevUZ-perfect- (Manage Actions access)"; exit 1
+            fi
+            rm -rf "$DC"
+            NEW="$(docker image inspect -f '{{.Id}}' "$IMAGE")"
+            echo "ревизия $(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$IMAGE" | cut -c1-12)"
+
+            echo "════ Контейнер ════"
+            OLD="$(docker inspect -f '{{.Image}}' "$NAME" 2>/dev/null || true)"
+            if [ -z "$OLD" ] && ss -ltnH "sport = :$PORT" | grep -q .; then echo "✗ порт $PORT занят другим сервисом"; exit 1; fi
+            install -d -m 700 -o 1000 -g 1000 "$D/data"
+            run() {
+              docker rm -f "$NAME" >/dev/null 2>&1 || true
+              docker run -d --name "$NAME" --restart unless-stopped --memory 160m --cpus 0.5 \
+                --cap-drop ALL --security-opt no-new-privileges:true \
+                -p "127.0.0.1:$PORT:3000" -v "$D/data:/data" \
+                -e LEAD_URL=https://devuz.studio/api/lead \
+                --log-opt max-size=5m --log-opt max-file=2 "$1" >/dev/null
+            }
+            alive() { for _ in $(seq 1 20); do curl -fsS -m 3 "http://127.0.0.1:$PORT/health" 2>/dev/null && return 0; sleep 1; done; return 1; }
+            run "$NEW"
+            if alive; then echo; echo "✓ сайт отвечает"; else
+              echo "✗ не поднялся:"; docker logs --tail 30 "$NAME" 2>&1 | sed 's/^/  /'
+              if [ -n "$OLD" ] && [ "$OLD" != "$NEW" ]; then run "$OLD"; echo "↩ прошлый образ возвращён"; fi
+              exit 1
+            fi
+
+            echo "════ Домен ════"
+            ME="$(getent ahostsv4 devuz.studio | awk 'NR==1{print $1}')"
+            a() { curl -s -m 10 "https://dns.google/resolve?name=$1&type=A" | python3 -c 'import json,sys; print(",".join(x["data"] for x in json.load(sys.stdin).get("Answer",[]) if x["type"]==1))'; }
+            for h in devuz.work www.devuz.work; do
+              ip="$(a "$h")"
+              if [ "$ip" != "$ME" ]; then echo "⏳ $h смотрит на ${ip:-ничего}, а нужен $ME. Поменяйте A-запись и запустите задачу ещё раз"; exit 0; fi
+            done
+            MAIN=/etc/nginx/sites-available/devuz.studio
+            F=/etc/nginx/sites-available/devuz.work
+            LE=/etc/letsencrypt/live/devuz.work-site
+            BAK="$(mktemp -d)"
+            cp "$MAIN" "$BAK/main"; [ -f "$F" ] && cp "$F" "$BAK/work"
+            undo() {
+              cp "$BAK/main" "$MAIN"
+              if [ -f "$BAK/work" ]; then cp "$BAK/work" "$F"; else rm -f "$F" /etc/nginx/sites-enabled/devuz.work; fi
+              nginx -t >/dev/null 2>&1 && systemctl reload nginx
+              echo "↩ nginx возвращён как был"; exit 1
+            }
+            mkdir -p /var/www/certbot
+            # Порт 80: своя проверка сертификата и переход на https.
+            cat > "$BAK/http" <<'NGX'
+            # devuz.work: сайт направления iGaming (.github/workflows/devuz-work.yml).
+            server {
+                listen 80;
+                listen [::]:80;
+                server_name devuz.work www.devuz.work;
+                location /.well-known/acme-challenge/ { root /var/www/certbot; }
+                location / { return 301 https://devuz.work$request_uri; }
+            }
+            NGX
+            cat > "$BAK/https" <<'NGX'
+            limit_req_zone $binary_remote_addr zone=devuzwork_brief:1m rate=6r/m;
+            server {
+                listen 443 ssl http2;
+                listen [::]:443 ssl http2;
+                server_name www.devuz.work;
+                ssl_certificate /etc/letsencrypt/live/devuz.work-site/fullchain.pem;
+                ssl_certificate_key /etc/letsencrypt/live/devuz.work-site/privkey.pem;
+                return 301 https://devuz.work$request_uri;
+            }
+            server {
+                listen 443 ssl http2;
+                listen [::]:443 ssl http2;
+                server_name devuz.work;
+                ssl_certificate /etc/letsencrypt/live/devuz.work-site/fullchain.pem;
+                ssl_certificate_key /etc/letsencrypt/live/devuz.work-site/privkey.pem;
+                server_tokens off;
+                client_max_body_size 8k;
+                add_header Strict-Transport-Security "max-age=31536000" always;
+                gzip on;
+                gzip_vary on;
+                gzip_proxied any;
+                gzip_min_length 1024;
+                gzip_types text/css text/javascript application/json application/xml image/svg+xml;
+                proxy_http_version 1.1;
+                proxy_set_header Host $host;
+                proxy_set_header X-Real-IP $remote_addr;
+                proxy_set_header X-Forwarded-Proto $scheme;
+                location = /brief {
+                    limit_req zone=devuzwork_brief burst=5 nodelay;
+                    limit_req_status 429;
+                    proxy_pass http://127.0.0.1:3320;
+                }
+                location / { proxy_pass http://127.0.0.1:3320; }
+            }
+            NGX
+            # Имена devuz.work больше не ведут на devuz.studio.
+            python3 - "$MAIN" <<'PY'
+            import io, re, sys
+            p = sys.argv[1]
+            s = io.open(p, encoding="utf-8").read()
+            def names(m):
+                left = [n for n in m.group(1).split() if n not in ("devuz.work", "www.devuz.work")]
+                if not left:
+                    sys.exit("в блоке остался бы пустой server_name")
+                return "server_name " + " ".join(left) + ";"
+            io.open(p, "w", encoding="utf-8").write(re.sub(r"server_name\s+([^;]+);", names, s))
+            PY
+            if grep -Rl --include='*' -E 'server_name[^;]*devuz\.work' /etc/nginx/sites-enabled/ | grep -v '/devuz\.work$' | grep -q .; then
+              echo "✗ имя devuz.work занято ещё одним файлом nginx:"; grep -Rl -E 'server_name[^;]*devuz\.work' /etc/nginx/sites-enabled/; undo
+            fi
+            if [ ! -s "$LE/fullchain.pem" ]; then
+              cp "$BAK/http" "$F"; ln -sfn "$F" /etc/nginx/sites-enabled/devuz.work
+              nginx -t >/dev/null 2>&1 || { nginx -t || true; undo; }
+              systemctl reload nginx
+              certbot certonly --webroot -w /var/www/certbot --cert-name devuz.work-site \
+                -d devuz.work -d www.devuz.work --non-interactive --agree-tos \
+                --deploy-hook 'systemctl reload nginx' >/dev/null 2>"$BAK/cb" || { tail -5 "$BAK/cb"; echo "✗ сертификат не выпущен"; undo; }
+              echo "✓ сертификат выпущен"
+            fi
+            cat "$BAK/https" "$BAK/http" > "$F"
+            ln -sfn "$F" /etc/nginx/sites-enabled/devuz.work
+            nginx -t >/dev/null 2>&1 || { nginx -t || true; undo; }
+            systemctl reload nginx
+            sleep 2
+            W="$(curl -s -m 15 --resolve devuz.work:443:127.0.0.1 https://devuz.work/health || true)"
+            S="$(curl -s -m 15 -o /dev/null -w '%{http_code}' https://devuz.studio/api/health || true)"
+            echo "devuz.work: $W"; echo "devuz.studio: $S"
+            { printf '%s' "$W" | grep -q '"ok":true' && [ "$S" = 200 ]; } || undo
+            rm -rf "$BAK"
+            echo "✓ https://devuz.work открыт"
