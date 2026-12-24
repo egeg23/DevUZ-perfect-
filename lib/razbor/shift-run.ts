@@ -1,3 +1,4 @@
+import { RAZBOR_PAUSED } from "@/lib/razbor/pause";
 import Anthropic from "@anthropic-ai/sdk";
 
 import { auditDeep } from "@/lib/audit/batch";
@@ -101,6 +102,7 @@ async function claimDay(now: Date): Promise<"ok" | "taken" | string> {
 export async function runRazborShift(now = new Date(), force = false): Promise<ShiftRun> {
   const db = serviceClient();
   if (!db) return EMPTY;
+  if (!force && RAZBOR_PAUSED) return EMPTY;
   if (!force && !shiftDue(now, await lastShiftAt())) return EMPTY;
   if (!force) {
     const claim = await claimDay(now);

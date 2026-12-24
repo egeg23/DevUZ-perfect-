@@ -528,13 +528,13 @@ export const moreSections: Record<string, HelpEntry> = {
 
   /* ── Разборы ──────────────────────────────────────────────────────── */
   "/admin/razbor": {
-    what: "Analizy to artykuły na naszej stronie o cudzych stronach: co przeszkadza ich klientom i jak to naprawić. Zmiana pisze je co rano i od razu publikuje, bez Twojej akceptacji. Tekst sprawdza program. Tu każdą analizę możesz poprawić, zdjąć ze strony albo usunąć.",
+    what: "Analizy to artykuły na naszej stronie o cudzych stronach: co przeszkadza ich klientom i jak to naprawić. Od 24.12.2026 codzienna zmiana jest wstrzymana: nowe analizy same nie wychodzą, opublikowane zostają na stronie. Tu każdą analizę możesz poprawić, zdjąć ze strony albo usunąć.",
     items: [
       {
         id: "shift",
         title: "Zmiana analiz",
         body: [
-          "Codziennie o 08:03 czasu Taszkentu zmiana bierze strony z działu «Zimne kontakty», do których jeszcze nie pisaliśmy. Przegląda do 12 stron i pisze do 3 analiz po rosyjsku i uzbecku. Raport przychodzi na Telegram z linkami i informacją, czy strony są w mapie witryny.",
+          "Zmiana jest wstrzymana od 24.12.2026: artykuły przyprowadzały pojedyncze osoby. Włączyć ją można przez czat deweloperski. Gdy działa, codziennie o 08:03 czasu Taszkentu bierze strony z działu «Zimne kontakty», do których jeszcze nie pisaliśmy. Przegląda do 12 stron i pisze do 3 analiz po rosyjsku i uzbecku. Raport przychodzi na Telegram z linkami i informacją, czy strony są w mapie witryny.",
           "W raporcie jest napisane, dlaczego reszty stron nie wzięto: strona się nie otworzyła, błędów mało, niejasna branża albo miasto, taka analiza już jest, artykuł nie przeszedł kontroli. Medycyny i innych zakazanych branż zmiana nie analizuje. Brak raportu do 11:03? Przyjdzie ostrzeżenie.",
         ],
       },

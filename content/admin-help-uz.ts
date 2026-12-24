@@ -3063,13 +3063,13 @@ export const uz: HelpCopy = {
 
     /* ── Разборы ──────────────────────────────────────────────────────── */
     "/admin/razbor": {
-      what: "Tahlillar bu saytimizdagi boshqa saytlar haqidagi maqolalar: ularning mijozlariga nima xalaqit beradi va buni qanday tuzatish kerak. Smena ularni har kuni ertalab yozadi va darhol e’lon qiladi, sizning tasdig‘ingizsiz. Matnni dastur tekshiradi. Bu yerda istalgan tahlilni tahrirlash, saytdan olish yoki o‘chirish mumkin.",
+      what: "Tahlillar bu saytimizdagi boshqa saytlar haqidagi maqolalar: ularning mijozlariga nima xalaqit beradi va buni qanday tuzatish kerak. 24.12.2026 dan kundalik smena to‘xtatilgan: yangi tahlillar o‘zi chiqmaydi, chiqqanlari saytda qoladi. Bu yerda istalgan tahlilni tahrirlash, saytdan olish yoki o‘chirish mumkin.",
       items: [
         {
           id: "shift",
           title: "Tahlillar smenasi",
           body: [
-            "Har kuni Toshkent vaqti bilan 08:03 da smena «Sovuq aloqalar» bo‘limidan hali yozilmagan saytlarni oladi. U 12 tagacha saytni ko‘rib, rus va o‘zbek tillarida 3 tagacha tahlil yozadi. Hisobot Telegram’ga havolalar va sahifalar sayt xaritasida bor-yo‘qligi belgisi bilan keladi.",
+            "Smena 24.12.2026 dan to‘xtatilgan: maqolalar juda kam odam olib keldi. Uni ishlab chiqish chati orqali yoqish mumkin. Ishlaganda u har kuni Toshkent vaqti bilan 08:03 da «Sovuq aloqalar» bo‘limidan hali yozilmagan saytlarni oladi. U 12 tagacha saytni ko‘rib, rus va o‘zbek tillarida 3 tagacha tahlil yozadi. Hisobot Telegram’ga havolalar va sahifalar sayt xaritasida bor-yo‘qligi belgisi bilan keladi.",
             "Hisobotda qolgan saytlar nega olinmagani yozilgan: sayt ochilmadi, xato kam, soha yoki shahar noaniq, bunday tahlil allaqachon bor, maqola tekshiruvdan o‘tmadi. Tibbiyot va boshqa taqiqlangan sohalarni smena tahlil qilmaydi. 11:03 gacha hisobot yo‘qmi? Ogohlantirish keladi.",
           ],
         },

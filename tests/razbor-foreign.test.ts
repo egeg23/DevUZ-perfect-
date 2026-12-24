@@ -213,7 +213,7 @@ test("число, написанное по-русски словами, мож�
   const ru = { ...RU, intro: ["Сайт из шести страниц и четырёх шрифтов.", ...RU.intro.slice(1)] };
   const en = { ...EN, intro: [`${EN.intro[0]} The site has 6 pages and 4 fonts.`, ...EN.intro.slice(1)] };
   assert.deepEqual(foreignProblems("en", en, { ...ru, intro: [...ru.intro, ...RU.intro] }), []);
-  assert.ok(foreignProblems("en", { ...EN, outcome: ["The site has 9 pages."] }, RU).some((p) => p.code === "invented"));
+  assert.ok(foreignProblems("en", { ...EN, outcome: ["The site has 13 pages."] }, RU).some((p) => p.code === "invented"));
 });
 
 test("строка базы → статья: пустая и битая не берутся", () => {

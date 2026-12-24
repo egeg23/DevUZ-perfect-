@@ -1,3 +1,4 @@
+import { RAZBOR_PAUSED } from "@/lib/razbor/pause";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -40,6 +41,14 @@ test("день смены считается по Ташкенту, а не по
   // 2026-09-18T20:00Z — в Ташкенте уже 19-е, час ночи. Смена 19-го ещё не
   // начиналась, но и запускаться в час ночи ей рано.
   assert.equal(shiftDue(new Date("2026-09-18T20:00:00Z"), "2026-09-18T03:05:00Z"), false);
+});
+
+test("смена на паузе по слову владельца, Ош не находится внутри «хорошо»", () => {
+  assert.equal(RAZBOR_PAUSED, true);
+  assert.match(readFileSync(new URL("../lib/razbor/shift-run.ts", import.meta.url), "utf8"), /if \(!force && RAZBOR_PAUSED\) return EMPTY;/);
+  assert.equal(cityFrom("Работаем хорошо, доставим лошадь и кошек"), null);
+  assert.equal(cityFrom("Кафе в Оше, г. Ош, ул. Ленина")?.key, "osh");
+  assert.equal(cityFrom("Ташкентский завод")?.key, "tashkent");
 });
 
 test("город берётся со страницы, а не ставится наугад", () => {
@@ -95,7 +104,7 @@ const GOOD = {
     { title: "Оставить заявку негде", impact: "Звонить готов не каждый", fix: "Поставить форму, день" },
   ],
   outcome: ["Заявки перестанут теряться"],
-  price: "от 1500, 3–6 недель",
+  price: "от 1000, 3–8 недель",
 };
 
 test("выдуманное число в разборе не публикуется", () => {

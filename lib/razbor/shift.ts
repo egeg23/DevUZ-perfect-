@@ -48,6 +48,17 @@ export function shiftDue(now: Date, lastRunAt: string | null): boolean {
 }
 
 /**
+ * Название города — отдельным словом. До 24.12.2026 искали куском строки, и
+ * «Ош» находился в «хорошо» и «лошади»: 16 разборов «в Оше» вышли про сайты
+ * из России, Казахстана и Ташкента. Короткое название — слово целиком,
+ * длинное — с начала слова: «ташкентский» тоже Ташкент.
+ */
+function mentions(haystack: string, form: string): boolean {
+  const word = form.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?<!\\p{L})${word}${form.length <= 4 ? "(?!\\p{L})" : ""}`, "u").test(haystack);
+}
+
+/**
  * Город по тексту страницы.
  *
  * Без города разбор написать нельзя: запрос «сайт для стоматологии» без
@@ -61,7 +72,7 @@ export function cityFrom(text: string): City | null {
   const haystack = text.toLowerCase();
   for (const city of CITIES) {
     for (const form of [city.ru, city.ruIn, city.uz, city.uzIn]) {
-      if (haystack.includes(form.toLowerCase())) return city;
+      if (mentions(haystack, form)) return city;
     }
   }
   return null;

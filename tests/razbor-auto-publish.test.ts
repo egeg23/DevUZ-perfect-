@@ -59,14 +59,14 @@ test("смена берёт касания с запасом: разобранн
   assert.match(run, /\.limit\(LOOK_AT \* 50\);/);
 });
 
-test("панель и инструкция говорят, что разборы выходят сами", () => {
+test("панель и инструкция говорят, что ежедневная смена на паузе", () => {
   const dict = read("content/admin-panel/razbor.ts");
-  assert.match(dict, /и сразу публикует статьи: проверяет их код, а не человек/);
-  assert.match(dict, /Разборы выходят сами; сюда попадает только то, что вы сняли с публикации\./);
+  assert.match(dict, /Ежедневная смена на паузе с 24\.12\.2026: новые разборы сами не выходят/);
+  assert.match(dict, /Пусто\. Сюда попадает только то, что вы сняли с публикации\./);
 
   const ru = read("content/admin-help-ru.ts");
-  assert.match(ru, /сразу публикует, без вашего утверждения/);
+  assert.match(ru, /ежедневная смена на паузе/);
   assert.doesNotMatch(ru, /оставляет вам на проверку/);
-  assert.match(read("content/admin-help-uz.ts"), /darhol e’lon qiladi, sizning tasdig‘ingizsiz/);
-  assert.match(read("content/admin-help-pl/more.ts"), /od razu publikuje, bez Twojej akceptacji/);
+  assert.match(read("content/admin-help-uz.ts"), /kundalik smena to‘xtatilgan/);
+  assert.match(read("content/admin-help-pl/more.ts"), /codzienna zmiana jest wstrzymana/);
 });
