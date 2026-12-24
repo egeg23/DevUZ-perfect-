@@ -35,7 +35,7 @@ import {
   saveJoinPause,
   updateScoutChat,
 } from "@/lib/scout/extra-chats-store";
-import { SAVED_GAP_MS, finishSaved, takeSaved } from "@/lib/scout/saved-outbox";
+import { CARE_PREFIX, CARE_TITLE, SAVED_GAP_MS, SAVED_PREFIX, finishSaved, takeSaved } from "@/lib/scout/saved-outbox";
 import { FILE_MAX, FILES_TOTAL_MAX, finishRead, keepFile, pickDialog, storeName, takeRead } from "@/lib/scout/read-chat";
 import { classify } from "@/lib/scout/classify";
 import { DROP_LABEL } from "@/lib/scout/digest";
@@ -521,22 +521,33 @@ const SAVED_TICK_MS = 5 * 60_000;
 function startSavedOutbox(client) {
   let busy = false;
   /** Одна строка: тексты по порядку. false — что-то не записалось, дальше не идём. */
-  const one = async () => {
-    const row = await takeSaved();
+  const one = async (prefix) => {
+    const row = await takeSaved(prefix);
     if (!row) return false;
     let sent = 0;
+    let peer = "me";
+    if (prefix === CARE_PREFIX) {
+      const dialog = row.chat ? pickDialog(await client.getDialogs({ limit: 500 }), row.chat) : null;
+      const title = String(dialog?.title ?? dialog?.name ?? "").toLowerCase();
+      if (!title.includes(CARE_TITLE)) {
+        console.error(`сводка в группу: чат не найден (${row.name})`);
+        await finishSaved(row.name, 0, row.texts.length, prefix);
+        return false;
+      }
+      peer = dialog.entity;
+    }
     for (const [index, text] of row.texts.entries()) {
       if (index > 0) await new Promise((resolve) => setTimeout(resolve, SAVED_GAP_MS));
       try {
-        await client.sendMessage("me", { message: text, linkPreview: false });
+        await client.sendMessage(peer, { message: text, linkPreview: false });
         sent += 1;
       } catch (error) {
-        console.error(`избранное: не записал ${index + 1}/${row.texts.length} (${row.name}) —`, error?.errorMessage ?? error?.message ?? error);
+        console.error(`очередь скаута: не записал ${index + 1}/${row.texts.length} (${row.name}) —`, error?.errorMessage ?? error?.message ?? error);
         break;
       }
     }
-    await finishSaved(row.name, sent, row.texts.length);
-    console.log(`избранное: ${row.name} — записал ${sent} из ${row.texts.length}`);
+    await finishSaved(row.name, sent, row.texts.length, prefix);
+    console.log(`очередь скаута: ${row.name} — записал ${sent} из ${row.texts.length}`);
     return sent === row.texts.length;
   };
   const tick = async () => {
@@ -544,7 +555,9 @@ function startSavedOutbox(client) {
     busy = true;
     try {
       // До трёх строк за проход: вся пачка ссылок ложится за четверть часа.
-      for (let round = 0; round < 3 && (await one()); round += 1);
+      for (let round = 0; round < 3 && (await one(SAVED_PREFIX)); round += 1);
+      // Недельная сводка обслуживания — в группу с CZECHFARM, если владелец включил.
+      await one(CARE_PREFIX);
     } catch (error) {
       console.error(`избранное: сорвалось — ${error?.message ?? error}`);
     } finally {

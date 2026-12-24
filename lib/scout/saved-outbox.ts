@@ -14,6 +14,14 @@ import { serviceClient } from "@/lib/supabase";
  */
 
 export const SAVED_PREFIX = "scout-saved:";
+/**
+ * Та же очередь, но в группу с клиентом: «scout-care:<имя>» с `{ chat, items }`.
+ * Кладёт только сводка обслуживания CZECHFARM (lib/czechfarm/care.ts), и скаут
+ * пишет только в чат, в названии которого есть CARE_TITLE: ошибка в номере не
+ * отправит сводку чужим людям.
+ */
+export const CARE_PREFIX = "scout-care:";
+export const CARE_TITLE = "czechfarm";
 /** Пауза между сообщениями: Telegram не любит пачку в один чат. */
 export const SAVED_GAP_MS = 1500;
 /** Предел текста одного сообщения (Telegram — 4096). */
@@ -30,39 +38,43 @@ export function savedTexts(payload: unknown): string[] {
     .filter((text) => text.length > 0 && text.length <= SAVED_TEXT_MAX);
 }
 
+/** «scout-saved:» + sending → «scout-saved-sending:<имя>». */
+const stateKey = (prefix: string, state: "sending" | "sent" | "failed", name: string) => `${prefix.slice(0, -1)}-${state}:${name}`;
+
 /** Взять следующую строку — одну. null — нечего или база не ответила. */
-export async function takeSaved(): Promise<{ name: string; texts: string[] } | null> {
+export async function takeSaved(prefix = SAVED_PREFIX): Promise<{ name: string; texts: string[]; chat: string } | null> {
   const db = serviceClient();
   if (!db) return null;
   const { data: rows, error } = await db
     .from("stats_snapshots")
     .select("key")
-    .like("key", `${SAVED_PREFIX}%`)
+    .like("key", `${prefix}%`)
     .order("key")
     .limit(1);
   const key = rows?.[0]?.key ? String(rows[0].key) : null;
   if (error || !key) return null;
-  const name = key.slice(SAVED_PREFIX.length);
+  const name = key.slice(prefix.length);
   // Переименование — замок: второй процесс строку уже не найдёт.
   const { data: claimed } = await db
     .from("stats_snapshots")
-    .update({ key: `scout-saved-sending:${name}` })
+    .update({ key: stateKey(prefix, "sending", name) })
     .eq("key", key)
     .select("payload");
   if (!claimed?.length) return null;
-  return { name, texts: savedTexts(claimed[0].payload) };
+  const chat = (claimed[0].payload as { chat?: unknown } | null)?.chat;
+  return { name, texts: savedTexts(claimed[0].payload), chat: typeof chat === "string" ? chat : "" };
 }
 
-export async function finishSaved(name: string, sent: number, total: number): Promise<void> {
+export async function finishSaved(name: string, sent: number, total: number, prefix = SAVED_PREFIX): Promise<void> {
   const db = serviceClient();
   if (!db) return;
   const ok = total > 0 && sent === total;
   await db
     .from("stats_snapshots")
     .update({
-      key: `${ok ? "scout-saved-sent" : "scout-saved-failed"}:${name}`,
+      key: stateKey(prefix, ok ? "sent" : "failed", name),
       payload: { sent, total, at: new Date().toISOString() },
       computed_at: new Date().toISOString(),
     })
-    .eq("key", `scout-saved-sending:${name}`);
+    .eq("key", stateKey(prefix, "sending", name));
 }

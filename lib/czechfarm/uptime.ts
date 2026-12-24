@@ -1,5 +1,6 @@
 import tls from "node:tls";
 
+import { todayInTashkent } from "@/lib/admin/pulse";
 import { messageWindow } from "@/lib/admin/tasks";
 import { directDispatcher } from "@/lib/egress.mjs";
 import { sendMessage } from "@/lib/qualify/telegram";
@@ -50,7 +51,15 @@ export type UptimeState = {
   checkedAt?: string;
   domainUntil?: string;
   domainAt?: string;
+  certUntil?: string;
+  /** Последний ответ /api/health. */
+  health?: Health;
+  /** Счёт по дням Ташкента для недельной сводки (care.ts), последние KEEP_DAYS. */
+  days?: Record<string, DayCount>;
 };
+/** Проверок, из них сайт не открылся, и есть ли копия этого дня. */
+export type DayCount = { checks: number; down: number; backup?: boolean };
+export const KEEP_DAYS = 40;
 export const emptyState = (): UptimeState => ({ open: {}, night: [], log: [] });
 
 export type Health = { ok?: boolean; backup?: string | null; bot?: string; crm?: string; disk?: string };
@@ -102,6 +111,15 @@ export function step(prev: UptimeState, found: readonly Issue[], now: Date, mayT
   return { state, lines };
 }
 
+/** Проверка — в счёт дня. Копия засчитана дню, когда сайт назвал её этим днём. */
+export function countDay(days: Record<string, DayCount> = {}, found: readonly Issue[], health: Health | undefined, now: Date): Record<string, DayCount> {
+  const day = todayInTashkent(now);
+  const was = days[day] ?? { checks: 0, down: 0 };
+  const next: DayCount = { ...was, checks: was.checks + 1, down: was.down + (found.includes("site") ? 1 : 0) };
+  if (health?.backup !== undefined) next.backup = was.backup === true || health.backup === day;
+  return Object.fromEntries(Object.entries({ ...days, [day]: next }).sort().slice(-KEEP_DAYS));
+}
+
 /* Напрямую, мимо прокси: упавший прокси — не упавший сайт. */
 async function get(url: string): Promise<{ status: number; text: string } | null> {
   try {
@@ -135,20 +153,25 @@ function certUntil(): Promise<number | null> {
   });
 }
 
-async function look(prev: UptimeState, now: Date): Promise<{ found: Issue[]; domain?: Pick<UptimeState, "domainUntil" | "domainAt"> } | null> {
+type Seen = { found: Issue[]; facts: Pick<UptimeState, "domainUntil" | "domainAt" | "certUntil" | "health"> };
+
+async function look(prev: UptimeState, now: Date): Promise<Seen | null> {
   const [home, admin, health, cert] = await Promise.all([get(`${SITE}/`), get(`${SITE}/admin`), get(`${SITE}/api/health`), certUntil()]);
   const found: Issue[] = [];
   if (home?.status !== 200 || !home.text.includes("CZECHFARM")) found.push("site");
   if (admin?.status !== 200) found.push("admin");
   if (!home && !admin && !health && !(await get(CONTROL))) return null;
+  const facts: Seen["facts"] = {};
   try {
-    found.push(...healthIssues(JSON.parse(health?.text ?? "{}") as Health, now));
+    const said = JSON.parse(health?.text ?? "{}") as Health;
+    found.push(...healthIssues(said, now));
+    if (said.ok) facts.health = said;
   } catch {
     /* вместо ответа страница ошибки: это уже «сайт не открывается» */
   }
+  if (cert !== null) facts.certUntil = new Date(cert).toISOString();
   if (cert !== null && cert - now.getTime() < CERT_DAYS * DAY) found.push("cert");
   let domainUntil = prev.domainUntil;
-  let domain: Pick<UptimeState, "domainUntil" | "domainAt"> | undefined;
   if (!prev.domainAt || now.getTime() - Date.parse(prev.domainAt) > DAY) {
     const answer = await get(RDAP);
     try {
@@ -157,10 +180,10 @@ async function look(prev: UptimeState, now: Date): Promise<{ found: Issue[]; dom
     } catch {
       /* реестр не ответил: остаётся прежняя дата */
     }
-    domain = { domainUntil, domainAt: now.toISOString() };
+    Object.assign(facts, { domainUntil, domainAt: now.toISOString() });
   }
   if (domainUntil && Date.parse(domainUntil) - now.getTime() < DOMAIN_DAYS * DAY) found.push("domain");
-  return { found, domain };
+  return { found, facts };
 }
 
 export async function checkCzechfarm(now: Date = new Date()): Promise<void> {
@@ -175,7 +198,7 @@ export async function checkCzechfarm(now: Date = new Date()): Promise<void> {
   // Сначала запись: повтор строки каждые 5 минут хуже потерянной.
   const { error: failed } = await db
     .from("stats_snapshots")
-    .upsert({ key: UPTIME_KEY, payload: { ...state, ...seen.domain }, computed_at: now.toISOString() }, { onConflict: "key" });
+    .upsert({ key: UPTIME_KEY, payload: { ...state, ...seen.facts, days: countDay(prev.days, seen.found, seen.facts.health, now) }, computed_at: now.toISOString() }, { onConflict: "key" });
   if (failed) throw new Error(failed.message);
   if (!lines.length) return;
   const { data: owners } = await db.from("staff").select("telegram_user_id").eq("is_active", true).eq("role", "admin");
