@@ -924,7 +924,7 @@ export function makeCore({ db, secret, publicUrl = "", fetchImpl = fetch, now = 
   const log = () => db.all("select l.at, l.who, l.t, l.lead_id, ld.no from log l left join leads ld on ld.id = l.lead_id order by l.id desc limit 300");
 
   return {
-    botName: () => getS("tg.bot"), aud, users, auth, connect, settingsView, leads, faq, products, hero, news, seo, contacts, ir, summary, log, live, seoFor, site, botProfile, catTr,
+    botName: () => getS("tg.bot"), botHook: async () => (getS("tg.token") ? tg().hook() : null), aud, users, auth, connect, settingsView, leads, faq, products, hero, news, seo, contacts, ir, summary, log, live, seoFor, site, botProfile, catTr,
     hook, tgSecret: () => getS("tg.secret"), counters: () => ({ metrika: getS("seo.metrika"), yandex: getS("seo.yandex"), google: getS("seo.google") }),
     version: () => version, leadText, seoPing, modified: () => Number(getS("seo.modified")) || 0,
     cards: makeCards({ db, note, now, publicUrl }),

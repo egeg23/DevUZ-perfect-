@@ -19,6 +19,7 @@ export function tgClient(token, fetchImpl = fetch) {
   return {
     me: () => call("getMe"),
     setHook: (url, secret) => call("setWebhook", { url, secret_token: secret, allowed_updates: ["message", "callback_query"], drop_pending_updates: false }),
+    hook: () => call("getWebhookInfo"),
     dropHook: () => call("deleteWebhook", {}),
     photo: (chat, photo, caption = "", extra = {}) => call("sendPhoto", { chat_id: chat, photo, caption: String(caption).slice(0, 1024), ...extra }),
     send: (chat, text, extra = {}) => call("sendMessage", { chat_id: chat, text: String(text).slice(0, 4096), disable_web_page_preview: true, ...extra }),

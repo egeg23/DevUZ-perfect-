@@ -9,6 +9,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { basename, extname, join, normalize, resolve, sep } from "node:path";
 import { openDb } from "./lib/db.mjs";
 import { makeCore, ROLES, STATUS, KINDS, LANGS, PAGES, CONTACT_KEYS, SEGMENTS, ACC_STATUS } from "./lib/core.mjs";
+import { makeCare } from "./lib/care.mjs";
 import { sameSecret } from "./lib/crypt.mjs";
 import { HERO_SLOTS, heroStyle, imageSize } from "./lib/hero.mjs";
 import { blocksOf, applyTexts, applyImages, orderBlocks, hideBlocks } from "./lib/site-text.mjs";
@@ -152,7 +153,7 @@ export function visitorLang(accept, ua = "") {
   return l === "ru" ? "" : l;
 }
 
-export function createApp({ core, siteDir, adminDir, dataDir = "", setupCode = "", publicUrl = "", trustProxy = false, commit = "", sceneKey = "", tr = translate, trOn = () => trState(), cols = columns }) {
+export function createApp({ core, siteDir, adminDir, dataDir = "", setupCode = "", publicUrl = "", trustProxy = false, commit = "", sceneKey = "", tr = translate, trOn = () => trState(), cols = columns, care = null }) {
   /* Перевод в панели (lib/translate.mjs): свои блоки, новости, продукты.
      Не вышел — сохраняется как есть, панель пишет почему. */
   const trCall = (from, to, items) => (trOn().on ? tr(from, to, items) : Promise.resolve(null));
@@ -590,7 +591,7 @@ export function createApp({ core, siteDir, adminDir, dataDir = "", setupCode = "
 
   async function api(req, res, url) {
     const p = url.pathname, M = req.method, ip = ipOf(req);
-    if (p === "/api/health") return send(res, 200, { ok: true, commit });
+    if (p === "/api/health") return send(res, 200, { ok: true, commit, ...(care ? care.status() : {}) });
 
     /* Кабинет партнёра и клиента. */
     if (p.startsWith("/api/acc/")) {
@@ -806,7 +807,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const dataDir = env.DATA_DIR || "/data";
   const db = openDb(join(dataDir, "czechfarm.db"));
   const core = makeCore({ db, secret: env.APP_SECRET, publicUrl });
-  const handle = createApp({ core, siteDir: env.SITE_DIR || join(dir, "site"), adminDir: join(dir, "admin"), dataDir, setupCode: env.SETUP_CODE || "", publicUrl, trustProxy: env.TRUST_PROXY === "1", commit: env.COMMIT || "", sceneKey: env.SCENE_KEY || "" });
+  const care = makeCare({ db, dataDir, botHook: core.botHook, publicUrl });
+  const handle = createApp({ core, siteDir: env.SITE_DIR || join(dir, "site"), adminDir: join(dir, "admin"), dataDir, setupCode: env.SETUP_CODE || "", publicUrl, trustProxy: env.TRUST_PROXY === "1", commit: env.COMMIT || "", sceneKey: env.SCENE_KEY || "", care });
   if (env.SUPPORT_HASH) core.users.support(env.SUPPORT_HASH);
   /* IndexNow: новая сборка страниц — все адреса Яндексу и Bing через минуту;
      правка в панели (растёт версия) — через PING_DELAY после последней. */
@@ -821,6 +823,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const port = Number(env.PORT || 3000);
   /* Рассылки уходят порциями в фоне. */
   setInterval(() => { if (core.aud.bc.pending()) core.aud.bc.tick().catch((e) => console.error("рассылка", e.message)); }, 3000).unref();
+  /* Резервная копия раз в день и проверка бота раз в час (lib/care.mjs). */
+  const tend = () => care.tick().catch((e) => console.error("обслуживание:", e.message));
+  setTimeout(tend, 20_000).unref(); setInterval(tend, 36e5).unref();
   createServer(handle).listen(port, () => console.log(`CZECHFARM: порт ${port}, ${publicUrl || "без адреса"}${core.users.count() ? "" : ", ждёт первого входа по коду установки"}`));
   for (const s of ["SIGTERM", "SIGINT"]) process.on(s, () => { db.close(); process.exit(0); });
 }
