@@ -226,6 +226,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const claudery: MetadataRoute.Sitemap = [
     { url: absoluteUrl("claudery"), changeFrequency: "weekly", priority: 0.6 },
     { url: absoluteUrl("claudery/callhelper"), changeFrequency: "monthly", priority: 0.6 },
+    { url: absoluteUrl("claudery/seller-ai"), changeFrequency: "monthly", priority: 0.6 },
     { url: absoluteUrl("claudery/offer"), changeFrequency: "yearly", priority: 0.2 },
     { url: absoluteUrl("claudery/terms"), changeFrequency: "yearly", priority: 0.2 },
     { url: absoluteUrl("claudery/privacy"), changeFrequency: "yearly", priority: 0.2 },

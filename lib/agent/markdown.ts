@@ -14,7 +14,10 @@ import { company, proof } from "@/content/company";
 import { getDictionary } from "@/content/dictionaries";
 import { homeCopy } from "@/content/home-copy";
 import { LEADGEN_COUNTRIES, LEADGEN_PATH, LEADGEN_TARIFFS, rub } from "@/content/leadgen";
-import { MARKETING_PATH } from "@/content/marketing";
+import { MARKETING_PATH, channels, marketingCopy } from "@/content/marketing";
+import { OFFER_RETURNS_ANCHOR, productTerms } from "@/content/product-terms";
+import { productBySlug, products, type Product } from "@/content/products";
+import { SELLER_AI_ABOUT, SELLER_AI_ADDONS, SELLER_AI_PLANS } from "@/content/seller-ai-shop";
 import { LANDINGS, LANDING_TEXT, landingBySlug, type LandingMeta } from "@/content/service-landings";
 import { calcPrice, landingMoney, landingText, weeksRange } from "@/content/service-landings/fill";
 import { serviceBySlug, services, type Service } from "@/content/services";
@@ -29,7 +32,10 @@ import {
   agentHtmlHref,
   agentMdHref,
 } from "@/lib/agent/paths";
+import { CLAUDERY_ABOUT } from "@/lib/claudery/scenario";
 import { localeLabel, t, tList, type Locale } from "@/lib/i18n";
+import { priceText } from "@/lib/marketing/estimate";
+import { SELLER_AI_SHOP_PATH, SELLER_AI_URL } from "@/lib/seller-ai/shop";
 import { absoluteUrl } from "@/lib/seo";
 
 /**
@@ -164,9 +170,12 @@ function factsLine(locale: Locale): string {
  * «Продукты студии»: те же продукты, что на главной для людей. Новый продукт
  * или страница на сайте — строкой здесь (правило владельца, 25.11.2026: «Не
  * забудь добавлять каждую новую страницу или продукт в версию для Ии
- * агентов»). Ссылки — на страницы для людей простым адресом, не markdown-ссылкой:
- * у этих страниц нет текстового двойника. Лидогенерация и CallHelper — только на русском, как на сайте:
- * другим языкам — ссылка на русскую версию.
+ * агентов»). У готовых продуктов ссылка на текстовый двойник, у остальных —
+ * простой адрес страницы для людей: двойника у неё нет. Лидогенерация,
+ * CallHelper, Seller AI и Claudery — только на русском, как на сайте: по-английски
+ * они названы строками (это же видит /llms.txt), другим языкам — ссылка на
+ * русскую версию. Цены подписок Seller AI и Claudery живут не в репозитории,
+ * поэтому здесь их нет: они на странице.
  */
 export function productsBlock(locale: Locale): string {
   const boxDict = getDictionary(locale).box;
@@ -182,10 +191,92 @@ export function productsBlock(locale: Locale): string {
     lines.push(
       `- ${CALLHELPER_COPY.title.replace("\u2011", "-")} (${absoluteUrl(`ru/${CALLHELPER_PAGE_PATH}`)}): ${CALLHELPER_COPY.lead.charAt(0).toLowerCase()}${CALLHELPER_COPY.lead.slice(1)} Кому: ${CALLHELPER_COPY.who.join(", ").toLowerCase()}. Тарифы: ${tariffs}; сверх пакета ничего не начисляется; минуты кончились: докупается пакет до конца месяца (${packsText()}); пробный период ${CALLHELPER_TRIAL.days} дня и ${CALLHELPER_TRIAL.minutes} минут на компанию. ${CALLHELPER_COPY.where} ${CALLHELPER_PAGE.where.scriptOnly} ${CALLHELPER_COPY.privacy} Готовые сценарии звонка для ${NICHES.length} ниш (${NICHES.map((n) => n.name.toLowerCase()).join("; ")}) и три режима подсказок: «Наш скрипт» (готовый сценарий ниши), «Автоматический» (сценарий колл-центра, пробелы из ниши), «Ручной» (только сценарий колл-центра). ${CALLHELPER_COPY.open}: ${CALLHELPER_PAGE.signup.lead} Для сервисов набора, телефонии и CRM есть API: ${absoluteUrl(`ru/${CALLHELPER_API_PATH}`)}. Оператору суфлёр ставится расширением для Chrome: ${absoluteUrl(`ru/${CALLHELPER_EXT_PATH}`)}. Страница продукта с регистрацией, пробным периодом и покупкой тарифа: ${absoluteUrl(`ru/${CALLHELPER_PAGE_PATH}`)}; личный кабинет руководителя (статистика звонков, ошибки операторов, минуты, оплата; вход по номеру телефона или почте и паролю, заводится при регистрации или после покупки): ${absoluteUrl(`ru/${CALLHELPER_CABINET_PATH}`)}; оферта и условия обработки данных: ${absoluteUrl(`ru/${CALLHELPER_OFFER_PATH}`)}; политика конфиденциальности сервиса и расширения: ${absoluteUrl(`ru/${CALLHELPER_PRIVACY_PATH}`)}; договор поручения на обработку персональных данных для подписи: ${absoluteUrl(`ru/${CALLHELPER_DPA_PATH}`)}. Статьи: ${CALLHELPER_ARTICLES.map((a) => `«${a.h1}» ${absoluteUrl(`ru/${articlePath(a.slug)}`)}`).join("; ")}`,
     );
+    lines.push(
+      `- Seller AI (${abs(SELLER_AI_SHOP_PATH)}): ${SELLER_AI_ABOUT} ${SELLER_AI_PLANS.map((p) => `${p.name} (${p.note.charAt(0).toLowerCase()}${p.note.slice(1)})`).join("; ")}. Дополнения: ${SELLER_AI_ADDONS.map((a) => a.name).join(", ")}. Цены на странице. Сам сервис: ${SELLER_AI_URL}`,
+      `- Claudery (${abs("/claudery")}): ${CLAUDERY_ABOUT} Список и цены на странице.`,
+    );
   } else {
+    if (locale === "en") lines.push(...ruProductsInEnglish());
     lines.push(`- ${agentCopy[locale].ruProducts}: ${mdUrl("ru")}`);
   }
-  return join([`## ${homeCopy[locale].products.title}`, lines.join("\n")]);
+  const check = homeCopy[locale].products.audit;
+  const marketing = marketingCopy[locale];
+  lines.push(
+    `- ${check.title}: ${check.text} ${check.free}${check.tail}. ${htmlUrl(locale, ["audit"])}`,
+    `- ${marketing.kicker} (${marketing.monthlyCol.toLowerCase()}): ${channels.map((c) => `${t(c.title, locale)} ${c.from ? `${marketing.from} ` : ""}${priceText(c.monthly, locale)}${c.ads ? ` ${marketing.plusCommission}` : ""}`).join("; ")}. ${htmlUrl(locale, [MARKETING_PATH])}`,
+  );
+  return join([
+    `## ${homeCopy[locale].products.title}`,
+    lines.join("\n"),
+    `### [${getDictionary(locale).products.title}](${mdUrl(locale, ["products"])})`,
+    products.map((p) => productLine(p, locale)).join("\n"),
+  ]);
+}
+
+/** Продукты, у которых страница только по-русски, — для английского указателя. */
+function ruProductsInEnglish(): string[] {
+  const test = LEADGEN_TARIFFS[0];
+  const en = (n: number) => n.toLocaleString("en-US");
+  return [
+    `- Lead generation by phone (page in Russian): we find potential customers, call each of them and hand over the call recording or transfer the live call to your manager. Russia, Belarus and Kazakhstan, by contract. Test run ${en(test.price ?? 0)} RUB: ${test.leads?.[0]}-${test.leads?.[1]} qualified leads in ${parseInt(test.term, 10)} weeks. ${htmlUrl("ru", [LEADGEN_PATH])}`,
+    `- DevUz CallHelper (in Russian): real-time AI prompter for call center agents, a Chrome extension. ${htmlUrl("ru", [CALLHELPER_PAGE_PATH])}`,
+    `- Seller AI subscription (in Russian): AI employees for Wildberries and Ozon sellers. Monthly plans ${SELLER_AI_PLANS.map((p) => p.name).join(", ")}; paid in rubles via SBP, current prices are on the page. ${abs(SELLER_AI_SHOP_PATH)}`,
+    `- Claudery (in Russian): a shop of AI service subscriptions paid in rubles via SBP; access is delivered in Telegram, current list and prices are on the page. ${abs("/claudery")}`,
+  ];
+}
+
+function productMoney(p: Product): string {
+  const usd = (n: number) => `$${n.toLocaleString("en-US")}`;
+  return p.priceToUsd ? `${usd(p.priceUsd)}–${usd(p.priceToUsd)}` : usd(p.priceUsd);
+}
+
+function productLine(p: Product, locale: Locale): string {
+  return `- [${t(p.title, locale)}](${mdUrl(locale, ["products", p.slug])}): ${productMoney(p)}. ${cell(t(p.tagline, locale))}`;
+}
+
+function productsDoc(locale: Locale): AgentDoc {
+  const d = getDictionary(locale).products;
+  return {
+    title: d.title,
+    body: join([`# ${d.title}`, note(locale, ["products"]), d.lead, products.map((p) => productLine(p, locale)).join("\n"), d.note, footer(locale)]),
+  };
+}
+
+/** Готовый продукт: тот же порядок и те же слова, что на странице для людей. */
+function productDoc(p: Product, locale: Locale): AgentDoc {
+  const d = getDictionary(locale).products;
+  const terms = productTerms[locale];
+  const list = (items: readonly string[]) => items.map((x) => `- ${cell(x)}`).join("\n");
+  const title = t(p.title, locale);
+  return {
+    title,
+    body: join([
+      `# ${title}`,
+      note(locale, ["products", p.slug]),
+      t(p.tagline, locale),
+      `- ${d.price}: ${productMoney(p)}`,
+      t(p.description, locale),
+      t(p.savings, locale),
+      p.shots?.length ? `## ${d.looks}` : null,
+      p.shots?.map((x) => `![${cell(t(x.caption, locale))}](${abs(x.src)})`).join("\n"),
+      `## ${d.included}`,
+      p.blocks.map((b) => `### ${t(b.title, locale)}\n\n${list(tList(b.items, locale))}`).join("\n\n"),
+      `## ${d.tech}`,
+      p.tech.join(", "),
+      p.monetization && `## ${d.monetization}\n\n${list(tList(p.monetization, locale))}`,
+      p.rebuild && `## ${d.rebuild}\n\n${list(tList(p.rebuild, locale))}`,
+      `## ${d.readiness}`,
+      t(p.readiness, locale),
+      `## ${d.buyerProvides}`,
+      list(tList(p.buyerProvides, locale)),
+      `## ${terms.title}`,
+      `${terms.deliveryTitle}: ${terms.delivery}`,
+      `${terms.returnsTitle}:\n${list(terms.returns)}`,
+      `${terms.link}: ${htmlUrl(locale, ["offer"])}#${OFFER_RETURNS_ANCHOR}`,
+      d.note,
+      footer(locale),
+    ]),
+  };
 }
 
 function homeDoc(locale: Locale): AgentDoc {
@@ -213,6 +304,7 @@ function homeDoc(locale: Locale): AgentDoc {
       `## ${copy.pages}`,
       [
         `- ${mdUrl(locale, ["services"])}`,
+        `- ${mdUrl(locale, ["products"])}`,
         `- ${mdUrl(locale, ["cases"])}`,
         `- ${mdUrl(locale, ["contact"])}`,
         `- ${copy.fullFile}: ${mdUrl(locale, [FULL_SEGMENT])}`,
@@ -568,12 +660,14 @@ export function callhelperLlms(): string {
   ]);
 }
 
-/** Все двойники языка по порядку: главная, услуги, кейсы, контакты, работа. */
+/** Все двойники языка по порядку: главная, услуги, готовые продукты, кейсы, контакты, работа. */
 export function agentSegments(): string[][] {
   return [
     [],
     ["services"],
     ...agentServiceSlugs().map((slug) => ["services", slug]),
+    ["products"],
+    ...products.map((p) => ["products", p.slug]),
     ["cases"],
     ...casesOnSite.map((item) => ["cases", item.slug]),
     ["contact"],
@@ -621,6 +715,11 @@ function pageDoc(locale: Locale, segments: readonly string[]): AgentDoc | null {
     const service = serviceBySlug(slug);
     return service ? serviceDoc(service, locale) : null;
   }
+  if (head === "products") {
+    if (slug === undefined) return productsDoc(locale);
+    const product = productBySlug(slug);
+    return product ? productDoc(product, locale) : null;
+  }
   if (head === "cases") {
     if (slug === undefined) return casesDoc(locale);
     const item = caseBySlug(slug);
@@ -660,6 +759,8 @@ export function llmsIndex(): string {
       AGENT_LOCALES.map((l) => `- [${localeLabel[l]}](${mdUrl(l)}): ${t(company.tagline, l)}`).join("\n"),
       `## ${copy.services}`,
       [...landings, ...rest].join("\n"),
+      `## ${ui.mockupTitle}`,
+      `${ui.mockupText}\n\n${htmlUrl(locale)}#maket`,
       productsBlock(locale),
       callhelperLlms(),
       `## ${ui.casesTitle}`,

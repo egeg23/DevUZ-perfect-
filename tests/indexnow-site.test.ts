@@ -14,7 +14,7 @@ test("IndexNow после выкатки: главные, услуги, стра
   const urls = siteUrls("https://devuz.studio/");
   assert.ok(urls.length < MAX_URLS);
   assert.equal(new Set(urls).size, urls.length, "без повторов");
-  for (const u of urls) assert.match(u, /^https:\/\/devuz\.studio\/[a-z]{2}(\/|$)/, u);
+  for (const u of urls) assert.match(u, /^https:\/\/devuz\.studio\/([a-z]{2}|claudery)(\/|$)/, u);
   for (const l of locales) {
     assert.ok(urls.includes(`https://devuz.studio/${l}`), `${l}: главная`);
     assert.ok(urls.includes(`https://devuz.studio/${l}/cases`), `${l}: кейсы`);

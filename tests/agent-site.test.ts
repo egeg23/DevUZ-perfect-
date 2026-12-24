@@ -7,6 +7,7 @@ import { agentCopy } from "@/content/agent-copy";
 import { leadChannelDict } from "@/content/admin-panel/lead-origin";
 import { casesOnSite } from "@/content/cases";
 import { proof } from "@/content/company";
+import { products } from "@/content/products";
 import { LANDINGS } from "@/content/service-landings";
 import { calcPrice, landingMoney, landingText } from "@/content/service-landings/fill";
 import { services } from "@/content/services";
@@ -26,7 +27,7 @@ import { locales } from "@/lib/i18n";
 
 const read = (path: string) => readFileSync(path, "utf8");
 
-test("адреса: двойник есть у главной, услуг, кейсов и контактов, у остального нет", () => {
+test("адреса: двойник есть у главной, услуг, продуктов, кейсов и контактов, у остального нет", () => {
   assert.deepEqual(agentPath("/ru.md"), { locale: "ru", segments: [], md: true });
   assert.deepEqual(agentPath("/ru"), { locale: "ru", segments: [], md: false });
   assert.deepEqual(agentPath("/uz/services/landing-page.md"), { locale: "uz", segments: ["services", "landing-page"], md: true });
@@ -52,8 +53,8 @@ test("текст отдаётся только тому, кто просит т�
 
 test("у каждой страницы каждого языка есть двойник без неподставленных значков", () => {
   const segments = agentSegments();
-  // Главная, услуги, кейсы, контакты и «Работа у нас».
-  assert.equal(segments.length, 5 + agentServiceSlugs().length + casesOnSite.length);
+  // Главная, услуги, готовые продукты, кейсы, контакты и «Работа у нас».
+  assert.equal(segments.length, 6 + agentServiceSlugs().length + products.length + casesOnSite.length);
   for (const locale of locales) {
     for (const path of segments) {
       const doc = agentPage(locale, path);
