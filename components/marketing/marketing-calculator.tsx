@@ -9,7 +9,7 @@ import {
   channels,
   type MarketingCopy,
 } from "@/content/marketing";
-import { CURRENCY_CODE, LOCALE_CURRENCIES, formatIn, type Currency } from "@/lib/calculator";
+import { CURRENCY_CODE, LOCALE_CURRENCIES, formatIn, fromPrice, type Currency } from "@/lib/calculator";
 import { cn } from "@/lib/cn";
 import { t, type Locale } from "@/lib/i18n";
 import { estimateMarketing, type ContextChoice } from "@/lib/marketing/estimate";
@@ -43,6 +43,8 @@ export function MarketingCalculator({ locale, copy }: { locale: Locale; copy: Ma
   const hasAds = result?.lines.some((c) => c.ads) ?? false;
 
   const money = (value: number) => formatIn(value, currency, locale);
+  /** Наша работа — всегда «от»; рекламный бюджет, НДС и комиссия — ровно столько. */
+  const from = (value: number) => fromPrice(money(value), locale);
   const contextLabel: Record<ContextChoice, string> = {
     none: copy.calc.contextNone,
     google: copy.calc.contextGoogle,
@@ -60,8 +62,8 @@ export function MarketingCalculator({ locale, copy }: { locale: Locale; copy: Ma
       copy.calc.prefill
         .replace("{channels}", result.lines.map((c) => t(c.title, locale)).join(", "))
         .replace("{budget}", money(result.adBudget))
-        .replace("{first}", money(result.first))
-        .replace("{monthly}", money(result.monthly)) + (siteToo ? copy.calc.prefillSite : "");
+        .replace("{first}", from(result.first))
+        .replace("{monthly}", from(result.monthly)) + (siteToo ? copy.calc.prefillSite : "");
     // Чат слушает это событие: открывается и подставляет текст в поле ввода.
     window.dispatchEvent(new CustomEvent("devuz:prefill", { detail: message }));
     setSent(true);
@@ -106,7 +108,7 @@ export function MarketingCalculator({ locale, copy }: { locale: Locale; copy: Ma
                 </span>
                 <span className="mt-1.5 flex-1 text-[0.78rem] leading-snug text-faint">{t(channel.note, locale)}</span>
                 <span className={cn("mt-3 font-mono text-[0.7rem]", active ? "text-green" : "text-faint")}>
-                  {money(channel.monthly)} · {copy.monthlyCol.toLowerCase()}
+                  {from(channel.monthly)} · {copy.monthlyCol.toLowerCase()}
                 </span>
               </button>
             );
@@ -226,11 +228,11 @@ export function MarketingCalculator({ locale, copy }: { locale: Locale; copy: Ma
             <div className="px-6 py-6">
               <p className="font-mono text-[0.7rem] uppercase tracking-[0.16em] text-faint">{copy.calc.firstMonth}</p>
               <p className="mt-2 font-display text-[1.75rem] font-extrabold leading-tight text-green">
-                {money(result.firstTotal)}
+                {from(result.firstTotal)}
               </p>
 
               <dl className="mt-5 space-y-2 border-t border-line pt-5 text-[0.84rem]">
-                <Row label={copy.calc.monthly} value={money(result.monthly)} />
+                <Row label={copy.calc.monthly} value={from(result.monthly)} />
                 {result.adBudget > 0 ? (
                   <>
                     <Row label={copy.calc.adBudget} value={money(result.adBudget)} />
@@ -238,7 +240,7 @@ export function MarketingCalculator({ locale, copy }: { locale: Locale; copy: Ma
                     <Row label={copy.calc.commission} value={money(result.commission)} />
                   </>
                 ) : null}
-                <Row label={copy.calc.total} value={money(result.monthlyTotal)} strong />
+                <Row label={copy.calc.total} value={from(result.monthlyTotal)} strong />
               </dl>
 
               <p className="mt-4 text-[0.76rem] leading-snug text-muted">

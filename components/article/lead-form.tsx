@@ -4,14 +4,14 @@ import { useState } from "react";
 
 import type { ArticleLeadCopy } from "@/content/article-lead";
 import { readRef } from "@/lib/partners/client";
-import type { RazborReadLocale } from "@/lib/razbor/model";
+import type { Locale } from "@/lib/i18n";
 import { currentPage, readVisit } from "@/lib/visit/client";
 import { goal } from "@/lib/visit/goal";
 
 type State = "idle" | "sending" | "sent" | "failed";
 
 /** Одно поле и кнопка. Дорога заявки — та же, что у формы на главной (/api/lead). */
-export function ArticleLeadForm({ locale, copy, message, telegramUrl }: { locale: RazborReadLocale; copy: ArticleLeadCopy; message: string; telegramUrl: string }) {
+export function ArticleLeadForm({ locale, copy, message, telegramUrl }: { locale: Locale; copy: ArticleLeadCopy; message: string; telegramUrl: string }) {
   const [state, setState] = useState<State>("idle");
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {

@@ -8,7 +8,7 @@ import type { LandingLocale } from "@/content/service-landings";
 export const zh: LandingLocale = {
   ui: {
     breadcrumb: "服务",
-    from: "起价",
+    from: "价格",
     weeks: "周期",
     weeksUnit: "周",
     mockupTitle: "2分钟看到您未来的网站",
@@ -23,7 +23,7 @@ export const zh: LandingLocale = {
     pricesNote:
       "价格在开工前写入合同并固定。分期付款：开工时付一半，上线后付一半。美元按汇率计算，苏姆价格与我们的计算器一致。",
     colType: "服务内容",
-    colPrice: "起价",
+    colPrice: "价格",
     colTerm: "周期",
     localTitle: "在乌兹别克斯坦做生意需要注意什么",
     compareTitle: "工作室、自由职业者还是建站工具",

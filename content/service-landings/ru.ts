@@ -17,7 +17,7 @@ import type { LandingLocale } from "@/content/service-landings";
 export const ru: LandingLocale = {
   ui: {
     breadcrumb: "Услуги",
-    from: "Цена от",
+    from: "Цена",
     weeks: "Срок",
     weeksUnit: "нед.",
     mockupTitle: "Посмотрите свой будущий сайт за 2 минуты",
@@ -32,7 +32,7 @@ export const ru: LandingLocale = {
     pricesNote:
       "Цена фиксируется в договоре до начала работ. Оплата частями: половина при старте, половина после запуска. Цены — в долларах. Из России можно платить в рублях по договору с российским ИП, из Узбекистана — в сумах; для других стран способ оплаты согласуем в договоре.",
     colType: "Что делаем",
-    colPrice: "Цена от",
+    colPrice: "Цена",
     colTerm: "Срок",
     localTitle: "Работаем с бизнесом по всему СНГ",
     compareTitle: "Студия, фрилансер или конструктор",

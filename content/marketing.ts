@@ -36,8 +36,6 @@ export type MarketingChannel = {
   first: number;
   /** Канал с рекламным бюджетом — на него НДС системы и наша комиссия. */
   ads: boolean;
-  /** Цена «от»: объём задач согласуется. */
-  from?: boolean;
   /** Взаимоисключающие варианты одного канала. */
   group?: "context";
 };
@@ -166,7 +164,6 @@ export const channels: MarketingChannel[] = [
     monthly: 6_300_000,
     first: 6_300_000,
     ads: false,
-    from: true,
   },
 ];
 
@@ -175,7 +172,6 @@ export type MarketingProject = {
   title: LocalizedText;
   note: LocalizedText;
   price: number;
-  from: boolean;
   term: LocalizedText;
   perHour?: boolean;
 };
@@ -188,55 +184,55 @@ export const projects: MarketingProject[] = [
     id: "reels",
     title: L("Видео-рилс", "Reels", "Video rils", "短视频", "Відео-рілс", "Rolki wideo"),
     note: L("3 ролика: сценарии, съёмка, монтаж, обложки", "3 videos: scripts, shoot, edit, covers", "3 ta rolik: ssenariy, suratga olish, montaj, muqovalar", "3 条视频：脚本、拍摄、剪辑、封面", "3 ролики: сценарії, зйомка, монтаж, обкладинки", "3 filmy: scenariusze, zdjęcia, montaż, okładki"),
-    price: 8_460_000, from: true, term: DAYS10,
+    price: 8_460_000, term: DAYS10,
   },
   {
     id: "production",
     title: L("Продакшн-видео", "Video production", "Video prodakshn", "视频制作", "Продакшн-відео", "Produkcja wideo"),
     note: L("Камера, свет, звук, режиссура, монтаж", "Camera, light, sound, directing, editing", "Kamera, yorug‘lik, ovoz, rejissura, montaj", "摄影、灯光、收音、导演、剪辑", "Камера, світло, звук, режисура, монтаж", "Kamera, światło, dźwięk, reżyseria, montaż"),
-    price: 9_045_000, from: true, term: DAYS7,
+    price: 9_045_000, term: DAYS7,
   },
   {
     id: "motion",
     title: L("Моушн-дизайн", "Motion design", "Moushn-dizayn", "动态设计", "Моушн-дизайн", "Motion design"),
     note: L("2D, 3D, AI-анимация, озвучка", "2D, 3D and AI animation, voice-over", "2D, 3D, AI animatsiya, ovoz berish", "2D、3D、AI 动画及配音", "2D, 3D, AI-анімація, озвучення", "Animacja 2D, 3D i AI, lektor"),
-    price: 4_185_000, from: true, term: DAYS7,
+    price: 4_185_000, term: DAYS7,
   },
   {
     id: "photo",
     title: L("Фотосессия", "Photo shoot", "Fotosessiya", "摄影", "Фотосесія", "Sesja zdjęciowa"),
     note: L("Предметная, фуд, портреты, репортаж", "Product, food, portraits, reportage", "Predmetli, taomlar, portretlar, reportaj", "产品、美食、人像、活动纪实", "Предметна, фуд, портрети, репортаж", "Produktowa, kulinarna, portrety, reportaż"),
-    price: 4_365_000, from: true, term: DAYS7,
+    price: 4_365_000, term: DAYS7,
   },
   {
     id: "branding",
     title: L("Брендинг", "Branding", "Brending", "品牌设计", "Брендинг", "Branding"),
     note: L("Нейминг, логотип, фирменный стиль, брендбук", "Naming, logo, identity, brand book", "Neyming, logotip, firma uslubi, brendbuk", "命名、标志、视觉识别、品牌手册", "Неймінг, логотип, фірмовий стиль, брендбук", "Nazwa, logo, identyfikacja, brandbook"),
-    price: 39_600_000, from: false, term: L("2 месяца", "2 months", "2 oy", "2 个月", "2 місяці", "2 miesiące"),
+    price: 39_600_000, term: L("2 месяца", "2 months", "2 oy", "2 个月", "2 місяці", "2 miesiące"),
   },
   {
     id: "strategy",
     title: L("Digital-стратегия", "Digital strategy", "Digital strategiya", "数字营销策略", "Digital-стратегія", "Strategia digital"),
     note: L("Аудит всех каналов, конкуренты, KPI, медиаплан", "Audit of all channels, competitors, KPIs, media plan", "Barcha kanallar auditi, raqobatchilar, KPI, mediareja", "全渠道审计、竞品、KPI、媒体计划", "Аудит усіх каналів, конкуренти, KPI, медіаплан", "Audyt kanałów, konkurencja, KPI, media plan"),
-    price: 54_000_000, from: true, term: L("1,5 месяца", "6 weeks", "1,5 oy", "6 周", "1,5 місяця", "6 tygodni"),
+    price: 54_000_000, term: L("1,5 месяца", "6 weeks", "1,5 oy", "6 周", "1,5 місяця", "6 tygodni"),
   },
   {
     id: "research",
     title: L("Исследование рынка", "Market research", "Bozor tadqiqoti", "市场调研", "Дослідження ринку", "Badanie rynku"),
     note: L("10 интервью, опрос 100 человек, поисковые запросы", "10 interviews, survey of 100 people, search queries", "10 ta intervyu, 100 kishilik so‘rovnoma, qidiruv so‘rovlari", "10 次访谈、100 人问卷、搜索词分析", "10 інтерв’ю, опитування 100 людей, пошукові запити", "10 wywiadów, ankieta 100 osób, frazy wyszukiwania"),
-    price: 8_550_000, from: false, term: L("20 дней", "20 days", "20 kun", "20 天", "20 днів", "20 dni"),
+    price: 8_550_000, term: L("20 дней", "20 days", "20 kun", "20 天", "20 днів", "20 dni"),
   },
   {
     id: "sales",
     title: L("Отдел продаж под ключ", "Sales department setup", "Sotuv bo‘limi kalit topshirish", "销售部门搭建", "Відділ продажів під ключ", "Dział sprzedaży pod klucz"),
     note: L("CRM, воронка, скрипты, KPI, обучение, месяц сопровождения", "CRM, pipeline, scripts, KPIs, training, a month of support", "CRM, voronka, skriptlar, KPI, o‘qitish, bir oylik kuzatuv", "CRM、销售漏斗、话术、KPI、培训及一个月跟进", "CRM, воронка, скрипти, KPI, навчання, місяць супроводу", "CRM, lejek, skrypty, KPI, szkolenia, miesiąc wsparcia"),
-    price: 19_800_000, from: false, term: L("1,5 месяца", "6 weeks", "1,5 oy", "6 周", "1,5 місяця", "6 tygodni"),
+    price: 19_800_000, term: L("1,5 месяца", "6 weeks", "1,5 oy", "6 周", "1,5 місяця", "6 tygodni"),
   },
   {
     id: "consulting",
     title: L("Маркетинг-консалтинг", "Marketing consulting", "Marketing konsalting", "营销咨询", "Маркетинг-консалтинг", "Konsulting marketingowy"),
     note: L("Разбор задачи с экспертом и план действий", "A session with an expert and an action plan", "Ekspert bilan vazifani tahlil qilish va harakat rejasi", "与专家逐项分析并给出行动计划", "Розбір задачі з експертом і план дій", "Sesja z ekspertem i plan działań"),
-    price: 1_350_000, from: true, term: L("час", "hour", "soat", "小时", "година", "godzina"), perHour: true,
+    price: 1_350_000, term: L("час", "hour", "soat", "小时", "година", "godzina"), perHour: true,
   },
 ];
 
@@ -294,7 +290,6 @@ const ru = {
   servicesLead: "Первый месяц дороже: в него входят стратегия, фирменный стиль страниц, медиаплан и настройка кабинетов.",
   monthlyCol: "В месяц",
   firstCol: "Первый месяц",
-  from: "от",
   plusCommission: "+ 10% от рекламного бюджета",
   projectsTitle: "Разовые проекты",
   perHour: "/ час",
@@ -314,7 +309,7 @@ const ru = {
   ],
   faqTitle: "Вопросы о продвижении",
   faq: [
-    { q: "Сколько стоит продвижение в Instagram в Ташкенте?", a: "SMM под ключ — {smm} в месяц, таргет в Instagram и Facebook — {target} в месяц плюс рекламный бюджет. Точную сумму под ваши каналы покажет калькулятор на этой странице." },
+    { q: "Сколько стоит продвижение в Instagram в Ташкенте?", a: "SMM под ключ — {smm} в месяц, таргет в Instagram и Facebook — {target} в месяц плюс рекламный бюджет. Сумму под ваши каналы покажет калькулятор на этой странице." },
     { q: "Почему нельзя ограничиться SEO?", a: "SEO даёт первые заявки через 3–6 месяцев и только из поиска. Таргет и реклама в Telegram приносят обращения с первой недели, а SMM прогревает тех, кто пока выбирает. Вместе каналы работают дешевле: реклама догоняет посетителей сайта, а поиск подхватывает тех, кто запомнил бренд." },
     { q: "Что входит в бесплатные доработки сайта?", a: "Если сайт сделан у нас и действует договор на маркетинг от 3 месяцев — исправление ошибок, скорость загрузки, метатеги и разметка, заголовки и тексты под поисковые запросы, технические правки для Google и Яндекса. Новые разделы и функции — по отдельной смете." },
     { q: "Кто платит НДС с рекламы?", a: "Рекламный бюджет вы оплачиваете напрямую в рекламные системы — Яндекс, Telegram и другие начисляют на него НДС 12%. Наша комиссия — 10% от бюджета, работа студии — без НДС." },
@@ -393,7 +388,6 @@ const en: MarketingCopy = {
   servicesLead: "The first month costs more: it includes the strategy, page style, media plan and account setup.",
   monthlyCol: "Per month",
   firstCol: "First month",
-  from: "from",
   plusCommission: "+ 10% of the ad budget",
   projectsTitle: "One-off projects",
   perHour: "/ hour",
@@ -413,7 +407,7 @@ const en: MarketingCopy = {
   ],
   faqTitle: "Questions about promotion",
   faq: [
-    { q: "How much does Instagram promotion cost in Tashkent?", a: "Full-service SMM is {smm} a month, Instagram and Facebook ads are {target} a month plus the ad budget. The calculator on this page shows the exact total for your channels." },
+    { q: "How much does Instagram promotion cost in Tashkent?", a: "Full-service SMM is {smm} a month, Instagram and Facebook ads are {target} a month plus the ad budget. The calculator on this page shows the total for your channels." },
     { q: "Why not rely on SEO alone?", a: "SEO brings its first enquiries after 3–6 months and only from search. Paid social and Telegram ads bring enquiries from the first week, and SMM warms up people who are still choosing. Together the channels cost less: ads follow up site visitors, and search picks up those who remember the brand." },
     { q: "What do the free website improvements cover?", a: "If we built the website and a marketing contract of at least 3 months is active: bug fixes, loading speed, meta tags and structured data, headings and copy for search queries, technical changes for Google and Yandex. New sections and features are quoted separately." },
     { q: "Who pays VAT on advertising?", a: "You pay the ad budget directly to the ad platforms — Yandex, Telegram and others charge 12% VAT on it. Our commission is 10% of the budget; the studio’s work has no VAT." },
@@ -490,7 +484,6 @@ const uz: MarketingCopy = {
   servicesLead: "Birinchi oy qimmatroq: unga strategiya, sahifalar uslubi, mediareja va kabinetlarni sozlash kiradi.",
   monthlyCol: "Oyiga",
   firstCol: "Birinchi oy",
-  from: "dan",
   plusCommission: "+ reklama byudjetidan 10%",
   projectsTitle: "Bir martalik loyihalar",
   perHour: "/ soat",
@@ -510,7 +503,7 @@ const uz: MarketingCopy = {
   ],
   faqTitle: "Reklama haqida savollar",
   faq: [
-    { q: "Toshkentda Instagram’da reklama qancha turadi?", a: "SMM kalit topshirish — oyiga {smm}, Instagram va Facebook’da target — oyiga {target} va reklama byudjeti. Kanallaringiz uchun aniq summani shu sahifadagi kalkulyator ko‘rsatadi." },
+    { q: "Toshkentda Instagram’da reklama qancha turadi?", a: "SMM kalit topshirish — oyiga {smm}, Instagram va Facebook’da target — oyiga {target} va reklama byudjeti. Kanallaringiz uchun summani shu sahifadagi kalkulyator ko‘rsatadi." },
     { q: "Nega faqat SEO bilan cheklanib bo‘lmaydi?", a: "SEO birinchi arizalarni 3–6 oydan keyin va faqat qidiruvdan beradi. Target va Telegram’dagi reklama birinchi haftadan murojaatlar olib keladi, SMM esa hali tanlayotganlarni isitadi. Birgalikda kanallar arzonroq ishlaydi: reklama sayt mehmonlarini qayta topadi, qidiruv esa brendni eslab qolganlarni ushlaydi." },
     { q: "Bepul sayt yaxshilashlariga nima kiradi?", a: "Agar sayt bizda yaratilgan va kamida 3 oylik marketing shartnomasi amal qilsa — xatolarni tuzatish, yuklanish tezligi, metateglar va belgilash, qidiruv so‘rovlari uchun sarlavhalar va matnlar, Google va Yandex uchun texnik tuzatishlar. Yangi bo‘limlar va funksiyalar — alohida smeta bo‘yicha." },
     { q: "Reklamadan QQSni kim to‘laydi?", a: "Reklama byudjetini siz to‘g‘ridan-to‘g‘ri reklama tizimlariga to‘laysiz — Yandex, Telegram va boshqalar unga 12% QQS qo‘shadi. Bizning komissiyamiz — byudjetdan 10%, studiya ishi — QQSsiz." },
@@ -587,7 +580,6 @@ const zh: MarketingCopy = {
   servicesLead: "首月费用更高：包含策略、页面风格、媒体计划和广告账户设置。",
   monthlyCol: "每月",
   firstCol: "首月",
-  from: "起",
   plusCommission: "+ 广告预算的 10%",
   projectsTitle: "一次性项目",
   perHour: "/ 小时",
@@ -607,7 +599,7 @@ const zh: MarketingCopy = {
   ],
   faqTitle: "推广常见问题",
   faq: [
-    { q: "在塔什干做 Instagram 推广要多少钱？", a: "全案社媒运营每月 {smm}，Instagram 与 Facebook 定向广告每月 {target}，另加广告预算。本页的计算器会按您的渠道给出准确金额。" },
+    { q: "在塔什干做 Instagram 推广要多少钱？", a: "全案社媒运营每月 {smm}，Instagram 与 Facebook 定向广告每月 {target}，另加广告预算。本页的计算器会按您的渠道给出金额。" },
     { q: "为什么不能只做 SEO？", a: "SEO 需要 3–6 个月才带来首批询盘，而且只来自搜索。定向广告和 Telegram 广告第一周就能带来咨询，社媒运营则持续影响仍在比较的客户。多渠道配合成本更低：广告追回网站访客，搜索承接记住品牌的人。" },
     { q: "免费的网站优化包括什么？", a: "若网站由我们制作且营销合同期不少于 3 个月：修复问题、加载速度、元标签与结构化数据、针对搜索词的标题和文案、面向 Google 与 Yandex 的技术调整。新栏目和新功能另行报价。" },
     { q: "广告的增值税由谁支付？", a: "广告预算由您直接支付给广告平台——Yandex、Telegram 等会加收 12% 增值税。我们的佣金为预算的 10%，工作室服务费不含增值税。" },
@@ -684,7 +676,6 @@ const uk: MarketingCopy = {
   servicesLead: "Перший місяць дорожчий: у нього входять стратегія, фірмовий стиль сторінок, медіаплан і налаштування кабінетів.",
   monthlyCol: "На місяць",
   firstCol: "Перший місяць",
-  from: "від",
   plusCommission: "+ 10% від рекламного бюджету",
   projectsTitle: "Разові проєкти",
   perHour: "/ година",
@@ -704,7 +695,7 @@ const uk: MarketingCopy = {
   ],
   faqTitle: "Питання про просування",
   faq: [
-    { q: "Скільки коштує просування в Instagram у Ташкенті?", a: "SMM під ключ — {smm} на місяць, таргет в Instagram і Facebook — {target} на місяць плюс рекламний бюджет. Точну суму під ваші канали покаже калькулятор на цій сторінці." },
+    { q: "Скільки коштує просування в Instagram у Ташкенті?", a: "SMM під ключ — {smm} на місяць, таргет в Instagram і Facebook — {target} на місяць плюс рекламний бюджет. Суму під ваші канали покаже калькулятор на цій сторінці." },
     { q: "Чому не можна обмежитися SEO?", a: "SEO дає перші заявки через 3–6 місяців і лише з пошуку. Таргет і реклама в Telegram приносять звернення з першого тижня, а SMM прогріває тих, хто поки обирає. Разом канали працюють дешевше: реклама наздоганяє відвідувачів сайту, а пошук підхоплює тих, хто запам’ятав бренд." },
     { q: "Що входить у безкоштовні доопрацювання сайту?", a: "Якщо сайт зроблено в нас і діє договір на маркетинг від 3 місяців — виправлення помилок, швидкість завантаження, метатеги і розмітка, заголовки й тексти під пошукові запити, технічні правки для Google і Яндекса. Нові розділи і функції — за окремим кошторисом." },
     { q: "Хто сплачує ПДВ з реклами?", a: "Рекламний бюджет ви сплачуєте напряму в рекламні системи — Яндекс, Telegram та інші нараховують на нього ПДВ 12%. Наша комісія — 10% від бюджету, робота студії — без ПДВ." },
@@ -781,7 +772,6 @@ const pl: MarketingCopy = {
   servicesLead: "Pierwszy miesiąc kosztuje więcej: obejmuje strategię, styl stron, media plan i konfigurację kont reklamowych.",
   monthlyCol: "Miesięcznie",
   firstCol: "Pierwszy miesiąc",
-  from: "od",
   plusCommission: "+ 10% budżetu reklamowego",
   projectsTitle: "Projekty jednorazowe",
   perHour: "/ godz.",
@@ -801,7 +791,7 @@ const pl: MarketingCopy = {
   ],
   faqTitle: "Pytania o promocję",
   faq: [
-    { q: "Ile kosztuje promocja na Instagramie w Taszkencie?", a: "Kompleksowe prowadzenie social mediów to {smm} miesięcznie, reklama na Instagramie i Facebooku — {target} miesięcznie plus budżet reklamowy. Dokładną kwotę dla Twoich kanałów pokaże kalkulator na tej stronie." },
+    { q: "Ile kosztuje promocja na Instagramie w Taszkencie?", a: "Kompleksowe prowadzenie social mediów to {smm} miesięcznie, reklama na Instagramie i Facebooku — {target} miesięcznie plus budżet reklamowy. Kwotę dla Twoich kanałów pokaże kalkulator na tej stronie." },
     { q: "Dlaczego nie wystarczy samo SEO?", a: "SEO daje pierwsze zapytania po 3–6 miesiącach i tylko z wyszukiwarki. Reklama w social mediach i na Telegramie przynosi zapytania od pierwszego tygodnia, a prowadzenie profili ogrzewa tych, którzy jeszcze wybierają. Razem kanały kosztują mniej: reklama dociera ponownie do odwiedzających stronę, a wyszukiwarka łapie tych, którzy zapamiętali markę." },
     { q: "Co obejmują darmowe usprawnienia strony?", a: "Jeśli stronę zrobiliśmy my i obowiązuje umowa marketingowa na co najmniej 3 miesiące: poprawki błędów, szybkość ładowania, meta tagi i dane strukturalne, nagłówki i teksty pod frazy, poprawki techniczne dla Google i Yandex. Nowe sekcje i funkcje — według osobnej wyceny." },
     { q: "Kto płaci VAT od reklamy?", a: "Budżet reklamowy płacisz bezpośrednio do systemów reklamowych — Yandex, Telegram i inne doliczają do niego VAT 12%. Nasza prowizja to 10% budżetu, praca studia jest bez VAT." },

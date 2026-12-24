@@ -6,7 +6,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { articleLeadCopy } from "@/content/article-lead";
+import { homeCopy } from "@/content/home-copy";
+import { fromPrice, usdLine } from "@/lib/calculator";
+import { locales } from "@/lib/i18n";
+import { articleLeadCopy, leadMessage, serviceLeadKind } from "@/content/article-lead";
 import { SITE_PRICES } from "@/content/prices";
 import { services } from "@/content/services";
 import { PROMO } from "@/lib/admin/mockup-offer";
@@ -89,5 +92,37 @@ test("заявка есть в разборе и в статье о маркет
       }
     }
     assert.match(articleLeadCopy(l, "site").text, /\{hours\}/);
+  }
+});
+
+test("заявка стоит на услугах и в кейсах, на шести языках", () => {
+  for (const page of ["components/services/landing.tsx", "app/[locale]/services/[slug]/page.tsx", "app/[locale]/cases/[slug]/page.tsx"]) {
+    const src = read(page);
+    assert.match(src, /<ArticleLead id="zayavka"/, page);
+    assert.match(src, /<ArticleBar /, page);
+  }
+  assert.equal(serviceLeadKind("landing-page"), "site");
+  assert.equal(serviceLeadKind("mobile-apps"), "task", "приложению макет сайта не обещаем");
+  assert.equal(serviceLeadKind("it-tenders"), "tender");
+  assert.equal(leadMessage("site", "case", "SamAuto"), "Бесплатный макет: хочет сайт как в кейсе «SamAuto».");
+  for (const l of locales) {
+    const task = articleLeadCopy(l, "task");
+    assert.notEqual(task.title, articleLeadCopy(l, "site").title);
+    assert.doesNotMatch(Object.values(task).join(" "), /[—–]/);
+  }
+});
+
+test("цена работ на сайте всегда «от» (владелец, 24.12.2026)", () => {
+  assert.equal(fromPrice("$500", "ru"), "от $500");
+  assert.equal(fromPrice("$500", "uz"), "$500 dan");
+  assert.equal(fromPrice("$500", "zh"), "$500 起");
+  assert.match(usdLine(500, "ru"), /^от \$500 \(≈ /);
+  assert.match(usdLine(500, "uz"), / dan \(≈ \$500\)$/);
+  // Цена мимо fromPrice на странице — это снова цена без «от».
+  assert.doesNotMatch(read("components/services/landing.tsx"), /\{(?:head|m)\.main\}/);
+  assert.doesNotMatch(read("components/calculator/price-calculator.tsx"), /\{money\(/);
+  for (const l of locales) {
+    const steps = JSON.stringify(homeCopy[l]);
+    assert.match(steps, l === "uz" ? /\{landing\} dan/ : l === "zh" ? /\{landing\} 起/ : /(от|from|від|od) \{landing\}/, l);
   }
 });

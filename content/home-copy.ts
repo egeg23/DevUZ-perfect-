@@ -145,7 +145,7 @@ const ru: HomeCopy = {
     steps: [
       { when: "Утром", title: "Вы пишете нам", text: "В Telegram или заявкой на сайте: ссылка и пара слов о бизнесе." },
       { when: "До 12 часов", title: "Присылаем ссылку на макет", text: "Он открывается на телефоне, его можно показать партнёрам." },
-      { when: "48 часов", title: "Действует спеццена", text: "Лендинг {landing} вместо {landingOld}.\nКорпоративный сайт {corp} вместо {corpOld}." },
+      { when: "48 часов", title: "Действует спеццена", text: "Лендинг от {landing} вместо {landingOld}.\nКорпоративный сайт от {corp} вместо {corpOld}." },
     ],
     form: {
       title: "Заказать макет",
@@ -225,7 +225,7 @@ const en: HomeCopy = {
     steps: [
       { when: "Morning", title: "You write to us", text: "In Telegram or with the form on this site: a link and a few words about the business." },
       { when: "Within 12 hours", title: "We send the mockup link", text: "It opens on a phone, and you can show it to your partners." },
-      { when: "48 hours", title: "A special price applies", text: "Landing page {landing} instead of {landingOld}.\nCorporate site {corp} instead of {corpOld}." },
+      { when: "48 hours", title: "A special price applies", text: "Landing page from {landing} instead of {landingOld}.\nCorporate site from {corp} instead of {corpOld}." },
     ],
     form: {
       title: "Order a mockup",
@@ -305,7 +305,7 @@ const uz: HomeCopy = {
     steps: [
       { when: "Ertalab", title: "Bizga yozasiz", text: "Telegramda yoki saytdagi ariza orqali: havola va biznes haqida bir-ikki so‘z." },
       { when: "12 soatgacha", title: "Maket havolasini yuboramiz", text: "U telefonda ochiladi, uni hamkorlaringizga ko‘rsatish mumkin." },
-      { when: "48 soat", title: "Maxsus narx amal qiladi", text: "Lending {landingOld} o‘rniga {landing}.\nKorporativ sayt {corpOld} o‘rniga {corp}." },
+      { when: "48 soat", title: "Maxsus narx amal qiladi", text: "Lending {landingOld} o‘rniga {landing} dan.\nKorporativ sayt {corpOld} o‘rniga {corp} dan." },
     ],
     form: {
       title: "Maket buyurtma qilish",
@@ -385,7 +385,7 @@ const zh: HomeCopy = {
     steps: [
       { when: "上午", title: "您联系我们", text: "通过 Telegram 或网站表单：一个链接，再加几句业务介绍。" },
       { when: "12 小时内", title: "我们发来样稿链接", text: "手机上就能打开，也可以给合作伙伴看。" },
-      { when: "48 小时", title: "享受特价", text: "落地页 {landing}，原价 {landingOld}。\n企业网站 {corp}，原价 {corpOld}。" },
+      { when: "48 小时", title: "享受特价", text: "落地页 {landing} 起，原价 {landingOld}。\n企业网站 {corp} 起，原价 {corpOld}。" },
     ],
     form: {
       title: "预约样稿",
@@ -465,7 +465,7 @@ const uk: HomeCopy = {
     steps: [
       { when: "Зранку", title: "Ви пишете нам", text: "У Telegram або заявкою на сайті: посилання й кілька слів про бізнес." },
       { when: "До 12 годин", title: "Надсилаємо посилання на макет", text: "Він відкривається на телефоні, його можна показати партнерам." },
-      { when: "48 годин", title: "Діє спецціна", text: "Лендинг {landing} замість {landingOld}.\nКорпоративний сайт {corp} замість {corpOld}." },
+      { when: "48 годин", title: "Діє спецціна", text: "Лендинг від {landing} замість {landingOld}.\nКорпоративний сайт від {corp} замість {corpOld}." },
     ],
     form: {
       title: "Замовити макет",
@@ -545,7 +545,7 @@ const pl: HomeCopy = {
     steps: [
       { when: "Rano", title: "Piszesz do nas", text: "W Telegramie albo przez formularz na stronie: link i kilka słów o firmie." },
       { when: "Do 12 godzin", title: "Wysyłamy link do makiety", text: "Otwiera się na telefonie, można go pokazać wspólnikom." },
-      { when: "48 godzin", title: "Obowiązuje cena specjalna", text: "Landing {landing} zamiast {landingOld}.\nStrona firmowa {corp} zamiast {corpOld}." },
+      { when: "48 godzin", title: "Obowiązuje cena specjalna", text: "Landing od {landing} zamiast {landingOld}.\nStrona firmowa od {corp} zamiast {corpOld}." },
     ],
     form: {
       title: "Zamów makietę",
