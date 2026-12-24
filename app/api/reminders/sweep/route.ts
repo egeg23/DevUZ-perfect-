@@ -57,6 +57,7 @@ import { runTalks } from "@/lib/admin/outreach-talk-run";
 import { runBossAsks } from "@/lib/admin/sales-after-reply-store";
 import { runReviews } from "@/lib/talk/review-run";
 import { runRazborShift } from "@/lib/razbor/shift-run";
+import { runCare } from "@/lib/czechfarm/care";
 import { checkCzechfarm } from "@/lib/czechfarm/uptime";
 import { runTenderShift } from "@/lib/razbor/tender-run";
 import { runForeignPass } from "@/lib/razbor/foreign-run";
@@ -208,6 +209,8 @@ async function sweep(): Promise<Response> {
   // Сайт CZECHFARM на сервере компании: открывается ли, есть ли копия, жив ли
   // бот (lib/czechfarm/uptime). Беда — строка владельцу.
   after(() => checkCzechfarm(new Date()).catch((error) => console.error("czechfarm, проверка сайта:", error)));
+  // Обслуживание по допсоглашению: сводка недели и задачи месяца (lib/czechfarm/care).
+  after(() => runCare(new Date()).catch((error) => console.error("czechfarm, обслуживание:", error)));
   after(() => sweepBox().catch(() => console.error("CallHelper Box: очередь недоступна")));
   // Вечерний отчёт по сотрудникам — владельцу и руководителям, после того
   // как порция дня закрыта (lib/admin/staff-report-store).
