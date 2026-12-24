@@ -39,7 +39,7 @@ export const CALLHELPER_AGENT = {
   ],
   setupTitle: "Setup",
   setup:
-    "No telephony integration and no PBX change. It works with any telephony that opens in a browser tab (cloud PBX, dialers, CRM with built-in calling) and with desktop softphones such as Zoiper and MicroSIP. Sign-up needs a company name, tax number and a Telegram account.",
+    "No telephony integration and no PBX change. It works with any telephony that opens in a browser tab (cloud PBX, dialers, CRM with built-in calling) and with desktop softphones such as Zoiper and MicroSIP. Sign-up needs a Telegram account; a company also gives its name and tax number, an individual only a name.",
   scripts: (count: number) =>
     `Ready-made call scripts with objections and answers for ${count} niches, among them dental and cosmetic clinics, car dealerships, new-build real estate, windows, renovation, insurance, online schools, travel agencies and fitness clubs. A company can use a ready script, its own script, or a mix of both.`,
   vsTitle: "How it differs from speech analytics",
