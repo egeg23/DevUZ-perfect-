@@ -823,9 +823,10 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const port = Number(env.PORT || 3000);
   /* Рассылки уходят порциями в фоне. */
   setInterval(() => { if (core.aud.bc.pending()) core.aud.bc.tick().catch((e) => console.error("рассылка", e.message)); }, 3000).unref();
-  /* Резервная копия раз в день и проверка бота раз в час (lib/care.mjs). */
+  /* Резервная копия раз в день, проверка бота раз в 5 минут (lib/care.mjs). */
   const tend = () => care.tick().catch((e) => console.error("обслуживание:", e.message));
   setTimeout(tend, 20_000).unref(); setInterval(tend, 36e5).unref();
+  setTimeout(care.checkBot, 5_000).unref(); setInterval(care.checkBot, 3e5).unref();
   createServer(handle).listen(port, () => console.log(`CZECHFARM: порт ${port}, ${publicUrl || "без адреса"}${core.users.count() ? "" : ", ждёт первого входа по коду установки"}`));
   for (const s of ["SIGTERM", "SIGINT"]) process.on(s, () => { db.close(); process.exit(0); });
 }

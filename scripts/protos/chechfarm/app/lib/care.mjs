@@ -1,5 +1,5 @@
 /* Обслуживание сайта (допсоглашение № 1 о поддержке, 24.12.2026): раз в день
-   резервная копия базы и загруженных файлов, раз в час — жив ли бот и доходят ли
+   резервная копия базы и загруженных файлов, раз в 5 минут — жив ли бот, и доходят ли
    обращения в CRM. Итог словами «ok / error» отдаёт /api/health, по нему сайт
    DevUz раз в 5 минут решает, писать ли своему владельцу. Наружу — ни ключей, ни
    текстов ошибок, ни чисел.
@@ -15,6 +15,8 @@ import { join } from "node:path";
 
 export const KEEP_DAYS = 14;
 export const BACKUP_HOUR = 3;
+/* Столько неудач подряд — беда: одна оборванная связь с Telegram ею не считается. */
+export const BOT_MISSES = 3;
 const LOW_DISK = 1024 ** 3, DAY = /^\d{4}-\d\d-\d\d$/, H5 = 5 * 36e5;
 /* День и час — по Ташкенту. */
 export const dayOf = (ms) => new Date(ms + H5).toISOString().slice(0, 10);
@@ -34,7 +36,7 @@ export function makeCare({ db, dataDir, botHook, publicUrl = "", now = Date.now,
   const root = join(dataDir, "backups");
   const days = () => (existsSync(root) ? readdirSync(root).filter((d) => DAY.test(d)).sort() : []);
   const free = freeBytes || (() => { const s = statfsSync(dataDir); return s.bavail * s.bsize; });
-  let bot = "off";
+  let bot = "off", misses = 0, why = "";
 
   function backup() {
     const day = dayOf(now()), tmp = join(root, ".new"), to = join(root, day);
@@ -58,13 +60,19 @@ export function makeCare({ db, dataDir, botHook, publicUrl = "", now = Date.now,
   }
 
   async function checkBot() {
+    let bad = "";
     try {
       const i = await botHook();
-      if (!i) { bot = "off"; return; }
+      if (!i) { bot = "off"; misses = 0; why = ""; return; }
       /* Ошибка доставки считается, только если она свежая и сообщения стоят. */
-      const stuck = i.pending_update_count > 0 && now() / 1000 - (i.last_error_date || 0) < 3600;
-      bot = stuck || (publicUrl && !String(i.url || "").startsWith(publicUrl)) ? "error" : "ok";
-    } catch { bot = "error"; }
+      if (publicUrl && !String(i.url || "").startsWith(publicUrl)) bad = "address";
+      else if (i.pending_update_count > 0 && now() / 1000 - (i.last_error_date || 0) < 3600) bad = "stuck";
+    } catch (e) { bad = /токен/.test(e.message) ? "token" : "telegram"; }
+    misses = bad ? misses + 1 : 0;
+    if (bad && bad !== why) console.error("бот:", bad);
+    why = bad;
+    if (!bad) bot = "ok";
+    else if (misses >= BOT_MISSES) bot = "error";
   }
 
   return {
@@ -75,13 +83,12 @@ export function makeCare({ db, dataDir, botHook, publicUrl = "", now = Date.now,
       if (!have.includes(dayOf(now())) && (hourOf(now()) >= BACKUP_HOUR || !have.length)) {
         try { console.log("резервная копия:", backup()); } catch (e) { console.error("резервная копия не сделана:", e.message); }
       }
-      await checkBot();
     },
     status() {
       let disk = "ok";
       try { if (free() < LOW_DISK) disk = "low"; } catch { /* не узнали — молчим */ }
       const crm = db.get("select count(*) n from leads where crm_err <> '' and at > ?", now() - 7 * 864e5).n ? "error" : "ok";
-      return { backup: days().at(-1) || null, bot, crm, disk };
+      return { backup: days().at(-1) || null, bot, ...(bot === "error" ? { botWhy: why } : {}), crm, disk };
     },
   };
 }
