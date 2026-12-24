@@ -3,6 +3,9 @@
  * тарифов самого Seller AI (seller.maximov-tech.ru/pricing), цены — живые из
  * его каталога (`GET /billing/plans`), своих чисел здесь нет.
  */
+export const SELLER_AI_ABOUT =
+  "Подписка на Seller AI, ИИ-сотрудников для продавцов Wildberries и Ozon: тарифы ECO, Pro и Business, дополнения, оплата по СБП.";
+
 export type SellerPlanCard = { id: string; name: string; note: string; perks: string[] };
 
 export const SELLER_AI_PLANS: SellerPlanCard[] = [

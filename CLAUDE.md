@@ -2470,8 +2470,16 @@ CallHelper». План с конкурентами (Balto, Cresta, SIGURD IT, Ju
   (`lib/agent/markdown.ts`, «Продукты студии» на главной каждого языка и в
   `/llms.txt`), тексты — из того же места, что у страницы для людей
   (`content/callhelper.ts`, `content/leadgen.ts`, `content/box-copy.ts`).
-  Сейчас там DevUz Box, лидогенерация и CallHelper (два последних — только
-  по-русски, другим языкам — ссылка на `/ru.md`).
+  Сейчас там (сверка 24.12.2026, владелец: «У нас обновлен sitemap и llms txt
+  под все наши продукты?») DevUz Box, лидогенерация, CallHelper, Seller AI,
+  Claudery, проверка сайта, маркетинг с ценами каналов и готовые продукты с
+  исходным кодом. У готовых продуктов — двойники `/{язык}/products/<slug>.md`;
+  лидогенерация, CallHelper, Seller AI и Claudery — только по-русски, в
+  `/llms.txt` они названы по-английски строками, другим языкам — ссылка на
+  `/ru.md`. Цен подписок Seller AI и Claudery там нет: они живут не в
+  репозитории. Новая страница без карты сайта (`app/sitemap.ts`) или продукт
+  без `/llms.txt` — красный `tests/seo-coverage.test.ts`; продукты, маркетинг и
+  проверка сайта уходят и в IndexNow (`siteUrls`).
 - **Как агент находит указатель** (владелец, 30.11.2026, по рекомендации
   llmstxt.org): `<link rel="describedby" type="text/markdown"
   href="/llms.txt">` в `<head>` каждой страницы (`app/[locale]/layout.tsx`),

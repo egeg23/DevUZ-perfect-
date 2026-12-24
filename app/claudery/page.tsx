@@ -4,7 +4,7 @@ import { CALLHELPER_PAY_ON, CALLHELPER_SHOP_PATH } from "@/lib/callhelper/billin
 import { CALLHELPER_TARIFFS } from "@/lib/callhelper/tariffs";
 import { SELLER_AI_SHOP_PATH } from "@/lib/seller-ai/shop";
 import { buyStart } from "@/lib/claudery/flow";
-import { PRICE_MARK, rub } from "@/lib/claudery/scenario";
+import { CLAUDERY_ABOUT, PRICE_MARK, rub } from "@/lib/claudery/scenario";
 import { OFFER_PATH } from "@/lib/claudery/store";
 
 import { Footer, PRIVACY_PATH, TERMS_PATH, sellerData } from "./docs";
@@ -13,7 +13,7 @@ import css from "./shop.module.css";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Claudery — подписки на нейросети",
-  description: "Подписки на нейросети с оплатой в рублях по СБП: выбираете подписку на витрине, оплачиваете на сайте, доступ и ответы на вопросы приходят в Telegram.",
+  description: CLAUDERY_ABOUT,
   alternates: { canonical: "/claudery" },
 };
 

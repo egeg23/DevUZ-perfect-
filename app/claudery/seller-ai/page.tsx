@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { SELLER_AI_ADDONS, SELLER_AI_PLANS } from "@/content/seller-ai-shop";
+import { SELLER_AI_ABOUT, SELLER_AI_ADDONS, SELLER_AI_PLANS } from "@/content/seller-ai-shop";
 import { SELLER_AI_URL } from "@/lib/seller-ai/shop";
 import { sellerPrices } from "@/lib/seller-ai/shop-store";
 
@@ -10,7 +10,7 @@ import css from "../shop.module.css";
 export const revalidate = 600;
 export const metadata: Metadata = {
   title: "Seller AI: подписка для продавцов маркетплейсов · Claudery",
-  description: "Подписка на Seller AI, ИИ-сотрудников для продавцов Wildberries и Ozon: тарифы ECO, Pro и Business, дополнения, оплата по СБП.",
+  description: SELLER_AI_ABOUT,
   alternates: { canonical: "/claudery/seller-ai" },
 };
 
