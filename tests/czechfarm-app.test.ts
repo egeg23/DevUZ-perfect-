@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer, type Server } from "node:http";
@@ -1647,4 +1647,54 @@ test("czechfarm: свайп играет один ролик, страница �
   r.run(2);
   assert.equal(r.chapter(), 1);
   assert.equal(r.live().length, 0);
+});
+
+test("czechfarm: резервная копия раз в день, 14 дней, из неё поднимается сайт", async () => {
+  const { openDb } = await load("lib/db.mjs");
+  const { makeCare, KEEP_DAYS } = await load("lib/care.mjs");
+  const dataDir = mkdtempSync(join(tmpdir(), "cf-care-")), at = (p: string) => join(dataDir, p);
+  const db = openDb(at("czechfarm.db"));
+  try {
+    for (const d of ["uploads", "ir"]) mkdirSync(at(d));
+    writeFileSync(at("uploads/a.png"), "фото"); writeFileSync(at("ir/b.pdf"), "документ");
+    db.run("insert into settings(k, v) values('проба', 'раз')");
+    let now = Date.parse("2027-01-10T00:30:00+05:00"), hook: unknown = null;
+    const care = makeCare({ db, dataDir, botHook: async () => hook, publicUrl: "https://czechfarm.test", now: () => now });
+    assert.equal(care.status().backup, null);
+    await care.tick();
+    assert.deepEqual(care.days(), ["2027-01-10"], "самая первая копия — сразу, не дожидаясь ночи");
+    /* Удалили файл и строку после копии — в копии всё на месте, и сайт с неё открывается. */
+    unlinkSync(at("uploads/a.png")); db.run("delete from settings where k = 'проба'");
+    assert.equal(readFileSync(at("backups/2027-01-10/uploads/a.png"), "utf8"), "фото");
+    assert.equal(readFileSync(at("backups/2027-01-10/ir/b.pdf"), "utf8"), "документ");
+    copyFileSync(at("backups/2027-01-10/czechfarm.db"), at("restored.db"));
+    const back = openDb(at("restored.db"));
+    assert.equal(back.get("select v from settings where k = 'проба'").v, "раз"); back.close();
+    now = Date.parse("2027-01-11T01:00:00+05:00"); await care.tick();
+    assert.equal(care.days().length, 1, "до 03:00 вторую копию не делаем");
+    for (let i = 1; i <= 20; i++) { now = Date.parse("2027-01-10T04:00:00+05:00") + i * 864e5; await care.tick(); await care.tick(); }
+    assert.equal(care.days().length, KEEP_DAYS); assert.equal(care.days().at(-1), "2027-01-30");
+    /* Места нет — новой копии нет, старые не удалены. */
+    const full = makeCare({ db, dataDir, botHook: async () => null, now: () => now + 864e5, freeBytes: () => 1000 });
+    const err = console.error; console.error = () => {};
+    try { await full.tick(); } finally { console.error = err; }
+    assert.equal(full.days().length, KEEP_DAYS); assert.equal(full.days().at(-1), "2027-01-30");
+    assert.equal(full.status().disk, "low");
+    /* Бот: не подключён, работает, стоит, вебхук увели. */
+    assert.equal(care.status().bot, "off");
+    for (const [h, want] of [
+      [{ url: "https://czechfarm.test/api/tg/hook", pending_update_count: 0, last_error_date: now / 1000 }, "ok"],
+      [{ url: "https://czechfarm.test/api/tg/hook", pending_update_count: 4, last_error_date: now / 1000 - 60 }, "error"],
+      [{ url: "", pending_update_count: 0 }, "error"],
+    ] as const) { hook = h; await care.checkBot(); assert.equal(care.status().bot, want); }
+  } finally { db.close(); }
+});
+
+test("czechfarm: /api/health говорит о копии словами, папка копий наружу не отдаётся", async () => {
+  const a = await boot({ care: { status: () => ({ backup: "2027-01-10", bot: "ok", crm: "ok", disk: "ok" }) } });
+  try {
+    assert.deepEqual((await a.call("/api/health")).json, { ok: true, commit: "abc", backup: "2027-01-10", bot: "ok", crm: "ok", disk: "ok" });
+    for (const p of ["/backups/2027-01-10/czechfarm.db", "/uploads/../backups/2027-01-10/czechfarm.db", "/uploads/..%2fbackups%2f2027-01-10%2fczechfarm.db"])
+      assert.notEqual((await a.call(p)).status, 200, p);
+  } finally { await a.close(); }
 });

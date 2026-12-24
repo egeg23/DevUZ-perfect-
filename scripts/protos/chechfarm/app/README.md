@@ -212,3 +212,31 @@ cd scripts/protos/chechfarm/app && DATA_DIR=/tmp/cf APP_SECRET=local-secret-1234
 ```
 
 Держит `tests/czechfarm-app.test.ts`.
+
+## Копии и проверка
+
+Обещание допсоглашения о поддержке (24.12.2026).
+
+- **Копия раз в день** после 03:00 по Ташкенту делает сам сайт (`lib/care.mjs`):
+  `/opt/czechfarm/data/backups/<день>` — база (проверена открытием), `uploads`,
+  `ir`; хранятся 14 последних. Файлы — жёсткими ссылками, места почти не
+  занимают. Диск тот же, что у сайта: копия спасает от удаления и порчи базы, но
+  не от потери сервера. Вторая копия — в облаке компании, если она его даст.
+- **Вернуть день** (на сервере, `D` — день копии; то, что было после неё, пропадёт,
+  поэтому нынешняя база откладывается рядом):
+
+  ```
+  D=2027-01-10; cd /opt/czechfarm/data
+  docker stop czechfarm-app
+  mkdir -p before-restore && mv czechfarm.db* before-restore/
+  cp backups/$D/czechfarm.db .
+  for f in uploads ir; do [ -d backups/$D/$f ] && cp -rn backups/$D/$f .; done
+  chown -R 1000:1000 .; docker start czechfarm-app
+  ```
+
+  Ключи `/opt/czechfarm/.env` в копию не входят: без прежнего `APP_SECRET` база
+  откроется, но токены Telegram и CRM придётся ввести заново.
+- **Проверка** — devuz.studio раз в 5 минут (`lib/czechfarm/uptime.ts`): сайт,
+  панель, бот, свежесть копии, CRM, место, сертификат, срок домена. О беде — строка
+  владельцу DevUz; ночью молчит и говорит утром. Сбои для отчёта клиенту —
+  `stats_snapshots` «czechfarm-uptime», поле `log`.
