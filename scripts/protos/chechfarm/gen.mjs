@@ -82,11 +82,24 @@ function nekScene() {
   }
   return `(function(){${helpers}\n${body}\n})()`;
 }
-/* На боевом сайте сцена управляется прокруткой. CF_HERO=video включает автономный ролик. */
+/* Первый экран боевого сайта: свайп проигрывает этап своим роликом 60 к/с
+   (владелец DevUz, 24.12.2026: «сделай плавную скролл анимацию а не как
+   сейчас», «должна начинать грузиться на этапе заставки… чтобы без этого
+   прогруза было»): hero-clips.js играет, hero-load.js качает с первой строки
+   страницы. Ролики собирает czechfarm-scene-clips.yml. Архив: CF_HERO=scroll —
+   сцена по кадрам, CF_HERO=video — ролик, который идёт сам. */
+const PUB_CF = new URL("../../../public/protos/chechfarm/", import.meta.url).pathname;
+const CLIPS_META = existsSync(DIR + "clips.json") ? JSON.parse(readFileSync(DIR + "clips.json", "utf8")) : null;
+const CLIPS_ON = process.env.CF_PROD === "1" && !process.env.CF_HERO && !!CLIPS_META && Object.keys(CLIPS_META.bytes).length === 20 && Object.keys(CLIPS_META.bytes).every((k) => existsSync(PUB_CF + "clips/" + k + ".bin"));
+const clipsV = () => { const h = createHash("sha256"); for (const k of Object.keys(CLIPS_META.bytes).sort()) h.update(readFileSync(PUB_CF + "clips/" + k + ".bin")); return h.digest("hex").slice(0, 10); };
 const VIDEO_META = existsSync(DIR + "video.json") ? JSON.parse(readFileSync(DIR + "video.json", "utf8")) : null;
 const VIDEO_ON = process.env.CF_PROD === "1" && process.env.CF_HERO === "video" && !!VIDEO_META && ["d", "m"].every((k) => existsSync(new URL(`../../../public/protos/chechfarm/vid/${k}.bin`, import.meta.url)));
-if (process.env.CF_PROD === "1") console.error(VIDEO_ON ? `первый экран: видео ${VIDEO_META.fps} к/с` : "первый экран: сцена по прокрутке, предел 48 кадров/с");
-const PREMIUM = readFileSync(DIR + "premium.js", "utf8");
+if (process.env.CF_PROD === "1") console.error(CLIPS_ON ? `первый экран: ролики этапов ${CLIPS_META.fps} к/с` : VIDEO_ON ? `первый экран: видео ${VIDEO_META.fps} к/с` : "первый экран: сцена по прокрутке, предел 48 кадров/с");
+const HS_LOAD = "if(REDUCED)$('#hs-load').classList.add('ok');\n  else if";
+const PREMIUM_SRC = readFileSync(DIR + "premium.js", "utf8");
+if (!PREMIUM_SRC.includes(HS_LOAD)) throw new Error("premium.js: нет строки про #hs-load");
+/* У роликов этапов счётчика загрузки в сцене нет. */
+const PREMIUM = CLIPS_ON ? PREMIUM_SRC.replace(HS_LOAD, "if") : PREMIUM_SRC;
 if (!PREMIUM.includes("__NEK_SCENE__;")) throw new Error("premium.js: нет места для движка сцены");
 /* Боевой сайт: на телефоне шапка возвращается через 1 с после прокрутки
    (владелец DevUz, 20.11.2026: «Сделай появление меню через 1 секунду»);
@@ -98,12 +111,13 @@ if (!SITE_JS.includes("IDLE=3000")) throw new Error("site.js: нет IDLE=3000")
 const NEWS_CARD = "function newsHtml(x){var im=K.prod&&safeUrl(x.img);return '<button type=\"button\" class=\"nw\" data-nid=\"'+h(x.id)+'\">";
 if (!SITE_JS.includes(NEWS_CARD)) throw new Error("site.js: newsHtml изменился, поправьте NEWS_CARD в gen.mjs");
 const prodJs = (js) => js.replace("IDLE=3000", "IDLE=1000").replace(NEWS_CARD, "function newsHtml(x){var im=K.prod&&safeUrl(x.img);if(x.url&&/^\\/[\\w\\/-]+$/.test(x.url))return '<a class=\"nw\" href=\"'+h(x.url)+'\"><span class=\"im\" aria-hidden=\"true\">'+(im?'<img src=\"'+h(im)+'\" alt=\"\" loading=\"lazy\">':K.icImg)+'</span><span class=\"tx\"><time>'+day(x.ts)+'</time><h3>'+h(x.title)+'</h3></span></a>';return '<button type=\"button\" class=\"nw\" data-nid=\"'+h(x.id)+'\">");
-const JS = strip((process.env.CF_PROD === "1" ? prodJs(SITE_JS) : SITE_JS) + "\n" + PREMIUM.replace("__NEK_SCENE__;", () => (VIDEO_ON ? strip(readFileSync(DIR + "hero-video.js", "utf8")) : nekScene()) + ";") + "\n" + readFileSync(DIR + "launch.js", "utf8")).replace(/\n\s*\n/g, "\n");
+const JS = strip((process.env.CF_PROD === "1" ? prodJs(SITE_JS) : SITE_JS) + "\n" + PREMIUM.replace("__NEK_SCENE__;", () => (CLIPS_ON ? strip(readFileSync(DIR + "hero-clips.js", "utf8")) : VIDEO_ON ? strip(readFileSync(DIR + "hero-video.js", "utf8")) : nekScene()) + ";") + "\n" + readFileSync(DIR + "launch.js", "utf8")).replace(/\n\s*\n/g, "\n");
 /* CF_PROD=1 — боевой сайт на сервере компании (app/): без видео DevUz,
    условий макета, демо-панели и блока цены; формы идут на сервер, продукты,
    новости, контакты и заголовки — из базы (K.live, подставляет сервер). */
 const PROD = process.env.CF_PROD === "1";
 const BASE_URL = PROD ? "" : "__PROTO_BASE__";
+const HERO_LOAD = CLIPS_ON ? strip(readFileSync(DIR + "hero-load.js", "utf8")).trim().replace("__ROOT__", BASE_URL).replace("__IMG__", IMG).replace("__V__", clipsV()) : "";
 const TERMS = (l) => `https://devuz.studio/${l}/mockup-terms`;
 /* Арабский: у Literata и Onest нет арабских букв — Noto Naskh для заголовков, IBM Plex Sans Arabic для текста. */
 const FONTS_AR = "https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;700&family=Noto+Naskh+Arabic:wght@400;700&display=swap";
@@ -181,7 +195,7 @@ const EXTRA_NAV = { privacy: ["Политика данных", "Ma’lumotlar si
 if (PROD) for (const v of Object.values(EXTRA_NAV)) v.push(tr(v[2]));
 const navName = (p, l) => (NAV.find((n) => n[0] === p) || [p, EXTRA_NAV[p] || EXTRA_NAV.privacy])[1][LANGS.indexOf(l)];
 const L3 = (o, l) => o[l];
-const PB = makeBlocks({ T, href, ICON, IMG, L3, CHAIN, pad, BASE_URL, VIDEO: VIDEO_ON });
+const PB = makeBlocks({ T, href, ICON, IMG, L3, CHAIN, pad, BASE_URL, VIDEO: VIDEO_ON, CLIPS: CLIPS_ON });
 const LB = makeLaunch({ T, href, ICON, pad, img: IMG });
 /* Стратегия компании — только боевой сайт (strategy.mjs). */
 const SB = makeStrategy({ href });
@@ -688,14 +702,14 @@ ${LANGS.filter((x) => x !== l).map((x) => `<link rel="alternate" hreflang="${x}"
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="${FONTS}">${l === "ar" ? `\n<link rel="stylesheet" href="${FONTS_AR}">` : ""}
-<script>(function(){var r=document.documentElement;r.classList.add('js');try{if(matchMedia('(prefers-reduced-motion: reduce)').matches)r.classList.add('rm')}catch(e){}})()</script>
+<script>(function(){var r=document.documentElement;r.classList.add('js');try{if(matchMedia('(prefers-reduced-motion: reduce)').matches)r.classList.add('rm')}catch(e){}})()</script>${isHome && CLIPS_ON ? `\n<script>${HERO_LOAD}</script>` : ""}
 <style>${CSS}</style>${l === "ar" ? `\n<style>${AR_CSS}</style>` : ""}
 <script type="application/ld+json">${ld(l, p)}</script>
 </head>
 <body data-lang="${l}" data-page="${p || "home"}">
 ${dz}
 ${isHome ? introHtml(l) : ""}
-${isHome && PROD ? preHtml(l) : ""}
+${isHome && PROD && !CLIPS_ON ? preHtml(l) : ""}
 <a class="skip" href="#main">${t("К содержанию", "Asosiy qismga", "Skip to content")}</a>
 ${headerHtml(l, p)}
 <main id="main">

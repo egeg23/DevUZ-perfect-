@@ -1,0 +1,72 @@
+# Ролики этапов первого экрана czechfarm.org (владелец DevUz, 24.12.2026:
+# «сделай плавную скролл анимацию а не как сейчас»): пять этапов, вперёд и
+# назад, компьютеру и телефону, 60 к/с. Ключ сцены — только в секретах GitHub
+# (CZECHFARM_SCENE_KEY), поэтому собираем здесь, по этапу на машину
+# (scripts/protos/chechfarm/scene-clips.py). Итог — артефакт «cf-clips»: шифр,
+# clips.json и кадры для проверки глазом; в репозиторий кладёт сессия
+# разработки. Журнал открытый: ключ не печатается.
+name: "CZECHFARM: ролики сцены"
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/**"]
+    paths:
+      - "scripts/protos/chechfarm/scene-clips.py"
+      - ".github/workflows/czechfarm-scene-clips.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: czechfarm-scene-clips
+  cancel-in-progress: true
+
+jobs:
+  clip:
+    name: "${{ matrix.kind }}${{ matrix.clip }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [m, d]
+        clip: [1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v4
+      - name: ffmpeg, Vulkan и RIFE
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ffmpeg libvulkan1 mesa-vulkan-drivers libgomp1
+          python3 -m venv /tmp/venv && /tmp/venv/bin/pip install -q cryptography pillow
+          curl -sSfL --retry 5 -o /tmp/rife.zip https://github.com/nihui/rife-ncnn-vulkan/releases/download/20221029/rife-ncnn-vulkan-20221029-ubuntu.zip
+          unzip -q /tmp/rife.zip -d /tmp
+          chmod +x /tmp/rife-ncnn-vulkan-20221029-ubuntu/rife-ncnn-vulkan
+      - name: Собрать ролик
+        shell: bash
+        env:
+          SCENE_KEY: ${{ secrets.CZECHFARM_SCENE_KEY }}
+          RIFE: /tmp/rife-ncnn-vulkan-20221029-ubuntu
+          OUT: ${{ runner.temp }}/out
+          KIND: ${{ matrix.kind }}
+          CLIP: ${{ matrix.clip }}
+        run: |
+          if ! printf '%s' "$SCENE_KEY" | grep -Eq '^[0-9a-fA-F]{64}$'; then echo "::error::нет ключа сцены CZECHFARM_SCENE_KEY"; exit 1; fi
+          /tmp/venv/bin/python -I scripts/protos/chechfarm/scene-clips.py "$KIND" "$CLIP" 2>&1 | grep -v '%$'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: part-${{ matrix.kind }}${{ matrix.clip }}
+          path: ${{ runner.temp }}/out/
+          retention-days: 7
+  join:
+    name: Сложить вместе
+    needs: clip
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: part-*, path: out, merge-multiple: true }
+      - run: |
+          jq -s '{fps: .[0].fps, frames: .[0].frames, n: 5, bytes: (map(.bytes) | add)}' out/part-*.json > out/clips.json
+          rm out/part-*.json && cat out/clips.json && ls -la out
+      - uses: actions/upload-artifact@v4
+        with: { name: cf-clips, path: out/, retention-days: 7 }
