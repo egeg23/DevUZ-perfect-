@@ -43,6 +43,7 @@ test("«Избранное» скаута: только тексты, по по�
   assert.deepEqual(savedTexts(null), []);
   assert.deepEqual(savedTexts({ items: "x" }), []);
   const runner = read("scout/runner.mjs");
-  assert.match(runner, /client\.sendMessage\("me", \{ message: text/, "пишет только себе");
+  assert.match(runner, /let peer = "me";\n    if \(prefix === CARE_PREFIX\) \{/, "себе; в группу — только сводка CZECHFARM (czechfarm-care.test)");
+  assert.equal(runner.match(/\bpeer = /g)?.length, 2);
   assert.match(runner, /startSavedOutbox\(client\)/);
 });
