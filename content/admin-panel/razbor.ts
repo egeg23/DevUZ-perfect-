@@ -67,9 +67,9 @@ export const razborResultDict = defineDict({
 export const razborDict = defineDict({
   title: { ru: "Разборы", uz: "Tahlillar", pl: "Analizy" },
   intro: {
-    ru: "Ночная смена разбирает сайты из касаний, до которых не дошли руки, и сразу публикует статьи: проверяет их код, а не человек. Вышедшее сразу в разделе на сайте и в карте сайта, без выкатки. Компания в тексте не называется — ни именем, ни адресом. Здесь любой разбор можно поправить, снять с публикации или удалить.",
-    uz: "Tungi smena aloqalardan qo‘l yetmagan saytlarni tahlil qiladi va maqolalarni darhol e’lon qiladi: ularni odam emas, kod tekshiradi. Chiqqani darhol saytdagi bo‘limda va sayt xaritasida, deploysiz. Matnda kompaniya nomi ham, manzili ham aytilmaydi. Bu yerda istalgan tahlilni tuzatish, e’londan olish yoki o‘chirish mumkin.",
-    pl: "Nocna zmiana analizuje strony z kontaktów, do których nie dotarliśmy, i od razu publikuje artykuły: sprawdza je kod, a nie człowiek. Opublikowane od razu jest w dziale na stronie i w mapie strony, bez wdrożenia. Firma nie jest w tekście nazwana — ani nazwą, ani adresem. Tu każdą analizę można poprawić, zdjąć z publikacji albo usunąć.",
+    ru: "Ежедневная смена на паузе с 24.12.2026: новые разборы сами не выходят. Вышедшие остаются в разделе на сайте и в карте сайта. Компания в тексте не называется — ни именем, ни адресом. Здесь любой разбор можно поправить, снять с публикации или удалить.",
+    uz: "Kundalik smena 24.12.2026 dan to‘xtatilgan: yangi tahlillar o‘zi chiqmaydi. Chiqqanlari saytdagi bo‘limda va sayt xaritasida qoladi. Matnda kompaniya nomi ham, manzili ham aytilmaydi. Bu yerda istalgan tahlilni tuzatish, e’londan olish yoki o‘chirish mumkin.",
+    pl: "Codzienna zmiana jest wstrzymana od 24.12.2026: nowe analizy same nie wychodzą. Opublikowane zostają w dziale na stronie i w mapie strony. Firma nie jest w tekście nazwana — ani nazwą, ani adresem. Tu każdą analizę można poprawić, zdjąć z publikacji albo usunąć.",
   },
   onReview: {
     ru: (n: number) => `На проверке · ${n}`,
@@ -77,9 +77,9 @@ export const razborDict = defineDict({
     pl: (n: number) => `Do sprawdzenia · ${n}`,
   },
   reviewEmpty: {
-    ru: "Пусто. Разборы выходят сами; сюда попадает только то, что вы сняли с публикации.",
-    uz: "Bo‘sh. Tahlillar o‘zi chiqadi; bu yerga faqat siz e’londan olgan tahlillar tushadi.",
-    pl: "Pusto. Analizy wychodzą same; trafia tu tylko to, co zostało zdjęte z publikacji.",
+    ru: "Пусто. Сюда попадает только то, что вы сняли с публикации.",
+    uz: "Bo‘sh. Bu yerga faqat siz e’londan olgan tahlillar tushadi.",
+    pl: "Pusto. Trafia tu tylko to, co zostało zdjęte z publikacji.",
   },
   tenderNote: {
     ru: "тендерный разбор недели: типовое ТЗ, а не чей-то сайт — снимков у него нет",

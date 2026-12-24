@@ -203,7 +203,7 @@ export const categories: CalcCategory[] = [
       uk: "Кілька ролей, логістика, партнери",
       pl: "Kilka ról, logistyka, partnerzy",
     },
-    baseUzs: 95_000_000,
+    baseUzs: SITE_PRICES.platform * USD_RATE,
     baseWeeks: 14,
     tech: {
       ru: ["Две роли: покупатель и продавец", "Очереди задач и фоновые процессы", "Панель модерации", "Развёртывание в контейнерах"],
@@ -241,7 +241,7 @@ export const categories: CalcCategory[] = [
       uk: "iOS і Android з однієї кодової бази",
       pl: "iOS i Android z jednej bazy kodu",
     },
-    baseUzs: 32_000_000,
+    baseUzs: SITE_PRICES.mobile * USD_RATE,
     baseWeeks: 9,
     tech: {
       ru: ["Flutter, обе платформы сразу", "До 10 экранов", "Push-уведомления", "Бэкенд и API"],
@@ -279,7 +279,7 @@ export const categories: CalcCategory[] = [
       uk: "Відповідає за вашими даними, а не вигадує",
       pl: "Odpowiada na podstawie Twoich danych, a nie zmyśla",
     },
-    baseUzs: 26_000_000,
+    baseUzs: SITE_PRICES.ai * USD_RATE,
     baseWeeks: 5,
     tech: {
       ru: ["Диалог на кастомной LLM", "Промпт под ваш процесс", "Защита от подмены инструкций", "Логи и метрики диалогов"],
@@ -355,7 +355,7 @@ export const categories: CalcCategory[] = [
       uk: "Поєднати те, що у вас уже працює",
       pl: "Połącz to, co już u Ciebie działa",
     },
-    baseUzs: 5_500_000,
+    baseUzs: SITE_PRICES.integration * USD_RATE,
     baseWeeks: 2,
     tech: {
       ru: ["Одна интеграция под ключ", "Обработка ошибок и повторы", "Журнал обмена данными", "Документация по API"],

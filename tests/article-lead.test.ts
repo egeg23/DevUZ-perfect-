@@ -10,7 +10,7 @@ import { articleLeadCopy } from "@/content/article-lead";
 import { SITE_PRICES } from "@/content/prices";
 import { services } from "@/content/services";
 import { PROMO } from "@/lib/admin/mockup-offer";
-import { basePriceUzs, usdOf } from "@/lib/calculator";
+import { basePriceUzs, defaultSelection, estimate, usdOf } from "@/lib/calculator";
 import { razborOffer, razborPrice, withCurrentPrice } from "@/lib/razbor/price";
 import { REVIEWED_SHOTS, reviewedShot } from "@/lib/razbor/shot-review";
 import { toItem } from "@/lib/razbor/store";
@@ -21,6 +21,17 @@ const read = (p: string) => readFileSync(p, "utf8");
 test("корпоративный сайт стоит одинаково: услуги, калькулятор, акция", () => {
   assert.equal(usdOf(basePriceUzs("corporate")), SITE_PRICES.corporate);
   assert.equal(services.find((s) => s.slug === "web-development")!.priceFromUsd, SITE_PRICES.corporate);
+  // Услуга, калькулятор и страница под запрос называют одно «от».
+  for (const [slug, calc] of [
+    ["mobile-apps", "mobile"],
+    ["ai-llm-rag", "ai"],
+    ["marketplace-delivery", "platform"],
+    ["integrations-automation", "integration"],
+  ]) {
+    const s = services.find((x) => x.slug === slug)!;
+    const e = estimate(calc, defaultSelection(calc), "ru")!;
+    assert.deepEqual([s.priceFromUsd, s.weeksFrom, s.weeksTo], [usdOf(e.priceUzs), e.weeksLow, e.weeksHigh], slug);
+  }
   assert.equal(PROMO.corporate.price, SITE_PRICES.corporate);
 });
 

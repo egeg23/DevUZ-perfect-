@@ -1,3 +1,4 @@
+import { RAZBOR_PAUSED } from "@/lib/razbor/pause";
 import { tashkentMidnight, todayInTashkent } from "@/lib/admin/pulse";
 import { esc, sendMessage } from "@/lib/qualify/telegram";
 import { serviceClient } from "@/lib/supabase";
@@ -202,7 +203,12 @@ export async function warnAboutSilentShifts(now = new Date()): Promise<number> {
   const since = new Date(now.getTime() - 2 * 24 * 60 * MINUTE_MS).toISOString();
   const { data } = await db.from("shift_reports").select("shift, created_at").gte("created_at", since);
 
-  const silent = silentShifts({ now, rows: (data ?? []) as { shift: string; created_at: string }[] });
+  const silent = silentShifts({
+    now,
+    rows: (data ?? []) as { shift: string; created_at: string }[],
+    // Смену остановил владелец: тревога о ней каждое утро была бы ложной.
+    schedule: SHIFT_SCHEDULE.filter((e) => !(RAZBOR_PAUSED && e.shift === "razbor")),
+  });
   if (!silent.length) return 0;
 
   await db.from("shift_reports").insert(silent.map((s) => ({ shift: s.shift, body: s.body })));
