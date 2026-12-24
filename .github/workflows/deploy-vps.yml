@@ -72,6 +72,8 @@ on:
       # Боевой сайт CZECHFARM живёт на сервере компании (czechfarm-app.yml).
       - "scripts/protos/chechfarm/app/**"
       - ".github/workflows/syanie-app.yml"
+      # devuz.work — свой контейнер, по кнопке.
+      - ".github/workflows/devuz-work.yml"
   # Тот же набор проверок на pull request. Без этого PR мержится вслепую:
   # сборка и тесты прогонялись только после слияния, то есть на боевой ветке,
   # и сломанный код обнаруживался там, где чинить его дороже всего.

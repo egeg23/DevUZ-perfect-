@@ -28,7 +28,7 @@ DOMAIN="devuz.studio"
 LEGACY="devuz.maximov-tech.ru"
 # Все имена сайта — для подсказки про certbot. Канонический первым: certbot
 # делает первым -d основным именем сертификата.
-NAMES=(devuz.studio www.devuz.studio devuz.work www.devuz.work devuz.maximov-tech.ru)
+NAMES=(devuz.studio www.devuz.studio devuz.maximov-tech.ru)
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/nginx-devuz.conf"
 DST="/etc/nginx/sites-available/${DOMAIN}"
 LINK="/etc/nginx/sites-enabled/${DOMAIN}"
