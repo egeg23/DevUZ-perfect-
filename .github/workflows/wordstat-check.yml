@@ -11,6 +11,7 @@
 # «site-langs» — главная, кейсы, калькулятор, проверка сайта, контакты и коробка на uz, en, pl, uk (scripts/seo/site-queries.mjs).
 # «callhelper» — запросы для статей DevUz CallHelper, Россия и СНГ (scripts/seo/callhelper-queries.mjs).
 # «igaming» — страницы devuz.work, 18 языков по планировщику Google, русский ещё и по Вордстату (scripts/seo/igaming-queries.mjs).
+# «igaming-own» — «своя игра» и «своё казино» для devuz.work, тот же скрипт.
 # «site» — главная, кейсы, калькулятор, «О студии», коробка и лидогенерация, Россия и СНГ (тот же wordstat-landings.mjs).
 name: Вордстат — проверить ключ
 
@@ -18,9 +19,9 @@ on:
   workflow_dispatch:
     inputs:
       what:
-        description: "Что проверить: key — ключ, landings — запросы страниц услуг, tomsk — запросы сайта клиники по Томску, planner — страницы услуг по Google, site — главная, кейсы и разделы по России и СНГ, czechfarm — страницы czechfarm.org, site-langs — главная и разделы на uz, en, pl, uk, callhelper — запросы для статей CallHelper, igaming — страницы devuz.work"
+        description: "Что проверить: key — ключ, landings — запросы страниц услуг, tomsk — запросы сайта клиники по Томску, planner — страницы услуг по Google, site — главная, кейсы и разделы по России и СНГ, czechfarm — страницы czechfarm.org, site-langs — главная и разделы на uz, en, pl, uk, callhelper — запросы для статей CallHelper, igaming — страницы devuz.work, igaming-own — «своя игра» и «своё казино»"
         type: choice
-        options: [key, landings, tomsk, planner, site, czechfarm, site-langs, callhelper, igaming]
+        options: [key, landings, tomsk, planner, site, czechfarm, site-langs, callhelper, igaming, igaming-own]
         default: key
 
 permissions:
@@ -54,6 +55,7 @@ jobs:
               site-langs) file=site-queries.mjs ;;
               callhelper) file=callhelper-queries.mjs ;;
               igaming) file=igaming-queries.mjs ;;
+              igaming-own) file=igaming-queries.mjs; arg=own ;;
               *) file=wordstat-check.mjs ;;
             esac
             git fetch -q --depth 1 origin main && git show "origin/main:scripts/seo/$file" > "/tmp/$file" || exit 1
