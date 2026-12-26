@@ -140,7 +140,7 @@ jobs:
             $SUDO test -s "$ROOT/.mtx-pass" || openssl rand -hex 24 | $SUDO tee "$ROOT/.mtx-pass" >/dev/null
             MTXPASS="$($SUDO cat "$ROOT/.mtx-pass")"
             cat <<MTXCONF | $SUDO tee "$ROOT/mediamtx.yml" >/dev/null
-            logLevel: warn
+            logLevel: info
             api: yes
             apiAddress: $BR:9997
             rtsp: no
@@ -149,11 +149,13 @@ jobs:
             moq: no
             hls: yes
             hlsAddress: 127.0.0.1:8888
+            hlsVariant: fmp4
             webrtc: yes
             webrtcAddress: $BR:8889
             webrtcLocalUDPAddress: :8189
             webrtcLocalTCPAddress: :8189
-            webrtcIPsFromInterfaces: yes
+            # Снаружи доступен адрес DevUz. Адреса docker bridge не маршрутизируются у ведущего.
+            webrtcIPsFromInterfaces: no
             webrtcAdditionalHosts: [$PUB]
             authMethod: internal
             authInternalUsers:
