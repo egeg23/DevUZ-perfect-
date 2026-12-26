@@ -79,8 +79,40 @@ const PAGES = {
   },
 };
 
-const only = process.argv[2];
-const langs = Object.keys(REGIONS).filter((l) => !only || l === only);
+// «own» — владелец, 25.12.2026: «А если запросы типа: сделать свою игру для казино /
+// Сделать свое казино… Для гугл тоже проверяй». Своя игра, своё казино, игры для казино.
+const OWN = {
+  "своя игра": {
+    en: ["create your own casino game", "make your own slot machine", "create your own slot game", "casino game maker", "custom casino games"],
+    ru: ["сделать игру для казино", "создать свою игру казино", "создать слот", "сделать свой слот", "создать игровой автомат", "создать игру казино"],
+    es: ["crear juego de casino", "crear tragamonedas"],
+    pt: ["criar jogo de casino"],
+    de: ["eigenen spielautomaten erstellen", "casino spiel entwickeln"],
+  },
+  "своё казино": {
+    en: ["how to start an online casino", "create online casino", "how much does it cost to start an online casino", "white label casino", "turnkey casino", "online casino license", "how to start a crypto casino"],
+    ru: ["создать казино", "создать свое казино", "сделать свое казино", "как создать онлайн казино", "как открыть онлайн казино", "открыть казино", "онлайн казино под ключ", "купить онлайн казино", "софт для казино", "лицензия казино"],
+    es: ["como crear un casino online", "crear casino online", "abrir un casino online", "licencia casino online"],
+    pt: ["como criar um casino online", "abrir casino online"],
+    de: ["online casino eröffnen", "online casino gründen", "online casino lizenz"],
+    it: ["aprire un casino online"],
+    fr: ["créer un casino en ligne"],
+    uk: ["як відкрити онлайн казино", "відкрити казино"],
+    pl: ["jak założyć kasyno internetowe"],
+    ro: ["cum deschizi un cazino online"],
+    bg: ["как да отворя онлайн казино"],
+  },
+  "игры для казино": {
+    en: ["exclusive casino games", "casino game api", "buy casino games", "casino game providers", "casino games for website"],
+    ru: ["игры для казино купить", "api слотов", "провайдеры слотов", "эксклюзивные игры казино"],
+    es: ["comprar juegos de casino", "api casino"],
+    de: ["casino spiele kaufen"],
+  },
+};
+
+const only = process.argv[2] === "own" ? undefined : process.argv[2];
+const pages = process.argv[2] === "own" ? OWN : PAGES;
+const langs = Object.keys(REGIONS).filter((l) => (!only || l === only) && Object.values(pages).some((p) => p[l]));
 const TOP = 5;
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 let asked = 0;
@@ -88,7 +120,7 @@ let failed = 0;
 for (const lang of langs) {
   for (const region of REGIONS[lang]) {
     console.log(`\n\n######## ${lang} — ${region.name} (поиски Google в месяц${region.wordstat ? "; «Яндекс» — показы Вордстата за 30 дней" : ""})`);
-    for (const [page, seeds] of Object.entries(PAGES)) {
+    for (const [page, seeds] of Object.entries(pages)) {
       console.log(`\n=== ${page}`);
       for (const seed of seeds[lang] ?? []) {
         asked++;
