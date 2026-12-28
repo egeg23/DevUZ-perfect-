@@ -47,11 +47,11 @@ function dialSvg() {
   SECT.forEach((x, i) => {
     const a0 = (i - 0.5) * st + g, a1 = (i + 0.5) * st - g, mid = i * st, R = 186, r = 88;
     const path = `M${pol(R, a0)}A${R} ${R} 0 0 1 ${pol(R, a1)}L${pol(r, a1)}A${r} ${r} 0 0 0 ${pol(r, a0)}Z`;
-    if (x.n) { const [tx, ty] = pol(144, mid); s += `<g class="sct" data-c="${x.n}" data-a="${(mid * 180 / Math.PI).toFixed(2)}" role="button" tabindex="0" aria-label="Глава ${x.n}. ${esc(CH[x.n - 1][0])}"><path d="${path}"/><text x="${tx}" y="${ty}">${x.n}</text></g>`; }
+    if (x.n) { const [tx, ty] = pol(144, mid); s += `<g class="sct" data-c="${x.n}" data-a="${(mid * 180 / Math.PI).toFixed(2)}" role="button" tabindex="0" aria-label="Глава ${x.n}. ${esc(CH[x.n - 1][0])}"><path d="${path}"/><text data-x="${tx}" data-y="${ty}" transform="translate(${tx} ${ty})" dy=".34em">${x.n}</text></g>`; }
     else s += `<path class="gap" d="${path}"/>`;
   });
   for (let i = 0; i < 52; i++) { const a = i / 52 * Math.PI * 2; const [x1, y1] = pol(193, a), [x2, y2] = pol(i % 13 ? 198 : 202, a); s += `<path class="tk" d="M${x1} ${y1}L${x2} ${y2}"/>`; }
-  return `<svg class="dial" id="dial" viewBox="-206 -206 412 412" aria-label="Циферблат глав"><g class="dg">${s}</g><path class="dh" d="M0 18V-84"/><circle r="5" class="dc"/></svg>`;
+  return `<svg class="dial" id="dial" viewBox="-206 -206 412 412" aria-label="Циферблат глав"><g class="dg" id="dg">${s}</g><path class="dh" id="dh" d="M0 18V-84"/><circle r="5" class="dc"/></svg>`;
 }
 const frame = (n, alt, cls = "") => `<img class="fr ${cls}" src="${IMG}/f${String(n).padStart(2, "0")}.webp" width="412" height="307" loading="lazy" decoding="async" alt="${esc(alt)}">`;
 const alt = (n) => `Глава ${n}. ${CH[n - 1][0]}: визуальный референс проекта`;
@@ -69,7 +69,7 @@ ${FLY.slice(1).map((f) => `<div class="cp cpq ${f.c || ""}"><p class="k">${f.k}<
 }
 function story() {
   return `<section class="story" id="story"><div class="sg"><div class="pin">
-<picture><source media="(max-width:899px)" srcset="${IMG}/air-9.webp"><img class="bg" src="${IMG}/air-16.webp" alt="" loading="lazy"></picture><div class="sv" aria-hidden="true"></div>
+<picture><source media="(max-width:899px)" srcset="${IMG}/air-9.webp"><img class="bg" src="${IMG}/air-16.webp" alt="" fetchpriority="low"></picture><div class="sv" aria-hidden="true"></div>
 <p class="big"><b>У него было 32 часа в&nbsp;сутках.</b> <span>Но не хватало времени на самое главное.</span></p></div></div></section>`;
 }
 function family() {

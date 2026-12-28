@@ -34,6 +34,7 @@ elif cmd == "places":
     # Места глав и последний кадр пролёта под фразой: python media.py places <папка: court/out.png, ...> <последний кадр d> <последний кадр m>
     def both(im, name, q=78):
         im.resize((1600, 900), Image.LANCZOS).save(f"{PUB}/{name}-16.webp", quality=q, method=6)
+        if name in ("pl-office", "pl-home"): im = im.crop((0, round(im.height * .22), im.width, im.height))   # лампа под барабаном глав мешала цифрам
         w = round(im.height * 9 / 16); x = round((im.width - w) * CX.get(name, .5)); im.crop((x, 0, x + w, im.height)).resize((720, 1280), Image.LANCZOS).save(f"{PUB}/{name}-9.webp", quality=q - 4, method=6)
     CX = {"pl-city": .04, "pl-court": .12, "pl-flat": .06, "pl-home": .12, "pl-park": .06, "pl-ward": .04}   # у этих мест предмет слева
     for n in sorted(os.listdir(sys.argv[2])):
