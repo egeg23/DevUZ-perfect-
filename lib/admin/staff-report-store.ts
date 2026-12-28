@@ -3,7 +3,7 @@ import { REVIEW_LINK } from "@/lib/admin/crm-review";
 import { siteUrl } from "@/lib/seo";
 import { QUEUE_ROLES } from "@/lib/admin/lead-queue";
 import { wants } from "@/lib/admin/notify-prefs";
-import { REPORT_HOUR, dayStartUtc, isWorkday, tallyPortion, tashkentHour, type PortionOutcome } from "@/lib/admin/portion";
+import { REPORT_HOUR, dayStartUtc, isTouchWorkday, tallyPortion, tashkentHour, type PortionOutcome } from "@/lib/admin/portion";
 import { dayRow } from "@/lib/admin/portion-store";
 import { todayInTashkent } from "@/lib/admin/pulse";
 import {
@@ -33,7 +33,7 @@ import { serviceClient } from "@/lib/supabase";
  */
 export async function sendStaffReport(now: Date = new Date()): Promise<number> {
   const hour = tashkentHour(now);
-  if (!isWorkday(now) || hour < REPORT_HOUR || hour >= STAFF_REPORT_LATEST_HOUR) return 0;
+  if (!isTouchWorkday(now) || hour < REPORT_HOUR || hour >= STAFF_REPORT_LATEST_HOUR) return 0;
   const db = serviceClient();
   if (!db) return 0;
   const day = todayInTashkent(now);

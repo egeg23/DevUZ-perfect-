@@ -1,4 +1,5 @@
 import { record } from "@/lib/admin/audit";
+import { isTouchHoliday } from "@/lib/admin/portion";
 import {
   AUTOPILOT_NICHES,
   AUTOPILOT_PER_ACCOUNT,
@@ -214,7 +215,7 @@ const PASSING = new Set(["db", "no_key", "model_empty", "defect"]);
 const passing = (code: string) => PASSING.has(code) || code.startsWith("model_");
 
 export type AutopilotRun = {
-  skipped?: "off" | "hours" | "offline" | "no_key" | "full" | "no_account";
+  skipped?: "off" | "hours" | "offline" | "no_key" | "full" | "no_account" | "holiday";
   queued: number;
   dropped: string[];
   errors: string[];
@@ -226,6 +227,7 @@ export type AutopilotRun = {
  */
 export async function runAutopilot(now: Date = new Date()): Promise<AutopilotRun> {
   const run: AutopilotRun = { queued: 0, dropped: [], errors: [] };
+  if (isTouchHoliday(now)) return { ...run, skipped: "holiday" };
   const db = serviceClient();
   if (!db) return { ...run, skipped: "offline" };
 

@@ -1,4 +1,4 @@
-import { DELIVER_HOUR, REPORT_HOUR, isWorkday, outcomeOf, tashkentHour } from "@/lib/admin/portion";
+import { DELIVER_HOUR, REPORT_HOUR, isTouchWorkday, outcomeOf, tashkentHour } from "@/lib/admin/portion";
 
 /**
  * Поток «Получать лиды» — правила. База и Telegram — в stream-store.
@@ -31,7 +31,7 @@ export const STREAM_OFF = "⏸ Не получать лиды";
  */
 export function streamHours(now: Date): boolean {
   const hour = tashkentHour(now);
-  return isWorkday(now) && hour >= DELIVER_HOUR && hour < REPORT_HOUR;
+  return isTouchWorkday(now) && hour >= DELIVER_HOUR && hour < REPORT_HOUR;
 }
 
 /** Сколько компаний долить, чтобы неразобранных стало STREAM_BUFFER. */

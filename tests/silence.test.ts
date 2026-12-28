@@ -55,7 +55,7 @@ test("не на работе: план 0 или снята «Новые заяв
 test("входы не в счёт: журнал читается без login.*", () => {
   const store = read("lib/admin/silence-store.ts");
   assert.match(store, /\.not\("action", "like", "login\.%"\)/);
-  assert.match(store, /isWorkday\(now\)/, "только рабочие дни");
+  assert.match(store, /isTouchWorkday\(now\)/, "только рабочие дни");
   assert.match(store, /silenceKey\("nudge", day\)/);
   assert.match(store, /silenceKey\("alert", day\)/);
   assert.match(store, /wants\(\(s\.notify_off as string\[\] \| null\) \?\? \[\], "reports"\)/, "15:00 — под галочкой «Отчёты»");

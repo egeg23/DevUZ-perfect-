@@ -12,7 +12,7 @@ import {
   REPORT_HOUR,
   BOT_BUTTON,
   distribute,
-  isWorkday,
+  isTouchWorkday,
   outcomeOf,
   quotaOf,
   replacementsDue,
@@ -136,7 +136,7 @@ export type PortionAssign = { people: number; items: number };
 
 /** Раздача. Раз в день, по рабочим дням, с 07:00. */
 export async function assignPortions(now: Date = new Date()): Promise<PortionAssign | null> {
-  if (!isWorkday(now) || tashkentHour(now) < ASSIGN_HOUR) return null;
+  if (!isTouchWorkday(now) || tashkentHour(now) < ASSIGN_HOUR) return null;
   const db = serviceClient();
   if (!db) return null;
   const day = todayInTashkent(now);
@@ -206,6 +206,7 @@ export async function assignPortions(now: Date = new Date()): Promise<PortionAss
  * отдельным сообщением (deliverTexts).
  */
 export async function prepareNextPortion(now: Date = new Date()): Promise<boolean> {
+  if (!isTouchWorkday(now)) return false;
   const db = serviceClient();
   if (!db) return false;
   const day = todayInTashkent(now);
@@ -286,7 +287,7 @@ export async function markBare(ids: readonly string[], now: Date): Promise<void>
  * досылку одновременно. Не дошло — отметка возвращается.
  */
 export async function deliverTexts(now: Date = new Date(), staffId?: string): Promise<number> {
-  if (!isWorkday(now) || tashkentHour(now) >= REPORT_HOUR) return 0;
+  if (!isTouchWorkday(now) || tashkentHour(now) >= REPORT_HOUR) return 0;
   const db = serviceClient();
   if (!db) return 0;
   const day = todayInTashkent(now);
@@ -481,7 +482,7 @@ const REPLACE_WAIT_MS = 15 * 60_000;
  */
 export async function deliverPortions(now: Date = new Date(), staffId?: string): Promise<number> {
   const hour = tashkentHour(now);
-  if (!isWorkday(now) || hour < DELIVER_HOUR) return 0;
+  if (!isTouchWorkday(now) || hour < DELIVER_HOUR) return 0;
   const db = serviceClient();
   if (!db) return 0;
   const day = todayInTashkent(now);
@@ -598,7 +599,7 @@ export type TopUp = {
 export async function topUpPortion(staffId: string, now: Date = new Date()): Promise<TopUp> {
   const none: TopUp = { made: [], limit: false, empty: false };
   // После 18:00 порция закрыта, и выдавать в неё нечего.
-  if (!isWorkday(now) || tashkentHour(now) >= REPORT_HOUR) return none;
+  if (!isTouchWorkday(now) || tashkentHour(now) >= REPORT_HOUR) return none;
   const db = serviceClient();
   if (!db) return none;
   const day = todayInTashkent(now);
@@ -655,7 +656,7 @@ export async function topUpPortion(staffId: string, now: Date = new Date()): Pro
 
 /** Замены всем, кому положены, — из свипа, раз в пять минут. */
 export async function topUpPortions(now: Date = new Date()): Promise<number> {
-  if (!isWorkday(now) || tashkentHour(now) >= REPORT_HOUR) return 0;
+  if (!isTouchWorkday(now) || tashkentHour(now) >= REPORT_HOUR) return 0;
   const day = todayInTashkent(now);
   const rows = (await rowsOfDay(day)).filter((r) => !r.closed && r.source === "portion");
   // Раз в пять минут: только статус и кто трогал (outcomeOf), без текста.
@@ -683,6 +684,7 @@ export async function topUpPortions(now: Date = new Date()): Promise<number> {
  * следующий проход свипа.
  */
 export async function deliverReplacement(rowId: string, now: Date = new Date()): Promise<void> {
+  if (!isTouchWorkday(now)) return;
   const db = serviceClient();
   if (!db) return;
   const { data: claimed } = await db
@@ -726,7 +728,7 @@ export async function portionOwner(prospectId: string, now: Date = new Date()): 
  * сделанное из панели засчитывается наравне с кнопкой в Telegram.
  */
 export async function reportPortions(now: Date = new Date()): Promise<number> {
-  if (!isWorkday(now) || tashkentHour(now) < REPORT_HOUR) return 0;
+  if (!isTouchWorkday(now) || tashkentHour(now) < REPORT_HOUR) return 0;
   const db = serviceClient();
   if (!db) return 0;
   const day = todayInTashkent(now);
@@ -852,7 +854,7 @@ export async function runPortions(now: Date = new Date()): Promise<{
 
 /** Несколько писем подряд, пока укладываемся в четыре минуты — до следующего прохода. */
 export async function preparePortionsInBackground(started: Date = new Date()): Promise<number> {
-  if (!isWorkday(started)) return 0;
+  if (!isTouchWorkday(started)) return 0;
   let made = 0;
   for (let i = 0; i < 3; i++) {
     if (Date.now() - started.getTime() > 4 * 60_000) break;

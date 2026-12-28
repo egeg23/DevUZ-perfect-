@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 
 import { bannedPhrase, inventedNumbers, jargonWords, leadFindings, outreachFindings } from "@/lib/admin/outreach";
-import { isWorkday, tashkentHour } from "@/lib/admin/portion";
+import { isTouchWorkday, tashkentHour } from "@/lib/admin/portion";
 import type { Finding } from "@/lib/audit/checks";
 import { effortFor } from "@/lib/model-limits";
 import { modelTroubleSays } from "@/lib/model-trouble";
@@ -60,7 +60,7 @@ export function followupDue(p: FollowupCandidate, now: Date): 1 | 2 | null {
 
 export function followupWindow(now: Date): boolean {
   const hour = tashkentHour(now);
-  return isWorkday(now) && hour >= FOLLOWUP_FROM_HOUR && hour < FOLLOWUP_TO_HOUR;
+  return isTouchWorkday(now) && hour >= FOLLOWUP_FROM_HOUR && hour < FOLLOWUP_TO_HOUR;
 }
 
 export const FOLLOWUP_SYSTEM = `Ты пишешь короткое повторное сообщение владельцу компании в Узбекистане от имени веб-студии DevUz Studio. Несколько дней назад мы написали ему про его сайт, он не ответил.

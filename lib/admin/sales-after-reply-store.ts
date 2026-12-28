@@ -1,3 +1,4 @@
+import { isTouchHoliday } from "@/lib/admin/portion";
 import { queueReply } from "@/lib/admin/outreach-talk-store";
 import { bossAskDue, bossAskText, type ArmCounts, type SalesArm } from "@/lib/admin/sales-after-reply";
 import { serviceClient } from "@/lib/supabase";
@@ -16,6 +17,7 @@ import { detectLang } from "@/lib/talk/language";
  * ответ человек обещал сам. Свип зовёт раз в пять минут.
  */
 export async function runBossAsks(now = Date.now()): Promise<number> {
+  if (isTouchHoliday(new Date(now))) return 0;
   const db = serviceClient();
   if (!db) return 0;
   const { data, error } = await db
