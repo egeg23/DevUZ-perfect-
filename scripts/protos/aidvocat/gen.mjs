@@ -16,13 +16,18 @@ const json = (o) => JSON.stringify(o).replace(/</g, "\\u003c");
 const SCENE = existsSync(DIR + "scene.json") ? JSON.parse(read("scene.json")) : { n: 2, vn: 0, fps: 24 };
 const FONTS = "https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;700;900&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,700;1,7..72,400&display=swap";
 
+/** Места глав: свой фон у каждой, без людей (рисунки GPT). */
+const PLACE = ["air", "city", "court", "office", "flat", "city", "home", "ward", "park", "road", "road", "dawn"];
 /** Движок пролёта — срез nek/land.js как есть (CLAUDE.md: «своего не писать»). */
 function nekScene() {
   const land = readFileSync(DIR + "../nek/land.js", "utf8");
   const a = land.indexOf("var hs=$('.hs');"), b = land.indexOf("/* ── Конструктор DevUz");
   if (a < 0 || b < a) throw new Error("nek/land.js изменился: не нашлась сцена пролёта");
+  /* Кадров вдвое больше обычного: на компьютере распаковываем дальше вперёд, иначе быстрая прокрутка их обгоняет. */
+  let cut = land.slice(a, b);
+  for (const [x, y] of [["MAXB=SET==='m'?24:56", "MAXB=SET==='m'?24:96"], ["AHEAD=SET==='m'?14:18", "AHEAD=SET==='m'?14:34"], ["nb>=3)return", "nb>=(SET==='m'?3:6))return"]]) { if (!cut.includes(x)) throw new Error("nek/land.js изменился: " + x); cut = cut.replace(x, y); }
   return `(function(){var d=document,w=window,$=function(s,r){return(r||d).querySelector(s)},$$=function(s,r){return[].slice.call((r||d).querySelectorAll(s))};var D={root:K.root,img:K.img,n:K.scene.n,vn:K.scene.vn,fps:K.scene.fps,ch:K.fly};var RM=REDUCED;function cl(x){return x<0?0:x>1?1:x}function pad(n,k){n=String(n);while(n.length<(k||2))n='0'+n;return n}
-${strip(land.slice(a, b))}})();`;
+${strip(cut)}})();`;
 }
 const LOGO = `<span class="logo"><b>AI</b><i aria-hidden="true"></i><span>ДВОКАТ</span></span>`;
 const I = {
@@ -46,7 +51,7 @@ function dialSvg() {
     else s += `<path class="gap" d="${path}"/>`;
   });
   for (let i = 0; i < 52; i++) { const a = i / 52 * Math.PI * 2; const [x1, y1] = pol(193, a), [x2, y2] = pol(i % 13 ? 198 : 202, a); s += `<path class="tk" d="M${x1} ${y1}L${x2} ${y2}"/>`; }
-  return `<svg class="dial" viewBox="-206 -206 412 412" aria-label="Циферблат глав">${s}<path id="dhand" class="dh" d="M0 18V-82"/><circle r="5" class="dc"/></svg>`;
+  return `<svg class="dial" id="dial" viewBox="-206 -206 412 412" aria-label="Циферблат глав"><g class="dg">${s}</g><path class="dh" d="M0 18V-84"/><circle r="5" class="dc"/></svg>`;
 }
 const frame = (n, alt, cls = "") => `<img class="fr ${cls}" src="${IMG}/f${String(n).padStart(2, "0")}.webp" width="412" height="307" loading="lazy" decoding="async" alt="${esc(alt)}">`;
 const alt = (n) => `Глава ${n}. ${CH[n - 1][0]}: визуальный референс проекта`;
@@ -63,40 +68,45 @@ ${FLY.slice(1).map((f) => `<div class="cp cpq ${f.c || ""}"><p class="k">${f.k}<
 </div></section>`;
 }
 function story() {
-  return `<section class="sec story" id="story"><div class="w">
-<p class="big rv">У него было 32 часа в сутках. <span>Но не хватало времени на самое главное.</span></p>
-<div class="st2"><p class="rv">Чтобы заслужить право на новую жизнь, Игорю Пастухову придётся отказаться от своего главного преимущества и спасти человека, которого он однажды помог освободить от ответственности.</p>
-<dl class="rv"><div><dt>Формат</dt><dd>${FORMAT.dd}</dd></div><div><dt>Жанр</dt><dd>Фантастическая комедия, приключения, семейная драма</dd></div><div><dt>Герой</dt><dd>Игорь Пастухов, 44 года, автоюрист</dd></div><div><dt>Место</dt><dd>Москва, Шереметьево</dd></div></dl></div></div></section>`;
+  return `<section class="story" id="story"><div class="sg"><div class="pin">
+<picture><source media="(max-width:899px)" srcset="${IMG}/air-9.webp"><img class="bg" src="${IMG}/air-16.webp" alt="" loading="lazy"></picture><div class="sv" aria-hidden="true"></div>
+<p class="big"><b>У него было 32 часа в&nbsp;сутках.</b> <span>Но не хватало времени на самое главное.</span></p></div></div></section>`;
 }
 function family() {
-  return `<section class="sec fam" id="family"><div class="w"><div class="fh"><h2>Дело</h2><h2>Семья</h2></div><div class="cut" aria-hidden="true"><i></i></div>
-${PAIRS.map((p) => `<div class="pr"><div class="pa"><div class="ph">${frame(p.fa, alt(p.fa))}</div><p>${p.a}</p></div><div class="pb"><div class="ph">${frame(p.fb, alt(p.fb))}</div><p>${p.b}</p></div></div>`).join("")}
-<div class="one">${frame(12, alt(12))}<p>«Папа, а какое сейчас время?»<b>«Наше»</b></p></div>
-<p class="cap">Кадры: визуальные референсы проекта, не съёмка. Внешность героя основана на фотографии, которую предоставил автор.</p></div></section>`;
+  const lay = (k, t, f, x) => `<div class="lay l${k}"><h2>${t}</h2>${PAIRS.map((p, i) => `<div class="fp p${i}">${frame(p[f], alt(p[f]))}<p>${p[x]}</p></div>`).join("")}</div>`;
+  return `<section class="fam" id="family"><div class="pin">
+<picture><source media="(max-width:899px)" srcset="${IMG}/dawn-9.webp"><img class="bg dw0" src="${IMG}/dawn-16.webp" alt="" loading="lazy"></picture><div class="dv0" aria-hidden="true"></div>
+${lay("b", "Семья", "fb", "b")}${lay("a", "Дело", "fa", "a")}<i class="sl" aria-hidden="true"></i>
+<div class="one">${frame(12, alt(12))}<p>«Папа, а какое сейчас время?»<b>«Наше»</b></p><p class="cap">Кадры: визуальные референсы проекта, не съёмка. Внешность героя основана на фотографии, которую предоставил автор.</p></div>
+</div></section>
+<section class="sec why"><div class="w st2"><p class="rv">Чтобы заслужить право на новую жизнь, Игорю Пастухову придётся отказаться от своего главного преимущества и спасти человека, которого он однажды помог освободить от ответственности.</p>
+<dl class="rv"><div><dt>Формат</dt><dd>${FORMAT.dd}</dd></div><div><dt>Жанр</dt><dd>Фантастическая комедия, приключения, семейная драма</dd></div><div><dt>Герой</dt><dd>Игорь Пастухов, 44 года, автоюрист</dd></div><div><dt>Место</dt><dd>Москва, Шереметьево</dd></div></dl></div></section>`;
 }
 function mode() {
   const hand = (id, d, c) => `<g id="${id}"><path d="${d}" class="${c}"/></g>`;
-  return `<section class="sec mode" id="mode" data-addon="mode"><canvas id="rain" aria-hidden="true"></canvas><div class="w md">
+  return `<section class="mode" id="mode" data-addon="mode"><canvas id="rain" aria-hidden="true"></canvas><b class="n32" id="n32" aria-hidden="true">32</b><div class="w md">
 <div class="wt" id="wt"><img class="d12" src="${IMG}/dial12.webp" width="1100" height="1100" loading="lazy" alt="Обычный циферблат: 12 часов, 60 минут"><img class="d16" src="${IMG}/dial16.webp" width="1100" height="1100" loading="lazy" alt="Циферблат «ЛУЧ 1652»: 16 секторов, 52 отметки">
 <svg viewBox="-3.1 -3.1 6.2 6.2" aria-hidden="true">${hand("hh", "M-.035 .18L.035 .18L.06 -.6L0 -.95L-.06 -.6Z", "hn")}${hand("hm", "M-.028 .22L.028 .22L.045 -.95L0 -1.46L-.045 -.95Z", "hn")}${hand("hs", "M-.012 .42L.012 .42L.008 -1.58L-.008 -1.58Z", "hr")}<circle r=".09" class="hc"/></svg></div>
 <div class="mt"><h2>Нажмите, как Игорь в&nbsp;пустой квартире</h2><p>Часы не добавляют суткам лишних часов. Они ускоряют восприятие владельца, и мир вокруг словно замедляется.</p>
 <div class="sw" role="group" aria-label="Режим часов"><button type="button" id="m0" aria-pressed="true">Обычный</button><button type="button" id="m1" aria-pressed="false">Режим 32</button></div>
 <div class="rd" aria-live="off"><p><span>Сейчас в Москве</span><b id="t24">00:00:00</b></p><p class="r32"><span>На «ЛУЧ 1652»</span><b id="t32">00:00:00</b></p></div>
-<p class="sm">32 часа по 52 минуты по 52 секунды: это 86 528 секунд «ЛУЧ». В земных сутках их 86 400, поэтому шкала почти совпадает с обычной. Правила пересчёта автор закрепит в сценарной библии.</p></div></div></section>`;
+<p class="sm">32 часа, 52 минуты, 52 секунды: 86 528 секунд «ЛУЧ» против 86 400 в земных сутках.</p></div></div></section>`;
 }
 function chapters() {
-  return `<section class="sec chs" id="chapters"><div class="w"><div class="sh"><h2>12 глав</h2><p>Пролог и три акта. Пустые секторы между ними: паузы.</p></div>
-<div class="cg"><div class="dw" data-addon="dial">${dialSvg()}</div>
-<div class="cc" id="cc" aria-live="polite"><div class="cf">${frame(1, alt(1))}</div><p class="k" id="c-k">Пролог. ${CH[0][1]}</p><h3 id="c-t">${CH[0][0]}</h3><p id="c-d">${CH[0][2]}</p><div class="nv"><button type="button" id="c-p" aria-label="Предыдущая глава">${I.arr}</button><span id="c-n">1 / 12</span><button type="button" id="c-x" aria-label="Следующая глава">${I.arr}</button></div></div></div>
-<ol class="cl">${CH.map((c, i) => `<li><button type="button" data-c="${i + 1}"><span>${i + 1}</span>${esc(c[0])}</button></li>`).join("")}</ol></div></section>`;
+  return `<section class="chs" id="chapters"><div class="plc" id="plc" aria-hidden="true"><picture><source media="(max-width:899px)" srcset="${IMG}/pl-${PLACE[0]}-9.webp"><img src="${IMG}/pl-${PLACE[0]}-16.webp" alt="" loading="lazy"></picture></div>
+<div class="dw" data-addon="dial">${dialSvg()}</div>
+<div class="w"><div class="cc" id="cc" aria-live="polite"><h2>12 глав</h2><div class="cf">${frame(1, alt(1))}</div><p class="k" id="c-k">Пролог. ${CH[0][1]}</p><h3 id="c-t">${CH[0][0]}</h3><p id="c-d">${CH[0][2]}</p><div class="nv"><button type="button" id="c-p" aria-label="Предыдущая глава">${I.arr}</button><span id="c-n">1 / 12</span><button type="button" id="c-x" aria-label="Следующая глава">${I.arr}</button></div></div>
+<ol class="cl">${CH.map((c, i) => `<li><button type="button" data-c="${i + 1}"><span>${i + 1}</span>${esc(c[0])}</button></li>`).join("")}</ol><p class="cap">Места на фоне: концепт, не съёмка.</p></div></section>`;
 }
 function board() {
-  let at = 0, tt = 0; const f = (s) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+  const sum = (a) => a.reduce((n, x) => n + x[0], 0);
+  const seg = (a, k) => a.map((s, i) => `<button type="button" data-s="${i}" style="--d:${s[0]}" aria-label="${k ? "Часть" : "План"} ${i + 1}: ${esc(s[1])}, ${s[0]} секунд">${k ? "" : `<img src="${IMG}/s${i + 1}.webp" width="231" height="118" loading="lazy" alt="">`}<span>${s[0]} с</span></button>`).join("");
   return `<section class="sec brd" id="production"><div class="w"><div class="sh"><h2>Уже разложено по кадрам</h2><p>12 глав, 45 планов режиссёрской карты и подробная раскадровка сцены «Награда», в которой Игорь получает часы.</p></div>
-<div data-addon="board"><div class="an" id="an"><div class="as"><img id="a-i" src="${IMG}/s1.webp" width="231" height="118" loading="lazy" alt="План 1: концепт-борд"></div><div class="ax"><p class="k">Сцена 04. «Награда»</p><h3 id="a-t">${SHOTS[0][1]}</h3><p id="a-d">${SHOTS[0][2]}</p><button type="button" class="btn" id="a-p">${I.play}<span>Смотреть по хронометражу</span></button></div></div>
-<div class="tl" id="tl" role="group" aria-label="Планы сцены, 62 секунды">${SHOTS.map((s, i) => { const o = `<button type="button" data-s="${i}" style="--d:${s[0]}" aria-label="План ${i + 1}: ${esc(s[1])}, ${s[0]} секунд"><img src="${IMG}/s${i + 1}.webp" width="231" height="118" loading="lazy" alt=""><span><b>${i + 1}</b>${s[0]} с</span><i></i></button>`; at += s[0]; return o; }).join("")}</div>
-<p class="cap">Черновой аниматик: концепт-борд, ${at} секунды. Это не готовое видео.</p>
-</div><h3 class="th">От плана к нейрокадру</h3><ol class="pa4">${PATH.map((x) => `<li class="s${x[2]}"><h4>${x[0]}</h4><p>${x[1]}</p><span>${x[2] ? "готово" : "следующий шаг"}</span></li>`).join("")}</ol><div data-addon="board"><h3 class="th">Тизер: план монтажа на 90 секунд</h3><ol class="tz">${TEASER.map((t) => { const o = `<li style="--d:${t[0]}"><span>${f(tt)}-${f(tt + t[0])}</span><p>${t[1]}</p></li>`; tt += t[0]; return o; }).join("")}</ol></div></div></section>`;
+<div class="mt0" id="mt0" data-addon="board"><div class="sw sw2" role="group" aria-label="Что на монтажном столе"><button type="button" data-b="0" aria-pressed="true">Сцена «Награда»</button><button type="button" data-b="1" aria-pressed="false">Тизер, 90 секунд</button></div>
+<div class="stg"><b class="tc" id="b-t" aria-hidden="true">00:00</b><img id="a-i" src="${IMG}/s1.webp" width="231" height="118" loading="lazy" alt="План 1: концепт-борд"><div class="ax"><p class="k" id="a-k">План 1 из ${SHOTS.length}</p><h3 id="a-t">${SHOTS[0][1]}</h3><p id="a-d">${SHOTS[0][2]}</p></div></div>
+<div class="rl" id="rl"><div class="tl on" data-l="0" role="group" aria-label="Планы сцены, ${sum(SHOTS)} секунды">${seg(SHOTS, 0)}</div><div class="tl" data-l="1" role="group" aria-label="Тизер, ${sum(TEASER)} секунд">${seg(TEASER, 1)}</div><i class="hd" id="hd" aria-hidden="true"></i></div>
+<div class="br"><button type="button" class="btn" id="a-p">${I.play}<span>Смотреть по хронометражу</span></button><p class="cap">Ведите красную черту по линейке. Черновой аниматик, концепт-борд. Это не готовое видео.</p></div>
+</div><h3 class="th">От плана к нейрокадру</h3><ol class="pa4">${PATH.map((x) => `<li class="s${x[2]}"><h4>${x[0]}</h4><p>${x[1]}</p><span>${x[2] ? "готово" : "следующий шаг"}</span></li>`).join("")}</ol></div></section>`;
 }
 function synopsis() {
   return `<section class="sec syn" id="synopsis"><div class="w"><div class="sh"><h2>Синопсис целиком</h2><p>Полный авторский текст, вместе с финалом.</p></div>
@@ -116,26 +126,30 @@ function partners() {
 <label class="fl">Организация и имя<input name="org" autocomplete="organization" maxlength="120" required></label><label class="fl">Как с вами связаться<input name="contact" autocomplete="tel" maxlength="120" required></label><label class="fl">Коротко о предложении<textarea name="msg" rows="3" maxlength="600"></textarea></label><p class="er" id="fe" role="alert"></p>
 <button class="btn r wd" type="submit">${I.tg}<span>Открыть Telegram с письмом</span></button><p class="sm">Письмо уйдёт, только когда вы сами нажмёте «Отправить» в чате с автором.</p><p class="sm" data-addon="notify">На готовом сайте письмо сразу приходит продюсеру и ассистенту в Telegram-бот проекта.</p><a class="ln" href="tel:${B.tel}">${I.tel}${B.phone}</a></form></div></section>`;
 }
-function english() {
-  return `<section class="en" data-addon="en" lang="en"><div class="w"><h2>For international partners</h2><p>A Moscow car-accident lawyer tampers with evidence and receives a watch that lets him live 32 hours a day. Success returns. His family does not. To earn a new life he has to give up his only advantage and save the man he once helped walk free.</p><p class="sm">${FORMAT.en} in visual development. Synopsis, chapter structure and storyboards are available in Russian, the English set comes with this option.</p></div></section>`;
+function credits() {
+  const row = [["Автор сценария и продюсер", "Игорь Ефимов"], ["Производство", B.prod], ["Герой", "Игорь Пастухов, автоюрист"], ["Семья", "Яна и Валерия"], ["Часы", "«ЛУЧ 1652»"], ["Стадия", "Визуальная разработка"]];
+  return `<section class="cr" id="titles"><div class="w"><dl class="crl">${row.map((x) => `<div class="rv"><dt>${x[0]}</dt><dd>${x[1]}</dd></div>`).join("")}</dl>
+<nav class="crn" aria-label="Контакты"><a href="tel:${B.tel}">${B.phone}</a><a href="https://t.me/${B.tg}" target="_blank" rel="noopener">Telegram @${B.tg}</a><a href="${B.site}" target="_blank" rel="noopener">trinadon.ru</a></nav>
+<details class="ens" data-addon="en" lang="en"><summary>English summary</summary><p>A Moscow car-accident lawyer tampers with evidence and receives a watch that lets him live 32 hours a day. Success returns. His family does not. To earn a new life he has to give up his only advantage and save the man he once helped walk free.</p><p class="sm">${FORMAT.en} in visual development. Synopsis, chapter structure and storyboards are available in Russian, the English set comes with this option.</p></details>
+<div class="crg" aria-hidden="true">${LOGO}</div><p class="crc">© 2026 ${B.prod}. Автор сценария: ${B.author}. Проект на стадии разработки, материалы концептуальные.</p></div></section>`;
 }
 function offer() {
   const sum = ADDONS.reduce((s, a) => s + a.price, 0);
-  return `<section class="of" id="offer"><div class="w"><div class="oh"><div><p class="dv">Предложение DevUz Studio</p><h2>Сколько стоит такой сайт</h2><p>Отключите лишнее: блок исчезнет со страницы, цена пересчитается.</p></div><div class="cd"><span>Цена макета держится</span><b id="cd">48:00:00</b></div></div>
+  return `<section class="of" id="offer"><div class="w"><div class="oh"><div><p class="dv">Коммерческое предложение DevUz Studio</p><h2>Сколько стоит такой сайт</h2><p>Отключите лишнее: блок исчезнет со страницы, цена пересчитается.</p></div><div class="cd"><span>Цена макета держится</span><b id="cd">48:00:00</b></div></div>
 <div class="og"><div class="ad"><div class="ab"><b>${BASE.ru.t}</b><span>${BASE.ru.d}</span><em><s>${money(BASE.price)}</s>${money(BASE.promo)}</em></div>${ADDONS.map((a) => `<label class="ai"><input type="checkbox" data-add="${a.id}" checked><i aria-hidden="true"></i><span><b>${a.ru.t}</b><small>${a.ru.e}</small><small class="wh">${a.ru.who}</small></span><em>${money(a.price)}</em></label>`).join("")}</div>
 <aside class="tt"><p><span>Сайт</span><b>${money(BASE.promo)}</b></p><p><span>Допы <i id="addn">(${ADDONS.length})</i></span><b id="adds">${money(sum)}</b></p><p class="tx"><span>Итого</span><b id="total">${money(BASE.promo + sum)}</b></p><p class="sm">Срок ${BASE.weeks[0]}-${BASE.weeks[1]} недель. Половина при старте, половина после запуска.</p><button type="button" class="btn r wd" id="copy">Скопировать выбор</button><a class="btn wd" href="https://t.me/Devuz_studio_bot?start=aidvocat" target="_blank" rel="noopener">Написать DevUz</a><button type="button" class="tb" id="allon">Включить всё</button></aside></div></div></section>`;
 }
 function foot() {
-  return `<footer class="ft"><div class="w"><div>${LOGO}<p>© 2026 ${B.prod}. Автор сценария: ${B.author}. Проект на стадии разработки, материалы концептуальные.</p></div><nav aria-label="Контакты"><a href="tel:${B.tel}">${B.phone}</a><a href="https://t.me/${B.tg}" target="_blank" rel="noopener">Telegram @${B.tg}</a><a href="${B.site}" target="_blank" rel="noopener">trinadon.ru</a></nav><p class="tm">Макет DevUz Studio: сайт «AIДВОКАТ» может выглядеть так. Пользуясь макетом, вы принимаете <a href="${TERMS}" target="_blank" rel="noopener">условия макета</a>.</p></div></footer>`;
+  return `<footer class="ft"><div class="w"><p class="tm">Макет DevUz Studio: сайт «AIДВОКАТ» может выглядеть так. Пользуясь макетом, вы принимаете <a href="${TERMS}" target="_blank" rel="noopener">условия макета</a>.</p></div></footer>`;
 }
 const HEAD = (title, desc, css, page) => `<!DOCTYPE html>
 <html lang="ru" class="on-dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex, nofollow"><meta name="theme-color" content="#080C11"><title>${title}</title><meta name="description" content="${desc}"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="${FONTS}"><style>${css}</style>${page === "site" ? `<script>try{var c=JSON.parse(localStorage.getItem('av-cfg-1')||'{}');for(var k in c)if(c[k]===false)document.documentElement.classList.add('off-'+k)}catch(e){}</script>` : ""}</head>`;
 const offCss = ADDONS.map((a) => `.off-${a.id} [data-addon="${a.id}"]`).join(",") + "{display:none!important}";
-const K = { root: ROOT, img: IMG, scene: SCENE, fly: FLY.map((f) => ({ at: f.at })), ch: CH.map((c, i) => [c[0], ACTS.find((a) => a[1].includes(i + 1))[0] + ". " + c[1], c[2]]), sh: SHOTS, tg: B.tg, add: ADDONS.map((a) => ({ id: a.id, p: a.price, t: a.ru.t })), base: BASE.promo, baseT: BASE.ru.t, hours: OFFER_HOURS, syn: existsSync(DIR + "voice.json") ? JSON.parse(read("voice.json")) : [] };
+const K = { root: ROOT, img: IMG, scene: SCENE, fly: FLY.map((f) => ({ at: f.at })), ch: CH.map((c, i) => [c[0], ACTS.find((a) => a[1].includes(i + 1))[0] + ". " + c[1], c[2]]), sh: SHOTS, tz: TEASER, pl: PLACE, tg: B.tg, add: ADDONS.map((a) => ({ id: a.id, p: a.price, t: a.ru.t })), base: BASE.promo, baseT: BASE.ru.t, hours: OFFER_HOURS, syn: existsSync(DIR + "voice.json") ? JSON.parse(read("voice.json")) : [] };
 const site = `${HEAD("AIДВОКАТ. Часы, которые спешат · TRINADON PRODUCTION", FORMAT.desc + " о московском автоюристе, который получил часы с 32-часовыми сутками. Проект TRINADON PRODUCTION на стадии визуальной разработки.", min(read("site.css")) + offCss, "site")}
 <body>${dzIntroSolo("ru")}
 <header class="top"><a class="tl0" href="#top" aria-label="AIДВОКАТ, в начало">${LOGO}</a><nav aria-label="Разделы"><a href="#family">Герои</a><a href="#chapters">Главы</a><a href="#production">Производство</a><a href="#synopsis">Синопсис</a><a href="#author">TRINADON</a></nav><a class="btn r s" href="#partners">Обсудить участие</a></header>
-<main>${hero()}${story()}${family()}${mode()}${chapters()}${board()}${synopsis()}${author()}${partners()}${english()}</main>${offer()}${foot()}
+<main>${hero()}${story()}${family()}${mode()}${chapters()}${board()}${synopsis()}${author()}${partners()}${credits()}</main>${offer()}${foot()}
 <div class="dock" id="dock"><a class="btn r wd" href="#partners">Обсудить участие</a></div><div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script type="application/json" id="av-k">${json(K)}</script><script>${strip(read("site.js")).replace("__NEK_SCENE__;", nekScene).replace(/\n\s*\n/g, "\n")}</script></body></html>`;
 
