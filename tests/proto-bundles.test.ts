@@ -3430,6 +3430,8 @@ test("AIДВОКАТ (фильм TRINADON): сайт, панель и комна
   assert.match(site.html, /\bIDLE=3000\b/);
   assert.ok(site.html.indexOf('id="dzi"') > 0 && site.html.indexOf('id="dzi"') < site.html.indexOf('id="top"'), "нет видео DevUz перед пролётом");
   assert.ok(site.html.includes("/promo/scene") && site.html.includes("AES-GCM"), "кадры пролёта не по ключу");
+  /* Первый экран — продюсер, его имя подписано (владелец, 28.12.2026). */
+  assert.ok(site.html.includes("TRINADON PRODUCTION представляет") && site.html.includes("автор сценария и продюсер</p>"), "продюсер на первом экране не подписан");
   assert.ok(site.html.includes("Кадры пролёта: концепт, не съёмка") && site.html.includes("визуальные референсы проекта, не съёмка") && site.html.includes("Это не готовое видео"), "концепт не подписан");
   assert.ok(site.html.includes(`tel:${data.B.tel}`) && site.html.includes(`https://t.me/${data.B.tg}`), "нет контактов автора");
   /* Формат в одном месте (data.mjs, FORMAT): на афише клиента одно, в тексте другое. */

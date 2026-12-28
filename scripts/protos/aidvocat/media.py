@@ -36,7 +36,7 @@ elif cmd == "seq":
         fs = sorted(f for f in os.listdir(folder) if f.endswith(".jpg")); out[k] = [os.path.join(folder, f) for f in fs]
         d = f"{PUB}/seq/{k}"; os.makedirs(d, exist_ok=True)
         for f in os.listdir(d): os.remove(os.path.join(d, f))
-        pick = out[k][::2] if len(fs) > 200 else out[k]
+        pick = out[k][::2] if len(fs) > 300 else out[k]
         if pick[-1] != out[k][-1]: pick.append(out[k][-1])
         for i, f in enumerate(pick): seal(webp(Image.open(f).convert("RGB").resize(size, Image.LANCZOS), q), f"{d}/f{i:03d}.bin")
         out[k + "n"] = len(pick); Image.open(pick[0]).convert("RGB").resize(size, Image.LANCZOS).save(f"{PUB}/poster-{'16' if k == 'd' else '9'}.webp", quality=86, method=6)
