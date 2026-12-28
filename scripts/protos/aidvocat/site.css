@@ -93,3 +93,4 @@ h1,h2,h3{font-weight:400;text-wrap:balance}h2{font:400 clamp(36px,5.2vw,72px)/1.
 @media(min-width:900px){.cp0::before{content:"";position:absolute;z-index:-1;top:0;bottom:0;left:-50vw;width:calc(50vw + 640px);background:linear-gradient(90deg,rgb(5 7 10/.8) 55%,rgb(5 7 10/.62) 78%,rgb(5 7 10/0));pointer-events:none}}
 @media(max-width:899px){.cp0::before{content:"";position:absolute;z-index:-1;left:-20px;right:-20px;bottom:-40px;top:44%;background:linear-gradient(rgb(5 7 10/0),rgb(5 7 10/.86) 46%)}}
 @media(max-width:899px){.fam{background:#0B0E14}.pr p{background:#0B0E14;padding-top:14px;margin-top:0;position:relative}.one p{background:none}}
+@media(max-width:899px){.note{max-width:44vw;line-height:1.3;bottom:calc(22px + env(safe-area-inset-bottom))}}
