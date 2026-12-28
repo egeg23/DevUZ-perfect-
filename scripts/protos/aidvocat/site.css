@@ -46,7 +46,7 @@ h1,h2,h3{font-weight:400;text-wrap:balance}h2{font:400 clamp(36px,5.2vw,72px)/1.
 .story{position:relative;z-index:1;background:var(--n)}.sv{position:absolute;inset:0;background:#05070a;opacity:var(--v,.72)}
 .big{position:absolute;left:max(20px,calc((100vw - 1248px)/2));right:20px;top:11vh;top:11svh;bottom:9svh;display:flex;flex-direction:column;justify-content:space-between;font:400 clamp(44px,13.4vw,64px)/1 var(--se);letter-spacing:-.045em;text-shadow:0 2px 40px rgb(5 7 10/.55)}.big b{font-weight:400;display:block}.big span{display:block;text-wrap:balance;color:var(--g);font-style:italic;opacity:var(--q,1);transform:translateY(calc((1 - var(--q,1))*.7em))}
 @media(min-width:900px){.big{font-size:min(7.7vw,14vh);top:8vh;bottom:8vh}.big span{text-align:right}.big{right:max(20px,calc((100vw - 1248px)/2))}}
-.st .story{background:none}.st:not(.off-fly) .story{margin-top:calc(var(--H)*-1)}.st .sg{height:calc(var(--H)*1.6)}.st:not(.off-fly) .sg:not(.in){visibility:hidden}
+.st .story{background:none}.sg.in .pin{background:var(--n)}.st:not(.off-fly) .story{margin-top:calc(var(--H)*-1)}.st .sg{height:calc(var(--H)*1.6)}.st:not(.off-fly) .sg:not(.in){visibility:hidden}
 /* работа съедает семью */
 .fam{position:relative;background:#211419}.fam .pin{background:#0A1017}.lay h2{font:400 88px/.92 var(--se);letter-spacing:-.055em;color:var(--p)}.lb{background:#211419}.la{background:#0A1017}.lb h2{font-style:italic}
 .fp p{font:400 19px/1.35 var(--se);margin-top:14px}.fr{width:100%;max-width:412px;border-radius:2px}.dv0{position:absolute;inset:0;background:linear-gradient(rgb(20 12 8/.5),rgb(20 12 8/.62))}

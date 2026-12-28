@@ -69,7 +69,7 @@ ${FLY.slice(1).map((f) => `<div class="cp cpq ${f.c || ""}"><p class="k">${f.k}<
 }
 function story() {
   return `<section class="story" id="story"><div class="sg"><div class="pin">
-<picture><source media="(max-width:899px)" srcset="${IMG}/air-9.webp"><img class="bg" src="${IMG}/air-16.webp" alt="" loading="lazy"></picture><div class="sv" aria-hidden="true"></div>
+<picture><source media="(max-width:899px)" srcset="${IMG}/air-9.webp"><img class="bg" src="${IMG}/air-16.webp" alt="" fetchpriority="low"></picture><div class="sv" aria-hidden="true"></div>
 <p class="big"><b>У него было 32 часа в&nbsp;сутках.</b> <span>Но не хватало времени на самое главное.</span></p></div></div></section>`;
 }
 function family() {
