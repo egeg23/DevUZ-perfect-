@@ -69,8 +69,14 @@ addEventListener('resize',function(){if(seen&&Math.abs(rain.getBoundingClientRec
 /* ── Главы ─────────────────────────────────────────────────────────── */
 var c=1,turn=0,pn='air';
 function place(n){var v=K.pl[n-1],b=$('#plc');if(v===pn)return;pn=v;var g=new Image();g.alt='';g.className='in';g.onload=function(){if(pn!==v)return;b.appendChild(g);setTimeout(function(){while(b.children.length>1)b.removeChild(b.firstChild)},1150)};g.src=K.img+'/pl-'+v+(innerWidth<900?'-9':'-16')+'.webp'}
+/* Угол ставим атрибутом: CSS-поворот текста внутри SVG Safari считает от другого центра,
+   и цифры уезжали в чужие секторы (владелец, 28.12.2026, с iPhone). */
+var da=null,dn=0,dtx=$$('.sct text');
+function dset(a){da=a;$('#dg').setAttribute('transform','rotate('+a.toFixed(2)+')');dtx.forEach(function(t){t.setAttribute('transform','translate('+t.dataset.x+' '+t.dataset.y+') rotate('+(-a).toFixed(2)+')')})}
+function spin(to,now){$('#dh').setAttribute('transform','rotate('+(innerWidth<900?180:90)+')');cancelAnimationFrame(dn);if(now||REDUCED||da===null){dset(to);return}var a0=da,t0=performance.now();
+  (function go(t){var k=cl((t-t0)/850);dset(a0+(to-a0)*(1-Math.pow(1-k,4)));if(k<1)dn=requestAnimationFrame(go)})(t0)}
 function chap(n,first){c=(n+11)%12+1;var x=K.ch[c-1],g=$('.sct[data-c="'+c+'"]');$$('.sct').forEach(function(e){e.classList.toggle('on',e===g)});$$('.cl button').forEach(function(e){e.classList.toggle('on',+e.dataset.c===c)});
-  turn=near(turn,+g.dataset.a);$('#dial').style.setProperty('--t',(innerWidth<900?180:90)-turn+'deg');$('#c-k').textContent=x[1];$('#c-t').textContent=x[0];$('#c-d').textContent=x[2];$('#c-n').textContent=c+' / 12';
+  turn=near(turn,+g.dataset.a);spin((innerWidth<900?180:90)-turn,first);$('#c-k').textContent=x[1];$('#c-t').textContent=x[0];$('#c-d').textContent=x[2];$('#c-n').textContent=c+' / 12';
   if(first)return;place(c);var f=$('.cf'),im=new Image();im.className='fr in';im.width=412;im.height=307;im.alt='Глава '+c+'. '+x[0]+': визуальный референс проекта';im.src=K.img+'/f'+p2(c)+'.webp';f.appendChild(im);setTimeout(function(){while(f.children.length>1)f.removeChild(f.firstChild)},560)}
 $$('.sct,.cl button').forEach(function(e){e.addEventListener('click',function(){chap(+e.dataset.c)});if(e.classList.contains('sct'))e.addEventListener('keydown',function(v){if(v.key==='Enter'||v.key===' '){v.preventDefault();chap(+e.dataset.c)}})});
 $('#c-p').addEventListener('click',function(){chap(c-1)});$('#c-x').addEventListener('click',function(){chap(c+1)});chap(1,true);addEventListener('resize',function(){chap(c,true)});
