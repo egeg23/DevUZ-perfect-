@@ -3400,3 +3400,52 @@ test("MEDICANA: сайт 1 000 $ вместо 2 500 $, все допы вмес�
   const site = bundlePages("medicana")!;
   assert.match(site.pages.site, /Цены клиника не публикует: здесь пример по рынку Ташкента/, "пример цены приёма не подписан");
 });
+
+test("AIДВОКАТ (фильм TRINADON): сайт, панель и комната партнёра на ru, условия, noindex, видео DevUz, пролёт, рассвет и голос шифром, шапка 3 с, проект подписан как концепт, без выдуманных бюджета, дат и актёров", async () => {
+  const { existsSync, readdirSync, readFileSync } = await import("node:fs");
+  const { SCENES } = await import("@/lib/proto/promo");
+  const site = bundlePages("aidvocat");
+  assert.ok(site);
+  const all: Record<string, string> = { "": site.html, ...site.pages };
+  assert.deepEqual(Object.keys(all).sort(), ["", "panel", "room"]);
+  const data = await import("../scripts/protos/aidvocat/data.mjs");
+  const plan = await import("../scripts/protos/aidvocat/plan.mjs");
+  for (const [path, page] of Object.entries(all)) {
+    const text = page.replace(/<script(?! type="application\/json")[\s\S]*?<\/script>/g, "").replace(/<style>[\s\S]*?<\/style>/g, "");
+    assert.ok(page.includes("https://devuz.studio/ru/mockup-terms"), `${path}: нет условий макета`);
+    assert.match(page, /<meta name="robots" content="noindex/, `${path}: нет noindex`);
+    assert.match(page, /prefers-reduced-motion/, `${path}: анимацию нечем выключить`);
+    assert.doesNotMatch(page, /stamp|watermark|fingerprint|отпечат|seed|data-mark/i, `${path}: слово, по которому находят отпечаток`);
+    assert.doesNotMatch(page, /proto-ai|proxyapi|higgsfield\.ai|firecrawl/i, `${path}: макет не зовёт модель и чужие сервисы`);
+    assert.doesNotMatch(page, /href="#"|scroll-behavior|passive:\s*false/, `${path}: ссылка в никуда или перехват прокрутки`);
+    assert.doesNotMatch(text, /[—–]/, `${path}: длинное тире`);
+    for (const img of page.match(/<img [^>]+>/g) ?? []) assert.match(img, /alt="/, `${path}: картинка без alt`);
+    for (const src of page.match(/\/protos\/aidvocat\/[\w./-]+\.(?:webp|png|svg|js)/g) ?? []) assert.ok(existsSync("public" + src), `${path}: нет файла ${src}`);
+    for (const id of (page.match(/href="#([\w-]+)"/g) ?? []).map((h) => h.slice(7, -1))) assert.ok(page.includes(`id="${id}"`), `${path}: ссылка на #${id}, а блока нет`);
+    const ids = page.replace(/<script[\s\S]*?<\/script>/g, "").match(/\bid="([\w-]+)"/g) ?? [];
+    assert.equal(new Set(ids).size, ids.length, `${path}: id повторяется`);
+    /* Этих данных на сайте автора нет: выдумывать их нельзя. */
+    assert.doesNotMatch(text, /бюджет|окупаемост|в ролях|дата премьеры|Министерств|Фонд кино|₽|млн/i, `${path}: факт, которого автор не называл`);
+  }
+  assert.match(site.html, /\bIDLE=3000\b/);
+  assert.ok(site.html.indexOf('id="dzi"') > 0 && site.html.indexOf('id="dzi"') < site.html.indexOf('id="top"'), "нет видео DevUz перед пролётом");
+  assert.ok(site.html.includes("/promo/scene") && site.html.includes("AES-GCM"), "кадры пролёта не по ключу");
+  assert.ok(site.html.includes("Кадры пролёта: концепт, не съёмка") && site.html.includes("визуальные референсы проекта, не съёмка") && site.html.includes("Это не готовое видео"), "концепт не подписан");
+  assert.ok(site.html.includes(`tel:${data.B.tel}`) && site.html.includes(`https://t.me/${data.B.tg}`), "нет контактов автора");
+  assert.ok(site.html.includes("Один полнометражный фильм"));
+  for (const s of data.SYN) assert.ok(site.html.includes(s.t));
+  for (const a of plan.ADDONS) assert.ok(site.html.includes(`data-add="${a.id}"`), `нет тумблера ${a.id}`);
+  assert.equal(plan.BASE.promo + plan.ADDONS.reduce((s: number, a: { price: number }) => s + a.price, 0), 3000);
+  /* Письмо с сайта встаёт в панель первой строкой. */
+  assert.ok(site.html.includes("av-leads-1") && all.panel.includes("av-leads-1") && all.panel.includes("/room?p="));
+  assert.equal(SCENES.aidvocat, "SCENE_KEY_AIDVOCAT");
+  const sc = JSON.parse(readFileSync("scripts/protos/aidvocat/scene.json", "utf8"));
+  for (const set of ["d", "m"]) {
+    const files = readdirSync(`public/protos/aidvocat/seq/${set}`);
+    assert.equal(files.length, sc.n, `${set}: кадров не столько, сколько в scene.json`);
+    assert.ok(files.every((f) => f.endsWith(".bin")), `${set}: кадр лежит открытым`);
+  }
+  assert.deepEqual(readdirSync("public/protos/aidvocat/seq").sort(), ["d", "m", "m.bin"]);
+  assert.deepEqual(readdirSync("public/protos/aidvocat").filter((f) => /\.(mp4|mp3|m4a|png|jpe?g)$/.test(f)), [], "ролик или голос лежит открытым");
+  assert.notEqual(stampedBundle("aidvocat", SEED)!.html, site.html, "отпечаток не поставился");
+});

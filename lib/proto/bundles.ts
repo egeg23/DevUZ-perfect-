@@ -62,6 +62,7 @@ import samist from "@/content/proto-bundles/samist.json" with { type: "json" };
 import sunday from "@/content/proto-bundles/sunday.json" with { type: "json" };
 import qiyos from "@/content/proto-bundles/qiyos.json" with { type: "json" };
 import asapharm from "@/content/proto-bundles/asapharm.json" with { type: "json" };
+import aidvocat from "@/content/proto-bundles/aidvocat.json" with { type: "json" };
 import { stampPages } from "@/lib/proto/stamp";
 
 type Bundle = { parts: Record<string, string>; pages: Record<string, string> };
@@ -115,6 +116,7 @@ const BUNDLES: Record<string, Bundle> = {
   medicana: medicana as Bundle,
   qiyos: qiyos as Bundle,
   asapharm: asapharm as Bundle,
+  aidvocat: aidvocat as Bundle,
 };
 
 /** Имена всех сборок — для проверок, которые идут по каждой (tests/proto-plain-text). */
