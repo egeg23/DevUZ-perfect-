@@ -138,7 +138,7 @@ test("замена: выдаётся сразу и в боте, и в панел
   const store = read("lib/admin/portion-store.ts");
   const top = store.slice(store.indexOf("export async function topUpPortion("), store.indexOf("export async function topUpPortions("));
   // После 18:00 порция закрыта — выдавать в неё нечего.
-  assert.match(top, /isWorkday\(now\) \|\| tashkentHour\(now\) >= REPORT_HOUR/);
+  assert.match(top, /isTouchWorkday\(now\) \|\| tashkentHour\(now\) >= REPORT_HOUR/);
   assert.match(top, /insert\(\{ day, staff_id: staffId, prospect_id: prospectId, replaces: skipped\.id \}\)/);
   // Компания из чьей-то сегодняшней порции — не кандидат в замену.
   assert.match(top, /pool\(due \+ 3, new Set\(everyone\.map\(\(r\) => r\.prospect_id\)\), skip\)/);
@@ -179,7 +179,7 @@ test("замена: выдаётся сразу и в боте, и в панел
 test("раздача — раз в день и без двойной раздачи", () => {
   const store = read("lib/admin/portion-store.ts");
   const assign = store.slice(store.indexOf("export async function assignPortions("), store.indexOf("export async function prepareNextPortion("));
-  assert.match(assign, /isWorkday\(now\) \|\| tashkentHour\(now\) < ASSIGN_HOUR/);
+  assert.match(assign, /isTouchWorkday\(now\) \|\| tashkentHour\(now\) < ASSIGN_HOUR/);
   assert.match(assign, /ignoreDuplicates: true/);
   assert.match(assign, /\.is\("assigned_at", null\)/);
   // Пул — только ничьи новые, и только те, кому есть как написать.

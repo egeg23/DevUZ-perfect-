@@ -2,7 +2,7 @@ import { isPanelLocale } from "@/lib/admin/i18n";
 import { QUEUE_ROLES } from "@/lib/admin/lead-queue";
 import { firstName } from "@/lib/admin/morning";
 import { wants } from "@/lib/admin/notify-prefs";
-import { dayStartUtc, isWorkday } from "@/lib/admin/portion";
+import { dayStartUtc, isTouchWorkday } from "@/lib/admin/portion";
 import { todayInTashkent } from "@/lib/admin/pulse";
 import {
   NUDGE_PANEL,
@@ -28,7 +28,7 @@ import { serviceClient } from "@/lib/supabase";
  * не кончилось окно.
  */
 export async function runSilence(now: Date = new Date()): Promise<number> {
-  if (!isWorkday(now)) return 0;
+  if (!isTouchWorkday(now)) return 0;
   const step = silenceStepAt(now);
   if (!step) return 0;
   const db = serviceClient();

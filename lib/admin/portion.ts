@@ -1,4 +1,4 @@
-import { TASHKENT_OFFSET_MS } from "@/lib/admin/pulse";
+import { TASHKENT_OFFSET_MS, todayInTashkent } from "@/lib/admin/pulse";
 
 /**
  * Порция дня — чистая арифметика: сколько кому, как делить, что считать
@@ -40,6 +40,20 @@ export function tashkentHour(now: Date): number {
 
 export function isWorkday(now: Date): boolean {
   return (WORKDAYS as readonly number[]).includes(tashkent(now).getUTCDay());
+}
+
+/**
+ * Решение владельца от 28.12.2026: 31 декабря и 1 января — пауза
+ * автоматических касаний во всех офисах по единому календарю Ташкента.
+ * Не меняет рабочее окно обычных задач, входящих ответов и объявлений.
+ */
+export function isTouchHoliday(now: Date): boolean {
+  const day = todayInTashkent(now);
+  return day === "2026-12-31" || day === "2027-01-01";
+}
+
+export function isTouchWorkday(now: Date): boolean {
+  return isWorkday(now) && !isTouchHoliday(now);
 }
 
 /** Начало дня по Ташкенту — в UTC, для сравнения с метками из базы. */
