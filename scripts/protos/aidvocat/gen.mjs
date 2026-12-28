@@ -52,10 +52,10 @@ const frame = (n, alt, cls = "") => `<img class="fr ${cls}" src="${IMG}/f${Strin
 const alt = (n) => `Глава ${n}. ${CH[n - 1][0]}: визуальный референс проекта`;
 
 function hero() {
-  return `<section class="hs" id="top" aria-label="Пролёт сквозь часы"><div class="hs-in">
-<picture><source media="(max-width:899px)" srcset="${IMG}/poster-9.webp"><img class="hs-p" src="${IMG}/poster-16.webp" alt="Часы с шестнадцатью секторами на чёрном циферблате" fetchpriority="high"></picture>
+  return `<section class="hs" id="top" aria-label="Продюсер, глаз, часы и места фильма"><div class="hs-in">
+<picture><source media="(max-width:899px)" srcset="${IMG}/poster-9.webp"><img class="hs-p" src="${IMG}/poster-16.webp" alt="Игорь Ефимов, автор сценария и продюсер фильма" fetchpriority="high"></picture>
 <canvas aria-hidden="true"></canvas><video muted playsinline preload="none" disablepictureinpicture aria-hidden="true" tabindex="-1"></video><div class="hs-v" aria-hidden="true"></div>
-<div class="cp cp0"><p class="pass">${FORMAT.pass}</p><h1>${LOGO}<em>${B.sub}</em></h1><p class="lead">Московский автоюрист подменяет доказательство и получает часы, в которых сутки длятся 32 часа. Времени становится больше. Дочь всё ещё ждёт.</p><div class="acts"><a class="btn r" href="#partners">Обсудить участие</a><a class="btn" href="#synopsis">Читать синопсис</a></div><p class="pass2">Фантастическая комедия, приключения, семейная драма. Стадия: визуальная разработка</p></div>
+<div class="cp cp0"><p class="who0"><b>Игорь Ефимов</b>автор сценария и продюсер</p><p class="pass">${B.prod} представляет</p><h1>${LOGO}<em>${B.sub}</em></h1><p class="lead">Московский автоюрист подменяет доказательство и получает часы, в которых сутки длятся 32 часа. Времени становится больше. Дочь всё ещё ждёт.</p><div class="acts"><a class="btn r" href="#partners">Обсудить участие</a><a class="btn" href="#synopsis">Читать синопсис</a></div><p class="pass2">${FORMAT.pass}<span>. Фантастическая комедия, приключения, семейная драма</span>. Стадия: визуальная разработка</p></div>
 ${FLY.slice(1).map((f) => `<div class="cp cpq ${f.c || ""}"><p class="k">${f.k}</p><p class="q">${f.q}</p></div>`).join("")}
 <div class="hs-load" id="hs-load" aria-hidden="true"><span>Завожу механизм</span><b><span id="hs-n">0</span>%</b><i><u id="hs-b"></u></i></div>
 <a class="skip" href="#story">Сразу к истории ${I.arr}</a>

@@ -12,7 +12,7 @@ var top=$('.top'),IDLE=3000,it=0;
 addEventListener('scroll',function(){clearTimeout(it);if(!top.contains(d.activeElement))top.classList.add('hide');it=setTimeout(function(){top.classList.remove('hide')},IDLE)},{passive:true});
 /* Высота пролёта в пикселях: в браузере Telegram vh прыгает при смене направления. */
 var hs=$('.hs'),hk=0,hw=0;
-function hsFix(){if(REDUCED||innerWidth===hw)return;hw=innerWidth;hs.style.height='';if(H.classList.contains('off-fly'))return;hk=innerWidth<900?8.2:9.5;hs.style.height=Math.round(hk*innerHeight)+'px'}
+function hsFix(){if(REDUCED||innerWidth===hw)return;hw=innerWidth;hs.style.height='';if(H.classList.contains('off-fly'))return;hk=innerWidth<900?11:12.8;hs.style.height=Math.round(hk*innerHeight)+'px'}
 hsFix();addEventListener('resize',hsFix);
 __NEK_SCENE__;
 var IO='IntersectionObserver'in w;
