@@ -14,6 +14,7 @@ import { queueEtas, type Eta, type EtaAccount } from "@/lib/admin/queue-eta";
 import { isFrozenError } from "@/lib/admin/tg-frozen";
 import { mainLimitUntil } from "@/lib/admin/account-ban-store";
 import { HELLO_TEXT, sentHello, type HelloTexts } from "@/lib/admin/hello-first";
+import { isTouchHoliday } from "@/lib/admin/portion";
 import { autopilotRoom } from "@/lib/admin/autopilot";
 import { contactConflict, routeAutoCard } from "@/lib/admin/manual-review";
 import { contactsFrom } from "@/lib/audit/contacts";
@@ -123,15 +124,17 @@ async function take(
 /** Пока Telegram искал пользователя, карточку могли отменить. Второй
  * адрес того же клиента не даёт разрешения после отказа по первой карточке.
  * При ошибке чтения не отправляем, бронь освободится по штатному таймауту. */
-export async function canDeliverHello(job: Queued, userId: string, account: string): Promise<boolean> {
+export async function canDeliverHello(job: Queued, userId: string, account: string, now = Date.now()): Promise<boolean> {
   const db = serviceClient();
   if (!db || !userId || !job.target) return false;
   const { data: current, error } = await db.from("prospects")
-    .select("office, phones:contacts->phones, whatsapp:contacts->whatsapp, telegram:contacts->telegram")
+    .select("office, autopilot_at, phones:contacts->phones, whatsapp:contacts->whatsapp, telegram:contacts->telegram")
     .eq("id", job.id).eq("dispatch_by", account)
     .eq("status", "sending").eq("target", job.target).is("closed_reason", null)
     .eq("ai_handling", true).maybeSingle();
   if (error || !current) return false;
+  // Если праздник начался после бронирования, очередь сохранится до штатного таймаута.
+  if (current.autopilot_at && isTouchHoliday(new Date(now))) return false;
   const match = await contactConflict(db, {
     office: current.office, target: job.target, target_user_id: userId, contacts: current,
   });
@@ -308,6 +311,9 @@ export async function nextQueued(
       .eq("ai_handling", true)
       .or(`dispatch_by.is.null,dispatch_at.lt."${stale}"`);
     if (owners) query = query.in("claimed_by", owners);
+    // Не выбираем автопрогон в праздник, даже если он был поставлен раньше.
+    // Фильтр до limit: ручное письмо не должно ждать за пачкой автопрогона.
+    if (isTouchHoliday(new Date(now))) query = query.is("autopilot_at", null);
     // С запасом: верхние письма могут принадлежать менеджерам других аккаунтов.
     const { data } = await query.order("claimed_at", { ascending: true }).limit(25);
     for (const row of data ?? []) {

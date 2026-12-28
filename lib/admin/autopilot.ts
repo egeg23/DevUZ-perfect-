@@ -1,3 +1,4 @@
+import { isTouchHoliday } from "@/lib/admin/portion";
 import { TASHKENT_OFFSET_MS, periodStart } from "@/lib/admin/pulse";
 
 /**
@@ -368,6 +369,7 @@ export function searchLine(s: SearchStats): string {
 }
 
 export function reportText(s: DayStats, escape: (t: string) => string): string {
+  const holiday = isTouchHoliday(new Date(`${s.day}T12:00:00+05:00`));
   const accounts = s.byAccount.length
     ? ` (${s.byAccount.map(({ name, n }) => `${name === null ? "главный" : escape(name)} — ${n}`).join(", ")})`
     : "";
@@ -376,14 +378,14 @@ export function reportText(s: DayStats, escape: (t: string) => string): string {
   const lines: (string | null)[] = [
     `🤖 <b>Автопрогон касаний — отчёт за ${shortDay(s.day)}</b>`,
     `<i>За сутки до ${reportClock(s.day)} — с прошлого отчёта.</i>`,
-    s.enabled ? null : "⏸ Автопрогон выключен в разделе «Холодные касания».",
+    holiday ? "⏸ Праздничная пауза автопрогона 31.12–01.01 во всех офисах." : s.enabled ? null : "⏸ Автопрогон выключен в разделе «Холодные касания».",
     "",
-    `✉️ Написали — ушло в Telegram: <b>${s.sent}</b> из ${s.target}${mark}${accounts}`,
-    s.trouble && s.sent < s.target
+    `✉️ Написали — ушло в Telegram: <b>${s.sent}</b>${holiday ? "" : ` из ${s.target}${mark}`}${accounts}`,
+    !holiday && s.trouble && s.sent < s.target
       ? `❗ Автопрогон сбоил — письма не готовились. Для разработчика: <code>${escape(s.trouble)}</code>`
       : null,
     s.inFlight
-      ? `Ждут отправки: ${s.inFlight} — уйдут ${reportClock(s.day) === "18:00" ? "сегодня до 20:30 или " : ""}завтра с 07:30`
+      ? `Ждут отправки: ${s.inFlight} — ${holiday ? "после праздничной паузы, в штатное окно" : `уйдут ${reportClock(s.day) === "18:00" ? "сегодня до 20:30 или " : ""}завтра с 07:30`}`
       : null,
     s.manual ? `Ждут ручного разбора — ${s.manual}. Связь с клиентом не подтверждена.` : null,
     s.dropped ? `Не написали — проверка по факту ничего не подтвердила или сайт не открылся: ${s.dropped}` : null,
@@ -400,7 +402,7 @@ export function reportText(s: DayStats, escape: (t: string) => string): string {
     "",
     `С начала недели: ${s.weekSent} ${ru(s.weekSent, "письмо", "письма", "писем")}, ${s.weekReplies} ${ru(s.weekReplies, "ответ", "ответа", "ответов")}`,
   ];
-  if (s.enabled && s.sent < s.target) {
+  if (!holiday && s.enabled && s.sent < s.target) {
     lines.push(
       s.trouble
         ? "Не добрали из-за сбоя выше: компании в нише есть, дело не в них. Перешлите отчёт разработчику."
