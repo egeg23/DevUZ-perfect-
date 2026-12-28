@@ -8,12 +8,12 @@ python eye.py <d|m> <портрет> <iris.png> <папка шрифтов> <п�
 
 Лицо не генерируется и не перерисовывается: это их снимок с trinadon.ru
 (640×640), кадр только приближается. Радужка макро — отдельный рисунок GPT без
-лица, она проявляется, когда у снимка кончаются пиксели. 72 кадра, дальше
-идут кадры watch.py.
+лица, она проявляется, когда у снимка кончаются пиксели. 144 кадра (два на
+шаг t), дальше идут кадры watch.py.
 """
 import sys, os, cv2, numpy as np
 from PIL import Image, ImageDraw, ImageFont
-K, PH, IR, FN, FW, OUT = sys.argv[1:7]; A, Z = (int(sys.argv[7]), int(sys.argv[8])) if len(sys.argv) > 8 else (0, 71)
+K, PH, IR, FN, FW, OUT = sys.argv[1:7]; A, Z = (int(sys.argv[7]), int(sys.argv[8])) if len(sys.argv) > 8 else (0, 143)
 W, H = (1280, 720) if K == "d" else (720, 1280); N = 72
 E = (269.0, 156.5); RI = 6.5; PUP = .412            # глаз на снимке, радиус радужки, доля зрачка
 BG = np.array([5, 7, 10], np.float32)
@@ -87,7 +87,7 @@ def shot(t):
     return img * (1 - pm) + ins * pm
 
 rng = np.random.default_rng(7); os.makedirs(OUT, exist_ok=True)
-for f in range(A, Z + 1):
-    n = 7 if 8 < f < 72 else 2; im = sum(shot(f + .42 * j / n) for j in range(n)) / n
+for i in range(A, Z + 1):
+    f = i / 2; n = 6 if 8 < f < 72 else 2; im = sum(shot(f + .3 * j / n) for j in range(n)) / n
     im += cv2.GaussianBlur(rng.normal(0, 1, (H, W)).astype(np.float32), (0, 0), .7)[..., None] * 3.2 * (1 - sm1(56, 70, f))
-    Image.fromarray(np.clip(im, 0, 255).astype(np.uint8)).save(os.path.join(OUT, f"{f:04d}.jpg"), quality=95, subsampling=0)
+    Image.fromarray(np.clip(im, 0, 255).astype(np.uint8)).save(os.path.join(OUT, f"{i:04d}.jpg"), quality=95, subsampling=0)

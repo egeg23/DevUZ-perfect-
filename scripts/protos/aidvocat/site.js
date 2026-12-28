@@ -12,19 +12,38 @@ var top=$('.top'),IDLE=3000,it=0;
 addEventListener('scroll',function(){clearTimeout(it);if(!top.contains(d.activeElement))top.classList.add('hide');it=setTimeout(function(){top.classList.remove('hide')},IDLE)},{passive:true});
 /* Высота пролёта в пикселях: в браузере Telegram vh прыгает при смене направления. */
 var hs=$('.hs'),hk=0,hw=0;
-function hsFix(){if(REDUCED||innerWidth===hw)return;hw=innerWidth;hs.style.height='';if(H.classList.contains('off-fly'))return;hk=innerWidth<900?11:12.8;hs.style.height=Math.round(hk*innerHeight)+'px'}
+if(!REDUCED)H.classList.add('st');
+function hsFix(){if(REDUCED||innerWidth===hw)return;hw=innerWidth;H.style.setProperty('--H',innerHeight+'px');hs.style.height='';if(H.classList.contains('off-fly'))return;hk=innerWidth<900?11:12.8;hs.style.height=Math.round(hk*innerHeight)+'px'}
 hsFix();addEventListener('resize',hsFix);
 __NEK_SCENE__;
 var IO='IntersectionObserver'in w;
 function see(el,f,o){if(!el)return;if(!IO){f(true);return}new IntersectionObserver(function(es){es.forEach(function(e){f(e.isIntersecting)})},o||{}).observe(el)}
 $$('.rv').forEach(function(e){see(e,function(v){if(v)e.classList.add('on')},{rootMargin:'0px 0px -12% 0px'})});
 var dock=$('#dock');var dt=0;function dk(){clearTimeout(dt);dock.classList.remove('on');dt=setTimeout(dk2,700)}
-function dk2(){var y=pageYOffset,pt=$('#partners').getBoundingClientRect();dock.classList.toggle('on',hs.getBoundingClientRect().bottom<innerHeight*.4&&pt.top>innerHeight*.8)}
+/* Кнопка внизу телефона молчит, пока идут сцены: она встаёт после глав. */
+function dk2(){dock.classList.toggle('on',$('#production').getBoundingClientRect().top<innerHeight*.3&&$('#partners').getBoundingClientRect().top>innerHeight*.8)}
 addEventListener('scroll',dk,{passive:true});
-/* Склейка: линия растёт вместе с чтением и исчезает у общего кадра. */
-var fam=$('#family'),cut=$('.cut'),one=$('.one');
-function cutGo(){var r=cut.getBoundingClientRect();if(r.bottom<0||r.top>innerHeight)return;var o=one.getBoundingClientRect();cut.style.setProperty('--c',cl((innerHeight*.72-r.top)/r.height).toFixed(3));cut.style.setProperty('--co',cl((o.top-innerHeight*.42)/(innerHeight*.3)).toFixed(3))}
-if(!REDUCED){addEventListener('scroll',cutGo,{passive:true});cutGo()}else cut.style.setProperty('--co','0');
+/* После титров кино закончилось: шапка фильма больше не выходит. */
+var of=$('#offer');addEventListener('scroll',function(){H.classList.toggle('deal',of.getBoundingClientRect().top<innerHeight*.5)},{passive:true});
+/* ── Сцены: экран липнет, прокрутка только читается ──────────────────── */
+function sm3(a,b,p){var x=cl((p-a)/(b-a));return x*x*(3-2*x)}
+function kf(ks,p){for(var i=1;i<ks.length;i++)if(p<ks[i][0])return ks[i-1][1]+(ks[i][1]-ks[i-1][1])*sm3(ks[i-1][0],ks[i][0],p);return ks[ks.length-1][1]}
+function stage(el,draw){if(REDUCED||!el)return;var cur=-9,raf=0;
+  function want(){var b=el.getBoundingClientRect();return Math.min(1.2,Math.max(-1.2,-b.top/Math.max(1,b.height-innerHeight)))}
+  function go(){raf=0;var t=want(),dl=t-cur;if(cur===-9||Math.abs(dl)<.0004)cur=t;else cur+=dl*/*~*/0.2;draw(cur,el);if(cur!==t)raf=requestAnimationFrame(go)}
+  function poke(){var b=el.getBoundingClientRect();if(b.bottom<-200||b.top>innerHeight+200){cur=-9;return}if(!raf)raf=requestAnimationFrame(go)}
+  addEventListener('scroll',poke,{passive:true});addEventListener('resize',poke);go()}
+var sg=$('.sg'),bt=$('.big');
+stage(sg,function(p){sg.classList.toggle('in',sg.getBoundingClientRect().top<=1);var v=cl(p);sg.style.setProperty('--v',(.2+.58*sm3(0,.55,v)).toFixed(3));bt.style.setProperty('--q',sm3(.12,.6,v).toFixed(3))});
+/* Работа съедает семью: черта 50, 66, 84, потом рассвет сдвигает её обратно; после «Наше» пауза в 0,65 экрана. */
+var fam=$('#family'),la=$('.la'),lb=$('.lb'),sl=$('.sl'),one=$('.one'),fa=$$('.la .fp'),fb=$$('.lb .fp'),XX=[[0,.5],[.2,.5],[.29,.66],[.49,.66],[.58,.84],[.75,.84],[.89,-.22]],XM=[[0,.5],[.2,.5],[.29,.66],[.49,.66],[.58,.85],[.75,.85],[.89,-.22]];
+stage(fam,function(p){var q=cl(p*1.232),m=innerWidth<900,x=kf(m?XM:XX,q),W=innerWidth,h=fam.firstElementChild.clientHeight,k,c;
+  if(m){k=Math.tan(6*Math.PI/180)*W/2;c=x*h;la.style.clipPath='polygon(0 0,100% 0,100% '+(c-k).toFixed(1)+'px,0 '+(c+k).toFixed(1)+'px)';sl.style.setProperty('--ly',(c-1).toFixed(1)+'px')}
+  else{k=Math.tan(8*Math.PI/180)*h/2;c=x*W;la.style.clipPath='polygon(0 0,'+(c+k).toFixed(1)+'px 0,'+(c-k).toFixed(1)+'px 100%,0 100%)';sl.style.setProperty('--lx',(c-1.5).toFixed(1)+'px')}
+  /* Пары меняются склейкой, как в монтаже, пока черта в пути. */
+  var o=[1-sm3(.232,.246,q),sm3(.24,.254,q)*(1-sm3(.522,.536,q)),sm3(.53,.544,q)];
+  for(var i=0;i<3;i++){fa[i].style.setProperty('--o',o[i].toFixed(3));fb[i].style.setProperty('--o',o[i].toFixed(3))}
+  lb.style.setProperty('--lb',(1-sm3(.735,.775,q)).toFixed(3));one.style.setProperty('--o',sm3(.85,.93,q).toFixed(3))});
 
 /* ── Живые часы: московское время на обычной шкале и на 32/52/52 ───── */
 var wt=$('#wt'),on=false,mode=0,mx=0,seen=false,ha=[0,0,0],EASE=/*~*/0.09;
@@ -33,7 +52,7 @@ function set(id,a){$(id).setAttribute('transform','rotate('+a.toFixed(3)+')')}
 function near(c,t){var x=(t-c)%360;if(x>180)x-=360;if(x<-180)x+=360;return c+x}
 var rain=$('#rain'),rx=rain.getContext('2d'),dr=[],rf=1,rh=0,rw=0,lt=0;
 function rs(){var b=rain.getBoundingClientRect(),q=Math.min(w.devicePixelRatio||1,1.5);rw=b.width;rh=b.height;rain.width=rw*q;rain.height=rh*q;rx.setTransform(q,0,0,q,0,0);dr=[];var n=Math.round(rw/7);for(var i=0;i<n;i++)dr.push([Math.random()*rw*1.1,Math.random()*rh,.5+Math.random()])}
-function drops(dt){var f=mode?/*~*/0.035:1;rf+=(f-rf)*Math.min(1,dt*3.2);rx.clearRect(0,0,rw,rh);rx.lineCap='round';
+function drops(dt){var f=mode?/*~*/0.035:1;rf+=(f-rf)*Math.min(1,dt*(mode?11:3));rx.clearRect(0,0,rw,rh);rx.lineCap='round';
   for(var i=0;i<dr.length;i++){var p=dr[i],v=(700+500*p[2])*rf;p[1]+=v*dt;p[0]-=v*dt*.07;if(p[1]>rh+40){p[1]=-40;p[0]=Math.random()*rw*1.1}
     var L=3+26*p[2]*rf;rx.strokeStyle='rgba(176,198,214,'+(.12+.2*p[2]*(1.6-rf*.8)).toFixed(3)+')';rx.lineWidth=.7+p[2]*(1.7-rf);rx.beginPath();rx.moveTo(p[0],p[1]);rx.lineTo(p[0]+L*.07,p[1]-L);rx.stroke()}}
 function tick(t){if(!seen)return;var dt=Math.min(.05,(t-lt)/1000||0);lt=t;var s=msk(),u=s/86400*86528,h=u/2704,m=u/52%52,z=u%52;
@@ -42,26 +61,39 @@ function tick(t){if(!seen)return;var dt=Math.min(.05,(t-lt)/1000||0);lt=t;var s=
   var g=mode?[h%16/16*360,m/52*360,Math.floor(z)/52*360]:[s/3600%12/12*360,s/60%60/60*360,Math.floor(s)%60/60*360];
   for(var i=0;i<3;i++){var to=near(ha[i],g[i]);ha[i]+=(to-ha[i])*(REDUCED?1:i===2?.3:EASE)}
   set('#hh',ha[0]);set('#hm',ha[1]);set('#hs',ha[2]);if(!REDUCED){drops(dt);requestAnimationFrame(tick)}else setTimeout(function(){requestAnimationFrame(tick)},1000)}
-function sm(x){mode=x;wt.classList.toggle('x',!!x);$('#m0').setAttribute('aria-pressed',String(!x));$('#m1').setAttribute('aria-pressed',String(!!x))}
+function sm(x){var n=$('#n32');n.classList.remove('go');if(x&&!mode&&!REDUCED){void n.offsetWidth;n.classList.add('go')}mode=x;wt.classList.toggle('x',!!x);$('#m0').setAttribute('aria-pressed',String(!x));$('#m1').setAttribute('aria-pressed',String(!!x))}
 $('#m0').addEventListener('click',function(){sm(0)});$('#m1').addEventListener('click',function(){sm(1)});
 see($('#mode'),function(v){if(v&&!seen){seen=true;rs();lt=performance.now();requestAnimationFrame(tick)}else if(!v)seen=false});
 addEventListener('resize',function(){if(seen&&Math.abs(rain.getBoundingClientRect().width-rw)>2)rs()});
 
 /* ── Главы ─────────────────────────────────────────────────────────── */
-var c=1,turn=0;
+var c=1,turn=0,pn='air';
+function place(n){var v=K.pl[n-1],b=$('#plc');if(v===pn)return;pn=v;var g=new Image();g.alt='';g.className='in';g.onload=function(){if(pn!==v)return;b.appendChild(g);setTimeout(function(){while(b.children.length>1)b.removeChild(b.firstChild)},1150)};g.src=K.img+'/pl-'+v+(innerWidth<900?'-9':'-16')+'.webp'}
 function chap(n,first){c=(n+11)%12+1;var x=K.ch[c-1],g=$('.sct[data-c="'+c+'"]');$$('.sct').forEach(function(e){e.classList.toggle('on',e===g)});$$('.cl button').forEach(function(e){e.classList.toggle('on',+e.dataset.c===c)});
-  turn=near(turn,+g.dataset.a);$('#dhand').style.transform='rotate('+turn+'deg)';$('#c-k').textContent=x[1];$('#c-t').textContent=x[0];$('#c-d').textContent=x[2];$('#c-n').textContent=c+' / 12';
-  if(first)return;var f=$('.cf'),im=new Image();im.className='fr in';im.width=412;im.height=307;im.alt='Глава '+c+'. '+x[0]+': визуальный референс проекта';im.src=K.img+'/f'+p2(c)+'.webp';f.appendChild(im);setTimeout(function(){while(f.children.length>1)f.removeChild(f.firstChild)},560)}
+  turn=near(turn,+g.dataset.a);$('#dial').style.setProperty('--t',(innerWidth<900?180:90)-turn+'deg');$('#c-k').textContent=x[1];$('#c-t').textContent=x[0];$('#c-d').textContent=x[2];$('#c-n').textContent=c+' / 12';
+  if(first)return;place(c);var f=$('.cf'),im=new Image();im.className='fr in';im.width=412;im.height=307;im.alt='Глава '+c+'. '+x[0]+': визуальный референс проекта';im.src=K.img+'/f'+p2(c)+'.webp';f.appendChild(im);setTimeout(function(){while(f.children.length>1)f.removeChild(f.firstChild)},560)}
 $$('.sct,.cl button').forEach(function(e){e.addEventListener('click',function(){chap(+e.dataset.c)});if(e.classList.contains('sct'))e.addEventListener('keydown',function(v){if(v.key==='Enter'||v.key===' '){v.preventDefault();chap(+e.dataset.c)}})});
-$('#c-p').addEventListener('click',function(){chap(c-1)});$('#c-x').addEventListener('click',function(){chap(c+1)});chap(1,true);
+$('#c-p').addEventListener('click',function(){chap(c-1)});$('#c-x').addEventListener('click',function(){chap(c+1)});chap(1,true);addEventListener('resize',function(){chap(c,true)});
+var tx=0,ty=0;$('#chapters').addEventListener('touchstart',function(e){tx=e.touches[0].clientX;ty=e.touches[0].clientY},{passive:true});$('#chapters').addEventListener('touchend',function(e){var x=e.changedTouches[0].clientX-tx,y=e.changedTouches[0].clientY-ty;if(Math.abs(x)>56&&Math.abs(x)>Math.abs(y)*1.6)chap(c+(x<0?1:-1))},{passive:true});
 
-/* ── Аниматик: планы идут по их хронометражу ───────────────────────── */
-var si=0,sp=false,st=0,sb=$$('#tl button'),ap=$('#a-p');
-function shot(i){si=i;var s=K.sh[i];$('#a-i').src=K.img+'/s'+(i+1)+'.webp';$('#a-i').alt='План '+(i+1)+': концепт-борд';$('#a-t').textContent=s[1];$('#a-d').textContent=s[2];sb.forEach(function(b,j){b.classList.toggle('on',j===i);$('i',b).style.transform='scaleX('+(j<i?1:0)+')'});var tl=$('#tl');if(tl.scrollWidth>tl.clientWidth)tl.scrollLeft=sb[i].offsetLeft-tl.offsetLeft-20}
-function run(t){if(!sp)return;var k=(t-st)/1000/K.sh[si][0];if(k>=1){if(si===7){stop();shot(0);return}shot(si+1);st=t;k=0}$('i',sb[si]).style.transform='scaleX('+k.toFixed(3)+')';requestAnimationFrame(run)}
+/* ── Монтажный стол: ширина плана равна его секундам, черта едет по линейке ── */
+var BS=[K.sh,K.tz],bn=0,bT=0,bi=-1,sp=false,bl=0,rl=$('#rl'),hd=$('#hd'),ap=$('#a-p'),stg=$('.stg');
+function tot(){return BS[bn].reduce(function(n,x){return n+x[0]},0)}
+function off(i){for(var n=0,k=0;k<i;k++)n+=BS[bn][k][0];return n}
+function seek(t){var T=tot(),L=BS[bn],i=0,n=0;bT=Math.max(0,Math.min(T,t));while(i<L.length-1&&bT>=n+L[i][0]){n+=L[i][0];i++}
+  hd.style.transform='translateX('+(bT/T*rl.clientWidth).toFixed(1)+'px)';$('#b-t').textContent=p2(Math.floor(bT/60))+':'+p2(Math.floor(bT%60));if(i===bi)return;bi=i;
+  $$('.tl.on button').forEach(function(b,j){b.classList.toggle('on',j===i)});stg.classList.toggle('txt',!!bn);
+  if(bn){$('#a-k').textContent='Тизер, часть '+(i+1)+' из '+L.length;$('#a-t').textContent=L[i][1];$('#a-d').textContent='План монтажа готов, ролик в разработке.'}
+  else{$('#a-i').src=K.img+'/s'+(i+1)+'.webp';$('#a-i').alt='План '+(i+1)+': концепт-борд';$('#a-k').textContent='План '+(i+1)+' из '+L.length;$('#a-t').textContent=L[i][1];$('#a-d').textContent=L[i][2]}}
 function stop(){sp=false;$('span',ap).textContent='Смотреть по хронометражу'}
-ap.addEventListener('click',function(){if(sp){stop();return}sp=true;$('span',ap).textContent='Остановить';if(si===7)shot(0);st=performance.now();requestAnimationFrame(run)});
-sb.forEach(function(b,i){b.addEventListener('click',function(){shot(i);st=performance.now()})});shot(0);
+function run(t){if(!sp)return;var dt=Math.min(.1,(t-bl)/1000);bl=t;if(bT+dt>=tot()){stop();seek(0);return}seek(bT+dt);requestAnimationFrame(run)}
+ap.addEventListener('click',function(){if(sp){stop();return}sp=true;$('span',ap).textContent='Остановить';bl=performance.now();requestAnimationFrame(run)});
+var dg=false;function dgo(e){var b=rl.getBoundingClientRect();seek((e.clientX-b.left)/b.width*tot())}
+rl.addEventListener('pointerdown',function(e){dg=true;if(rl.setPointerCapture)rl.setPointerCapture(e.pointerId);dgo(e)});rl.addEventListener('pointermove',function(e){if(dg)dgo(e)});
+['pointerup','pointercancel'].forEach(function(n){rl.addEventListener(n,function(){dg=false})});
+$$('.tl button').forEach(function(b){b.addEventListener('click',function(e){if(!e.detail)seek(off(+b.dataset.s))})});
+$$('[data-b]').forEach(function(b){b.addEventListener('click',function(){stop();bn=+b.dataset.b;$$('[data-b]').forEach(function(x){x.setAttribute('aria-pressed',String(x===b))});$$('.tl').forEach(function(x){x.classList.toggle('on',+x.dataset.l===bn)});bi=-1;seek(0)})});
+seek(0);addEventListener('resize',function(){seek(bT)});
 
 /* ── Рассвет и голос: файлы под шифром, ключ отдаёт только открытый макет ── */
 function open(f,type){return Promise.all([fetch(K.img+'/'+f+'.bin').then(function(r){if(!r.ok)throw 0;return r.arrayBuffer()}),fetch(K.root+'/promo/scene',{credentials:'same-origin'}).then(function(r){if(!r.ok)throw 0;return r.arrayBuffer()})]).then(function(a){return crypto.subtle.importKey('raw',a[1],'AES-GCM',false,['decrypt']).then(function(k){return crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(a[0],0,12)},k,new Uint8Array(a[0],12))})}).then(function(x){return URL.createObjectURL(new Blob([x],{type:type}))})}

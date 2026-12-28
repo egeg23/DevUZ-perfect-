@@ -30,13 +30,24 @@ if cmd == "stills":
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-sseof", "-0.1", "-i", dawn, "-frames:v", "1", f"{t}/z.png"], check=True)
     z = Image.open(f"{t}/z.png").convert("RGB"); z.resize((1920, 1080), Image.LANCZOS).save(f"{PUB}/dawn-16.webp", quality=82, method=6)
     w = round(z.height * 9 / 16); x = (z.width - w) // 2; z.crop((x, 0, x + w, z.height)).resize((720, 1280), Image.LANCZOS).save(f"{PUB}/dawn-9.webp", quality=80, method=6)
+elif cmd == "places":
+    # Места глав и последний кадр пролёта под фразой: python media.py places <папка: court/out.png, ...> <последний кадр d> <последний кадр m>
+    def both(im, name, q=78):
+        im.resize((1600, 900), Image.LANCZOS).save(f"{PUB}/{name}-16.webp", quality=q, method=6)
+        w = round(im.height * 9 / 16); x = round((im.width - w) * CX.get(name, .5)); im.crop((x, 0, x + w, im.height)).resize((720, 1280), Image.LANCZOS).save(f"{PUB}/{name}-9.webp", quality=q - 4, method=6)
+    CX = {"pl-city": .04, "pl-court": .12, "pl-flat": .06, "pl-home": .12, "pl-park": .06, "pl-ward": .04}   # у этих мест предмет слева
+    for n in sorted(os.listdir(sys.argv[2])):
+        f = os.path.join(sys.argv[2], n, "out.png")
+        if os.path.exists(f): both(Image.open(f).convert("RGB"), "pl-" + n)
+    Image.open(sys.argv[3]).convert("RGB").resize((1280, 720), Image.LANCZOS).save(f"{PUB}/air-16.webp", quality=88, method=6)
+    Image.open(sys.argv[4]).convert("RGB").resize((720, 1280), Image.LANCZOS).save(f"{PUB}/air-9.webp", quality=86, method=6)
 elif cmd == "seq":
     out = {}
-    for k, folder, size, q in (("d", sys.argv[2], (1280, 720), 76), ("m", sys.argv[3], (720, 1280), 72)):
+    for k, folder, size, q in (("d", sys.argv[2], (1280, 720), 70), ("m", sys.argv[3], (720, 1280), 60)):
         fs = sorted(f for f in os.listdir(folder) if f.endswith(".jpg")); out[k] = [os.path.join(folder, f) for f in fs]
         d = f"{PUB}/seq/{k}"; os.makedirs(d, exist_ok=True)
         for f in os.listdir(d): os.remove(os.path.join(d, f))
-        pick = out[k][::2] if len(fs) > 300 else out[k]
+        pick = out[k][::2] if len(fs) > 600 else out[k]
         if pick[-1] != out[k][-1]: pick.append(out[k][-1])
         for i, f in enumerate(pick): seal(webp(Image.open(f).convert("RGB").resize(size, Image.LANCZOS), q), f"{d}/f{i:03d}.bin")
         out[k + "n"] = len(pick); Image.open(pick[0]).convert("RGB").resize(size, Image.LANCZOS).save(f"{PUB}/poster-{'16' if k == 'd' else '9'}.webp", quality=86, method=6)
