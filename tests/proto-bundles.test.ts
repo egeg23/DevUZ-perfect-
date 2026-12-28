@@ -3432,7 +3432,9 @@ test("AIДВОКАТ (фильм TRINADON): сайт, панель и комна
   assert.ok(site.html.includes("/promo/scene") && site.html.includes("AES-GCM"), "кадры пролёта не по ключу");
   assert.ok(site.html.includes("Кадры пролёта: концепт, не съёмка") && site.html.includes("визуальные референсы проекта, не съёмка") && site.html.includes("Это не готовое видео"), "концепт не подписан");
   assert.ok(site.html.includes(`tel:${data.B.tel}`) && site.html.includes(`https://t.me/${data.B.tg}`), "нет контактов автора");
-  assert.ok(site.html.includes("Один полнометражный фильм"));
+  /* Формат в одном месте (data.mjs, FORMAT): на афише клиента одно, в тексте другое. */
+  for (const v of [data.FORMAT.pass, data.FORMAT.dd]) assert.ok(site.html.includes(v));
+  assert.ok(site.html.includes("От плана к нейрокадру") && site.html.includes("Видео ещё впереди"), "нет пути кадра");
   for (const s of data.SYN) assert.ok(site.html.includes(s.t));
   for (const a of plan.ADDONS) assert.ok(site.html.includes(`data-add="${a.id}"`), `нет тумблера ${a.id}`);
   assert.equal(plan.BASE.promo + plan.ADDONS.reduce((s: number, a: { price: number }) => s + a.price, 0), 3000);

@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { dzIntroSolo } from "../../../lib/proto/dz-video.mjs";
-import { B, FLY, PAIRS, ACTS, CH, SHOTS, TEASER, READY, ROLES, SYN } from "./data.mjs";
+import { B, FLY, PAIRS, ACTS, CH, SHOTS, TEASER, PATH, FORMAT, READY, ROLES, SYN } from "./data.mjs";
 import { BASE, ADDONS, OFFER_HOURS } from "./plan.mjs";
 /*
  * Макет сайта кинопроекта «AIДВОКАТ. Часы, которые спешат» (TRINADON).
@@ -55,7 +55,7 @@ function hero() {
   return `<section class="hs" id="top" aria-label="Пролёт сквозь часы"><div class="hs-in">
 <picture><source media="(max-width:899px)" srcset="${IMG}/poster-9.webp"><img class="hs-p" src="${IMG}/poster-16.webp" alt="Часы с шестнадцатью секторами на чёрном циферблате" fetchpriority="high"></picture>
 <canvas aria-hidden="true"></canvas><video muted playsinline preload="none" disablepictureinpicture aria-hidden="true" tabindex="-1"></video><div class="hs-v" aria-hidden="true"></div>
-<div class="cp cp0"><p class="pass">Полнометражный художественный фильм</p><h1>${LOGO}<em>${B.sub}</em></h1><p class="lead">Московский автоюрист подменяет доказательство и получает часы, в которых сутки длятся 32 часа. Времени становится больше. Дочь всё ещё ждёт.</p><div class="acts"><a class="btn r" href="#partners">Обсудить участие</a><a class="btn" href="#synopsis">Читать синопсис</a></div><p class="pass2">Фантастическая комедия, приключения, семейная драма. Стадия: визуальная разработка</p></div>
+<div class="cp cp0"><p class="pass">${FORMAT.pass}</p><h1>${LOGO}<em>${B.sub}</em></h1><p class="lead">Московский автоюрист подменяет доказательство и получает часы, в которых сутки длятся 32 часа. Времени становится больше. Дочь всё ещё ждёт.</p><div class="acts"><a class="btn r" href="#partners">Обсудить участие</a><a class="btn" href="#synopsis">Читать синопсис</a></div><p class="pass2">Фантастическая комедия, приключения, семейная драма. Стадия: визуальная разработка</p></div>
 ${FLY.slice(1).map((f) => `<div class="cp cpq ${f.c || ""}"><p class="k">${f.k}</p><p class="q">${f.q}</p></div>`).join("")}
 <div class="hs-load" id="hs-load" aria-hidden="true"><span>Завожу механизм</span><b><span id="hs-n">0</span>%</b><i><u id="hs-b"></u></i></div>
 <a class="skip" href="#story">Сразу к истории ${I.arr}</a>
@@ -66,7 +66,7 @@ function story() {
   return `<section class="sec story" id="story"><div class="w">
 <p class="big rv">У него было 32 часа в сутках. <span>Но не хватало времени на самое главное.</span></p>
 <div class="st2"><p class="rv">Чтобы заслужить право на новую жизнь, Игорю Пастухову придётся отказаться от своего главного преимущества и спасти человека, которого он однажды помог освободить от ответственности.</p>
-<dl class="rv"><div><dt>Формат</dt><dd>Один полнометражный фильм</dd></div><div><dt>Жанр</dt><dd>Фантастическая комедия, приключения, семейная драма</dd></div><div><dt>Герой</dt><dd>Игорь Пастухов, 44 года, автоюрист</dd></div><div><dt>Место</dt><dd>Москва, Шереметьево</dd></div></dl></div></div></section>`;
+<dl class="rv"><div><dt>Формат</dt><dd>${FORMAT.dd}</dd></div><div><dt>Жанр</dt><dd>Фантастическая комедия, приключения, семейная драма</dd></div><div><dt>Герой</dt><dd>Игорь Пастухов, 44 года, автоюрист</dd></div><div><dt>Место</dt><dd>Москва, Шереметьево</dd></div></dl></div></div></section>`;
 }
 function family() {
   return `<section class="sec fam" id="family"><div class="w"><div class="fh"><h2>Дело</h2><h2>Семья</h2></div><div class="cut" aria-hidden="true"><i></i></div>
@@ -93,10 +93,10 @@ function chapters() {
 function board() {
   let at = 0, tt = 0; const f = (s) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
   return `<section class="sec brd" id="production"><div class="w"><div class="sh"><h2>Уже разложено по кадрам</h2><p>12 глав, 45 планов режиссёрской карты и подробная раскадровка сцены «Награда», в которой Игорь получает часы.</p></div>
-<div data-addon="board"><div class="an" id="an"><div class="as"><img id="a-i" src="${IMG}/s1.webp" width="268" height="137" loading="lazy" alt="План 1: концепт-борд"></div><div class="ax"><p class="k">Сцена 04. «Награда»</p><h3 id="a-t">${SHOTS[0][1]}</h3><p id="a-d">${SHOTS[0][2]}</p><button type="button" class="btn" id="a-p">${I.play}<span>Смотреть по хронометражу</span></button></div></div>
-<div class="tl" id="tl" role="group" aria-label="Планы сцены, 62 секунды">${SHOTS.map((s, i) => { const o = `<button type="button" data-s="${i}" style="--d:${s[0]}" aria-label="План ${i + 1}: ${esc(s[1])}, ${s[0]} секунд"><img src="${IMG}/s${i + 1}.webp" width="268" height="137" loading="lazy" alt=""><span><b>${i + 1}</b>${s[0]} с</span><i></i></button>`; at += s[0]; return o; }).join("")}</div>
+<div data-addon="board"><div class="an" id="an"><div class="as"><img id="a-i" src="${IMG}/s1.webp" width="231" height="118" loading="lazy" alt="План 1: концепт-борд"></div><div class="ax"><p class="k">Сцена 04. «Награда»</p><h3 id="a-t">${SHOTS[0][1]}</h3><p id="a-d">${SHOTS[0][2]}</p><button type="button" class="btn" id="a-p">${I.play}<span>Смотреть по хронометражу</span></button></div></div>
+<div class="tl" id="tl" role="group" aria-label="Планы сцены, 62 секунды">${SHOTS.map((s, i) => { const o = `<button type="button" data-s="${i}" style="--d:${s[0]}" aria-label="План ${i + 1}: ${esc(s[1])}, ${s[0]} секунд"><img src="${IMG}/s${i + 1}.webp" width="231" height="118" loading="lazy" alt=""><span><b>${i + 1}</b>${s[0]} с</span><i></i></button>`; at += s[0]; return o; }).join("")}</div>
 <p class="cap">Черновой аниматик: концепт-борд, ${at} секунды. Это не готовое видео.</p>
-<h3 class="th">Тизер: план монтажа на 90 секунд</h3><ol class="tz">${TEASER.map((t) => { const o = `<li style="--d:${t[0]}"><span>${f(tt)}-${f(tt + t[0])}</span><p>${t[1]}</p></li>`; tt += t[0]; return o; }).join("")}</ol></div></div></section>`;
+</div><h3 class="th">От плана к нейрокадру</h3><ol class="pa4">${PATH.map((x) => `<li class="s${x[2]}"><h4>${x[0]}</h4><p>${x[1]}</p><span>${x[2] ? "готово" : "следующий шаг"}</span></li>`).join("")}</ol><div data-addon="board"><h3 class="th">Тизер: план монтажа на 90 секунд</h3><ol class="tz">${TEASER.map((t) => { const o = `<li style="--d:${t[0]}"><span>${f(tt)}-${f(tt + t[0])}</span><p>${t[1]}</p></li>`; tt += t[0]; return o; }).join("")}</ol></div></div></section>`;
 }
 function synopsis() {
   return `<section class="sec syn" id="synopsis"><div class="w"><div class="sh"><h2>Синопсис целиком</h2><p>Полный авторский текст, вместе с финалом.</p></div>
@@ -104,12 +104,12 @@ function synopsis() {
 <div class="sy">${SYN.map((s, i) => `<details id="sy${i}"${i < 2 ? " open" : ""}><summary>${s.t}</summary><div>${s.p.map((p) => `<p>${esc(p)}</p>`).join("")}</div></details>`).join("")}</div></div></section>`;
 }
 function author() {
-  return `<section class="sec aut" id="author"><div class="w ag"><img src="${IMG}/author.webp" width="640" height="640" loading="lazy" alt="Игорь Ефимов, автор сценария и продюсер"><div><h2>${B.prod}</h2><p class="who">Игорь Ефимов, автор сценария и продюсер</p><p>Соединяет практическое знание автомобильного права с драматургией и современными технологиями визуального повествования. TRINADON отвечает за развитие проекта и планируемое производство фильма.</p><p>Кроме фильма продакшен ведёт сценарный интенсив и базу «333 приёма сценарного захвата».</p><a class="ln" href="${B.site}" target="_blank" rel="noopener">trinadon.ru ${I.arr}</a></div></div></section>`;
+  return `<section class="sec aut" id="author"><div class="w ag"><img src="${IMG}/author.webp" width="640" height="640" loading="lazy" alt="Игорь Ефимов, автор сценария и продюсер"><div><h2>${B.prod}</h2><p class="who">Игорь Ефимов, автор сценария и продюсер</p><p>Соединяет практическое знание автомобильного права с драматургией и современными технологиями визуального повествования. TRINADON отвечает за развитие проекта и планируемое производство.</p><p>Ещё продакшен ведёт сценарный интенсив и базу «333 приёма сценарного захвата».</p><a class="ln" href="${B.site}" target="_blank" rel="noopener">trinadon.ru ${I.arr}</a></div></div></section>`;
 }
 function partners() {
   const st = ["по запросу", "в работе", "готово"];
   return `<section class="pt" id="partners"><div class="pbg" aria-hidden="true"><picture><source media="(max-width:899px)" srcset="${IMG}/dawn-9.webp"><img src="${IMG}/dawn-16.webp" alt="" loading="lazy"></picture><video id="dawn" muted playsinline preload="none" disablepictureinpicture tabindex="-1"></video></div>
-<div class="w pg"><div class="pl"><h2>Ещё можно успеть войти в&nbsp;проект</h2><p>Фильм на стадии визуальной разработки. Автор открыт к разговору о продюсировании, инвестициях, совместном производстве, постановке и дистрибуции.</p>
+<div class="w pg"><div class="pl"><h2>Ещё можно успеть войти в&nbsp;проект</h2><p>${FORMAT.it} на стадии визуальной разработки. Автор открыт к разговору о продюсировании, инвестициях, совместном производстве, постановке и дистрибуции.</p>
 <ul class="rdy">${READY.map((r) => `<li class="s${r[2]}"><b>${r[0]}</b><span>${r[1]}</span><em>${st[r[2]]}</em></li>`).join("")}</ul>
 <a class="ln rm" href="${ROOT}/room" data-addon="room">Как выглядит закрытая комната партнёра ${I.arr}</a></div>
 <form class="fm" id="fm" novalidate><h3>Предложить участие</h3><fieldset><legend>Формат</legend><div class="chp">${ROLES.map((r, i) => `<label><input type="radio" name="role" value="${r}"${i ? "" : " checked"}><span>${r}</span></label>`).join("")}</div></fieldset>
@@ -117,7 +117,7 @@ function partners() {
 <button class="btn r wd" type="submit">${I.tg}<span>Открыть Telegram с письмом</span></button><p class="sm">Письмо уйдёт, только когда вы сами нажмёте «Отправить» в чате с автором.</p><p class="sm" data-addon="notify">На готовом сайте письмо сразу приходит продюсеру и ассистенту в Telegram-бот проекта.</p><a class="ln" href="tel:${B.tel}">${I.tel}${B.phone}</a></form></div></section>`;
 }
 function english() {
-  return `<section class="en" data-addon="en" lang="en"><div class="w"><h2>For international partners</h2><p>A Moscow car-accident lawyer tampers with evidence and receives a watch that lets him live 32 hours a day. Success returns. His family does not. To earn a new life he has to give up his only advantage and save the man he once helped walk free.</p><p class="sm">Feature film in visual development. Synopsis, chapter structure and storyboards are available in Russian, the English set comes with this option.</p></div></section>`;
+  return `<section class="en" data-addon="en" lang="en"><div class="w"><h2>For international partners</h2><p>A Moscow car-accident lawyer tampers with evidence and receives a watch that lets him live 32 hours a day. Success returns. His family does not. To earn a new life he has to give up his only advantage and save the man he once helped walk free.</p><p class="sm">${FORMAT.en} in visual development. Synopsis, chapter structure and storyboards are available in Russian, the English set comes with this option.</p></div></section>`;
 }
 function offer() {
   const sum = ADDONS.reduce((s, a) => s + a.price, 0);
@@ -132,7 +132,7 @@ const HEAD = (title, desc, css, page) => `<!DOCTYPE html>
 <html lang="ru" class="on-dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex, nofollow"><meta name="theme-color" content="#080C11"><title>${title}</title><meta name="description" content="${desc}"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="${FONTS}"><style>${css}</style>${page === "site" ? `<script>try{var c=JSON.parse(localStorage.getItem('av-cfg-1')||'{}');for(var k in c)if(c[k]===false)document.documentElement.classList.add('off-'+k)}catch(e){}</script>` : ""}</head>`;
 const offCss = ADDONS.map((a) => `.off-${a.id} [data-addon="${a.id}"]`).join(",") + "{display:none!important}";
 const K = { root: ROOT, img: IMG, scene: SCENE, fly: FLY.map((f) => ({ at: f.at })), ch: CH.map((c, i) => [c[0], ACTS.find((a) => a[1].includes(i + 1))[0] + ". " + c[1], c[2]]), sh: SHOTS, tg: B.tg, add: ADDONS.map((a) => ({ id: a.id, p: a.price, t: a.ru.t })), base: BASE.promo, baseT: BASE.ru.t, hours: OFFER_HOURS, syn: existsSync(DIR + "voice.json") ? JSON.parse(read("voice.json")) : [] };
-const site = `${HEAD("AIДВОКАТ. Часы, которые спешат · TRINADON PRODUCTION", "Полнометражный фильм о московском автоюристе, который получил часы с 32-часовыми сутками. Проект TRINADON PRODUCTION на стадии визуальной разработки.", min(read("site.css")) + offCss, "site")}
+const site = `${HEAD("AIДВОКАТ. Часы, которые спешат · TRINADON PRODUCTION", FORMAT.desc + " о московском автоюристе, который получил часы с 32-часовыми сутками. Проект TRINADON PRODUCTION на стадии визуальной разработки.", min(read("site.css")) + offCss, "site")}
 <body>${dzIntroSolo("ru")}
 <header class="top"><a class="tl0" href="#top" aria-label="AIДВОКАТ, в начало">${LOGO}</a><nav aria-label="Разделы"><a href="#family">Герои</a><a href="#chapters">Главы</a><a href="#production">Производство</a><a href="#synopsis">Синопсис</a><a href="#author">TRINADON</a></nav><a class="btn r s" href="#partners">Обсудить участие</a></header>
 <main>${hero()}${story()}${family()}${mode()}${chapters()}${board()}${synopsis()}${author()}${partners()}${english()}</main>${offer()}${foot()}

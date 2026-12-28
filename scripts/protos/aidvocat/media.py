@@ -23,7 +23,7 @@ if cmd == "stills":
     src, author, d16, d12, dawn = sys.argv[2:7]
     for i in range(12): Image.open(os.path.join(src, f"{30 + i:03d}.jpeg")).convert("RGB").save(f"{PUB}/f{i + 1:02d}.webp", quality=90, method=6)
     for i in range(8):
-        im = Image.open(os.path.join(src, f"{42 + i:03d}.jpeg")).convert("RGB"); im.crop((46, 14, 314, 151)).save(f"{PUB}/s{i + 1}.webp", quality=92, method=6)
+        im = Image.open(os.path.join(src, f"{42 + i:03d}.jpeg")).convert("RGB"); im.crop((76, 29, 307, 147)).save(f"{PUB}/s{i + 1}.webp", quality=92, method=6)
     Image.open(author).convert("RGB").save(f"{PUB}/author.webp", quality=88, method=6)
     for n, p in (("dial16", d16), ("dial12", d12)): Image.open(p).resize((1100, 1100), Image.LANCZOS).save(f"{PUB}/{n}.webp", quality=88, method=6)
     t = tempfile.mkdtemp()
