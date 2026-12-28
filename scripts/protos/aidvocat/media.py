@@ -55,7 +55,7 @@ elif cmd == "seq":
     assert out["dn"] == out["mn"], (out["dn"], out["mn"])
     t = tempfile.mkdtemp()
     for i, f in enumerate(out["m"]): os.symlink(os.path.abspath(f), f"{t}/{i:05d}.jpg")
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-framerate", str(FPS), "-i", f"{t}/%05d.jpg", "-vf", "scale=720:1280:flags=lanczos", "-c:v", "libx264", "-preset", "slow", "-tune", "film", "-crf", "23", "-g", "3", "-keyint_min", "1", "-bf", "0", "-pix_fmt", "yuv420p", "-profile:v", "high", "-movflags", "+faststart", "-an", f"{t}/m.mp4"], check=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-framerate", str(FPS), "-i", f"{t}/%05d.jpg", "-vf", "scale=720:1280:flags=lanczos", "-c:v", "libx264", "-preset", "slow", "-tune", "film", "-crf", "28", "-g", "3", "-keyint_min", "1", "-bf", "0", "-pix_fmt", "yuv420p", "-profile:v", "high", "-movflags", "+faststart", "-an", f"{t}/m.mp4"], check=True)
     seal(open(f"{t}/m.mp4", "rb").read(), f"{PUB}/seq/m.bin"); json.dump({"n": out["dn"], "vn": len(out["m"]), "fps": FPS}, open(os.path.join(HERE, "scene.json"), "w")); print(out["dn"], len(out["m"]), os.path.getsize(f"{t}/m.mp4") // 1024, "КБ")
 elif cmd == "seal":
     t = tempfile.mkdtemp()
