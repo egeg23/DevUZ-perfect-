@@ -3462,3 +3462,48 @@ test("AIДВОКАТ (фильм TRINADON): сайт, панель и комна
   assert.deepEqual(readdirSync("public/protos/aidvocat").filter((f) => /\.(mp4|mp3|m4a|png|jpe?g)$/.test(f)), [], "ролик или голос лежит открытым");
   assert.notEqual(stampedBundle("aidvocat", SEED)!.html, site.html, "отпечаток не поставился");
 });
+
+test("K-TUNGSTEN: сайт ru и en, пульт рудника и комната инвестора, условия, noindex, видео DevUz, спуск по скважине шифром, шапка 3 с, без ресурсов в тоннах и координат", async () => {
+  const { existsSync, readdirSync, readFileSync } = await import("node:fs");
+  const { SCENES } = await import("@/lib/proto/promo");
+  const site = bundlePages("ktungsten");
+  assert.ok(site);
+  const all: Record<string, string> = { "": site.html, ...site.pages };
+  assert.deepEqual(Object.keys(all).sort(), ["", "en", "panel", "room"]);
+  const plan = await import("../scripts/protos/ktungsten/plan.mjs");
+  for (const [path, page] of Object.entries(all)) {
+    const text = page.replace(/<script(?! type="application\/json")[\s\S]*?<\/script>/g, "").replace(/<style>[\s\S]*?<\/style>/g, "");
+    assert.match(page, /https:\/\/devuz\.studio\/(ru|en)\/mockup-terms/, `${path}: нет условий макета`);
+    assert.match(page, /<meta name="robots" content="noindex/, `${path}: нет noindex`);
+    assert.match(page, /prefers-reduced-motion/, `${path}: анимацию нечем выключить`);
+    assert.doesNotMatch(page, /stamp|watermark|fingerprint|отпечат|seed|data-mark/i, `${path}: слово, по которому находят отпечаток`);
+    assert.doesNotMatch(page, /proto-ai|proxyapi|higgsfield\.ai|firecrawl/i, `${path}: макет не зовёт модель и чужие сервисы`);
+    assert.doesNotMatch(page, /href="#"|scroll-behavior|passive:\s*false/, `${path}: ссылка в никуда или перехват прокрутки`);
+    assert.doesNotMatch(text, /[—–]/, `${path}: длинное тире`);
+    for (const img of page.match(/<img [^>]+>/g) ?? []) assert.match(img, /alt="/, `${path}: картинка без alt`);
+    for (const src of page.match(/\/protos\/ktungsten\/[\w./-]+\.(?:webp|png|svg|js)/g) ?? []) assert.ok(existsSync("public" + src), `${path}: нет файла ${src}`);
+    for (const id of (page.match(/href="#([\w-]+)"/g) ?? []).map((h) => h.slice(7, -1))) assert.ok(page.includes(`id="${id}"`), `${path}: ссылка на #${id}, а блока нет`);
+    const ids = page.replace(/<script[\s\S]*?<\/script>/g, "").match(/\bid="([\w-]+)"/g) ?? [];
+    assert.equal(new Set(ids).size, ids.length, `${path}: id повторяется`);
+  }
+  assert.match(site.html, /\bIDLE=3000\b/);
+  for (const p of [site.html, all.en]) assert.ok(p.indexOf('id="dzi"') > 0 && p.indexOf('id="dzi"') < p.indexOf('id="top"'), "нет видео DevUz перед пролётом");
+  assert.ok(site.html.includes("/promo/scene") && site.html.includes("AES-GCM"), "кадры пролёта не по ключу");
+  /* Ресурсов и координат компания не публикует: на сайт они не идут (SOURCES.md). */
+  assert.doesNotMatch(site.html.replace(/<script[\s\S]*?<\/script>|<style>[\s\S]*?<\/style>/g, ""), /млн т|19,9|°\s*[СN]\b.*°\s*[ВE]\b/, "ресурсы или координаты, которых компания не публикует");
+  assert.ok(site.html.includes("Иллюстрация"), "рисунок керна не подписан");
+  assert.ok(all.panel.includes("Демонстрационные данные"), "цифры пульта не подписаны");
+  /* Заявка с сайта встаёт в пульт, комнату открывает пульт. */
+  assert.ok(site.html.includes("kt-leads-1") && all.panel.includes("kt-leads-1") && all.panel.includes("/room?r="));
+  for (const a of plan.ADDONS) assert.ok(site.html.includes(`data-add="${a.id}"`), `нет тумблера ${a.id}`);
+  assert.equal(plan.BASE.promo + plan.ADDONS.reduce((s: number, a: { price: number }) => s + a.price, 0), 3000);
+  assert.equal(SCENES.ktungsten, "SCENE_KEY_KTUNGSTEN");
+  const sc = JSON.parse(readFileSync("scripts/protos/ktungsten/scene.json", "utf8"));
+  for (const set of ["d", "m"]) {
+    const files = readdirSync(`public/protos/ktungsten/seq/${set}`);
+    assert.equal(files.length, sc.n, `${set}: кадров не столько, сколько в scene.json`);
+    assert.ok(files.every((f) => f.endsWith(".bin")), `${set}: кадр лежит открытым`);
+  }
+  assert.deepEqual(readdirSync("public/protos/ktungsten/seq").sort(), ["d", "m", "m.bin"]);
+  assert.notEqual(stampedBundle("ktungsten", SEED)!.html, site.html, "отпечаток не поставился");
+});
