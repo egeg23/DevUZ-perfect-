@@ -3511,6 +3511,10 @@ test("K-TUNGSTEN: сайт ru и en, пульт рудника, комната �
   for (const w of ["SAP S/4HANA", "1С:ERP", "Wenco", "Modular", "Карьер", "Micromine", "Datamine", "Surpac", "MES", "АСУ ТП", "ЛИМС", "Лицензии", "Подрядчики", "Продукты данных", "Кто отвечает", "Стратегия", "Камеры"]) assert.ok(all.app.includes(w), `в приложении нет: ${w}`);
   assert.ok(all.app.includes("Демо, учебные данные") && all.app.includes("не ресурсы месторождения") && all.app.includes("это не отзыв о продуктах"), "учебные данные не подписаны");
   assert.doesNotMatch(all.app, /\bfetch\(|XMLHttpRequest|sendBeacon/, "демо приложения ходит в сеть");
+  /* ИИ — доп к приложению: облако или свой контур (владелец, 29.12.2026: «если это токены… 600$, если полностью в своем контуре… 4500$»). */
+  assert.deepEqual(plan.AI.map((a: { price: number }) => a.price), [600, 4500]);
+  for (const w of ["+ 600 $", "+ 4 500 $", "Через облако", "В своём контуре"]) assert.ok(site.html.includes(w), `на первой странице нет: ${w}`);
+  for (const w of ["Оценка ИИ", "В демо языковой модели нет", "Решение принимает человек"]) assert.ok(all.app.includes(w), `в приложении нет: ${w}`);
   assert.equal(SCENES.ktungsten, "SCENE_KEY_KTUNGSTEN");
   const sc = JSON.parse(readFileSync("scripts/protos/ktungsten/scene.json", "utf8"));
   for (const set of ["d", "m"]) {
