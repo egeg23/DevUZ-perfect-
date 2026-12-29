@@ -128,8 +128,28 @@ test("месячная проверка: сайты своих макетов п
     { id: "4", name: "Черновик", source: "https://draft.uz", status: "draft" },
     { id: "5", name: "Ник", source: "@nick", status: "ready" },
     { id: "6", name: "Свой", source: "https://devuz.studio/cases", status: "ready" },
+    { id: "7", name: "Без https", source: "www.tirex.uz", status: "ready" },
+    { id: "8", name: "Ушёл клиенту", source: "sorriso.uz", auto: true, status: "sent" },
+    { id: "9", name: "Площадка", source: "https://www.instagram.com/nek/", status: "ready" },
+    { id: "10", name: "Без сайта", source: "ответы в Telegram", status: "sent" },
+    { id: "11", name: "Приложение", source: "Intalim (App Store, 1.1.12)", status: "ready" },
   ]);
-  assert.deepEqual(sites, [{ id: "1", name: "Oson Apteka", url: "https://osonapteka.uz" }]);
+  assert.deepEqual(sites, [
+    { id: "1", name: "Oson Apteka", url: "https://osonapteka.uz" },
+    { id: "7", name: "Без https", url: "https://www.tirex.uz" },
+    { id: "8", name: "Ушёл клиенту", url: "https://sorriso.uz" },
+  ]);
+});
+
+test("серые цвета и случайные длины — не «похоже», два своих цвета — «похоже»", () => {
+  const grey = ["color:254,254,254", "color:20,20,20", "lh:1.33", "px:14.4"];
+  assert.equal(matchStamp({ signals: [...grey, "px:1.1"] }, new Set(grey)).level, "none");
+  const own = ["color:250,173,31", "color:39,27,7", "px:14.45"];
+  assert.equal(matchStamp({ signals: [...own, "a", "b", "c", "d"] }, new Set(own)).level, "likely");
+  // Часть макета без цветных признаков: четверть набора — «похоже», пятая часть — случайность.
+  const px = Array.from({ length: 40 }, (_, n) => `px:${n}.35`);
+  assert.equal(matchStamp({ signals: px }, new Set(px.slice(0, 10))).level, "likely");
+  assert.equal(matchStamp({ signals: px }, new Set(px.slice(0, 8))).level, "none");
 });
 
 test("месячный отчёт: нашли — с макетом, словами и ссылкой в панель; не нашли — одной строкой", () => {
