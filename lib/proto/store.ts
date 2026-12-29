@@ -13,7 +13,7 @@ import { newAccessToken } from "@/lib/store/access";
 import type { ProtoProblem } from "@/lib/proto/check";
 import { missingParts, type ProtoFacts } from "@/lib/proto/facts";
 import { buildProto } from "@/lib/proto/render";
-import { stampedBundle } from "@/lib/proto/bundles";
+import { bundleSignals, stampedBundle } from "@/lib/proto/bundles";
 import { publicationExpired } from "@/lib/proto/auto-close";
 import { activeLock } from "@/lib/proto/lock";
 import { withBase } from "@/lib/proto/pages";
@@ -299,28 +299,36 @@ export async function logView(
   });
 }
 
-/** Отпечатки всех прототипов — для «Проверить сайт». */
+/** Отпечатки всех прототипов — для «Проверить сайт»: из базы и, у собранных руками, с нынешней версии. */
 export async function protoStamps(): Promise<
-  { id: string; name: string; source: string; created_at: string; sent_at: string | null; opened_at: string | null; opens: number; stamp: Stamp }[]
+  { id: string; name: string; source: string; created_at: string; sent_at: string | null; opened_at: string | null; opens: number; versions: string[][] }[]
 > {
   const db = serviceClient();
   if (!db) return [];
   const { data } = await db
     .from("protos")
-    .select("id, name, source, created_at, sent_at, opened_at, opens, stamp")
+    .select("id, name, source, created_at, sent_at, opened_at, opens, stamp, bundle:facts->>bundle")
     .not("stamp", "is", null)
     .order("created_at", { ascending: false })
     .limit(1000);
-  return (data ?? []).map((row) => ({
-    id: String(row.id),
-    name: String(row.name),
-    source: String(row.source),
-    created_at: String(row.created_at),
-    sent_at: (row.sent_at as string | null) ?? null,
-    opened_at: (row.opened_at as string | null) ?? null,
-    opens: Number(row.opens ?? 0),
-    stamp: row.stamp as Stamp,
-  }));
+  const out = [];
+  for (const row of data ?? []) {
+    const stamp = row.stamp as Stamp;
+    const bundle = row.bundle as string | null;
+    // Первый счёт по всем сборкам — секунды: между ними отпускаем сервер.
+    if (bundle) await new Promise((done) => setImmediate(done));
+    out.push({
+      id: String(row.id),
+      name: String(row.name),
+      source: String(row.source),
+      created_at: String(row.created_at),
+      sent_at: (row.sent_at as string | null) ?? null,
+      opened_at: (row.opened_at as string | null) ?? null,
+      opens: Number(row.opens ?? 0),
+      versions: [stamp.signals, ...(bundle ? bundleSignals(bundle, stamp.seed) : [])],
+    });
+  }
+  return out;
 }
 
 /**

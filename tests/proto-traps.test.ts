@@ -12,9 +12,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { BUNDLE_NAMES, bundlePages } from "@/lib/proto/bundles";
+import { BUNDLE_NAMES, bundlePages, bundleSignals, stampedBundle } from "@/lib/proto/bundles";
 import { plainTraps, stampHtml, stampPages, trapWord } from "@/lib/proto/stamp";
-import { matchStamp, scriptSignalsOf, signalsOf } from "@/lib/proto/trace";
+import { bestMatch, matchStamp, scriptSignalsOf, signalsOf } from "@/lib/proto/trace";
 import { sitesToScan, traceMonthText, type Finding } from "@/lib/proto/trace-month";
 
 const read = (file: string) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
@@ -156,4 +156,18 @@ test("месячная проверка стоит в свипе, отчёт —
   assert.match(store, /QUIET_FROM_HOUR/);
   assert.match(store, /traceSite\(site\.url, \{ views: false \}\)/);
   assert.doesNotMatch(store, /anthropic|model/i);
+});
+
+test("копия нынешней версии узнаётся у каждой сборки, даже если признаки в базе от старой", () => {
+  const seed = "0123456789abcdef0123456789abcdef";
+  const old = ["px:1.23", "color:1,2,3", "em:0.777", "lh:9.99"];
+  for (const name of BUNDLE_NAMES) {
+    const copy = stampedBundle(name, seed)!.html;
+    const css = [...copy.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]).join("\n");
+    const js = [...copy.matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => m[1]).join("\n");
+    const found = new Set([...signalsOf(css), ...scriptSignalsOf(js)]);
+    assert.equal(matchStamp({ signals: old }, found, copy).level, "none", name);
+    assert.equal(bestMatch([old, ...bundleSignals(name, seed)], found, copy).level, "strong", `${name}: копию главной не узнали`);
+  }
+  assert.match(read("lib/proto/trace-store.ts"), /bestMatch\(versions, found, text\)/);
 });

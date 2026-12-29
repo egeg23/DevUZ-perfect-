@@ -87,6 +87,25 @@ export function matchStamp(stamp: Pick<Stamp, "signals">, found: ReadonlySet<str
   return { matched: hits.length, total, hits, traps, level };
 }
 
+const RANK = { none: 0, likely: 1, strong: 2 } as const;
+
+/**
+ * Лучшее совпадение среди версий одного макета.
+ *
+ * Макет после записи в базу правят, и признаки из базы относятся к первой
+ * версии: 29.12.2026 полную копию SamAuto, SIA и архбюро проверка по ним не
+ * узнавала. Наборы не складываем в один: он вырос бы, и порог «половина
+ * набора» перестал бы срабатывать.
+ */
+export function bestMatch(versions: readonly (readonly string[])[], found: ReadonlySet<string>, text = ""): Match {
+  return versions
+    .map((signals) => matchStamp({ signals: [...signals] }, found, text))
+    .reduce((a, b) => {
+      const d = RANK[b.level] - RANK[a.level] || b.traps.length - a.traps.length || b.matched - a.matched;
+      return d > 0 ? b : a;
+    });
+}
+
 /** «Ойдинсой» и «Oydinsoy» — одно слово: сравниваем по латинице. */
 function trapKey(word: string): string {
   const map: Record<string, string> = {

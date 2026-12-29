@@ -3449,6 +3449,9 @@ test("AIДВОКАТ (фильм TRINADON): сайт, панель и комна
   for (const c of data.CHANNELS) assert.ok(site.html.includes(c.t) && all.panel.includes(c.t), `нет площадки ${c.t}`);
   assert.ok(site.html.includes("av-news-1") && all.panel.includes("av-news-1") && all.panel.includes("в каналы ничего не уходит"), "новость из панели не доходит до сайта или демо не подписано");
   assert.match(site.html, /\.gb\{[^}]*-webkit-backdrop-filter:blur/, "форма партнёра без стекла");
+  /* Конструктор (владелец, 29.12.2026): разделы, медиа, площадки, статистика; черновик виден только в предпросмотре. */
+  for (const id of ["top", "story", "family", "why", "mode", "chapters", "production", "news", "synopsis", "author", "partners", "titles"]) assert.ok(site.html.includes(`id="${id}"`) && all.panel.includes(`"id":"${id}"`), `конструктор не знает раздел ${id}`);
+  assert.ok(site.html.includes("av-site-1") && site.html.includes("av-site-d") && all.panel.includes("Опубликовать") && all.panel.includes("Медиатека") && all.panel.includes("Площадки для новостей") && all.panel.includes("<b>Демо-данные</b> Так статистика"), "в панели не хватает раздела или демо не подписано");
   /* Письмо с сайта встаёт в панель первой строкой. */
   assert.ok(site.html.includes("av-leads-1") && all.panel.includes("av-leads-1") && all.panel.includes("/room?p="));
   assert.equal(SCENES.aidvocat, "SCENE_KEY_AIDVOCAT");
