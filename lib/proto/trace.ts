@@ -65,8 +65,10 @@ export type Match = {
  * Числа (стили и скрипты): «точно наш» — от шести совпадений и не меньше
  * половины набора: так случайное совпадение исключено, а частичная переделка
  * (сменили пару цветов) всё равно ловится. «Похоже» — от трёх, если среди них
- * есть цвет или число скрипта: длины вроде 14.5px сами по себе не говорят
- * ничего.
+ * два своих цвета или числа скрипта: длины вроде 14.5px, серый и почти белый
+ * сами по себе не говорят ничего (сверка 75 сайтов 29.12.2026: одиннадцать
+ * таких «похоже», и все случайные). Или четверть набора и не меньше восьми:
+ * у многих макетов цвета без отпечатка, а случайно сходилось не больше 19%.
  *
  * Ловушки (`text:`) — выдуманные слова из демо-данных: два разных слова в
  * тексте сайта — «точно наш», одно — «похоже». Русское и узбекское написание
@@ -76,15 +78,40 @@ export function matchStamp(stamp: Pick<Stamp, "signals">, found: ReadonlySet<str
   const numbers = stamp.signals.filter((signal) => !signal.startsWith("text:"));
   const hits = numbers.filter((signal) => found.has(signal));
   const total = numbers.length;
-  const strongish = hits.filter((hit) => hit.startsWith("color:") || hit.startsWith("js:")).length;
+  const strongish = hits.filter((hit) => hit.startsWith("js:") || (hit.startsWith("color:") && !isGrey(hit))).length;
   const traps = text
     ? stamp.signals.filter((signal) => signal.startsWith("text:") && text.includes(signal.slice(5))).map((s) => s.slice(5))
     : [];
   const trapWords = new Set(traps.map(trapKey)).size;
   const byNumbers =
-    total && hits.length >= 6 && hits.length * 2 >= total ? "strong" : hits.length >= 3 && strongish >= 1 ? "likely" : "none";
+    total && hits.length >= 6 && hits.length * 2 >= total ? "strong" : (hits.length >= 3 && strongish >= 2) || (hits.length >= 8 && hits.length * 4 >= total) ? "likely" : "none";
   const level = trapWords >= 2 ? "strong" : trapWords === 1 && byNumbers === "none" ? "likely" : byNumbers;
   return { matched: hits.length, total, hits, traps, level };
+}
+
+const RANK = { none: 0, likely: 1, strong: 2 } as const;
+
+/**
+ * Лучшее совпадение среди версий одного макета.
+ *
+ * Макет после записи в базу правят, и признаки из базы относятся к первой
+ * версии: 29.12.2026 полную копию SamAuto, SIA и архбюро проверка по ним не
+ * узнавала. Наборы не складываем в один: он вырос бы, и порог «половина
+ * набора» перестал бы срабатывать.
+ */
+export function bestMatch(versions: readonly (readonly string[])[], found: ReadonlySet<string>, text = ""): Match {
+  return versions
+    .map((signals) => matchStamp({ signals: [...signals] }, found, text))
+    .reduce((a, b) => {
+      const d = RANK[b.level] - RANK[a.level] || b.traps.length - a.traps.length || b.matched - a.matched;
+      return d > 0 ? b : a;
+    });
+}
+
+/** Серый, почти белый и почти чёрный: такие есть на любом сайте. */
+function isGrey(signal: string): boolean {
+  const rgb = signal.slice(6).split(",").map(Number);
+  return Math.max(...rgb) - Math.min(...rgb) <= 2;
 }
 
 /** «Ойдинсой» и «Oydinsoy» — одно слово: сравниваем по латинице. */

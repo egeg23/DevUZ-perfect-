@@ -8,7 +8,7 @@
  */
 import { probe } from "@/lib/audit/fetch";
 import { protoStamps, protoViews } from "@/lib/proto/store";
-import { matchStamp, scriptSignalsOf, signalsOf, type Match } from "@/lib/proto/trace";
+import { bestMatch, scriptSignalsOf, signalsOf, type Match } from "@/lib/proto/trace";
 
 /** Сколько файлов стилей читать: на обычном сайте их меньше пяти. */
 const MAX_CSS = 12;
@@ -124,8 +124,8 @@ export async function traceSite(raw: string, opts: { views?: boolean } = {}): Pr
   const text = `${html}\n${scripts.join("\n")}`;
   const stamps = await protoStamps();
   const hits: TraceHit[] = [];
-  for (const proto of stamps) {
-    const match = matchStamp(proto.stamp, found, text);
+  for (const { versions, ...proto } of stamps) {
+    const match = bestMatch(versions, found, text);
     if (match.level === "none") continue;
     hits.push({ kind: "proto", ...proto, match, views: [] });
   }

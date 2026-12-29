@@ -79,7 +79,7 @@ function family() {
 ${lay("b", "Семья", "fb", "b")}${lay("a", "Дело", "fa", "a")}<i class="sl" aria-hidden="true"></i>
 <div class="one">${frame(12, alt(12))}<p>«Папа, а какое сейчас время?»<b>«Наше»</b></p><p class="cap">Кадры: визуальные референсы проекта, не съёмка. Внешность героя основана на фотографии, которую предоставил автор.</p></div>
 </div></section>
-<section class="sec why"><div class="w st2"><p class="rv">Чтобы заслужить право на новую жизнь, Игорю Пастухову придётся отказаться от своего главного преимущества и спасти человека, которого он однажды помог освободить от ответственности.</p>
+<section class="sec why" id="why"><div class="w st2"><p class="rv">Чтобы заслужить право на новую жизнь, Игорю Пастухову придётся отказаться от своего главного преимущества и спасти человека, которого он однажды помог освободить от ответственности.</p>
 <dl class="rv"><div><dt>Формат</dt><dd>${FORMAT.dd}</dd></div><div><dt>Жанр</dt><dd>Фантастическая комедия, приключения, семейная драма</dd></div><div><dt>Герой</dt><dd>Игорь Пастухов, 44 года, автоюрист</dd></div><div><dt>Место</dt><dd>Москва, Шереметьево</dd></div></dl></div></section>`;
 }
 function mode() {
@@ -143,7 +143,7 @@ function credits() {
 function offer() {
   const sum = ADDONS.reduce((s, a) => s + a.price, 0);
   return `<section class="of" id="offer"><div class="w"><div class="oh"><div><p class="dv">Коммерческое предложение DevUz Studio</p><h2>Сколько стоит такой сайт</h2><p>Отключите лишнее: блок исчезнет со страницы, цена пересчитается.</p></div><div class="cd"><span>Цена макета держится</span><b id="cd">48:00:00</b></div></div>
-<div class="og"><div class="ad"><div class="ab"><b>${BASE.ru.t}</b><span>${BASE.ru.d}</span><em><s>${money(BASE.price)}</s>${money(BASE.promo)}</em></div>${ADDONS.map((a) => `<label class="ai"><input type="checkbox" data-add="${a.id}" checked><i aria-hidden="true"></i><span><b>${a.ru.t}</b><small>${a.ru.e}</small><small class="wh">${a.ru.who}</small></span><em>${money(a.price)}</em></label>`).join("")}</div>
+<div class="og"><div class="ad"><div class="ab"><b>${BASE.ru.t}</b><span>${BASE.ru.d}</span><em><s>${money(BASE.price)}</s>${money(BASE.promo)}</em></div>${ADDONS.map((a) => `<label class="ai"><input type="checkbox" data-add="${a.id}" checked><i aria-hidden="true"></i><span><b>${a.ru.t}</b><small>${a.ru.e}</small><small class="wh">${a.ru.who}</small>${a.tab ? `<a class="see" href="${ROOT}/panel?t=${a.tab}">Попробовать в панели</a>` : ""}</span><em>${money(a.price)}</em></label>`).join("")}</div>
 <aside class="tt"><p><span>Сайт</span><b>${money(BASE.promo)}</b></p><p><span>Допы <i id="addn">(${ADDONS.length})</i></span><b id="adds">${money(sum)}</b></p><p class="tx"><span>Итого</span><b id="total">${money(BASE.promo + sum)}</b></p><p class="sm">Срок ${BASE.weeks[0]}-${BASE.weeks[1]} недель. Половина при старте, половина после запуска.</p><button type="button" class="btn r wd" id="copy">Скопировать выбор</button><a class="btn wd" href="https://t.me/Devuz_studio_bot?start=aidvocat" target="_blank" rel="noopener">Написать DevUz</a><button type="button" class="tb" id="allon">Включить всё</button></aside></div></div></section>`;
 }
 function foot() {
@@ -152,19 +152,36 @@ function foot() {
 const HEAD = (title, desc, css, page) => `<!DOCTYPE html>
 <html lang="ru" class="on-dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex, nofollow"><meta name="theme-color" content="#080C11"><title>${title}</title><meta name="description" content="${desc}"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="${FONTS}"><style>${css}</style>${page === "site" ? `<script>try{var c=JSON.parse(localStorage.getItem('av-cfg-1')||'{}');for(var k in c)if(c[k]===false)document.documentElement.classList.add('off-'+k)}catch(e){}</script>` : ""}</head>`;
 const offCss = ADDONS.map((a) => `.off-${a.id} [data-addon="${a.id}"]`).join(",") + "{display:none!important}";
-const K = { root: ROOT, img: IMG, scene: SCENE, fly: FLY.map((f) => ({ at: f.at })), ch: CH.map((c, i) => [c[0], ACTS.find((a) => a[1].includes(i + 1))[0] + ". " + c[1], c[2]]), sh: SHOTS, tz: TEASER, pl: PLACE, tg: B.tg, add: ADDONS.map((a) => ({ id: a.id, p: a.price, t: a.ru.t })), base: BASE.promo, baseT: BASE.ru.t, hours: OFFER_HOURS, syn: existsSync(DIR + "voice.json") ? JSON.parse(read("voice.json")) : [] };
+/* Разделы конструктора: где заголовок и где первый абзац. fix: с места не двигается. */
+const SECS = [
+  { id: "top", t: "Первый экран", fix: 1, h: ".cp0 h1 em", p: ".lead" }, { id: "story", t: "32 часа в сутках", fix: 1, h: ".big b", p: ".big span" },
+  { id: "family", t: "Дело и семья" }, { id: "why", t: "О чём фильм", p: ".st2>p" }, { id: "mode", t: "Часы «Режим 32»", h: ".mt h2", p: ".mt>p" }, { id: "chapters", t: "Главы на циферблате", h: ".cc h2" },
+  { id: "production", t: "Производство", h: ".sh h2", p: ".sh p" }, { id: "news", t: "Дневник фильма", h: ".nh h2", p: ".nh p" }, { id: "synopsis", t: "Синопсис", h: ".sh h2", p: ".sh p" }, { id: "author", t: "Автор", h: "h2", p: ".who+p" }, { id: "partners", t: "Партнёрам", h: ".pl h2", p: ".pl>p" }, { id: "titles", t: "Титры", fix: 1 },
+];
+const K = { secs: SECS, root: ROOT, img: IMG, scene: SCENE, fly: FLY.map((f) => ({ at: f.at })), ch: CH.map((c, i) => [c[0], ACTS.find((a) => a[1].includes(i + 1))[0] + ". " + c[1], c[2]]), sh: SHOTS, tz: TEASER, pl: PLACE, tg: B.tg, add: ADDONS.map((a) => ({ id: a.id, p: a.price, t: a.ru.t })), base: BASE.promo, baseT: BASE.ru.t, hours: OFFER_HOURS, syn: existsSync(DIR + "voice.json") ? JSON.parse(read("voice.json")) : [] };
 const site = `${HEAD("AIДВОКАТ. Часы, которые спешат · TRINADON PRODUCTION", FORMAT.desc + " о московском автоюристе, который получил часы с 32-часовыми сутками. Проект TRINADON PRODUCTION на стадии визуальной разработки.", min(read("site.css")) + offCss, "site")}
 <body>${dzIntroSolo("ru")}
 <header class="top"><a class="tl0" href="#top" aria-label="AIДВОКАТ, в начало">${LOGO}</a><nav aria-label="Разделы"><a href="#family">Герои</a><a href="#chapters">Главы</a><a href="#production">Производство</a><a href="#news" data-addon="news">Дневник</a><a href="#synopsis">Синопсис</a><a href="#author">TRINADON</a></nav><a class="btn r s" href="#partners">Обсудить участие</a></header>
 <main>${hero()}${story()}${family()}${mode()}${chapters()}${board()}${news()}${synopsis()}${author()}${partners()}${credits()}</main>${offer()}${foot()}
 <div class="dock" id="dock"><a class="btn r wd" href="#partners">Обсудить участие</a></div><div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="application/json" id="av-k">${json(K)}</script><script>${strip(read("site.js")).replace("__NEK_SCENE__;", nekScene).replace(/\n\s*\n/g, "\n")}</script></body></html>`;
+<script type="application/json" id="av-k">${json(K)}</script><script>${strip(read("site.js").replace("__MEDIA__;", () => read("media.js")).replace("__BUILD__;", () => read("build.js"))).replace("__NEK_SCENE__;", nekScene).replace(/\n\s*\n/g, "\n")}</script></body></html>`;
+
+/* Исходный текст раздела для панели: берём из собранной страницы, чтобы не разошлись. */
+const TEXT = { ".cp0 h1 em": /<h1>[\s\S]*?<em>([\s\S]*?)<\/em>/, ".lead": /<p class="lead">([\s\S]*?)<\/p>/, ".big b": /<b>([\s\S]*?)<\/b>/, ".big span": /<span>([\s\S]*?)<\/span>/, ".st2>p": /<p class="rv">([\s\S]*?)<\/p>/, ".who+p": /<p class="who">[\s\S]*?<\/p><p>([\s\S]*?)<\/p>/ };
+function orig(id, sel) {
+  const at = site.indexOf(` id="${id}"`), part = site.slice(at, site.indexOf("</section>", at)), re = TEXT[sel] ?? (sel.endsWith("h2") ? /<h2>([\s\S]*?)<\/h2>/ : /<\/h2><p>([\s\S]*?)<\/p>/), m = part.match(re);
+  if (at < 0 || !m) throw new Error(`конструктор: нет текста ${id} ${sel}`);
+  return m[1].replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").trim();
+}
+const PNAME = { air: "Аэропорт, ночь", city: "Москва", court: "Суд", office: "Кабинет", flat: "Квартира", home: "Дом", ward: "Больница", park: "Парк", road: "Трасса", dawn: "Аэропорт, рассвет" };
 
 /* ── Панель продюсера и комната партнёра ─────────────────────────────── */
-const PK = { root: ROOT, img: IMG, roles: ROLES, tg: B.tg, ready: READY.map((r) => r[0]), sh: SHOTS, ch: CH.map((c) => [c[0], c[2]]), syn: SYN, teaser: TEASER, news: NEWS, chs: CHANNELS, places: [...new Set(PLACE)], film: B.film };
-const app = (page, title) => `${HEAD(title, "Демо закрытой части макета.", min(read("panel.css")), page)}
+const PK = { root: ROOT, img: IMG, roles: ROLES, tg: B.tg, ready: READY.map((r) => r[0]), sh: SHOTS, ch: CH.map((c) => [c[0], c[2]]), syn: SYN, teaser: TEASER, news: NEWS, chs: CHANNELS, places: [...new Set(PLACE)], film: B.film,
+  secs: SECS.map((s) => ({ id: s.id, t: s.t, fix: s.fix, h: s.h ? orig(s.id, s.h) : undefined, p: s.p ? orig(s.id, s.p) : undefined })),
+  lib: [...[...new Set(PLACE)].map((p) => ["pl-" + p, "Места", PNAME[p]]), ...CH.map((c, i) => ["f" + String(i + 1).padStart(2, "0"), "Главы", i + 1 + ". " + c[0]]), ...SHOTS.map((s, i) => ["s" + (i + 1), "Раскадровка", i + 1 + ". " + s[1]]), ["author", "Автор", "Игорь Ефимов"]] };
+const app = (page, title) => `${HEAD(title, "Демо закрытой части макета.", min(read("panel.css").replaceAll("__IMG__", IMG)), page)}
 <body data-page="${page}"><div id="app"></div><footer class="pf">Демо-данные макета DevUz Studio, ничего не отправляется. <a href="${TERMS}" target="_blank" rel="noopener">Условия макета</a>. <a href="${ROOT}/">На сайт</a></footer><div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="application/json" id="av-k">${json(PK)}</script><script>${strip(read("panel.js")).replace(/\n\s*\n/g, "\n")}</script></body></html>`;
+<script type="application/json" id="av-k">${json(PK)}</script><script>${strip(read("panel.js").replace("__MEDIA__;", () => read("media.js")).replace("__CMS__;", () => read("cms.js"))).replace(/\n\s*\n/g, "\n")}</script></body></html>`;
 const pages = { panel: app("panel", "Панель продюсера · AIДВОКАТ"), room: app("room", "Комната партнёра · AIДВОКАТ") };
 const all = { "": site, ...pages };
 for (const [k, v] of Object.entries(all)) if (/@@|undefined/.test(v.replace(/<script[\s\S]*?<\/script>/g, ""))) throw new Error("пустое место на странице " + k);
