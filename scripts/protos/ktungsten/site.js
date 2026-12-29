@@ -16,7 +16,7 @@ var hs=$('.hs'),hw=0;if(!REDUCED)H.classList.add('st');
 function hsFix(){if(REDUCED||innerWidth===hw)return;hw=innerWidth;H.style.setProperty('--H',innerHeight+'px');hs.style.height='';if(!H.classList.contains('off-fly'))hs.style.height=Math.round((innerWidth<900?8.5:9.5)*innerHeight)+'px'}
 hsFix();addEventListener('resize',hsFix);
 __NEK_SCENE__;
-var dp=$('.dp');addEventListener('scroll',function(){var r=hs.getBoundingClientRect(),s=r.height-innerHeight;if(r.bottom>0&&s>0)dp.style.setProperty('--dp',cl(-r.top/s).toFixed(3))},{passive:true});
+var dp=$('.dp');addEventListener('scroll',function(){var r=hs.getBoundingClientRect(),s=r.height-innerHeight;if(K.hub&&s>0&&-r.top>s*.85)try{sessionStorage.setItem('kt-fly','1')}catch(e){}if(r.bottom>0&&s>0)dp.style.setProperty('--dp',cl(-r.top/s).toFixed(3))},{passive:true});
 function see(el,f,o){if(!el)return;if(!('IntersectionObserver'in w)){f(true);return}new IntersectionObserver(function(es){es.forEach(function(e){f(e.isIntersecting)})},o||{}).observe(el)}
 $$('.rv').forEach(function(e){see(e,function(v){if(v)e.classList.add('on')},{rootMargin:'0px 0px -10% 0px'})});
 /* Экран липнет, прокрутка только читается. */
@@ -41,6 +41,7 @@ see(box,function(v){vis=v;if(v){bsize();bset();bpoke()}});
 var lit=false;see(box,function(v){if(v&&!lit){lit=true;setTimeout(function(){if(lamp)light(true)},350)}},{threshold:.35});
 
 /* ── 300 000 м: лента керна едет, в щели посередине она же под лампой ── */
+$('#rep').addEventListener('click',function(){H.classList.remove('off-fly','seen');hw=0;hsFix();scrollTo(0,2)});
 var r1=$('#rl'),r2=$('#rl2'),slot=$('.slot'),mn=$('#mn'),sep=K.l==='ru'?'\u00a0':',';
 stage($('#met'),function(p){var q=.1+.9*sm3(0,.9,p),x=(r1.scrollWidth-innerWidth)*q;r1.style.transform='translate3d('+(-x).toFixed(1)+'px,0,0)';r2.style.transform='translate3d('+(-x-slot.offsetLeft).toFixed(1)+'px,0,0)';mn.textContent=String(Math.round(q*300)*1000).replace(/\B(?=(\d{3})+(?!\d))/g,sep);$('#mb').style.setProperty('--p',q.toFixed(3))});
 
@@ -59,7 +60,6 @@ fm.addEventListener('submit',function(e){e.preventDefault();var o=fm.org.value.t
   location.href='mailto:'+K.mail+'?subject='+encodeURIComponent(K.rn[i]+': '+o)+'&body='+encodeURIComponent((m?m+'\n\n':'')+o+'\n'+k);toast(K.tx.ok)});
 
 /* ── Конструктор DevUz ── */
-if(!K.add.length)return;
 var of=$('#offer');addEventListener('scroll',function(){H.classList.toggle('deal',of.getBoundingClientRect().top<innerHeight*.5)},{passive:true});
 var cfg=get('kt-cfg-1',{}),bxs=$$('[data-add]');function mo(n){return String(n).replace(/\B(?=(\d{3})+(?!\d))/g,' ')+' $'}
 function ap2(){var s=0,n=0;bxs.forEach(function(b){var id=b.getAttribute('data-add'),v=cfg[id]!==false;b.checked=v;H.classList.toggle('off-'+id,!v);if(v){n++;s+=K.add.filter(function(a){return a.id===id})[0].p}});$('#adds').textContent=mo(s);$('#addn').textContent='('+n+')';$('#total').textContent=mo(K.base+s);put('kt-cfg-1',cfg)}

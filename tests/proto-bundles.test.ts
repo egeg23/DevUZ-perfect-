@@ -3472,7 +3472,7 @@ test("K-TUNGSTEN: сайт ru и en, пульт рудника, комната �
   const site = bundlePages("ktungsten");
   assert.ok(site);
   const all: Record<string, string> = { "": site.html, ...site.pages };
-  assert.deepEqual(Object.keys(all).sort(), ["", "app", "en", "panel", "room"]);
+  assert.deepEqual(Object.keys(all).sort(), ["", "app", "en", "panel", "room", "site"]);
   const plan = await import("../scripts/protos/ktungsten/plan.mjs");
   for (const [path, page] of Object.entries(all)) {
     const text = page.replace(/<script(?! type="application\/json")[\s\S]*?<\/script>/g, "").replace(/<style>[\s\S]*?<\/style>/g, "");
@@ -3490,16 +3490,21 @@ test("K-TUNGSTEN: сайт ru и en, пульт рудника, комната �
     assert.equal(new Set(ids).size, ids.length, `${path}: id повторяется`);
   }
   assert.match(site.html, /\bIDLE=3000\b/);
-  for (const p of [site.html, all.en]) assert.ok(p.indexOf('id="dzi"') > 0 && p.indexOf('id="dzi"') < p.indexOf('id="top"'), "нет видео DevUz перед пролётом");
+  for (const p of [site.html, all.site, all.en]) assert.ok(p.indexOf('id="dzi"') > 0 && p.indexOf('id="dzi"') < p.indexOf('id="top"'), "нет видео DevUz перед пролётом");
   assert.ok(site.html.includes("/promo/scene") && site.html.includes("AES-GCM"), "кадры пролёта не по ключу");
   /* Ресурсов и координат компания не публикует: на сайт они не идут (SOURCES.md). */
-  assert.doesNotMatch(site.html.replace(/<script[\s\S]*?<\/script>|<style>[\s\S]*?<\/style>/g, ""), /млн т|19,9|°\s*[СN]\b.*°\s*[ВE]\b/, "ресурсы или координаты, которых компания не публикует");
-  assert.ok(site.html.includes("Иллюстрация"), "рисунок керна не подписан");
+  assert.doesNotMatch(all.site.replace(/<script[\s\S]*?<\/script>|<style>[\s\S]*?<\/style>/g, ""), /млн т|19,9|°\s*[СN]\b.*°\s*[ВE]\b/, "ресурсы или координаты, которых компания не публикует");
+  assert.ok(all.site.includes("Иллюстрация"), "рисунок керна не подписан");
   assert.ok(all.panel.includes("Демонстрационные данные"), "цифры пульта не подписаны");
   /* Заявка с сайта встаёт в пульт, комнату открывает пульт. */
-  assert.ok(site.html.includes("kt-leads-1") && all.panel.includes("kt-leads-1") && all.panel.includes("/room?r="));
+  assert.ok(all.site.includes("kt-leads-1") && all.panel.includes("kt-leads-1") && all.panel.includes("/room?r="));
   for (const a of plan.ADDONS) assert.ok(site.html.includes(`data-add="${a.id}"`), `нет тумблера ${a.id}`);
   assert.equal(plan.BASE.promo + plan.ADDONS.reduce((s: number, a: { price: number }) => s + a.price, 0), 3000);
+  /* Первая страница — весь проект в одном месте (владелец, 29.12.2026: «где единая страница… где все собрано»). */
+  for (const p of ["site", "en", "panel", "app", "room"]) assert.ok(site.html.includes(`__PROTO_BASE__/${p}"`), `на первой странице нет ссылки на ${p}`);
+  for (const p of ["site", "en", "panel", "app"]) assert.ok(all[p].includes('__PROTO_BASE__/"'), `${p}: нет пути обратно к проекту`);
+  /* Владелец, 29.12.2026: «стоимость сайта 1000$, но со всеми допами - 3000$». */
+  assert.ok(site.html.includes("1 000 $<small>со всеми допами 3 000 $"), "у сайта нет цены со всеми допами");
   /* Приложение — третий пункт на странице проекта (владелец, 29.12.2026: «выносим на промо страницу проекта третий пункт»), цена отдельно от сайта. */
   assert.equal(plan.APP.price, 6000);
   assert.ok(site.html.includes("3. Приложение «Горизонт»") && site.html.includes("/app\"") && !all.en.includes("Горизонт"), "приложения нет на странице проекта");
