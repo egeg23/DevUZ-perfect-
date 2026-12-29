@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { dzIntroSolo } from "../../../lib/proto/dz-video.mjs";
-import { B, FLY, PAIRS, ACTS, CH, SHOTS, TEASER, PATH, FORMAT, READY, ROLES, SYN } from "./data.mjs";
+import { B, FLY, PAIRS, ACTS, CH, SHOTS, TEASER, PATH, NEWS, CHANNELS, FORMAT, READY, ROLES, SYN } from "./data.mjs";
 import { BASE, ADDONS, OFFER_HOURS } from "./plan.mjs";
 /*
  * Макет сайта кинопроекта «AIДВОКАТ. Часы, которые спешат» (TRINADON).
@@ -108,6 +108,13 @@ function board() {
 <div class="br"><button type="button" class="btn" id="a-p">${I.play}<span>Смотреть по хронометражу</span></button><p class="cap">Ведите красную черту по линейке. Черновой аниматик, концепт-борд. Это не готовое видео.</p></div>
 </div><h3 class="th">От плана к нейрокадру</h3><ol class="pa4">${PATH.map((x) => `<li class="s${x[2]}"><h4>${x[0]}</h4><p>${x[1]}</p><span>${x[2] ? "готово" : "следующий шаг"}</span></li>`).join("")}</ol></div></section>`;
 }
+function news() {
+  const it = (n, i) => `<li${i ? "" : ' class="on"'}><button type="button" aria-expanded="${!i}" data-p="${n[3]}"><small>${n[0]}</small><b>${n[1]}</b></button><div><p>${n[2]}</p></div></li>`;
+  return `<section class="sec dn" id="news" data-addon="news"><div class="w ng"><div class="nh"><h2>Дневник фильма</h2><p>Как история становится фильмом: сценарий, раскадровка, тизер, потом площадка.</p></div>
+<figure class="nf"><div id="n-i"><img src="${IMG}/pl-${NEWS[0][3]}-16.webp" width="1280" height="720" loading="lazy" alt="Место действия: концепт"></div><figcaption class="cap">Концепт, не съёмка.</figcaption></figure>
+<ol class="nl" id="n-l">${NEWS.map(it).join("")}</ol>
+<p class="nc">На готовом сайте новость пишут один раз. Она выходит здесь и сама уходит в ${CHANNELS.map((c) => `<span>${c.t}</span>`).join(", ")}. <a class="ln" href="${ROOT}/panel?t=news">Написать новость в панели ${I.arr}</a></p></div></section>`;
+}
 function synopsis() {
   return `<section class="sec syn" id="synopsis"><div class="w"><div class="sh"><h2>Синопсис целиком</h2><p>Полный авторский текст, вместе с финалом.</p></div>
 <div class="vc" id="vc" data-addon="voice"><button type="button" class="vb" id="v-p" aria-label="Слушать синопсис">${I.play}</button><div><b>Аудиосинопсис</b><span id="v-s">9 минут, запись с сайта проекта</span></div><input type="range" id="v-r" min="0" max="1000" value="0" aria-label="Перемотка записи"><span class="vt" id="v-t">0:00</span></div>
@@ -118,13 +125,13 @@ function author() {
 }
 function partners() {
   const st = ["по запросу", "в работе", "готово"];
-  return `<section class="pt" id="partners"><div class="pbg" aria-hidden="true"><picture><source media="(max-width:899px)" srcset="${IMG}/dawn-9.webp"><img src="${IMG}/dawn-16.webp" alt="" loading="lazy"></picture><video id="dawn" muted playsinline preload="none" disablepictureinpicture tabindex="-1"></video></div>
+  return `<section class="pt" id="partners"><div class="pbg" aria-hidden="true"><img src="${IMG}/dawn-16.webp" alt="" loading="lazy"><video id="dawn" muted playsinline preload="none" disablepictureinpicture tabindex="-1"></video></div>
 <div class="w pg"><div class="pl"><h2>Ещё можно успеть войти в&nbsp;проект</h2><p>${FORMAT.it} на стадии визуальной разработки. Автор открыт к разговору о продюсировании, инвестициях, совместном производстве, постановке и дистрибуции.</p>
 <ul class="rdy">${READY.map((r) => `<li class="s${r[2]}"><b>${r[0]}</b><span>${r[1]}</span><em>${st[r[2]]}</em></li>`).join("")}</ul>
 <a class="ln rm" href="${ROOT}/room" data-addon="room">Как выглядит закрытая комната партнёра ${I.arr}</a></div>
-<form class="fm" id="fm" novalidate><h3>Предложить участие</h3><fieldset><legend>Формат</legend><div class="chp">${ROLES.map((r, i) => `<label><input type="radio" name="role" value="${r}"${i ? "" : " checked"}><span>${r}</span></label>`).join("")}</div></fieldset>
-<label class="fl">Организация и имя<input name="org" autocomplete="organization" maxlength="120" required></label><label class="fl">Как с вами связаться<input name="contact" autocomplete="tel" maxlength="120" required></label><label class="fl">Коротко о предложении<textarea name="msg" rows="3" maxlength="600"></textarea></label><p class="er" id="fe" role="alert"></p>
-<button class="btn r wd" type="submit">${I.tg}<span>Открыть Telegram с письмом</span></button><p class="sm">Письмо уйдёт, только когда вы сами нажмёте «Отправить» в чате с автором.</p><p class="sm" data-addon="notify">На готовом сайте письмо сразу приходит продюсеру и ассистенту в Telegram-бот проекта.</p><a class="ln" href="tel:${B.tel}">${I.tel}${B.phone}</a></form></div></section>`;
+<form class="fm" id="fm" novalidate><i class="gb" aria-hidden="true"></i><i class="gr" aria-hidden="true"></i><i class="gs" aria-hidden="true"></i><h3>Предложить участие</h3><fieldset><legend>Формат</legend><div class="chp"><i class="thb" id="thb" aria-hidden="true"></i>${ROLES.map((r, i) => `<label><input type="radio" name="role" value="${r}"${i ? "" : " checked"}><span>${r}</span></label>`).join("")}</div></fieldset>
+<label class="fl"><span>Организация и имя</span><input name="org" autocomplete="organization" maxlength="120" required></label><label class="fl"><span>Как с вами связаться</span><input name="contact" autocomplete="tel" maxlength="120" required></label><label class="fl"><span>Коротко о предложении</span><textarea name="msg" rows="3" maxlength="600"></textarea></label><p class="er" id="fe" role="alert"></p>
+<button class="btn r wd" type="submit">${I.tg}<span>Написать в Telegram</span></button><p class="sm">Письмо уйдёт, только когда вы сами нажмёте «Отправить» в чате с автором.</p><p class="sm" data-addon="notify">На готовом сайте письмо сразу приходит продюсеру и ассистенту в Telegram-бот проекта.</p><a class="ln" href="tel:${B.tel}">${I.tel}${B.phone}</a></form></div></section>`;
 }
 function credits() {
   const row = [["Автор сценария и продюсер", "Игорь Ефимов"], ["Производство", B.prod], ["Герой", "Игорь Пастухов, автоюрист"], ["Семья", "Яна и Валерия"], ["Часы", "«ЛУЧ 1652»"], ["Стадия", "Визуальная разработка"]];
@@ -148,13 +155,13 @@ const offCss = ADDONS.map((a) => `.off-${a.id} [data-addon="${a.id}"]`).join(","
 const K = { root: ROOT, img: IMG, scene: SCENE, fly: FLY.map((f) => ({ at: f.at })), ch: CH.map((c, i) => [c[0], ACTS.find((a) => a[1].includes(i + 1))[0] + ". " + c[1], c[2]]), sh: SHOTS, tz: TEASER, pl: PLACE, tg: B.tg, add: ADDONS.map((a) => ({ id: a.id, p: a.price, t: a.ru.t })), base: BASE.promo, baseT: BASE.ru.t, hours: OFFER_HOURS, syn: existsSync(DIR + "voice.json") ? JSON.parse(read("voice.json")) : [] };
 const site = `${HEAD("AIДВОКАТ. Часы, которые спешат · TRINADON PRODUCTION", FORMAT.desc + " о московском автоюристе, который получил часы с 32-часовыми сутками. Проект TRINADON PRODUCTION на стадии визуальной разработки.", min(read("site.css")) + offCss, "site")}
 <body>${dzIntroSolo("ru")}
-<header class="top"><a class="tl0" href="#top" aria-label="AIДВОКАТ, в начало">${LOGO}</a><nav aria-label="Разделы"><a href="#family">Герои</a><a href="#chapters">Главы</a><a href="#production">Производство</a><a href="#synopsis">Синопсис</a><a href="#author">TRINADON</a></nav><a class="btn r s" href="#partners">Обсудить участие</a></header>
-<main>${hero()}${story()}${family()}${mode()}${chapters()}${board()}${synopsis()}${author()}${partners()}${credits()}</main>${offer()}${foot()}
+<header class="top"><a class="tl0" href="#top" aria-label="AIДВОКАТ, в начало">${LOGO}</a><nav aria-label="Разделы"><a href="#family">Герои</a><a href="#chapters">Главы</a><a href="#production">Производство</a><a href="#news" data-addon="news">Дневник</a><a href="#synopsis">Синопсис</a><a href="#author">TRINADON</a></nav><a class="btn r s" href="#partners">Обсудить участие</a></header>
+<main>${hero()}${story()}${family()}${mode()}${chapters()}${board()}${news()}${synopsis()}${author()}${partners()}${credits()}</main>${offer()}${foot()}
 <div class="dock" id="dock"><a class="btn r wd" href="#partners">Обсудить участие</a></div><div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script type="application/json" id="av-k">${json(K)}</script><script>${strip(read("site.js")).replace("__NEK_SCENE__;", nekScene).replace(/\n\s*\n/g, "\n")}</script></body></html>`;
 
 /* ── Панель продюсера и комната партнёра ─────────────────────────────── */
-const PK = { root: ROOT, img: IMG, roles: ROLES, tg: B.tg, ready: READY.map((r) => r[0]), sh: SHOTS, ch: CH.map((c) => [c[0], c[2]]), syn: SYN, teaser: TEASER };
+const PK = { root: ROOT, img: IMG, roles: ROLES, tg: B.tg, ready: READY.map((r) => r[0]), sh: SHOTS, ch: CH.map((c) => [c[0], c[2]]), syn: SYN, teaser: TEASER, news: NEWS, chs: CHANNELS, places: [...new Set(PLACE)], film: B.film };
 const app = (page, title) => `${HEAD(title, "Демо закрытой части макета.", min(read("panel.css")), page)}
 <body data-page="${page}"><div id="app"></div><footer class="pf">Демо-данные макета DevUz Studio, ничего не отправляется. <a href="${TERMS}" target="_blank" rel="noopener">Условия макета</a>. <a href="${ROOT}/">На сайт</a></footer><div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script type="application/json" id="av-k">${json(PK)}</script><script>${strip(read("panel.js")).replace(/\n\s*\n/g, "\n")}</script></body></html>`;
