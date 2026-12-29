@@ -101,6 +101,12 @@ $$('.tl button').forEach(function(b){b.addEventListener('click',function(e){if(!
 $$('[data-b]').forEach(function(b){b.addEventListener('click',function(){stop();bn=+b.dataset.b;$$('[data-b]').forEach(function(x){x.setAttribute('aria-pressed',String(x===b))});$$('.tl').forEach(function(x){x.classList.toggle('on',+x.dataset.l===bn)});bi=-1;seek(0)})});
 seek(0);addEventListener('resize',function(){seek(bT)});
 
+/* ── Дневник: сверху новости, которые выпустили в панели, дальше свои ── */
+var nl=$('#n-l');function agoN(t){var s=Date.now()-t;return s<36e5?'Только что':s<864e5?'Сегодня':'Недавно'}
+get('av-news-1',[]).filter(function(n){return n.st==='live'}).slice(0,4).reverse().forEach(function(n){var li=d.createElement('li'),b=d.createElement('button'),s=d.createElement('small'),h=d.createElement('b'),x=d.createElement('div'),p=d.createElement('p');b.type='button';b.dataset.p=n.p;s.textContent=agoN(n.at);h.textContent=n.t;p.textContent=n.b;x.appendChild(p);b.appendChild(s);b.appendChild(h);li.appendChild(b);li.appendChild(x);nl.insertBefore(li,nl.firstChild)});
+function nws(li){var b=$('button',li);$$('li',nl).forEach(function(x){x.classList.toggle('on',x===li);$('button',x).setAttribute('aria-expanded',String(x===li))});var bx=$('#n-i'),u=K.img+'/pl-'+b.dataset.p+'-16.webp',im=new Image();if(bx.lastChild.getAttribute('src')===u)return;im.width=1280;im.height=720;im.alt='Место действия: концепт';im.className='in';im.src=u;bx.appendChild(im);setTimeout(function(){while(bx.children.length>1)bx.removeChild(bx.firstChild)},720)}
+nl.addEventListener('click',function(e){var b=e.target.closest('button');if(b)nws(b.parentNode)});nws(nl.firstElementChild);
+
 /* ── Рассвет и голос: файлы под шифром, ключ отдаёт только открытый макет ── */
 function open(f,type){return Promise.all([fetch(K.img+'/'+f+'.bin').then(function(r){if(!r.ok)throw 0;return r.arrayBuffer()}),fetch(K.root+'/promo/scene',{credentials:'same-origin'}).then(function(r){if(!r.ok)throw 0;return r.arrayBuffer()})]).then(function(a){return crypto.subtle.importKey('raw',a[1],'AES-GCM',false,['decrypt']).then(function(k){return crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(a[0],0,12)},k,new Uint8Array(a[0],12))})}).then(function(x){return URL.createObjectURL(new Blob([x],{type:type}))})}
 var dv=$('#dawn'),dq=0,save=navigator.connection&&navigator.connection.saveData;
@@ -112,6 +118,13 @@ function voice(){if(au)return Promise.resolve(au);$('#v-s').textContent='Заг�
   au.addEventListener('play',function(){vp.innerHTML=PS;vp.setAttribute('aria-label','Пауза');sy.classList.add('pl')});au.addEventListener('pause',function(){vp.innerHTML=PL;vp.setAttribute('aria-label','Слушать синопсис');sy.classList.remove('pl')});$('#v-s').textContent='Читают сейчас: абзац подсвечен в тексте';return au})}
 vp.addEventListener('click',function(){voice().then(function(a){if(a.paused)return a.play();a.pause()}).catch(function(){$('#v-s').textContent='Запись не загрузилась, обновите страницу'})});
 vr.addEventListener('change',function(){voice().then(function(a){var go=function(){a.currentTime=vr.value/1000*a.duration};if(a.duration)go();else a.addEventListener('loadedmetadata',go,{once:true})}).catch(function(){})});
+
+/* ── Стеклянная форма: капля перетекает к выбранному формату, блик проходит один раз ── */
+var thb=$('#thb'),chp=$('.chp'),thr=null;
+function drop(mv){var l=$('input:checked',chp).parentNode,n={x:l.offsetLeft,y:l.offsetTop,w:l.offsetWidth,h:l.offsetHeight},o=thr;if(!n.w)return;thb.style.width=n.w+'px';thb.style.height=n.h+'px';var to='translate('+n.x+'px,'+n.y+'px)';thb.style.transform=to;thr=n;
+  if(mv&&o&&!REDUCED&&thb.animate)thb.animate([{transform:'translate('+o.x+'px,'+o.y+'px) scale('+o.w/n.w+','+o.h/n.h+')'},{offset:.62,transform:'translate('+(n.x+(n.x-o.x)*.035)+'px,'+(n.y+(n.y-o.y)*.035)+'px) scale(1.035,.95)'},{transform:to}],{duration:430,easing:'cubic-bezier(.22,.8,.24,1)'})}
+chp.addEventListener('change',function(){drop(true)});addEventListener('resize',function(){drop()});drop();if(d.fonts&&d.fonts.ready)d.fonts.ready.then(function(){drop()});
+see($('#fm'),function(v){if(v)$('#fm').classList.add('lit')},{threshold:.2});
 
 /* ── Обращение: письмо собирается здесь, уходит из чата самим человеком ── */
 $('#fm').addEventListener('submit',function(e){e.preventDefault();var f=e.target,o=f.org.value.trim(),k=f.contact.value.trim(),m=f.msg.value.trim(),er=$('#fe');

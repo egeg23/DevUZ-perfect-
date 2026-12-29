@@ -3444,6 +3444,11 @@ test("AIДВОКАТ (фильм TRINADON): сайт, панель и комна
   for (const s of data.SYN) assert.ok(site.html.includes(s.t));
   for (const a of plan.ADDONS) assert.ok(site.html.includes(`data-add="${a.id}"`), `нет тумблера ${a.id}`);
   assert.equal(plan.BASE.promo + plan.ADDONS.reduce((s: number, a: { price: number }) => s + a.price, 0), 3000);
+  /* Новости с кросспостингом и стеклянная форма (владелец, 29.12.2026). */
+  for (const n of data.NEWS) assert.ok(site.html.includes(n[1]), `нет новости ${n[1]}`);
+  for (const c of data.CHANNELS) assert.ok(site.html.includes(c.t) && all.panel.includes(c.t), `нет площадки ${c.t}`);
+  assert.ok(site.html.includes("av-news-1") && all.panel.includes("av-news-1") && all.panel.includes("в каналы ничего не уходит"), "новость из панели не доходит до сайта или демо не подписано");
+  assert.match(site.html, /\.gb\{[^}]*-webkit-backdrop-filter:blur/, "форма партнёра без стекла");
   /* Письмо с сайта встаёт в панель первой строкой. */
   assert.ok(site.html.includes("av-leads-1") && all.panel.includes("av-leads-1") && all.panel.includes("/room?p="));
   assert.equal(SCENES.aidvocat, "SCENE_KEY_AIDVOCAT");
