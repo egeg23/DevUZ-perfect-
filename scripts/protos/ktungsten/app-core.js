@@ -1,5 +1,5 @@
 /* «Горизонт»: данные, расчёты и действия. Экраны рядом, в app-ui.js. Всё в браузере, на сервер ничего не уходит. */
-var d=document,A=d.getElementById('app'),K=JSON.parse(d.getElementById('kt-k').textContent),KEY='kt-app-1';
+var V={};var d=document,A=d.getElementById('app'),K=JSON.parse(d.getElementById('kt-k').textContent),KEY='kt-app-1';
 function E(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
 function rd(k,z){try{var v=localStorage.getItem(k);return v?JSON.parse(v):z}catch(e){return z}}
 function wr(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
@@ -12,7 +12,8 @@ function cl(x,a,b){return x<a?a:x>b?b:x}
 function gen(n){var a=n;return function(){a=(a*16807)%2147483647;return(a-1)/2147483646}}
 function nrm(r){return Math.sqrt(-2*Math.log(r()+1e-9))*Math.cos(6.2832*r())}
 
-function fresh(){return{v:4,mode:'build',role:'all',log:[],sc:null,done:{},cons:null,hint:true,shift:0,
+/*AI*/
+function fresh(){return{v:5,ai:aiFresh(),dec:aiHist(),cms:{q:2,t:Date.now()},mode:'build',role:'all',log:[],sc:null,done:{},cons:null,hint:true,shift:0,
  /* Проекты запуска: длительность в днях, зависимости. Даты считает cpm(). */
  pr:[{id:'geo',n:'Геологическая модель',g:'Горные системы',c:'К-1',dur:60,dep:[],pct:80,cost:38000,own:'Геолог'},
   {id:'link',n:'Связь площадки',g:'Инфраструктура',c:'К-2',dur:45,dep:[],pct:90,cost:52000,own:'CIO'},
@@ -59,8 +60,8 @@ function fresh(){return{v:4,mode:'build',role:'all',log:[],sc:null,done:{},cons:
 /* Скважины на разрезе: содержание по метрам вокруг наклонного рудного тела. */
 function wells(){var r=gen(77),L=[];[['СБ-201',60],['СБ-202',150],['СБ-203',240],['СБ-204',330],['СБ-205',420]].forEach(function(w,i){var g=[],c=62+i*11;for(var m=0;m<150;m+=5){var q=Math.exp(-Math.pow((m-c)/13,2))*.62+.03+Math.abs(nrm(r))*.05;g.push(+q.toFixed(2))}L.push({id:w[0],x:w[1],dep:150,g:g})});return L}
 
-var S=rd(KEY,null);if(!S||S.v!==4)S=fresh();
-function save(){S.log=S.log.slice(0,60);wr(KEY,S)}
+var S=rd(KEY,null);if(!S||S.v!==5)S=fresh();
+function save(){V.av=0;S.log=S.log.slice(0,60);wr(KEY,S)}
 
 /* ── График запуска: метод критического пути ── */
 function cpm(){var T={},L=S.pr;L.forEach(function(p){var s=0;p.dep.forEach(function(k){s=Math.max(s,T[k].e)});T[p.id]={s:s,e:s+p.dur+(S.late[p.id]||0)}});var end=Math.max.apply(0,L.map(function(p){return T[p.id].e}));
@@ -95,12 +96,18 @@ function netBad(){return['Офис','Подрядчик'].filter(function(z){ret
 
 function free(k){return S.bud[k].lim-sum(S.led.filter(function(x){return x.d===k}),function(x){return x.a})}
 function gap(){return S.tm.filter(function(x){return!x.on}).length}
-function MET(){var p=pit(),c=cpm(),r=recNow();return{late:[c.end-S.plan0,'Сдвиг запуска',' дн',0,-1],capex:[free('capex'),'Свободно на строительство',' $',0,1],opex:[free('opex'),'Свободно на эксплуатацию',' $',0,1],tr:[S.tr.filter(function(t){return!t.st}).length,'Самосвалов на линии','',0,1],tons:[p.t,'Руда за смену',' т',0,1],rec:[r,'Извлечение','%',1,1],wo3:[p.t*S.grade/100*r/100*1000,'WO₃ в концентрате за смену',' кг',0,1],wo:[S.wo.filter(function(w){return w.st<2}).length,'Открытых нарядов','',0,0],q:[p.q,'Парк ждёт погрузки за смену',' маш.-ч',1,-1],rk:[Math.max.apply(0,S.tr.filter(function(t){return!t.st}).map(function(t){return risk(t).v})),'Худший индекс риска на линии','',0,-1],fu:[fuelNow().l,'Топливо за смену',' л',0,-1],dq:[dq(),'Качество анализов','%',0,1],gap:[gap(),'Свободных мест в ИТ','',0,-1],sec:[netBad().length,'Прямых путей в сеть фабрики','',0,-1]}}
+function MET(){var p=pit(),c=cpm(),r=recNow();return{late:[c.end-S.plan0,'Сдвиг запуска',' дн',0,-1],capex:[free('capex'),'Свободно на строительство',' $',0,1],opex:[free('opex'),'Свободно на эксплуатацию',' $',0,1],tr:[S.tr.filter(function(t){return!t.st}).length,'Самосвалов на линии','',0,1],tons:[p.t,'Руда за смену',' т',0,1],rec:[r,'Извлечение','%',1,1],wo3:[p.t*S.grade/100*r/100*1000,'WO₃ в концентрате за смену',' кг',0,1],wo:[S.wo.filter(function(w){return w.st<2}).length,'Открытых нарядов','',0,0],q:[p.q,'Парк ждёт погрузки за смену',' маш.-ч',1,-1],rk:[Math.max.apply(0,S.tr.filter(function(t){return!t.st}).map(function(t){return risk(t).v})),'Худший индекс риска на линии','',0,-1],fu:[fuelNow().l,'Топливо за смену',' л',0,-1],dq:[dq(),'Качество анализов','%',0,1],gap:[gap(),'Свободных мест в ИТ','',0,-1],sec:[netBad().length,'Прямых путей в сеть фабрики','',0,-1],ask:[ask(),'Обращений с сайта без ответа','',0,-1]}}
 function fmt(m,v){return num(v==null?m[0]:v,m[3])+m[2]}
 
 /* ── Действия. Каждое меняет данные, пишет журнал и показывает последствия ── */
 var n0=0;function nid(p){n0++;return p+'-'+(100+S.log.length+n0)}
 var ACT={
+ cms:function(){S.cms={q:0,t:Date.now()};return'Ответы на обращения с сайта отправлены, черновик новости готов'},
+ /* Новая смена: рудник меняется сам, чтобы людям и ИИ было что решать. */
+ shift:function(){var k=S.shift++%3,L=S.tr.filter(function(t){return!t.st});S.ai.day=0;S.ai.rej={};S.po.forEach(function(p){if(p.st===2&&!p.w){p.st=3;by(S.st,p.i).q+=p.q}});
+  if(k===0){L.forEach(function(t,i){t.ex=i<L.length-1?'ЭК-1':'ЭК-2'});S.cms.q+=1;return'Новая смена: машины съехались к одному экскаватору'}
+  if(k===1){S.mill={x:Math.min(150,S.mill.x+35),ph:+Math.max(8.5,S.mill.ph-.4).toFixed(1),r:S.mill.r};return'Новая смена: руда стала твёрже, извлечение упало'}
+  var t=L.sort(function(x,y){return risk(x).v-risk(y).v})[1]||S.tr[0];t.vib=.82;t.tmp=.7;t.dyn=.6;S.rows.push({k:Date.now(),p:'П-2'+(10+S.shift),a:50,b:51,g:4.1});return'Новая смена: у '+t.id+' растёт вибрация, в анализах ошибка'},
  delay:function(){S.late.ot=(S.late.ot||0)+14;by(S.con,'К-4').ok-=12;return'Промышленная сеть фабрики задержана на 14 дней'},
  boost:function(){if(free('capex')<18000)return'!Не хватает лимита';S.late.ot=Math.max(0,(S.late.ot||0)-10);S.fixed.boost=1;S.led.push({d:'capex',t:'Вторая бригада, промышленная сеть',a:18000,paid:0});return'Вторая бригада согласована за 18 000 $'},
  watch:function(){S.fixed.watch=1;return'Контрольная точка поставлена, отвечает CIO'},
@@ -186,7 +193,7 @@ var CH={
   ['Сделать предложение','team','hire',function(){return'cand:1'},function(){return by(S.cand,1).st>1}],
   ['Принять в команду','team','hire',function(){return'cand:1'},function(){return by(S.cand,1).st>2}]]}};
 function chStep(k){var L=CH[k].s;for(var i=0;i<L.length;i++)if(!L[i][4]())return i;return L.length}
-function act(q){var a=q.split(':'),f=ACT[a[0]];if(!f)return;var m0=MET(),t=f.apply(null,a.slice(1));if(t&&t.charAt(0)==='!'){toast(t.slice(1));return false}
+function act(q){var a=q.split(':'),f=ACT[a[0]];if(!f)return;sync();var v0=vals(),m0=MET(),t=f.apply(null,a.slice(1));if(t&&t.charAt(0)==='!'){toast(t.slice(1));return false}
  S.done[a[0]]=1;S.hint=false;var m1=MET(),ch=[];Object.keys(m1).forEach(function(k){if(Math.abs(m1[k][0]-m0[k][0])>(m1[k][3]?.05:.5))ch.push([k,m0[k][0],m1[k][0]])});
- S.log.unshift({t:Date.now(),x:t,c:ch.length});S.cons={x:t,ch:ch};
+ S.log.unshift({t:Date.now(),x:t,c:ch.length});S.cons=a[0]==='mode'||a[0]==='shift'?null:{x:t,ch:ch};V.undo=0;note(EVT[a[0]]?'ev':'man',t,diff(v0,vals()),'');if(a[0]==='mode')S.dec.pop();if(a[0]==='shift')toast(t);
  if(!S.sc)Object.keys(CH).forEach(function(k){if(!S.sc&&chStep(k)>0&&chStep(k)<CH[k].s.length&&CH[k].s.some(function(s){try{return s[3]().split(':')[0]===a[0]}catch(e){return false}}))S.sc=k});save();return true}

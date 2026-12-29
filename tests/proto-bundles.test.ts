@@ -3516,6 +3516,8 @@ test("K-TUNGSTEN: сайт ru и en, пульт рудника, комната �
   assert.equal(plan.AI_SUPPORT, 300);
   for (const w of ["+ 600 $", "от 7 500 $", "поддержка от 300 $ в месяц", "Через облако", "В своём контуре"]) assert.ok(site.html.includes(w), `на первой странице нет: ${w}`);
   for (const w of ["Оценка ИИ", "В демо языковой модели нет", "Решение принимает человек"]) assert.ok(all.app.includes(w), `в приложении нет: ${w}`);
+  /* Раздел «ИИ»: три режима, права галочками, вклад ИИ и человека, живая строка (владелец, 29.12.2026). */
+  for (const w of ["Автономно", "Согласовать важное", "Только советы", "Всегда решает человек", "Охрана труда", "ИИ с человеком", "Живая строка решений", "Влияние решений", "CMS сайта", "История за две недели учебная"]) assert.ok(all.app.includes(w), `в приложении нет: ${w}`);
   assert.equal(SCENES.ktungsten, "SCENE_KEY_KTUNGSTEN");
   const sc = JSON.parse(readFileSync("scripts/protos/ktungsten/scene.json", "utf8"));
   for (const set of ["d", "m"]) {
