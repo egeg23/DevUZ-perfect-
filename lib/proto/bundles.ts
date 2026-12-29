@@ -137,6 +137,24 @@ export function bundlePages(name: string): { html: string; pages: Record<string,
 
 const stamped = new Map<string, { html: string; pages: Record<string, string> }>();
 
+const live = new Map<string, string[][]>();
+
+/**
+ * Признаки сборки, какой она отдаётся сейчас: вся целиком и одна главная.
+ * Главная отдельно: копируют обычно её, без панели и кабинета. В памяти
+ * остаются только признаки, не страницы.
+ */
+export function bundleSignals(name: string, seed: string): string[][] {
+  const key = `${name}:${seed}`;
+  const hit = live.get(key);
+  if (hit) return hit;
+  const raw = bundlePages(name);
+  if (!raw) return [];
+  const sets = [stampPages(raw.html, raw.pages, seed).stamp.signals, stampPages(raw.html, {}, seed).stamp.signals];
+  live.set(key, sets);
+  return sets;
+}
+
 /**
  * Страницы сборки с отпечатком этого прототипа. Считается один раз на зерно:
  * stampPages по мегабайту — десятки миллисекунд, а открывают одну ссылку

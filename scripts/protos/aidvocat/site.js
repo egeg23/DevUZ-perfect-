@@ -10,14 +10,17 @@ var tt=0;function toast(m){var t=$('#toast');t.textContent=m;t.classList.add('on
 /* Шапка прячется при любой прокрутке и возвращается через 3 с после остановки. */
 var top=$('.top'),IDLE=3000,it=0;
 addEventListener('scroll',function(){clearTimeout(it);if(!top.contains(d.activeElement))top.classList.add('hide');it=setTimeout(function(){top.classList.remove('hide')},IDLE)},{passive:true});
+var IO='IntersectionObserver'in w;
+function see(el,f,o){if(!el)return;if(!IO){f(true);return}new IntersectionObserver(function(es){es.forEach(function(e){f(e.isIntersecting)})},o||{}).observe(el)}
+__MEDIA__;
+__BUILD__;
+build();
 /* Высота пролёта в пикселях: в браузере Telegram vh прыгает при смене направления. */
 var hs=$('.hs'),hk=0,hw=0;
 if(!REDUCED)H.classList.add('st');
 function hsFix(){if(REDUCED||innerWidth===hw)return;hw=innerWidth;H.style.setProperty('--H',innerHeight+'px');hs.style.height='';if(H.classList.contains('off-fly'))return;hk=innerWidth<900?11:12.8;hs.style.height=Math.round(hk*innerHeight)+'px'}
 hsFix();addEventListener('resize',hsFix);
-__NEK_SCENE__;
-var IO='IntersectionObserver'in w;
-function see(el,f,o){if(!el)return;if(!IO){f(true);return}new IntersectionObserver(function(es){es.forEach(function(e){f(e.isIntersecting)})},o||{}).observe(el)}
+if(!PRE)__NEK_SCENE__;
 $$('.rv').forEach(function(e){see(e,function(v){if(v)e.classList.add('on')},{rootMargin:'0px 0px -12% 0px'})});
 var dock=$('#dock');var dt=0;function dk(){clearTimeout(dt);dock.classList.remove('on');dt=setTimeout(dk2,700)}
 /* Кнопка внизу телефона молчит, пока идут сцены: она встаёт после глав. */
@@ -68,7 +71,7 @@ addEventListener('resize',function(){if(seen&&Math.abs(rain.getBoundingClientRec
 
 /* ── Главы ─────────────────────────────────────────────────────────── */
 var c=1,turn=0,pn='air';
-function place(n){var v=K.pl[n-1],b=$('#plc');if(v===pn)return;pn=v;var g=new Image();g.alt='';g.className='in';g.onload=function(){if(pn!==v)return;b.appendChild(g);setTimeout(function(){while(b.children.length>1)b.removeChild(b.firstChild)},1150)};g.src=K.img+'/pl-'+v+(innerWidth<900?'-9':'-16')+'.webp'}
+function place(n){var v=K.pl[n-1],b=$('#plc');if(v===pn)return;pn=v;var g=new Image();g.alt='';g.className='in';g.onload=function(){if(pn!==v)return;b.appendChild(g);setTimeout(function(){while(b.children.length>1)b.removeChild(b.firstChild)},1150)};g.src=R(K.img+'/pl-'+v+(innerWidth<900?'-9':'-16')+'.webp')}
 /* Угол ставим атрибутом: CSS-поворот текста внутри SVG Safari считает от другого центра,
    и цифры уезжали в чужие секторы (владелец, 28.12.2026, с iPhone). */
 var da=null,dn=0,dtx=$$('.sct text');
@@ -77,7 +80,7 @@ function spin(to,now){$('#dh').setAttribute('transform','rotate('+(innerWidth<90
   (function go(t){var k=cl((t-t0)/850);dset(a0+(to-a0)*(1-Math.pow(1-k,4)));if(k<1)dn=requestAnimationFrame(go)})(t0)}
 function chap(n,first){c=(n+11)%12+1;var x=K.ch[c-1],g=$('.sct[data-c="'+c+'"]');$$('.sct').forEach(function(e){e.classList.toggle('on',e===g)});$$('.cl button').forEach(function(e){e.classList.toggle('on',+e.dataset.c===c)});
   turn=near(turn,+g.dataset.a);spin((innerWidth<900?180:90)-turn,first);$('#c-k').textContent=x[1];$('#c-t').textContent=x[0];$('#c-d').textContent=x[2];$('#c-n').textContent=c+' / 12';
-  if(first)return;place(c);var f=$('.cf'),im=new Image();im.className='fr in';im.width=412;im.height=307;im.alt='Глава '+c+'. '+x[0]+': визуальный референс проекта';im.src=K.img+'/f'+p2(c)+'.webp';f.appendChild(im);setTimeout(function(){while(f.children.length>1)f.removeChild(f.firstChild)},560)}
+  if(first)return;place(c);var f=$('.cf'),im=new Image();im.className='fr in';im.width=412;im.height=307;im.alt='Глава '+c+'. '+x[0]+': визуальный референс проекта';im.src=R(K.img+'/f'+p2(c)+'.webp');f.appendChild(im);setTimeout(function(){while(f.children.length>1)f.removeChild(f.firstChild)},560)}
 $$('.sct,.cl button').forEach(function(e){e.addEventListener('click',function(){chap(+e.dataset.c)});if(e.classList.contains('sct'))e.addEventListener('keydown',function(v){if(v.key==='Enter'||v.key===' '){v.preventDefault();chap(+e.dataset.c)}})});
 $('#c-p').addEventListener('click',function(){chap(c-1)});$('#c-x').addEventListener('click',function(){chap(c+1)});chap(1,true);addEventListener('resize',function(){chap(c,true)});
 var tx=0,ty=0;$('#chapters').addEventListener('touchstart',function(e){tx=e.touches[0].clientX;ty=e.touches[0].clientY},{passive:true});$('#chapters').addEventListener('touchend',function(e){var x=e.changedTouches[0].clientX-tx,y=e.changedTouches[0].clientY-ty;if(Math.abs(x)>56&&Math.abs(x)>Math.abs(y)*1.6)chap(c+(x<0?1:-1))},{passive:true});
@@ -90,7 +93,7 @@ function seek(t){var T=tot(),L=BS[bn],i=0,n=0;bT=Math.max(0,Math.min(T,t));while
   hd.style.transform='translateX('+(bT/T*rl.clientWidth).toFixed(1)+'px)';$('#b-t').textContent=p2(Math.floor(bT/60))+':'+p2(Math.floor(bT%60));if(i===bi)return;bi=i;
   $$('.tl.on button').forEach(function(b,j){b.classList.toggle('on',j===i)});stg.classList.toggle('txt',!!bn);
   if(bn){$('#a-k').textContent='Тизер, часть '+(i+1)+' из '+L.length;$('#a-t').textContent=L[i][1];$('#a-d').textContent='План монтажа готов, ролик в разработке.'}
-  else{$('#a-i').src=K.img+'/s'+(i+1)+'.webp';$('#a-i').alt='План '+(i+1)+': концепт-борд';$('#a-k').textContent='План '+(i+1)+' из '+L.length;$('#a-t').textContent=L[i][1];$('#a-d').textContent=L[i][2]}}
+  else{$('#a-i').src=R(K.img+'/s'+(i+1)+'.webp');$('#a-i').alt='План '+(i+1)+': концепт-борд';$('#a-k').textContent='План '+(i+1)+' из '+L.length;$('#a-t').textContent=L[i][1];$('#a-d').textContent=L[i][2]}}
 function stop(){sp=false;$('span',ap).textContent='Смотреть по хронометражу'}
 function run(t){if(!sp)return;var dt=Math.min(.1,(t-bl)/1000);bl=t;if(bT+dt>=tot()){stop();seek(0);return}seek(bT+dt);requestAnimationFrame(run)}
 ap.addEventListener('click',function(){if(sp){stop();return}sp=true;$('span',ap).textContent='Остановить';bl=performance.now();requestAnimationFrame(run)});
@@ -104,7 +107,7 @@ seek(0);addEventListener('resize',function(){seek(bT)});
 /* ── Дневник: сверху новости, которые выпустили в панели, дальше свои ── */
 var nl=$('#n-l');function agoN(t){var s=Date.now()-t;return s<36e5?'Только что':s<864e5?'Сегодня':'Недавно'}
 get('av-news-1',[]).filter(function(n){return n.st==='live'}).slice(0,4).reverse().forEach(function(n){var li=d.createElement('li'),b=d.createElement('button'),s=d.createElement('small'),h=d.createElement('b'),x=d.createElement('div'),p=d.createElement('p');b.type='button';b.dataset.p=n.p;s.textContent=agoN(n.at);h.textContent=n.t;p.textContent=n.b;x.appendChild(p);b.appendChild(s);b.appendChild(h);li.appendChild(b);li.appendChild(x);nl.insertBefore(li,nl.firstChild)});
-function nws(li){var b=$('button',li);$$('li',nl).forEach(function(x){x.classList.toggle('on',x===li);$('button',x).setAttribute('aria-expanded',String(x===li))});var bx=$('#n-i'),u=K.img+'/pl-'+b.dataset.p+'-16.webp',im=new Image();if(bx.lastChild.getAttribute('src')===u)return;im.width=1280;im.height=720;im.alt='Место действия: концепт';im.className='in';im.src=u;bx.appendChild(im);setTimeout(function(){while(bx.children.length>1)bx.removeChild(bx.firstChild)},720)}
+function nws(li){var b=$('button',li);$$('li',nl).forEach(function(x){x.classList.toggle('on',x===li);$('button',x).setAttribute('aria-expanded',String(x===li))});var bx=$('#n-i'),np=b.dataset.p,u=np.slice(0,2)==='m:'?MAP[np]:R(K.img+'/pl-'+np+'-16.webp'),im=new Image();if(!u){if(!nws.w){nws.w=1;mload().then(function(){nws(li)})}return}if(bx.lastChild.getAttribute('src')===u)return;im.width=1280;im.height=720;im.alt='Место действия: концепт';im.className='in';im.src=u;bx.appendChild(im);setTimeout(function(){while(bx.children.length>1)bx.removeChild(bx.firstChild)},720)}
 nl.addEventListener('click',function(e){var b=e.target.closest('button');if(b)nws(b.parentNode)});nws(nl.firstElementChild);
 
 /* ── Рассвет и голос: файлы под шифром, ключ отдаёт только открытый макет ── */
@@ -133,10 +136,13 @@ $('#fm').addEventListener('submit',function(e){e.preventDefault();var f=e.target
   var t='Здравствуйте, Игорь! Пишу по проекту «AIДВОКАТ».\nФормат: '+f.role.value+'\nКто: '+o+'\nСвязь: '+k+(m?'\n'+m:'');
   w.open('https://t.me/'+K.tg+'?text='+encodeURIComponent(t),'_blank','noopener');toast('Письмо готово: нажмите «Отправить» в Telegram')});
 
+/* ── Визит для «Статистики» панели: только этот браузер, наружу ничего ── */
+if(!PRE&&w.self===w.top){var V={at:Date.now(),s:[]};$$('main>section[id]').forEach(function(e){see(e,function(v){if(!v||V.s.indexOf(e.id)>=0)return;V.s.push(e.id);var L=get('av-vis-1',[]).filter(function(x){return x.at!==V.at});V.t=Date.now()-V.at;L.unshift(V);put('av-vis-1',L.slice(0,20))},{rootMargin:'-30% 0px -30% 0px'})})}
+
 /* ── Конструктор DevUz ─────────────────────────────────────────────── */
-var cfg=get('av-cfg-1',{}),bx=$$('[data-add]');function mo(n){return String(n).replace(/\B(?=(\d{3})+(?!\d))/g,' ')+' $'}
-function ap2(){var s=0,n=0;bx.forEach(function(b){var id=b.getAttribute('data-add'),v=cfg[id]!==false;b.checked=v;H.classList.toggle('off-'+id,!v);if(v){n++;s+=K.add.filter(function(a){return a.id===id})[0].p}});$('#adds').textContent=mo(s);$('#addn').textContent='('+n+')';$('#total').textContent=mo(K.base+s);put('av-cfg-1',cfg)}
-bx.forEach(function(b){b.addEventListener('change',function(){var y=b.getBoundingClientRect().top;cfg[b.getAttribute('data-add')]=b.checked;ap2();hw=0;hsFix();var z=b.getBoundingClientRect().top;if(Math.abs(z-y)>1)scrollBy(0,z-y)})});
+var cfg=get('av-cfg-1',{});if(PRE)cfg.fly=false;var bx=$$('[data-add]');function mo(n){return String(n).replace(/\B(?=(\d{3})+(?!\d))/g,' ')+' $'}
+function ap2(){var s=0,n=0;bx.forEach(function(b){var id=b.getAttribute('data-add'),v=cfg[id]!==false;b.checked=v;H.classList.toggle('off-'+id,!v);if(v){n++;s+=K.add.filter(function(a){return a.id===id})[0].p}});$('#adds').textContent=mo(s);$('#addn').textContent='('+n+')';$('#total').textContent=mo(K.base+s);if(!PRE)put('av-cfg-1',cfg)}
+bx.forEach(function(b){b.addEventListener('change',function(){var y=b.getBoundingClientRect().top;cfg[b.getAttribute('data-add')]=b.checked;ap2();if(b.getAttribute('data-add')==='cms')build();hw=0;hsFix();var z=b.getBoundingClientRect().top;if(Math.abs(z-y)>1)scrollBy(0,z-y)})});
 $('#allon').addEventListener('click',function(){cfg={};ap2();hw=0;hsFix()});ap2();
 $('#copy').addEventListener('click',function(){var a=[K.baseT+': '+mo(K.base)];K.add.forEach(function(x){if(cfg[x.id]!==false)a.push(x.t+': '+mo(x.p))});a.push('Итого: '+$('#total').textContent);var ok=function(){toast('Выбор скопирован')};if(navigator.clipboard)navigator.clipboard.writeText(a.join('\n')).then(ok,ok);else ok()});
 var t0=get('av-offer-1',0);if(!t0){t0=Date.now();put('av-offer-1',t0)}

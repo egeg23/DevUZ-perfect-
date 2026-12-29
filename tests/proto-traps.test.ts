@@ -12,9 +12,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { BUNDLE_NAMES, bundlePages } from "@/lib/proto/bundles";
+import { BUNDLE_NAMES, bundlePages, bundleSignals, stampedBundle } from "@/lib/proto/bundles";
 import { plainTraps, stampHtml, stampPages, trapWord } from "@/lib/proto/stamp";
-import { matchStamp, scriptSignalsOf, signalsOf } from "@/lib/proto/trace";
+import { bestMatch, matchStamp, scriptSignalsOf, signalsOf } from "@/lib/proto/trace";
 import { sitesToScan, traceMonthText, type Finding } from "@/lib/proto/trace-month";
 
 const read = (file: string) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
@@ -128,8 +128,28 @@ test("месячная проверка: сайты своих макетов п
     { id: "4", name: "Черновик", source: "https://draft.uz", status: "draft" },
     { id: "5", name: "Ник", source: "@nick", status: "ready" },
     { id: "6", name: "Свой", source: "https://devuz.studio/cases", status: "ready" },
+    { id: "7", name: "Без https", source: "www.tirex.uz", status: "ready" },
+    { id: "8", name: "Ушёл клиенту", source: "sorriso.uz", auto: true, status: "sent" },
+    { id: "9", name: "Площадка", source: "https://www.instagram.com/nek/", status: "ready" },
+    { id: "10", name: "Без сайта", source: "ответы в Telegram", status: "sent" },
+    { id: "11", name: "Приложение", source: "Intalim (App Store, 1.1.12)", status: "ready" },
   ]);
-  assert.deepEqual(sites, [{ id: "1", name: "Oson Apteka", url: "https://osonapteka.uz" }]);
+  assert.deepEqual(sites, [
+    { id: "1", name: "Oson Apteka", url: "https://osonapteka.uz" },
+    { id: "7", name: "Без https", url: "https://www.tirex.uz" },
+    { id: "8", name: "Ушёл клиенту", url: "https://sorriso.uz" },
+  ]);
+});
+
+test("серые цвета и случайные длины — не «похоже», два своих цвета — «похоже»", () => {
+  const grey = ["color:254,254,254", "color:20,20,20", "lh:1.33", "px:14.4"];
+  assert.equal(matchStamp({ signals: [...grey, "px:1.1"] }, new Set(grey)).level, "none");
+  const own = ["color:250,173,31", "color:39,27,7", "px:14.45"];
+  assert.equal(matchStamp({ signals: [...own, "a", "b", "c", "d"] }, new Set(own)).level, "likely");
+  // Часть макета без цветных признаков: четверть набора — «похоже», пятая часть — случайность.
+  const px = Array.from({ length: 40 }, (_, n) => `px:${n}.35`);
+  assert.equal(matchStamp({ signals: px }, new Set(px.slice(0, 10))).level, "likely");
+  assert.equal(matchStamp({ signals: px }, new Set(px.slice(0, 8))).level, "none");
 });
 
 test("месячный отчёт: нашли — с макетом, словами и ссылкой в панель; не нашли — одной строкой", () => {
@@ -156,4 +176,18 @@ test("месячная проверка стоит в свипе, отчёт —
   assert.match(store, /QUIET_FROM_HOUR/);
   assert.match(store, /traceSite\(site\.url, \{ views: false \}\)/);
   assert.doesNotMatch(store, /anthropic|model/i);
+});
+
+test("копия нынешней версии узнаётся у каждой сборки, даже если признаки в базе от старой", () => {
+  const seed = "0123456789abcdef0123456789abcdef";
+  const old = ["px:1.23", "color:1,2,3", "em:0.777", "lh:9.99"];
+  for (const name of BUNDLE_NAMES) {
+    const copy = stampedBundle(name, seed)!.html;
+    const css = [...copy.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]).join("\n");
+    const js = [...copy.matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => m[1]).join("\n");
+    const found = new Set([...signalsOf(css), ...scriptSignalsOf(js)]);
+    assert.equal(matchStamp({ signals: old }, found, copy).level, "none", name);
+    assert.equal(bestMatch([old, ...bundleSignals(name, seed)], found, copy).level, "strong", `${name}: копию главной не узнали`);
+  }
+  assert.match(read("lib/proto/trace-store.ts"), /bestMatch\(versions, found, text\)/);
 });

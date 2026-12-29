@@ -25,23 +25,40 @@ export const monthOf = (day: string) => day.slice(0, 7);
 
 export type ScanSite = { id: string; name: string; url: string };
 
-/** Свои макеты с сайтом клиента — по одному адресу на сайт. */
+/** Площадки, а не сайт клиента: нашего там быть не может. */
+const PLATFORM = /(^|\.)(devuz\.studio|t\.me|telegram\.org|instagram\.com|facebook\.com|youtube\.com)$/;
+
+/**
+ * Сайт из записи макета. У половины он без «https://» («tirex.uz»), и до
+ * 29.12.2026 такие в проверку не попадали. «ответы в Telegram», ник, бриф —
+ * не адрес.
+ */
+export function siteUrl(source: string | null | undefined): string | null {
+  const raw = (source ?? "").trim();
+  if (/^https?:\/\//i.test(raw)) return raw;
+  return /^(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/\S*)?$/i.test(raw) ? `https://${raw}` : null;
+}
+
+/**
+ * Макеты с сайтом клиента — по одному адресу на сайт. Собранный ботом для
+ * касания (auto) — только если ушёл клиенту.
+ */
 export function sitesToScan(
   rows: readonly { id: string; name: string | null; source: string | null; auto?: boolean | null; status?: string | null }[],
 ): ScanSite[] {
   const seen = new Set<string>();
   const out: ScanSite[] = [];
   for (const row of rows) {
-    if (row.auto || row.status === "draft") continue;
-    const url = (row.source ?? "").trim();
-    if (!/^https?:\/\//i.test(url)) continue;
+    if (row.status === "draft" || (row.auto && row.status !== "sent")) continue;
+    const url = siteUrl(row.source);
+    if (!url) continue;
     let host: string;
     try {
       host = new URL(url).hostname.replace(/^www\./, "").toLowerCase();
     } catch {
       continue;
     }
-    if (!host.includes(".") || /(^|\.)devuz\.studio$/.test(host)) continue;
+    if (!host.includes(".") || PLATFORM.test(host)) continue;
     if (seen.has(host)) continue;
     seen.add(host);
     out.push({ id: row.id, name: (row.name ?? host).trim() || host, url });
