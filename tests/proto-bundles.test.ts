@@ -3466,13 +3466,13 @@ test("AIДВОКАТ (фильм TRINADON): сайт, панель и комна
   assert.notEqual(stampedBundle("aidvocat", SEED)!.html, site.html, "отпечаток не поставился");
 });
 
-test("K-TUNGSTEN: сайт ru и en, пульт рудника и комната инвестора, условия, noindex, видео DevUz, спуск по скважине шифром, шапка 3 с, без ресурсов в тоннах и координат", async () => {
+test("K-TUNGSTEN: сайт ru и en, пульт рудника, комната инвестора и приложение «Горизонт», условия, noindex, видео DevUz, спуск по скважине шифром, шапка 3 с, без ресурсов в тоннах и координат", async () => {
   const { existsSync, readdirSync, readFileSync } = await import("node:fs");
   const { SCENES } = await import("@/lib/proto/promo");
   const site = bundlePages("ktungsten");
   assert.ok(site);
   const all: Record<string, string> = { "": site.html, ...site.pages };
-  assert.deepEqual(Object.keys(all).sort(), ["", "en", "panel", "room"]);
+  assert.deepEqual(Object.keys(all).sort(), ["", "app", "en", "panel", "room"]);
   const plan = await import("../scripts/protos/ktungsten/plan.mjs");
   for (const [path, page] of Object.entries(all)) {
     const text = page.replace(/<script(?! type="application\/json")[\s\S]*?<\/script>/g, "").replace(/<style>[\s\S]*?<\/style>/g, "");
@@ -3500,6 +3500,12 @@ test("K-TUNGSTEN: сайт ru и en, пульт рудника и комната
   assert.ok(site.html.includes("kt-leads-1") && all.panel.includes("kt-leads-1") && all.panel.includes("/room?r="));
   for (const a of plan.ADDONS) assert.ok(site.html.includes(`data-add="${a.id}"`), `нет тумблера ${a.id}`);
   assert.equal(plan.BASE.promo + plan.ADDONS.reduce((s: number, a: { price: number }) => s + a.price, 0), 3000);
+  /* Приложение — третий пункт на странице проекта (владелец, 29.12.2026: «выносим на промо страницу проекта третий пункт»), цена отдельно от сайта. */
+  assert.equal(plan.APP.price, 6000);
+  assert.ok(site.html.includes("3. Приложение «Горизонт»") && site.html.includes("/app\"") && !all.en.includes("Горизонт"), "приложения нет на странице проекта");
+  for (const w of ["SAP S/4HANA", "1С:ERP", "Wenco", "Modular", "Карьер", "Micromine", "Datamine", "Surpac", "MES", "АСУ ТП", "ЛИМС", "Лицензии", "Подрядчики", "Продукты данных", "Кто отвечает", "Стратегия", "Камеры"]) assert.ok(all.app.includes(w), `в приложении нет: ${w}`);
+  assert.ok(all.app.includes("Демо, учебные данные") && all.app.includes("не ресурсы месторождения") && all.app.includes("это не отзыв о продуктах"), "учебные данные не подписаны");
+  assert.doesNotMatch(all.app, /\bfetch\(|XMLHttpRequest|sendBeacon/, "демо приложения ходит в сеть");
   assert.equal(SCENES.ktungsten, "SCENE_KEY_KTUNGSTEN");
   const sc = JSON.parse(readFileSync("scripts/protos/ktungsten/scene.json", "utf8"));
   for (const set of ["d", "m"]) {
