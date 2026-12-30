@@ -248,7 +248,7 @@ export const workSections: Record<string, HelpEntry> = {
         id: "auto-close",
         title: "24 godziny przez link, potem na hasło",
         body: [
-          "Każda makieta jest otwarta przez link 24 godziny, potem zamyka się sama. Czas liczy się od pierwszej wysyłki do klienta. Jeśli wysyłki nie było, to od pierwszego otwarcia przez klienta.",
+          "Każda makieta jest otwarta przez link 24 godziny, potem zamyka się sama. Czas liczy się od pierwszej wysyłki do klienta. Jeśli wysyłki nie było, to od pierwszego otwarcia przez klienta. Pojedynczej makiecie na polecenie właściciela ustawia się 48 godzin od pierwszego otwarcia przez klienta: póki jej nie otworzył, nie zamyka się.",
           "W wierszu makiety widać, ile zostało: «otwarta jeszcze 5 godz., potem na hasło». Po zamknięciu jest tam napis «zamknięta na hasło od …: minęły 24 godziny». Makiety, które właściciel kazał trzymać otwarte, i projekty witryny same się nie zamykają.",
           "Gdy makieta się zamknie, [odpowiedzialny](#mockups-owner) dostaje wiadomość z przyciskiem «🔑 Сгенерировать пароль». Kliknij go, a bot wyśle hasło na dobę i gotowy tekst dla klienta.",
         ],

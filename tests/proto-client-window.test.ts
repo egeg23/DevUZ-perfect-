@@ -31,6 +31,15 @@ test("одна дата публикации, разные правила тол
   assert.equal(OFFER_HOURS, 48);
 });
 
+test("48 часов с первого открытия: до него открыт, отправка срок не запускает", () => {
+  const sent = { sent_at: created, lead_id: null, prospect_id: null };
+  const first = { ...row, openHours: "48-first" };
+  assert.equal(autoCloseAt(inputOf(first, sent)), null);
+  assert.equal(autoCloseAt(inputOf({ ...first, opened_at: new Date(hours(100)).toISOString() }, sent)), hours(148));
+  assert.equal(publicationExpired({ ...first, facts: { openHours: "48-first" } }, hours(500)), false);
+  assert.match(readFileSync("lib/proto/serve.ts", "utf8"), /!fromPanel\(cookie, TEAM_COOKIE\)/, "просмотр команды срок не запускает");
+});
+
 test("два пути к одному макету, раздельные куки, без дубликата предложения", () => {
   const old = "https://devuz.studio/proto/" + token;
   const link = "https://devuz.studio/cases/" + token;

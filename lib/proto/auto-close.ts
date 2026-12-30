@@ -1,5 +1,8 @@
 /**
  * Новый макет с facts.openHours = 48 закрывается через 48 часов с публикации.
+ * facts.openHours = "48-first" — 48 часов с первого открытия клиентом, не
+ * открывали — открыт (владелец, 30.12.2026, K-TUNGSTEN: «выстави таймер до
+ * первого открытия на 48 часов снова»). Отсчёт заново — opened_at = null.
  * Дата сама по себе не меняет режим доступа. Старые макеты сохраняют правило ниже.
  *
  * Владелец, 14.10.2026: «Убедись, что все макеты, которые мы делаем,
@@ -33,6 +36,9 @@ export const OPEN_MS = OPEN_HOURS * 3600_000;
 /** Закрылся позже своего часа больше чем на это — старый хвост: одной сводкой, без кнопки на каждый. */
 export const LATE_MS = 60 * 60_000;
 
+/** facts.openHours: срок идёт с первого открытия, а не с публикации. */
+export const FROM_FIRST_OPEN = "48-first";
+
 export type OpenFrom = "sent" | "opened" | "published";
 
 export type AutoCloseInput = {
@@ -51,6 +57,8 @@ export type AutoCloseInput = {
   open?: boolean;
   /** Только для новых клиентских макетов. Не выводить из даты или адреса. */
   openHours?: number;
+  /** 48 часов с первого открытия (FROM_FIRST_OPEN). */
+  firstOpen?: boolean;
 };
 
 const time = (iso: string | null | undefined): number | null => {
@@ -60,7 +68,8 @@ const time = (iso: string | null | undefined): number | null => {
 };
 
 /** С какой минуты идёт срок и почему. */
-export function openFrom(i: Pick<AutoCloseInput, "sentAt" | "openedAt" | "createdAt" | "openHours">): { at: number; by: OpenFrom } {
+export function openFrom(i: Pick<AutoCloseInput, "sentAt" | "openedAt" | "createdAt" | "openHours" | "firstOpen">): { at: number; by: OpenFrom } {
+  if (i.firstOpen) return { at: time(i.openedAt) ?? 0, by: "opened" };
   if (i.openHours === 48) return { at: time(i.createdAt) ?? 0, by: "published" };
   const sent = time(i.sentAt);
   if (sent !== null) return { at: sent, by: "sent" };
@@ -76,6 +85,7 @@ export function openFrom(i: Pick<AutoCloseInput, "sentAt" | "openedAt" | "create
  */
 export function autoCloseAt(i: AutoCloseInput): number | null {
   if (i.auto === true || i.closedAt || i.lock || i.open) return null;
+  if (i.firstOpen && time(i.openedAt) === null) return null;
   return openFrom(i).at + (i.openHours === 48 ? 48 * 3600_000 : OPEN_MS);
 }
 
