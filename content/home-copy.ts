@@ -270,7 +270,7 @@ const uz: HomeCopy = {
   },
   works: {
     title: "Studiya ishlari",
-    lead: "Shu yilgi saytlar va maketlar. Har biri havola orqali ochiladi va telefonda ishlaydi.",
+    lead: "Shu yilgi ishlar. Har biri havola orqali ochiladi va telefonda ishlaydi.",
     all: "Barcha ishlar",
   },
   products: {
