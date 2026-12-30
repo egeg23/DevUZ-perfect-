@@ -81,10 +81,10 @@ export async function serveProto(request: Request, token: string, path = ""): Pr
   // человек: в журнал показа они не идут (lib/proto/pages).
   // «Открыть» из панели (доступ команды) — тоже свой человек, не клиент.
   // Посетитель кейса — гость сайта студии: журнал показа — про клиента.
-  const countable = !isQuietProtoPath(path) && access !== "team" && access !== "case";
   // Сессия панели живёт только на /admin, поэтому своих на странице макета
   // узнаём по метке команды: наш просмотр не запускает срок клиента.
-  if (countable && !fromPanel(cookie, TEAM_COOKIE) && !isPreviewFetch(request.headers.get("user-agent")) && !fromPanel(cookie, SESSION_COOKIE)) {
+  const countable = !isQuietProtoPath(path) && access !== "team" && access !== "case";
+  if (countable && !isPreviewFetch(request.headers.get("user-agent")) && !fromPanel(cookie, SESSION_COOKIE) && !fromPanel(cookie, TEAM_COOKIE)) {
     // Журнал показа — доказательство, что клиент видел макет (условия,
     // раздел 5). Адрес — тем же способом, что у ограничителя запросов.
     const ip = ipFromHeaders(request.headers);
