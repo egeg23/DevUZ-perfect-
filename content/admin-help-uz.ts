@@ -1909,7 +1909,7 @@ export const uz: HelpCopy = {
           id: "auto-close",
           title: "24 soat havola orqali, keyin parol bilan",
           body: [
-            "Har bir maket 24 soat havola orqali ochiq, keyin o‘zi yopiladi. Vaqt mijozga birinchi yuborilgan paytdan hisoblanadi. Yuborish bo‘lmagan bo‘lsa, mijoz birinchi ochgan paytdan.",
+            "Har bir maket 24 soat havola orqali ochiq, keyin o‘zi yopiladi. Vaqt mijozga birinchi yuborilgan paytdan hisoblanadi. Yuborish bo‘lmagan bo‘lsa, mijoz birinchi ochgan paytdan. Egasining so‘zi bilan alohida maketga mijoz birinchi ochgan paytdan 48 soat qo‘yiladi: ochmaguncha maket yopilmaydi.",
             "Maket qatorida qancha qolgani ko‘rinadi: «yana 5 soat ochiq, keyin parol bilan». Yopilgandan keyin u yerda «… dan parol bilan yopiq: 24 soat o‘tdi» deb yoziladi. Egasi ochiq tursin degan maketlar va vitrina loyihalari o‘zi yopilmaydi.",
             "Maket yopilganda [mas’ulga](#mockups-owner) «🔑 Сгенерировать пароль» tugmasi bilan xabar keladi. Uni bosing, bot bir sutkalik parol va mijoz uchun tayyor matn yuboradi.",
           ],

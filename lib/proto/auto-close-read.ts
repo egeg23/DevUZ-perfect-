@@ -1,4 +1,4 @@
-import { type AutoCloseInput } from "@/lib/proto/auto-close";
+import { FROM_FIRST_OPEN, type AutoCloseInput } from "@/lib/proto/auto-close";
 import { serviceClient } from "@/lib/supabase";
 
 /**
@@ -19,7 +19,7 @@ export type ProtoRow = {
   lockAt: string | null;
   /** facts.open: "true" — открыт без пароля по слову владельца (lib/proto/auto-close.ts). */
   open?: string | boolean | null;
-  openHours?: number | null;
+  openHours?: number | string | null;
   /** Ответственный, назначенный руками в «Макетах» (protos.owner_staff_id). */
   owner_staff_id?: string | null;
 };
@@ -59,7 +59,8 @@ export function inputOf(p: ProtoRow, sent: FirstSend | undefined): AutoCloseInpu
     sentAt: sent?.sent_at ?? null,
     openedAt: p.opened_at,
     createdAt: p.created_at,
-    openHours: p.openHours === 48 ? 48 : 24,
+    openHours: p.openHours === 48 || p.openHours === FROM_FIRST_OPEN ? 48 : 24,
+    firstOpen: p.openHours === FROM_FIRST_OPEN,
     open: p.open === true || p.open === "true",
   };
 }

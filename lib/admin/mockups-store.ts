@@ -306,7 +306,7 @@ export function openState(
       lock: (row.lock as string | null) ?? null,
       lockAt: (row.lockAt as string | null) ?? null,
       open: (row.open as string | null) ?? null,
-      openHours: row.openHours === 48 ? 48 : 24,
+      openHours: row.openHours as number | string | null,
     },
     sent,
   );
