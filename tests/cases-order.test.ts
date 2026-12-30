@@ -45,11 +45,11 @@ test("по дате новые сверху; на сайте — сначала 
   // SamAuto — первым: кейс с живым прототипом (владелец, 21.10.2026). Дальше
   // кейсы с роликом по дате: Nek Dental Studio (10.11.2026) — самый свежий.
   // CZECHFARM (29.11.2026) — с роликом сцены, по дате макета (26.10.2026).
-  assert.deepEqual(home.map((c) => c.slug), ["samauto", "nek-dental", "czechfarm", "jiguli", "syanie-severa", "tovar"]);
+  assert.deepEqual(home.map((c) => c.slug), ["samauto", "k-tungsten", "aidvocat", "medicana", "asapharm-academy", "qiyos"]);
   assert.ok(home.every((c) => coverRank(c) === 0), "на главной карточка без ролика");
   // Макеты 30.10-04.11.2026 (05.11.2026: «добавь … в раздел кейсов тоже») —
-  // со снимками, без ролика: по дате они сверху, на главной ролики прежние.
-  assert.deepEqual(casesByDate.slice(0, 4).map((c) => c.slug), ["nek-dental", "samist-auto", "agora", "cargo-pro"]);
+  // со снимками, без ролика; с 30.12.2026 сверху — шесть макетов ноября и декабря.
+  assert.deepEqual(casesByDate.slice(0, 4).map((c) => c.slug), ["k-tungsten", "aidvocat", "medicana", "asapharm-academy"]);
   assert.ok(casesByDate.find((c) => c.slug === "ig-hub")?.demo, "хаб — демо, не клиент");
   // Главная, список и «следующий проект» берут порядок сайта; презентация
   // для партнёров — список без заставок, в ней шесть самых свежих.
