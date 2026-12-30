@@ -110,7 +110,7 @@ const ru: HomeCopy = {
   },
   works: {
     title: "Работы студии",
-    lead: "Сайты и макеты этого года. Каждый открывается по ссылке и работает на телефоне.",
+    lead: "Работы этого года. Каждая открывается по ссылке и работает на телефоне.",
     all: "Все работы",
   },
   products: {
@@ -190,7 +190,7 @@ const en: HomeCopy = {
   },
   works: {
     title: "Studio work",
-    lead: "Sites and mockups from this year. Each one opens from a link and works on a phone.",
+    lead: "Work from this year. Every project opens from a link and works on a phone.",
     all: "All work",
   },
   products: {
@@ -350,7 +350,7 @@ const zh: HomeCopy = {
   },
   works: {
     title: "工作室作品",
-    lead: "今年的网站和样稿。每一个都能通过链接打开，并在手机上正常使用。",
+    lead: "今年的作品。每一个都能通过链接打开，并在手机上正常使用。",
     all: "全部作品",
   },
   products: {
@@ -430,7 +430,7 @@ const uk: HomeCopy = {
   },
   works: {
     title: "Роботи студії",
-    lead: "Сайти й макети цього року. Кожен відкривається за посиланням і працює на телефоні.",
+    lead: "Роботи цього року. Кожна відкривається за посиланням і працює на телефоні.",
     all: "Усі роботи",
   },
   products: {
@@ -510,7 +510,7 @@ const pl: HomeCopy = {
   },
   works: {
     title: "Realizacje studia",
-    lead: "Strony i makiety z tego roku. Każda otwiera się z linku i działa na telefonie.",
+    lead: "Prace z tego roku. Każda otwiera się z linku i działa na telefonie.",
     all: "Wszystkie realizacje",
   },
   products: {

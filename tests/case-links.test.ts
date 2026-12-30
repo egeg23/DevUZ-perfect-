@@ -66,3 +66,14 @@ test("в письма идёт проект из ниши адресата, да
   assert.deepEqual(forNiche("turagentstvo"), ["apollo-travel", "lbm-rentals", "inapp", "dilrabo-travel", "semtravel"]);
   assert.ok(!cases.find((c) => c.slug === "usta")?.forNiches.includes("mebel"), "USTA снова пример для мебели");
 });
+
+test("в кейсах нет упоминаний, что это макеты", () => {
+  // Владелец, 30.12.2026: «Убери везде в текстах упоминания, что это макеты».
+  // «Бесплатный макет» для нового клиента — услуга, она остаётся.
+  const word = /макет|прототип|mock-?ups?|prototype|\bmaket|prototip|makiet|prototyp|样稿|原型/i;
+  for (const item of cases) {
+    for (const [l, text] of [...Object.entries(item.category), ...Object.entries(item.summary), ...Object.entries(item.description), ...item.metrics.flatMap((m) => Object.entries(m.label))]) {
+      assert.doesNotMatch(text, word, `${item.slug}.${l}`);
+    }
+  }
+});
